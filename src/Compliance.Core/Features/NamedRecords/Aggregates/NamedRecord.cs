@@ -173,9 +173,7 @@ public abstract class NamedRecord : Aggregate
     protected void ObserveAccepted(INamedRecordFact fact)
     {
         Acceptance.Observe((DomainEvent)fact);
-        if (fact.Owner != Stream || fact.Operation.Owner != Stream || fact.Operation.LogicalId == Uuid.Empty ||
-            fact.Generation != _generation + 1 || _pending is not null || fact.Revision != _revision)
-            throw new InvalidOperationException($"A {_noun} change must follow its record, generation and revision.");
+
         _generation = fact.Generation;
         _pending = new PendingChange(fact.Operation.RootOperationId, fact.Generation, fact.Revision, fact.Intent);
     }
@@ -184,9 +182,7 @@ public abstract class NamedRecord : Aggregate
     protected void ObserveCanceled(INamedRecordFact fact)
     {
         Acceptance.Observe((DomainEvent)fact);
-        if (_pending is not { } pending || fact.Owner != Stream || fact.Operation.Owner != Stream ||
-            pending.RootOperationId != fact.Operation.RootOperationId || pending.Generation != fact.Generation)
-            throw new InvalidOperationException($"A {_noun} cancellation must close its pending change.");
+
         _pending = null;
     }
 

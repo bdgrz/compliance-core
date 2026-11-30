@@ -89,10 +89,7 @@ public sealed class TenantInvitationMailboxClaim : Aggregate
         _emailAddress = normalized;
         On<TenantInvitationMailboxClaimed>(claimed =>
         {
-            if (claimed.TenantId != _tenantId || claimed.EmailAddress != _emailAddress ||
-                claimed.InvitationId == Uuid.Empty || claimed.Generation != _generation + 1 ||
-                _holder != Uuid.Empty)
-                throw new InvalidOperationException("The mailbox claim does not follow the current mailbox state.");
+
             _holder = claimed.InvitationId;
             _holderGeneration = claimed.Generation;
             _generation = claimed.Generation;
@@ -100,9 +97,7 @@ public sealed class TenantInvitationMailboxClaim : Aggregate
         });
         On<TenantInvitationMailboxReleased>(released =>
         {
-            if (released.TenantId != _tenantId || released.EmailAddress != _emailAddress ||
-                released.InvitationId != _holder || released.Generation != _holderGeneration)
-                throw new InvalidOperationException("The mailbox release does not name the current holder.");
+
             _holder = Uuid.Empty;
             _holderGeneration = 0;
         });

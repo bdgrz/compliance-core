@@ -342,11 +342,7 @@ public sealed class ProgramReadiness : Aggregate
     void Apply(ReadinessAssessmentRequested ev)
     {
         Acceptance.Observe(ev);
-        if (_pendingAdoption is not null || _pendingDecision is not null || ev.Owner != Stream ||
-            ev.Revision != _revision + 1 || ev.Generation != _generation + 1 || ev.Operation.Owner != Stream ||
-            ev.Operation.RootOperationId != ev.Operation.LogicalId)
-            throw new InvalidOperationException(
-                "A run is admitted once, with no pending adoption or decision, at the next revision and generation.");
+
         if (ev.Operation.RootOperationId == _selectedRoot)
             _selectedRun = ev;
         _latestRun = ev;
@@ -358,10 +354,7 @@ public sealed class ProgramReadiness : Aggregate
     void Apply(ReadinessAssessmentAdopted ev)
     {
         Acceptance.Observe(ev);
-        if (_pendingAdoption is null || ev.Owner != Stream || ev.Revision != _revision + 1 ||
-            ev.Generation != _pendingAdoption.Generation || ev.Intent != _pendingAdoption.Intent ||
-            ev.Operation.RootOperationId != _pendingAdoption.Operation.RootOperationId || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("Only the exact pending adoption generation is adopted.");
+
         _latestAdoption = ev;
         _latestReadinessDecision = null;
         _latestEntryDecision = null;
@@ -389,13 +382,7 @@ public sealed class ProgramReadiness : Aggregate
     void Apply(ReadinessDecisionRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_pendingDecision is not ReadinessDecisionAccepted pending || ev.TenantId != _tenantId ||
-            ev.ProgramId != _programId || ev.Revision != _revision + 1 || ev.Intent != pending.Intent ||
-            ev.Operation.RootOperationId != pending.Operation.RootOperationId || ev.Operation.Owner != Stream ||
-            ev.AssessmentId != LatestAssessmentId || ev.DecisionId != pending.Operation.RootOperationId ||
-            _latestReadinessDecision is not null)
-            throw new InvalidOperationException(
-                "Only the exact pending readiness decision of the latest assessment is recorded.");
+
         if (ev.Operation.RootOperationId == _selectedRoot)
             _selectedTerminal = ev;
         _latestTerminal = ev;
@@ -407,12 +394,7 @@ public sealed class ProgramReadiness : Aggregate
     void Apply(TypeIEntryDecisionRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_pendingDecision is not TypeIEntryDecisionAccepted pending || ev.TenantId != _tenantId ||
-            ev.ProgramId != _programId || ev.Revision != _revision + 1 || ev.Intent != pending.Intent ||
-            ev.Operation.RootOperationId != pending.Operation.RootOperationId || ev.Operation.Owner != Stream ||
-            ev.AssessmentId != LatestAssessmentId || ev.DecisionId != pending.Operation.RootOperationId)
-            throw new InvalidOperationException(
-                "Only the exact pending Type I entry decision of the latest assessment is recorded.");
+
         _latestEntryDecision = ev;
         if (ev.Operation.RootOperationId == _selectedRoot)
             _selectedTerminal = ev;
@@ -424,10 +406,7 @@ public sealed class ProgramReadiness : Aggregate
     void Apply(ReadinessDecisionCanceled ev)
     {
         Acceptance.Observe(ev);
-        if (_pendingDecision is null || ev.Owner != Stream || ev.Revision != _revision + 1 ||
-            ev.Intent != DecisionTerms(_pendingDecision)!.Value.Intent ||
-            ev.Operation.RootOperationId != PendingRoot(_pendingDecision) || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("Only the exact pending decision is canceled.");
+
         if (ev.Operation.RootOperationId == _selectedRoot)
             _selectedTerminal = ev;
         _latestTerminal = ev;

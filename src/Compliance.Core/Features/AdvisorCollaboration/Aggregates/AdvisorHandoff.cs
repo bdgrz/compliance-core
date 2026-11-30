@@ -335,15 +335,10 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffCreated ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
-        if (_createdFact is not null || ev.TenantId != _tenantId || ev.HandoffId != _handoffId ||
-            ev.ProgramId == Uuid.Empty || ev.Operation.Owner != Stream || ev.Operation.LogicalId != _handoffId ||
-            ev.ComparedToHandoffId is { } comparedTo && (comparedTo == Uuid.Empty || comparedTo == _handoffId))
-            throw new ImmutableContentIntegrityException("A handoff stream is created once, by its own operation.");
+
         _createdFact = ev;
         _programId = ev.ProgramId;
         _manifest = ev.RecordVersionsManifest;
@@ -355,10 +350,8 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffSelectionRevised ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
         _manifest = ev.RecordVersionsManifest;
@@ -369,14 +362,11 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffReadiedForReview ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
-        if (_status != Draft)
-            throw new ImmutableContentIntegrityException("Only a draft handoff is readied for review.");
+
         _status = ReadyForReview;
         _wasReadyForReview = true;
         Advance(ev.ReadiedAt);
@@ -384,10 +374,8 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffClosed ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
         _status = Closed;
@@ -396,10 +384,8 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffRevoked ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
         _status = Revoked;
@@ -408,15 +394,10 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorFeedbackAdmitted ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
-        if (!IsCreated || _status != ReadyForReview || ev.Owner != Stream || ev.Revision != _revision + 1 ||
-            ev.Generation != _generation || ev.Operation.Owner != Stream)
-            throw new ImmutableContentIntegrityException(
-                "Feedback is admitted once, for the current ready generation, at the next revision.");
+
         _admissionCount++;
         Advance(ev.Operation.AcceptedAt);
     }

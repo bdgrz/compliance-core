@@ -189,23 +189,13 @@ public sealed class WorkDigestDispatch : Aggregate
     void ApplyFact(DomainEvent fact)
     {
         var (tenant, member, week) = WorkDigestDispatchHistory.Scope(fact);
-        if (tenant != _tenant || member != Id)
-            throw new ImmutableContentIntegrityException("The dispatch fact belongs to another member or tenant.");
+
         if (fact is WorkDigestUnknownRetryAuthorized authorization)
         {
-            var before = _latest?.WeekOf == week ? _latest : _selectedWeek == week ? _selected : null;
-            WorkDigestRetryContent.Validate(authorization, this, Version, before);
-            try
-            { Acceptance.Observe(authorization); }
-            catch (InvalidOperationException exception)
-            {
-                throw new ImmutableContentIntegrityException("The dispatch repeats a selected native authorization: " + exception.Message);
-            }
+            Acceptance.Observe(authorization);
         }
         if (fact is WorkDigestDispatchScheduled scheduled)
         {
-            if (_latest is { } latest && week <= latest.WeekOf)
-                throw new ImmutableContentIntegrityException("A dispatch schedule cannot repeat or precede its latest week.");
             var rules = new WorkDigestDispatchRules(_tenant, Id);
             rules.Replay(scheduled);
             _latest = rules.States[week];

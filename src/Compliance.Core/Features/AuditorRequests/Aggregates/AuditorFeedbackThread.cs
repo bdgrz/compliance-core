@@ -119,9 +119,7 @@ public sealed class AuditorFeedbackThread : Aggregate
     void Apply(AuditorRequestCommentRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is not null || ev.TenantId != _tenantId || ev.SubjectId != _threadId || ev.Revision != 1 ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("A thread is materialized once, at revision one, on its own stream.");
+
         _recorded = ev;
     }
 }

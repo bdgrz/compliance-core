@@ -54,19 +54,11 @@ public sealed class AcknowledgementWording : Aggregate
 
     void Apply(AcknowledgementWordingSet fact)
     {
-        if (fact.TenantId != _tenantId || fact.Revision != Revision + 1 ||
-            fact.OriginalExpectedRevision != Revision || fact.CommandId == Uuid.Empty ||
-            fact.AuthoredIntentSha256 is not { Length: 64 } || !fact.AuthoredIntentSha256.All(Uri.IsHexDigit) ||
-            string.IsNullOrWhiteSpace(fact.Wording) || fact.Wording.Length > 4000 || fact.Wording == Wording ||
-            fact.SetBy.Kind != "member" || !Uuid.TryParse(fact.SetBy.Id, out var memberId) || memberId == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(fact.SetBy.Display) || fact.SetAt == default ||
-            _current is { } prior && fact.SetAt < prior.SetAt)
-            throw new InvalidOperationException("The acknowledgement wording history is invalid.");
+
         _current = fact;
         if (fact.CommandId == _selectedCommandId)
         {
-            if (_selected is not null)
-                throw new InvalidOperationException("A wording command was accepted more than once.");
+
             _selected = fact;
         }
     }

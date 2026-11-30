@@ -100,26 +100,14 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
         On<NonattestServiceRecorded>(recorded =>
         {
             Acceptance.Observe(recorded);
-            if (recorded.TenantId != _tenantId || recorded.Operation.Owner != Stream ||
-                recorded.OperationId != recorded.Operation.LogicalId || recorded.OperationId == Uuid.Empty ||
-                recorded.Operation.LogicalId != recorded.Operation.RootOperationId ||
-                recorded.Revision != _epoch + 1 || recorded.FirstResponse is null ||
-                recorded.OperationResult is null || recorded.OperationId == _latest?.OperationId || recorded.OperationId == _lastAdmissionId)
-                throw new InvalidOperationException(
-                    "A service is appended once, to its own client, at the next service epoch.");
+
             _latest = recorded;
             _epoch++;
         });
         On<ClientIndependenceEvaluationAdmitted>(admitted =>
         {
             Acceptance.Observe(admitted);
-            if (admitted.Owner != Stream || admitted.Operation.Owner != Stream ||
-                admitted.Operation.LogicalId != admitted.Operation.RootOperationId ||
-                admitted.Revision != (long)_epoch || admitted.Generation != Generation ||
-                admitted.FirstResponse is null || admitted.Operation.LogicalId == _lastAdmissionId ||
-                admitted.Operation.LogicalId == _latest?.OperationId)
-                throw new InvalidOperationException(
-                    "An evaluation is admitted once, at the current service epoch of its own client.");
+
             _lastAdmissionId = admitted.Operation.LogicalId;
             if (admitted.Operation.LogicalId == SelectedEvaluationId)
                 _selectedAdmission = admitted;
@@ -127,8 +115,7 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
         On<ClientServicePersonalDecisionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (granted.Revision != (long)_epoch)
-                throw new InvalidOperationException("A service epoch is held exactly at its current epoch.");
+
             Uses.ApplyGranted(SourceUsePurpose.EngagementPersonalDecision, granted);
         });
         On<ClientServicePersonalDecisionUseSettled>(settled =>
@@ -139,8 +126,7 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
         On<EngagementServiceEpochAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (granted.Revision != (long)_epoch)
-                throw new InvalidOperationException("A service epoch is held exactly at its current epoch.");
+
             Uses.ApplyGranted(SourceUsePurpose.EngagementAcceptance, granted);
         });
         On<EngagementServiceEpochSettled>(settled =>

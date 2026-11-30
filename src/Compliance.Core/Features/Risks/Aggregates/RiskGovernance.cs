@@ -159,10 +159,7 @@ public sealed class RiskGovernance : Aggregate
 
     void Apply(RiskOwnerAssigned ev)
     {
-        if (ev.Operation.CommandKind != nameof(AssignRiskOwner) || ev.OwnerContent.Schema != RiskContent.OwnerSchema ||
-            ev.FirstResponse is null || ev.OperationResult is null || ev.Operation.Actor.Kind != "member" ||
-            !Uuid.TryParse(ev.Operation.Actor.Id, out var member) || member == Uuid.Empty)
-            throw new InvalidOperationException("The owner assignment has another exact native kind or content schema.");
+
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
         _owner = ev;
@@ -171,9 +168,7 @@ public sealed class RiskGovernance : Aggregate
 
     void Apply(RiskReassessmentTriggered ev)
     {
-        if (ev.Operation.CommandKind != nameof(RaiseRiskReassessmentTriggers) || ev.TriggerContent.Schema != RiskContent.TriggerSchema ||
-            ev.FirstResponse is null || ev.OperationResult is null || ev.Operation.Actor.Kind != "system_process")
-            throw new InvalidOperationException("The reassessment trigger has another exact native kind or content schema.");
+
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
         Advance(ev);

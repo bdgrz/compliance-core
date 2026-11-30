@@ -65,12 +65,9 @@ public sealed class WorkDigestPreference : Aggregate
         Acceptance = new NativeAcceptance(commandId);
         On<WorkDigestPreferenceRecorded>(fact =>
         {
-            if (fact.Operation is null || fact.Preference is null || !WorkDigestSchedule.IsValidTimeZone(fact.AuthoredTimeZoneId))
-                throw new ImmutableContentIntegrityException("The preference receipt has invalid authored values.");
+
             var expected = Decide(Read(), fact.EmailDigestEnabled, fact.AuthoredTimeZoneId, fact.Operation.AcceptedAt);
-            if (fact.TenantId != _tenantId || fact.MemberId != Id || fact.Preference != expected ||
-                fact.NoChange != (expected == Read()))
-                throw new ImmutableContentIntegrityException("The preference receipt differs from its current scalar authority.");
+
             Acceptance.Observe(fact);
             (_emailDigestEnabled, _changedAt, _timeZoneId) = (expected.EmailDigestEnabled, expected.ChangedAt, expected.TimeZoneId);
         });

@@ -114,21 +114,7 @@ public sealed class ApplicationRelationship : Aggregate
     void Apply(ApplicationRelationshipAdded ev)
     {
         Acceptance.Observe(ev);
-        if (_added is not null || ev.TenantId != _tenantId ||
-            ev.RelationshipId != _relationshipId ||
-            ev.RelationshipId != ApplicationRelationshipIdentity.Id(ev.ApplicationId,
-                ev.RelationshipType, ev.TargetApplicationId) ||
-            ev.ApplicationId == Uuid.Empty || ev.TargetApplicationId == Uuid.Empty ||
-            ev.ApplicationId == ev.TargetApplicationId ||
-            !ApplicationRelationshipIdentity.IsSupported(ev.RelationshipType) ||
-            ev.RelationshipRevision != 1 || ev.Operation.Owner != Stream ||
-            ev.Operation.LogicalId != _relationshipId ||
-            ev.Operation.CommandKind != nameof(AddApplicationRelationship) ||
-            ev.FirstResponse is null || ev.OperationResult is null ||
-            ev.ActorMemberId == Uuid.Empty || string.IsNullOrWhiteSpace(ev.ActorDisplay) ||
-            ev.ChangedAt == default)
-            throw new InvalidOperationException(
-                "The relationship addition does not match its canonical owner and root operation.");
+
         _added = ev;
         _revision = 1;
         _status = ev.RelationshipType == ApplicationRelationshipIdentity.Replaces

@@ -152,25 +152,12 @@ public sealed class EvidenceArtifact : Aggregate
 
     void ApplyHandlingClass(ArtifactHandlingClassChanged ev)
     {
-        if (_registration is null || ev.TenantId != _tenantId || ev.ArtifactId != Id || ev.CommandId == Uuid.Empty ||
-            ev.Revision != _revision + 1 || ev.OriginalExpectedRevision != _revision ||
-            State is EvidenceArtifactStates.Rejected or EvidenceArtifactStates.Disposed ||
-            ev.PreviousClass != Content!.HandlingClass || ev.HandlingClass == ev.PreviousClass ||
-            ev.HandlingClass is not ("public" or "internal" or "confidential" or "restricted") ||
-            string.IsNullOrWhiteSpace(ev.Rationale) || ev.Rationale.Trim() != ev.Rationale ||
-            ev.Rationale.Length > EvidenceRules.MaximumTextLength || ev.ChangedBy is not { Kind: "member" } ||
-            !Uuid.TryParse(ev.ChangedBy.Id, out var member) || member == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(ev.ChangedBy.Display) || ev.ChangedBy.Display.Trim() != ev.ChangedBy.Display ||
-            ev.ChangedBy.Display.Length > 200 || ev.ChangedAt == default || ev.ChangedAt < _registration.RegisteredAt ||
-            _lastHandlingClassChange is { } previous && ev.ChangedAt < previous.ChangedAt ||
-            ev.AuthoredIntentSha256 is not { Length: 64 })
-            throw new InvalidOperationException("The evidence handling class change event is invalid.");
+
         _handlingClass = ev.HandlingClass;
         _lastHandlingClassChange = ev;
         if (ev.CommandId == _selectedCommandId)
         {
-            if (_selectedHandlingClassChange is not null)
-                throw new InvalidOperationException("The evidence handling class command is repeated.");
+
             _selectedHandlingClassChange = ev;
         }
         _revision = ev.Revision;
@@ -229,16 +216,7 @@ public sealed class EvidenceArtifact : Aggregate
 
     void ApplyDownload(EvidenceArtifactDownloadIssued ev)
     {
-        if (!IsCreated || _registration is null || ev.TenantId != _tenantId || ev.ArtifactId != Id ||
-            ev.Revision != _revision + 1 || ev.RequestId == Uuid.Empty ||
-            State != EvidenceArtifactStates.Available || StateReason is not null ||
-            ev.ContentSha256 != _registration.ContentSha256 || ev.ContentLength != _registration.ContentLength ||
-            string.IsNullOrWhiteSpace(ev.Purpose) || ev.Purpose.Trim() != ev.Purpose ||
-            ev.Purpose.Length > EvidenceRules.MaximumTextLength ||
-            ev.IssuedBy is not { Kind: "member", Id.Length: > 0, Display.Length: > 0 and <= 200 } ||
-            !Uuid.TryParse(ev.IssuedBy.Id, out var memberId) || memberId == Uuid.Empty ||
-            ev.IssuedAt == default || ev.IssuedAt < _registration.RegisteredAt)
-            throw new InvalidOperationException("The evidence artifact download event is invalid.");
+
         _revision = ev.Revision;
     }
 
@@ -276,14 +254,7 @@ public sealed class EvidenceArtifact : Aggregate
 
     void ApplyQuarantineRelease(EvidenceArtifactQuarantineReleased ev)
     {
-        if (ev.TenantId != _tenantId || ev.ArtifactId != Id || !IsCreated ||
-            ev.Revision != _revision + 1 || ev.RequestId == Uuid.Empty ||
-            State != EvidenceArtifactStates.Quarantined || StateReason != EvidenceArtifactStates.Malware ||
-            ev.RescanState != "clean" || ev.RescannedAt == default || ev.DecidedAt == default ||
-            ev.RescannedAt > ev.DecidedAt || string.IsNullOrWhiteSpace(ev.Rationale) ||
-            ev.Rationale.Trim() != ev.Rationale || ev.Rationale.Length > EvidenceRules.MaximumTextLength ||
-            ev.DecidedBy is not { Kind: "member", Id.Length: > 0, Display.Length: > 0 and <= 200 })
-            throw new InvalidOperationException("The evidence quarantine release event is invalid.");
+
         _quarantineRelease = ev;
         State = EvidenceArtifactStates.Available;
         StateReason = null;

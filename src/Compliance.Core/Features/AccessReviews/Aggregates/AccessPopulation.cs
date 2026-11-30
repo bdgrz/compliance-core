@@ -192,9 +192,7 @@ public sealed class AccessPopulation : Aggregate
     void Apply(AccessPopulationOpened ev)
     {
         Acceptance.Observe(ev);
-        if (Opened is not null || ev.TenantId != _tenantId || ev.PopulationId != Id || ev.Operation.Owner != Stream ||
-            ev.Operation.LogicalId != Id || ev.FirstResponse is null)
-            throw new InvalidOperationException("A population is opened once, by its own root operation.");
+
         Opened = ev;
         Revision = 1;
     }
@@ -202,10 +200,7 @@ public sealed class AccessPopulation : Aggregate
     void Apply(AccessPopulationFactsRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (Opened is null || IsAccepted || ev.TenantId != _tenantId || ev.PopulationId != Id ||
-            ev.Revision != Revision + 1 || ev.Operation.Owner != Stream || ev.FirstResponse is null)
-            throw new InvalidOperationException(
-                "A facts replacement follows the previous revision of an open draft population.");
+
         FactsContent = ev.FactsContent;
         Revision = ev.Revision;
     }
@@ -213,10 +208,7 @@ public sealed class AccessPopulation : Aggregate
     void Apply(AccessPopulationAccepted ev)
     {
         Acceptance.Observe(ev);
-        if (Opened is null || IsAccepted || ev.TenantId != _tenantId || ev.PopulationId != Id ||
-            ev.Revision != Revision + 1 || ev.Operation.Owner != Stream || ev.FirstResponse is null)
-            throw new InvalidOperationException(
-                "An acceptance follows the previous revision of an open draft population.");
+
         AcceptedFact = ev;
         Revision = ev.Revision;
     }

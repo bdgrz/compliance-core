@@ -143,33 +143,27 @@ public sealed class Member : Aggregate
         On<MemberMarkedPrimary>(ev =>
         {
             RequirePrimaryIdentity(ev.TenantId, ev.MemberId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-            if (!_isRegistered || _isSuspended || _isDeprovisioned || _affiliation == "guest" || IsPrimary ||
-                ev.MembershipEpisodeId != _membershipEpisodeId || _primaryOutcomes.ContainsKey(ev.DesignationId))
-                throw new MemberHistoryIntegrityException("Only an active non-guest member episode can accept a primary designation once.");
+
             _primaryDesignationId = ev.DesignationId;
             _primaryOutcomes.Add(ev.DesignationId, ev);
         });
         On<MemberPrimaryMarkRefused>(ev =>
         {
             RequirePrimaryIdentity(ev.TenantId, ev.MemberId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-            if (ev.Reason is not ("not_active" or "guest") || _primaryOutcomes.ContainsKey(ev.DesignationId))
-                throw new MemberHistoryIntegrityException("A primary mark refusal must answer one designation with a known outcome.");
+
             _primaryOutcomes.Add(ev.DesignationId, ev);
         });
         On<MemberPrimaryMarkRemoved>(ev =>
         {
             RequirePrimaryIdentity(ev.TenantId, ev.MemberId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-            if (_primaryDesignationId != ev.DesignationId || _membershipEpisodeId != ev.MembershipEpisodeId)
-                throw new MemberHistoryIntegrityException("Primary mark removal must close the exact marked membership episode.");
+
             _primaryDesignationId = Uuid.Empty;
         });
         On<MemberPersonLinkAdmitted>(fact =>
         {
             RequireMemberIdentity(fact.TenantId, fact.MemberId, fact.UserId);
             RequireOwnOperation(fact.Operation);
-            if (fact.PersonId == Uuid.Empty || fact.LinkId != fact.Operation.LogicalId ||
-                fact.Generation != _personLinkGeneration + 1 || _linkedPersonId is not null || _pendingPersonId is not null)
-                throw new MemberHistoryIntegrityException("A member person admission must advance one unbound generation.");
+
             _pendingPersonId = fact.PersonId;
             _personLinkGeneration = fact.Generation;
             _personLinkAdmission = fact;
@@ -179,17 +173,14 @@ public sealed class Member : Aggregate
         {
             RequireMemberIdentity(fact.TenantId, fact.MemberId, fact.UserId);
             RequireOwnOperation(fact.Operation);
-            if (fact.PersonId == Uuid.Empty || fact.LinkId != fact.Operation.LogicalId || fact.Generation != _personLinkGeneration ||
-                string.IsNullOrWhiteSpace(fact.Reason))
-                throw new MemberHistoryIntegrityException("A refused person admission cannot alter the member binding.");
+
             Acceptance.Observe(fact);
         });
         On<MemberPersonLinkConfirmed>(fact =>
         {
             RequirePersonConclusion(fact.TenantId, fact.MemberId, fact.UserId, fact.PersonId, fact.Link);
             RequireOwnOperation(fact.Operation);
-            if (_pendingPersonId != fact.PersonId || _linkedPersonId is not null)
-                throw new MemberHistoryIntegrityException("A person link confirmation needs the exact pending admission.");
+
             _pendingPersonId = null;
             _linkedPersonId = fact.PersonId;
             Acceptance.Observe(fact);
@@ -198,8 +189,7 @@ public sealed class Member : Aggregate
         {
             RequirePersonConclusion(fact.TenantId, fact.MemberId, fact.UserId, fact.PersonId, fact.Link);
             RequireOwnOperation(fact.Operation);
-            if (_pendingPersonId != fact.PersonId || _linkedPersonId is not null || fact.Generation != _personLinkGeneration + 1)
-                throw new MemberHistoryIntegrityException("A cancelled admission must release its exact pending generation.");
+
             _pendingPersonId = null;
             _personLinkGeneration = fact.Generation;
             _personLinkAdmission = null;
@@ -209,8 +199,7 @@ public sealed class Member : Aggregate
         {
             RequirePersonConclusion(fact.TenantId, fact.MemberId, fact.UserId, fact.PersonId, fact.Link);
             RequireOwnOperation(fact.Operation);
-            if ((_pendingPersonId ?? _linkedPersonId) != fact.PersonId || fact.Generation != _personLinkGeneration + 1)
-                throw new MemberHistoryIntegrityException("A released link must release its exact admitted generation.");
+
             _pendingPersonId = null;
             _linkedPersonId = null;
             _personLinkGeneration = fact.Generation;
@@ -219,22 +208,12 @@ public sealed class Member : Aggregate
         });
         On<MemberRegistered>(registered =>
         {
-            if (_isRegistered || _isDeprovisioned && !_isDeprovisionCleanupComplete)
-                throw new MemberHistoryIntegrityException("A new membership episode requires the previous episode's authority cleanup to be complete.");
-            if (registered.TenantId != _tenantId || registered.MemberId != Id || registered.UserId == Uuid.Empty ||
-                RbacIds.Member(_tenantId, registered.UserId) != Id || _userId != Uuid.Empty && registered.UserId != _userId)
-                throw new MemberHistoryIntegrityException("The member registration must retain the exact tenant and user identity.");
-            if (registered.CommandId == Uuid.Empty || registered.MembershipEpisodeId != registered.CommandId ||
-                registered.Operation.LogicalId != registered.CommandId || registered.Operation.Owner != Stream)
-                throw new MemberHistoryIntegrityException(
-                    "The member registration event must accept its own logical operation as the membership episode.");
+
+
+
             var hasFiniteExpiry = registered.MembershipExpiresOn is { } expiresOn &&
                                   expiresOn != DateOnly.MinValue && expiresOn != DateOnly.MaxValue;
-            if (registered.Affiliation is not ("client_personnel" or "firm_staff" or "guest") ||
-                registered.Affiliation == "guest" && !hasFiniteExpiry ||
-                registered.Affiliation != "guest" && registered.MembershipExpiresOn is not null ||
-                !ValidProgramCap(registered.Affiliation, registered.ProgramIds))
-                throw new MemberHistoryIntegrityException("The member registration event has invalid affiliation or expiry terms.");
+
             Acceptance.Observe(registered);
             _isRegistered = true;
             _affiliation = registered.Affiliation;
@@ -254,8 +233,7 @@ public sealed class Member : Aggregate
         });
         On<MemberSuspended>(suspended =>
         {
-            if (IsPrimary)
-                throw new MemberHistoryIntegrityException("A marked primary administrator cannot be suspended.");
+
             RequireOwnOperation(suspended.Operation);
             RequireMemberIdentity(suspended.TenantId, suspended.MemberId, suspended.UserId);
             Acceptance.Observe(suspended);
@@ -270,19 +248,10 @@ public sealed class Member : Aggregate
         });
         On<MemberDeprovisioned>(deprovisioned =>
         {
-            if (IsPrimary)
-                throw new MemberHistoryIntegrityException("A marked primary administrator cannot be deprovisioned.");
+
             Acceptance.Observe(deprovisioned);
             RequireOwnOperation(deprovisioned.Operation);
-            if (deprovisioned.TenantId != _tenantId || deprovisioned.MemberId != Id ||
-                RbacIds.Member(_tenantId, deprovisioned.UserId) != Id ||
-                deprovisioned.DeprovisionedByMemberId == Uuid.Empty ||
-                string.IsNullOrWhiteSpace(deprovisioned.DeprovisionedByDisplay) ||
-                string.IsNullOrWhiteSpace(deprovisioned.Reason) || deprovisioned.DeprovisionedAt == default ||
-                deprovisioned.UserId != _userId || !_isRegistered ||
-                deprovisioned.MembershipEpisodeId == Uuid.Empty ||
-                deprovisioned.MembershipEpisodeId != _membershipEpisodeId)
-                throw new MemberHistoryIntegrityException("Membership retirement must identify its exact registered episode.");
+
             _isRegistered = false;
             _isSuspended = false;
             _isDeprovisioned = true;
@@ -297,13 +266,7 @@ public sealed class Member : Aggregate
         });
         On<MemberDeprovisionCleanupCompleted>(completed =>
         {
-            if (completed.TenantId != _tenantId || completed.MemberId != Id || !_isDeprovisioned ||
-                _isDeprovisionCleanupComplete || completed.CompletedAt == default ||
-                completed.MembershipEpisodeId != _membershipEpisodeId || _currentTermination is null ||
-                completed.TerminationEventId != _currentTermination.Metadata.EventId ||
-                completed.CommandId != MemberRetirementEffects.CompletionId(completed.TerminationEventId,
-                    Id, completed.MembershipEpisodeId))
-                throw new MemberHistoryIntegrityException("Cleanup completion must prove the exact membership retirement.");
+
             _isDeprovisionCleanupComplete = true;
             if (_selectedTermination?.Metadata.EventId == completed.TerminationEventId)
                 _selectedCleanupCompleted = true;

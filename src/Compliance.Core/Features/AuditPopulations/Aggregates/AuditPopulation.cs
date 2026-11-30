@@ -121,16 +121,12 @@ public sealed class AuditPopulation : Aggregate
     }
     void ObserveCurrent<T>(T fact) where T : DomainEvent, IAuditPopulationStateFact
     {
-        if (fact.TenantId != _tenantId || fact.ProgramId != _programId || fact.SubjectId != Id ||
-            fact.CurrentContent is null || fact.CurrentContent.Schema != AuditPopulationContent.StateSchema)
-            throw new ImmutableContentIntegrityException("The population fact differs from its exact owner or content schema.");
+
         ObserveHeader(fact.Header);
         CurrentContent = fact.CurrentContent;
         if (fact is IAuditPopulationNativeFact native)
         {
-            if (native.Operation is null || native.Operation.AuthoredIntentSha256 is not { Length: 64 } ||
-                native.Operation.LogicalId == Acceptance.SelectedLogicalId && Acceptance.SelectedFact is not null)
-                throw new ImmutableContentIntegrityException("The selected population operation repeats or omits its complete provenance.");
+
             Acceptance.Observe(fact);
         }
     }

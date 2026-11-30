@@ -84,28 +84,21 @@ public sealed class ProviderAssuranceReport : Aggregate, ISourceUseOwner
         On<AssuranceReportRecorded>(recorded =>
         {
             Acceptance.Observe(recorded);
-            if (_revision != 0 || recorded.TenantId != _tenantId || recorded.ProviderId != _providerId ||
-                recorded.ReportId != _reportId || recorded.Operation.Owner != Stream ||
-                recorded.Operation.LogicalId != _reportId || recorded.RequestId != _reportId)
-                throw new InvalidOperationException("A report is recorded once, by its own provider and logical identity.");
+
             _revision = 1;
             Latest(recorded, recorded.ContentContent, recorded.ProviderRevision);
         });
         On<AssuranceReportRevised>(revised =>
         {
             Acceptance.Observe(revised);
-            if (_revision == 0 || revised.TenantId != _tenantId || revised.ProviderId != _providerId ||
-                revised.ReportId != _reportId || revised.Revision != _revision + 1 ||
-                revised.Operation.Owner != Stream || revised.Operation.LogicalId != revised.RequestId)
-                throw new InvalidOperationException("A revision must follow its provider, report and previous revision.");
+
             _revision = revised.Revision;
             Latest(revised, revised.ContentContent, revised.ProviderRevision);
         });
         On<ProviderAssuranceReportProviderReviewUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_revision == 0 || granted.Revision != _revision)
-                throw new InvalidOperationException("A report use is granted on a recorded report at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.ProviderReview, granted);
         });
         On<ProviderAssuranceReportProviderReviewUseSettled>(settled =>

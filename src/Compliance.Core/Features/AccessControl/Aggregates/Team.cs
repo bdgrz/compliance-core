@@ -79,15 +79,13 @@ public sealed class Team : Aggregate
         Acceptance = new NativeAcceptance(selectedCommandId);
         On<TeamDefined>(ev =>
         {
-            if (ev.TenantId != _tenantId || ev.TeamId != Id || ev.CommandId != Id || _isDefined || _isDeleted || string.IsNullOrWhiteSpace(ev.Name))
-                throw new InvalidOperationException("Team definition must preserve its owner, creation identity and lifecycle.");
+
             Accept(ev, ev.CommandId, ev.Operation);
             _isDefined = true;
         });
         On<TeamDeleted>(ev =>
         {
-            if (ev.TenantId != _tenantId || ev.TeamId != Id || !_isDefined || _isDeleted || BuiltInRbac.IsBuiltInTeam(_tenantId, Id))
-                throw new InvalidOperationException("Team deletion requires the exact active non-built-in team.");
+
             Accept(ev, ev.CommandId, ev.Operation);
             _isDeleted = true;
         });

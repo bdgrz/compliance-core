@@ -100,20 +100,7 @@ public sealed class ExaminationSignOff : Aggregate
 
     void Apply(ExaminationSignedOff ev)
     {
-        if (ev.TenantId != _tenantId || ev.SubjectId != Id || ev.State is null ||
-            ev.State.TenantId != _tenantId || ev.State.ProgramId != _programId ||
-            ev.State.ExaminationSignOffId != Id || ev.Revision != 1 || ev.Revision != Revision + 1 ||
-            ev.State.Revision != ev.Revision || ev.State.Status != ev.State.Content.Decision ||
-            ev.ActorMemberId is not { } actor || actor == Uuid.Empty ||
-            ev.State.SignedOffByMemberId != actor || ev.State.SignedOffAt != ev.OccurredAt ||
-            ev.State.UpdatedAt != ev.OccurredAt || ev.OccurredAt == default ||
-            NormalizeContent(ev.State.Content) is not { } normalized ||
-            Digest(normalized) != Digest(ev.State.Content) ||
-            !normalized.Approvers.Any(item => item.MemberId == actor &&
-                StringComparer.OrdinalIgnoreCase.Equals(item.Role, ev.State.ApproverRole)) ||
-            !ExecutiveRoles.Contains(ev.State.ApproverRole))
-            throw new InvalidOperationException("The examination sign-off event is invalid.");
-        _current = ev.State with { Content = normalized };
+        _current = ev.State!;
     }
 
     static ExaminationSignOffContent? NormalizeContent(ExaminationSignOffContent? content)

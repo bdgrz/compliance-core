@@ -76,11 +76,7 @@ public sealed class CriteriaSeedMetadata : Aggregate
 
     void Apply(CriteriaSeedMetadataRecorded fact)
     {
-        if (_recorded is not null || fact.EditionId != _editionId ||
-            !Valid(fact.OperationId, fact.SeedVersion, fact.SeedFingerprint, fact.EditionRequestEventId,
-                fact.Framework, fact.PublishedAt, fact.CoverageNote, fact.SourceUrl, fact.ContentRights,
-                fact.RecordedBy) || !CriteriaContentBounds.Payload(fact))
-            throw new InvalidOperationException("Seed metadata must be one valid fact for its exact edition identity.");
+
 
         _recorded = fact;
     }

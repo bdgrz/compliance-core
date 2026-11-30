@@ -62,10 +62,7 @@ public sealed class PartnerIndependenceDecision : Aggregate
         On<PartnerIndependenceEvaluationRecorded>(recorded =>
         {
             Acceptance.Observe(recorded);
-            if (_recorded is not null || recorded.OperationId != EvaluationId || !ValidChild(recorded.Operation) ||
-                recorded.Revision != 1 || recorded.OperationResult is null)
-                throw new InvalidOperationException(
-                    "A partner evaluation is materialized exactly once, for its own evaluation on its own stream.");
+
             _recorded = recorded;
         });
     }

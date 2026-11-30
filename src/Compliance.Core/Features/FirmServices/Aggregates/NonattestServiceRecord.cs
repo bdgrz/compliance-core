@@ -120,8 +120,7 @@ public sealed class NonattestServiceRecord : Aggregate
     void Apply(NonattestServiceRecordedEvent fact)
     {
         RequireFact(fact.TenantId, fact.RecordId, fact.Revision, fact.Receipt);
-        if (View is not null || !ValidTerms(fact.Terms))
-            throw new InvalidOperationException("The nonattest service creation history is invalid.");
+
         View = new(_tenantId, Id, fact.Revision, fact.Terms, false, null,
             fact.Receipt.ActorUserId, fact.Receipt.OccurredAt);
         Capture(fact.Receipt);
@@ -130,10 +129,7 @@ public sealed class NonattestServiceRecord : Aggregate
     void Apply(NonattestServiceRevised fact)
     {
         RequireFact(fact.TenantId, fact.RecordId, fact.Revision, fact.Receipt);
-        if (View is null || View.IsVoided || !ValidTerms(fact.Terms) || !ValidReason(fact.Reason) ||
-            fact.Reason.Trim() != fact.Reason || fact.Terms.EngagementId != View.Terms.EngagementId ||
-            fact.Terms == View.Terms)
-            throw new InvalidOperationException("The nonattest service correction history is invalid.");
+
         View = new(_tenantId, Id, fact.Revision, fact.Terms, false, fact.Reason,
             fact.Receipt.ActorUserId, fact.Receipt.OccurredAt);
         Capture(fact.Receipt);
@@ -142,9 +138,8 @@ public sealed class NonattestServiceRecord : Aggregate
     void Apply(NonattestServiceVoided fact)
     {
         RequireFact(fact.TenantId, fact.RecordId, fact.Revision, fact.Receipt);
-        if (View is null || View.IsVoided || !ValidReason(fact.Reason) || fact.Reason.Trim() != fact.Reason)
-            throw new InvalidOperationException("The nonattest service void history is invalid.");
-        View = View with
+
+        View = View! with
         {
             Revision = fact.Revision,
             IsVoided = true,

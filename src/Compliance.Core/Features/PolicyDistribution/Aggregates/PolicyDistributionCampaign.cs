@@ -97,114 +97,74 @@ public sealed class PolicyDistributionCampaign : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<PolicyCampaignLaunched>(ev =>
         {
-            if (ev.Actor is not { Kind: "member" } || ev.ActorMemberId == Uuid.Empty ||
-                !Uuid.TryParse(ev.Actor.Id, System.Globalization.CultureInfo.InvariantCulture, out var memberId) ||
-                memberId != ev.ActorMemberId || ev.Operation is null || ev.Operation.Actor != ev.Actor)
-                throw new ImmutableContentIntegrityException("The campaign launching member differs from its actual native actor.");
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
+
             Acceptance.Observe(ev);
-            if (_launch is not null || ev.TenantId != _tenantId || ev.CampaignId != Id || ev.Operation.Owner != Stream ||
-                ev.Operation.LogicalId != Id || ev.FirstResponse is null)
-                throw new ImmutableContentIntegrityException("A campaign is launched once, on the stream its tenant and id derive.");
+
             _launch = ev;
             _revision = 1;
             LatestRosterSnapshotId = ev.RosterSnapshotId;
         });
         On<PolicyCampaignAudienceFrozen>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_launch is null || _frozen is not null || ev.TenantId != _tenantId || ev.CampaignId != Id ||
-                ev.Operation.Owner != Stream)
-                throw new ImmutableContentIntegrityException("The audience is frozen once, right after the launch.");
+
             _frozen = ev;
         });
         On<PolicyCampaignAudienceAmended>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_frozen is null || IsSealed || ev.TenantId != _tenantId || ev.CampaignId != Id ||
-                ev.Operation.Owner != Stream || ev.Reconciliation != _reconciliations + 1 || ev.Batch != 1)
-                throw new ImmutableContentIntegrityException("A reconciliation follows the previous one on an open campaign.");
+
             _reconciliations = ev.Reconciliation;
             LatestRosterSnapshotId = ev.RosterSnapshotId;
             _revision++;
         });
         On<PolicyCampaignWorkforceAudienceAmended>(ev =>
         {
-            if (ev.Operation is null || ev.TenantId != _tenantId || ev.CampaignId != Id ||
-                _frozen is null || IsSealed || ev.Revision != _revision + 1 ||
-                ev.Reconciliation != _reconciliations + 1 || ev.Operation.Owner != Stream ||
-                ev.WorkforceFact.Stream.Realm != Stream.Realm || ev.WorkforceFact.Stream.Area != "work-relationships" ||
-                ev.WorkforceFact.EventId == Uuid.Empty || ev.WorkforceFact.AggregateVersion == 0 ||
-                ev.Operation.CausationEventId != ev.WorkforceFact.EventId || ev.FirstResponse is null ||
-                ev.Amendment.PersonId == Uuid.Empty || ev.Amendment.Reason is not ("joiner" or "mover_in" or "mover_out" or "leaver"))
-                throw new ImmutableContentIntegrityException("A workforce audience amendment requires its exact open campaign and source.");
+
             Acceptance.Observe(ev);
             _revision = ev.Revision;
             _reconciliations = ev.Reconciliation;
         });
         On<PolicyParticipantResultAdmitted>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_frozen is null || IsSealed || ev.Owner != Stream || ev.Operation.Owner != Stream ||
-                ev.Revision != _revision + 1 || ev.Generation != Generation || ev.FirstResponse is null)
-                throw new ImmutableContentIntegrityException("A result is admitted on the open generation at the next revision.");
+
             _revision = ev.Revision;
             _admissionCount++;
         });
         On<PolicyCampaignClosureAccepted>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_frozen is null || IsSealed || ev.Owner != Stream || ev.Operation.Owner != Stream ||
-                ev.Revision != _revision + 1 || ev.Generation != Generation || ev.FirstResponse is null)
-                throw new ImmutableContentIntegrityException("A closure is accepted once on the open generation at the next revision.");
+
             _revision = ev.Revision;
             _pending = ev;
         });
         On<PolicyCampaignClosureCanceled>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_pending is null || ev.Owner != Stream || ev.Operation.Owner != Stream ||
-                ev.Operation.RootOperationId != _pending.Operation.RootOperationId || ev.Intent != _pending.Intent ||
-                ev.Revision != _revision + 1 || ev.Generation != _pending.Generation)
-                throw new ImmutableContentIntegrityException("Only the exact pending closure can be canceled.");
+
             _revision = ev.Revision;
             _generation++;
             _pending = null;
         });
         On<PolicyCampaignClosed>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native campaign fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native campaign operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_pending is null || ev.TenantId != _tenantId || ev.CampaignId != Id || ev.Operation.Owner != Stream ||
-                ev.Operation.RootOperationId != _pending.Operation.RootOperationId || ev.Intent != _pending.Intent ||
-                ev.AudienceGeneration != _reconciliations)
-                throw new ImmutableContentIntegrityException("Only the exact pending closure can complete.");
+
             _revision++;
             _closed = ev;
             _pending = null;

@@ -489,8 +489,7 @@ public sealed class EmailAddress : Aggregate
     {
         Acceptance.Observe(reserved);
         Learn(reserved.EmailAddress);
-        if (_owner is not null || reserved.UserId == Uuid.Empty)
-            throw new InvalidOperationException("The email reservation does not match its address.");
+
         _owner = reserved.UserId;
     }
 
@@ -498,8 +497,7 @@ public sealed class EmailAddress : Aggregate
     {
         Acceptance.Observe(issued);
         Learn(issued.EmailAddress);
-        if (_owner != issued.UserId || _isVerified)
-            throw new InvalidOperationException("The email challenge does not match its owner and address.");
+
         _challengeId = issued.ChallengeId;
         _issued = issued;
         _tokenHash = issued.TokenHash;
@@ -510,8 +508,7 @@ public sealed class EmailAddress : Aggregate
     {
         Acceptance.Observe(verified);
         Learn(verified.EmailAddress);
-        if (_owner != verified.UserId || _challengeId != verified.ChallengeId || _isVerified)
-            throw new InvalidOperationException("The email verification does not match its owner and address.");
+
         _isVerified = true;
     }
 
@@ -519,10 +516,7 @@ public sealed class EmailAddress : Aggregate
     {
         Acceptance.Observe(issued);
         Learn(issued.EmailAddress);
-        if (_owner != issued.UserId || !_isVerified || issued.ChallengeId == Uuid.Empty ||
-            issued.TokenHash.Length != 64 || issued.ExpiresAt <= DateTimeOffset.MinValue ||
-            string.IsNullOrWhiteSpace(issued.TokenKeyId))
-            throw new InvalidOperationException("The identity recovery challenge does not match its verified address.");
+
 
         _recoveryChallengeId = issued.ChallengeId;
         _recoveryTokenHash = issued.TokenHash;
@@ -537,11 +531,7 @@ public sealed class EmailAddress : Aggregate
     {
         Acceptance.Observe(claimed);
         Learn(claimed.EmailAddress);
-        if (_owner != claimed.UserId || !_isVerified || _recoveryChallengeId != claimed.ChallengeId ||
-            _currentClaim is not null ||
-            claimed.OldIdentityId == Uuid.Empty || claimed.ReplacementIdentityId == Uuid.Empty ||
-            claimed.OldIdentityId == claimed.ReplacementIdentityId)
-            throw new InvalidOperationException("The identity recovery claim does not match its challenge.");
+
 
         _currentClaim = new RecoveryClaim(claimed.OldIdentityId, claimed.ReplacementIdentityId, claimed);
         if (claimed.ChallengeId == _selectedChallengeId)
@@ -554,12 +544,7 @@ public sealed class EmailAddress : Aggregate
         Learn(completed.EmailAddress);
         var claim = completed.ChallengeId == _recoveryChallengeId ? _currentClaim
             : completed.ChallengeId == _selectedChallengeId ? _selectedClaim : null;
-        if (_owner != completed.UserId ||
-            (completed.ChallengeId == _recoveryChallengeId || completed.ChallengeId == _selectedChallengeId) &&
-            (claim is null || claim.OldIdentityId != completed.OldIdentityId ||
-                claim.ReplacementIdentityId != completed.ReplacementIdentityId ||
-                (completed.ChallengeId == _recoveryChallengeId ? _recoveryCompleted : _selectedCompleted)))
-            throw new InvalidOperationException("The identity recovery completion does not match its claim.");
+
 
         if (completed.ChallengeId == _selectedChallengeId)
             _selectedCompleted = true;

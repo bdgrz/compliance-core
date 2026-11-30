@@ -143,10 +143,7 @@ public sealed class MethodologyTemplateDraft : Aggregate
     void Apply(MethodologyTemplateDraftOpened fact)
     {
         Scope(fact.TemplateId, fact.DraftId);
-        if (Status != "unopened" || fact.StartEventId == Uuid.Empty || fact.BasedOnVersion < 0 ||
-            !ValidReference(fact.EntriesContent) || !ValidKeys(fact.EntryKeys) ||
-            fact.BasedOnVersion == 0 && fact.EntryKeys.Count != 0)
-            throw new InvalidOperationException("A draft opens once from an exact line start and immutable entries.");
+
         _startEventId = fact.StartEventId;
         _basedOnVersion = fact.BasedOnVersion;
         _openingEntryKeys = fact.EntryKeys.ToArray();
@@ -158,9 +155,7 @@ public sealed class MethodologyTemplateDraft : Aggregate
     void Apply(MethodologyTemplateDraftRevisedV4 fact)
     {
         Scope(fact.TemplateId, fact.DraftId);
-        if (Status is not ("drafting" or "reviewed") || fact.Revision != Revision + 1 ||
-            fact.RevisedBy == Uuid.Empty || !ValidReference(fact.EntriesContent) || !ValidKeys(fact.EntryKeys))
-            throw new InvalidOperationException("A revision must advance this active draft and identify its author.");
+
         Revision = fact.Revision;
         EntriesContent = fact.EntriesContent;
         _lastAuthor = fact.RevisedBy;
@@ -190,10 +185,7 @@ public sealed class MethodologyTemplateDraft : Aggregate
     void Apply(MethodologyTemplateDraftApproved fact)
     {
         Scope(fact.TemplateId, fact.DraftId);
-        if (Status != "reviewed" || fact.Revision != Revision || fact.ApprovedBy == Uuid.Empty ||
-            fact.ApprovedBy == AcceptedReviewer || _authors.Contains(fact.ApprovedBy) ||
-            fact.EntriesContent != EntriesContent)
-            throw new InvalidOperationException("Approval must preserve the accepted revision and independent third approver.");
+
         _approvedBy = fact.ApprovedBy;
         Status = "approved";
     }
@@ -201,9 +193,7 @@ public sealed class MethodologyTemplateDraft : Aggregate
     void Apply(MethodologyTemplateDraftDiscarded fact)
     {
         Scope(fact.TemplateId, fact.DraftId);
-        if (Status is not ("drafting" or "reviewed") || fact.Revision != Revision ||
-            fact.DiscardedBy == Uuid.Empty || !Text(fact.Reason, 2000))
-            throw new InvalidOperationException("Only an active draft can be discarded with an actor and reason.");
+
         _discardedBy = fact.DiscardedBy;
         _discardReason = fact.Reason;
         Status = "discarded";

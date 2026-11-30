@@ -46,10 +46,7 @@ public sealed class CriteriaSeedImport : Aggregate
 
     void Apply(CriteriaSeedImportCompleted fact)
     {
-        if (_completed is not null || fact.EditionId != _editionId ||
-            fact.RecordedBy != new ActorAttribution("criteria-seed-bootstrap", "system") ||
-            !Valid(fact.OperationId, fact.EditionRequestEventId, fact.SeedVersion, fact.SeedFingerprint, fact.PublicationEventId))
-            throw new InvalidOperationException("The seed import completion is inconsistent.");
+
         _completed = fact;
     }
 

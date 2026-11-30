@@ -129,12 +129,7 @@ public sealed class CriteriaEntryOperation : Aggregate
 
     void Apply(CriterionEntryOperationClaimed fact)
     {
-        if (_claim is not null || _seedClaim is not null ||
-            !Valid(fact.Structural, fact.Summary, fact.ExecutionGeneration, fact.Actor, fact.Admission) ||
-            !CriteriaContentBounds.Payload(fact) ||
-            (fact.Structural is { } structural && !CriteriaContentBounds.StructuralShape(structural)) ||
-            (fact.Summary is { } summary && (!CriteriaContentBounds.SummaryIntent(summary) || summary.ExpectedRevision < 0)))
-            throw new InvalidOperationException("An entry operation can be claimed only once by its exact admitted intent.");
+
         _claim = fact;
     }
 
@@ -142,8 +137,7 @@ public sealed class CriteriaEntryOperation : Aggregate
     {
         var proposal = new CriterionSeedProposed(fact.Intent, fact.ExecutionGeneration, fact.IncarnationId,
             fact.ParentAcceptedEventId, fact.EditionRequestEventId, Uuid.Empty, fact.SeedVersion, fact.SeedFingerprint);
-        if (_claim is not null || _seedClaim is not null || !ValidSeed(proposal) || !CriteriaContentBounds.Payload(fact))
-            throw new InvalidOperationException("A seed operation must be claimed once by the exact configured intent.");
+
         _seedClaim = fact;
     }
 

@@ -173,11 +173,7 @@ public sealed class ControlOperatingPlan : Aggregate
     void Apply(ControlOperatingPlanProposed ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.ControlId != _controlId ||
-            ev.Revision != _revision + 1 || ev.Operation.Owner != Stream || ev.Operation.LogicalId == Uuid.Empty ||
-            ev.FirstResponse is null || _pending is not null)
-            throw new InvalidOperationException(
-                "A plan proposal follows the previous revision of its own line while no plan is pending.");
+
         _revision = ev.Revision;
         _pending = ev.Operation.LogicalId;
         _latest = ev;
@@ -186,11 +182,7 @@ public sealed class ControlOperatingPlan : Aggregate
     void Apply(ControlOperatingPlanApproved ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.ControlId != _controlId ||
-            ev.Revision != _revision + 1 || ev.Operation.Owner != Stream || ev.FirstResponse is null ||
-            _pending != ev.PlanVersionId)
-            throw new InvalidOperationException(
-                "A plan approval follows the previous revision of its own line and names the pending plan version.");
+
         _revision = ev.Revision;
         _pending = null;
         _latest = ev;

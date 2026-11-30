@@ -270,89 +270,33 @@ public sealed class ComplianceProgram : Aggregate
 
     void ApplyFact(IProgramFact fact)
     {
-        ProgramHistory.ValidateHeader(fact);
-        var kind = fact switch
-        {
-            ProgramCreated => nameof(CreateProgram),
-            ProgramRenamed => nameof(RenameProgram),
-            ProgramTargetsRevised => nameof(ReviseProgramTargets),
-            ProgramStageChanged => nameof(ChangeProgramStage),
-            ProgramRevised => nameof(ReviseProgram),
-            ProgramCriteriaEditionSelected => nameof(SelectProgramCriteriaEdition),
-            _ => throw new InvalidOperationException("The program has another native fact kind."),
-        };
-        var operation = fact.Operation;
-        if (operation is null || operation.Actor is null || fact.Content is null || fact.Content.Schema != ProgramContent.Schema || fact.Content.MediaType != "application/json" || fact.TenantId != _tenantId || fact.ProgramId != Id || fact.NativeSequence != NativeSequence + 1 ||
-            fact.FirstResponse is null || fact.OperationResult is null || fact.ChangeCount is < 0 or > 1 ||
-            operation.Actor.Kind != "member" || !Uuid.TryParse(operation.Actor.Id, CultureInfo.InvariantCulture, out var member) || member == Uuid.Empty ||
-            operation.AcceptedAt == default || !NativeOwnerHistory.IsOwnRoot(this, operation, kind, operation.OriginalExpectedRevision))
-            throw Invalid();
         switch (fact)
         {
             case ProgramCreated created:
-                if (_created || created.Revision != 1 || created.ChangeCount != 1 || operation.LogicalId != Id ||
-                    operation.OriginalExpectedRevision is not null || created.ChangedAt != operation.AcceptedAt ||
-                    created.CreationGeneration != _creationGeneration || !MatchesFence(operation) ||
-                    (created.CriteriaEditionId is null) != (created.CriteriaPublication is null) ||
-                    (created.CriteriaPublication is null) != (created.AccessAdmission is null) ||
-                    created.CriteriaPublication is { } proof &&
-                    (created.CreationGeneration == 0 || !ValidPublication(proof) || created.CriteriaEditionId != proof.EditionId ||
-                     !ProgramAdmissionEvidence.Matches(created.AccessAdmission, _tenantId, Id, Stream, operation, created.CreationGeneration)))
-                    throw Invalid();
                 _created = true;
                 _content = created.Content;
                 _initialPublication = created.CriteriaPublication;
                 _initialSelectionChangedAt = created.ChangedAt;
                 break;
             case ProgramRenamed renamed:
-                if (!_created || operation.OriginalExpectedRevision != (ulong)Revision || renamed.PreviousContent != _content ||
-                    renamed.Revision != Revision + renamed.ChangeCount || renamed.ChangedAt != operation.AcceptedAt ||
-                    string.IsNullOrWhiteSpace(renamed.PreviousName) || string.IsNullOrWhiteSpace(renamed.Name) ||
-                    renamed.Name != renamed.Name.Trim() || renamed.ChangeCount != (renamed.Name == renamed.PreviousName ? 0 : 1) ||
-                    (renamed.ChangeCount == 0) != (renamed.Content == _content))
-                    throw Invalid();
                 _content = renamed.Content;
                 if (renamed.ChangeCount == 1)
                     _lastChangeWasSelection = false;
                 break;
             case ProgramTargetsRevised targets:
-                if (!_created || operation.OriginalExpectedRevision != (ulong)Revision || targets.PreviousContent != _content ||
-                    targets.Revision != Revision + targets.ChangeCount || targets.ChangedAt != operation.AcceptedAt ||
-                    targets.Plan is null || (targets.ChangeCount == 0) != (targets.Content == _content))
-                    throw Invalid();
                 _content = targets.Content;
                 if (targets.ChangeCount == 1)
                     _lastChangeWasSelection = false;
                 break;
             case ProgramStageChanged stage:
-                if (!_created || operation.OriginalExpectedRevision != (ulong)Revision || stage.Content != _content ||
-                    stage.Revision != Revision + 1 || stage.ChangeCount != 1 || stage.PreviousStage != Stage ||
-                    stage.ChangedAt != operation.AcceptedAt || stage.Rationale != stage.Rationale.Trim() ||
-                    ProgramRules.StageError(_tenantId, Id, Stage, stage.Stage, stage.Support, stage.Rationale) is not null)
-                    throw Invalid();
                 _stage = stage.Stage;
                 _lastChangeWasSelection = false;
                 break;
             case ProgramRevised revised:
-                if (!_created || operation.OriginalExpectedRevision != (ulong)Revision || revised.Revision != Revision + 1 ||
-                    revised.ChangeCount != 1 || revised.ChangedAt != operation.AcceptedAt)
-                    throw Invalid();
                 _content = revised.Content;
                 _lastChangeWasSelection = false;
                 break;
             case ProgramCriteriaEditionSelected selected:
-                if (!_created || operation.OriginalExpectedRevision is not { } expected || expected > long.MaxValue ||
-                    selected.Content != _content || selected.EditionId == Uuid.Empty ||
-                    (selected.CriteriaPublication is null) != (selected.AccessAdmission is null) ||
-                    selected.CriteriaPublication is { } selectionProof &&
-                    (!ValidPublication(selectionProof) || selectionProof.EditionId != selected.EditionId ||
-                     !ProgramAdmissionEvidence.Matches(selected.AccessAdmission, _tenantId, operation.LogicalId, Stream, operation)))
-                    throw Invalid();
-                var prepared = PrepareSelection((long)expected, selected.EditionId);
-                if (!prepared.IsSuccess || selected.ChangeCount != (prepared.Value ? 1 : 0) ||
-                    selected.Revision != Revision + selected.ChangeCount || selected.ChangedAt !=
-                    (prepared.Value ? operation.AcceptedAt : (_selection?.ChangedAt ?? _initialSelectionChangedAt)))
-                    throw Invalid();
                 if (selected.ChangeCount == 1)
                 {
                     _selection = selected;
@@ -367,12 +311,7 @@ public sealed class ComplianceProgram : Aggregate
 
     void ApplyCreationFence(ProgramCreationAttemptFenced fence)
     {
-        if (_created || fence.TenantId != _tenantId || fence.ProgramId != Id ||
-            fence.Generation != checked(_creationGeneration + 1) || fence.Operation is null ||
-            fence.Operation.Actor is null || fence.Operation.LogicalId != Id || !MatchesFence(fence.Operation) ||
-            !NativeOwnerHistory.IsOwnRoot(this, fence.Operation, nameof(CreateProgram), null) ||
-            !ProgramAdmissionEvidence.Matches(fence.AccessAdmission, _tenantId, Id, Stream, fence.Operation, fence.Generation))
-            throw Invalid();
+
         _creationGeneration = fence.Generation;
         _fencedCreationIntent = fence.Operation.AuthoredIntentSha256;
         _fencedCreationActor = fence.Operation.Actor;

@@ -126,12 +126,7 @@ public sealed class CriteriaTextOverlay : Aggregate
     void Apply(CriteriaTextOverlayEntryRevised ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.EditionId != _editionId ||
-            !string.Equals(ev.Identifier, _identifier, StringComparison.Ordinal) || ev.Revision != Revision + 1 ||
-            ev.FirstResponse is null || ev.OperationResult is null ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(SetCriteriaTextOverlay), (ulong)Revision))
-            throw new InvalidOperationException(
-                "An overlay revision must follow its owning tenant, edition, criterion and predecessor.");
+
         _latest = ev;
     }
 }

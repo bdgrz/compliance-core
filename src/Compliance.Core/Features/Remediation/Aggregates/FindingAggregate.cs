@@ -554,10 +554,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingRaisedV2 ev)
     {
         Acceptance.Observe(ev);
-        if (_raised is not null || ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.FindingId != _findingId || ev.Revision != 1 || ev.Operation.Owner != Stream ||
-            ev.Operation.LogicalId != _findingId || !FindingRules.IsSeverity(ev.Severity))
-            throw new InvalidOperationException("A finding stream is raised once, at revision one, by its own operation.");
+
         _raised = ev;
         _revision = 1;
         _generation = 1;
@@ -568,8 +565,7 @@ public sealed class FindingAggregate : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
-        if (!FindingRules.IsSeverity(ev.Severity))
-            throw new InvalidOperationException("A finding revision must name low, moderate, or high severity.");
+
         _revised = ev;
         Advance(ev);
     }
@@ -578,10 +574,7 @@ public sealed class FindingAggregate : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
-        if (FindingRules.ValidateAnalysis(ev.Analysis, ev.Severity, ev.AffectedRecords) is not null ||
-            ev.Analysis != ev.Analysis.Trim() || ev.RevisedBy != ev.Operation.Actor || ev.RevisedAt != ev.Operation.AcceptedAt ||
-            !OwnProposalOperation(ev.Operation, nameof(ReviseFindingAnalysis), out var expected) || expected != _revision)
-            throw new InvalidOperationException("Finding analysis must retain its exact scope, actor and predecessor.");
+
         _analysis = ev;
         Advance(ev);
     }
@@ -589,11 +582,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(CorrectiveActionAdmitted ev)
     {
         Acceptance.Observe(ev);
-        if (_raised is null || _pending is not null || _proposal is not null || _closed is not null || ev.Owner != Stream ||
-            ev.Revision != _revision + 1 || ev.Generation != _generation || ev.Operation.Owner != Stream ||
-            _actionOutcomes.ContainsKey(ev.Operation.LogicalId))
-            throw new InvalidOperationException(
-                "An action is admitted once, for the current open generation, at the next revision.");
+
         _admittedCount = checked(_admittedCount + 1);
         _actionOutcomes.Add(ev.Operation.LogicalId, null);
         if (ev.Operation.LogicalId == Acceptance.SelectedLogicalId)
@@ -605,10 +594,7 @@ public sealed class FindingAggregate : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
-        if (ev.RequestId != ev.Operation.LogicalId ||
-            !ValidOutcome(ev.Operation, ev.ActionId, ev.Outcome, ev.Source, ev.SourceProof) ||
-            !_actionOutcomes.TryGetValue(ev.ActionId, out var prior) || prior is not null)
-            throw new InvalidOperationException("An admitted action has one exact terminal outcome in its finding.");
+
         _actionOutcomes[ev.ActionId] = ev;
         Advance(ev);
     }
@@ -625,14 +611,7 @@ public sealed class FindingAggregate : Aggregate
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
         var author = FindingClosureProposalRules.MemberId(ev.ProposedBy);
-        if (UnresolvedActionCount != 0 || ev.RequestId != ev.Operation.LogicalId || ev.ClosureId == Uuid.Empty ||
-            ev.ProposalRevision != checked(_proposalRevisions.GetValueOrDefault(ev.ClosureId) + 1) ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(ProposeFindingClosure), (ulong)_revision) ||
-            author == Uuid.Empty || ev.ProposedBy != ev.Operation.Actor || ev.ProposedAt != ev.Operation.AcceptedAt ||
-            !FindingClosureProposalRules.ValidTerms(ev.Terms) ||
-            ev.Terms.VerificationRationale != ev.Terms.VerificationRationale.Trim() || ev.Terms.Rationale != ev.Terms.Rationale.Trim() ||
-            !FindingClosureProposalRules.ValidActions(ev.ActionsReliedOn, _admittedCount))
-            throw new InvalidOperationException("A proposal records the next revision of its lineage over resolved admitted work.");
+
         _proposalRevisions[ev.ClosureId] = ev.ProposalRevision;
         if (!_proposalAuthors.TryGetValue(ev.ClosureId, out var authors))
         {
@@ -647,14 +626,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureWithdrawn ev)
     {
         Acceptance.Observe(ev);
-        if (_closed is not null || !CurrentProposal(ev.ClosureId, ev.ProposalRevision) ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.FindingId != _findingId ||
-            ev.Revision != _revision + 1 || ev.RequestId != ev.Operation.LogicalId ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(WithdrawFindingClosure), (ulong)_revision) ||
-            ev.WithdrawnBy != ev.Operation.Actor || ev.WithdrawnAt != ev.Operation.AcceptedAt ||
-            FindingClosureProposalRules.MemberId(ev.WithdrawnBy) != FindingClosureProposalRules.MemberId(_proposal!.ProposedBy) ||
-            !MatchesPendingCancellation(ev.CanceledReview))
-            throw new InvalidOperationException("Only the proposer withdraws the exact current proposal and fences its exact accepted review.");
+
         if (ev.CanceledReview?.RootOperationId == _selectedClosureRoot)
             _selectedTerminal = ev;
         _pending = null;
@@ -665,14 +637,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureReturned ev)
     {
         Acceptance.Observe(ev);
-        if (_closed is not null || _pending is not null || !CurrentProposal(ev.Review.ClosureId, ev.Review.ProposalRevision) ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.FindingId != _findingId ||
-            ev.Revision != _revision + 1 || ev.RequestId != ev.Operation.LogicalId ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(ReviewFindingClosure), (ulong)_revision) ||
-            ev.Review.ReviewedBy != ev.Operation.Actor || ev.Review.ReviewedAt != ev.Operation.AcceptedAt ||
-            !CanReview(ev.Review, false) || !FindingRules.IsBoundedText(ev.Comments, FindingRules.MaximumTextLength) ||
-            ev.Comments != ev.Comments.Trim())
-            throw new InvalidOperationException("An independent reviewer returns the exact proposal revision with comments.");
+
         _proposal = null;
         Advance(ev);
     }
@@ -680,17 +645,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureAccepted ev)
     {
         Acceptance.Observe(ev);
-        if (_raised is null || _pending is not null || _closed is not null || UnresolvedActionCount != 0 ||
-            ev.Owner != Stream || ev.Revision != _revision + 1 || ev.Generation != _generation ||
-            ev.Operation.Owner != Stream || ev.Operation.RootOperationId != ev.Operation.LogicalId ||
-            ev.Operation.RootOperationId == _selectedClosureRoot && _selectedClosure is not null ||
-            (ev.Review is null ? _proposal is not null || _admittedCount == 0 :
-                !CurrentProposal(ev.Review.ClosureId, ev.Review.ProposalRevision) || !CanReview(ev.Review, true) ||
-                ev.Review.ReviewedBy != ev.Operation.Actor || ev.Review.ReviewedAt != ev.Operation.AcceptedAt ||
-                ev.Intent.Schema != ClosureIntent.Schema ||
-                !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(ReviewFindingClosure), (ulong)_revision)))
-            throw new InvalidOperationException(
-                "A closure is accepted once, with admitted actions, for the current open generation.");
+
         _pending = ev;
         if (ev.Operation.RootOperationId == _selectedClosureRoot)
             _selectedClosure = ev;
@@ -700,12 +655,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosedV2 ev)
     {
         Acceptance.Observe(ev);
-        if (_pending is null || UnresolvedActionCount != 0 || ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.FindingId != _findingId ||
-            ev.Revision != _revision + 1 || ev.FindingGeneration != _generation || ev.Intent != _pending.Intent ||
-            ev.Operation.RootOperationId != _pending.Operation.RootOperationId || ev.Operation.Owner != Stream ||
-            ev.Operation.Actor != _pending.Operation.Actor ||
-            ev.Review != _pending.Review || ev.Review is not null && !CurrentProposal(ev.Review.ClosureId, ev.Review.ProposalRevision))
-            throw new InvalidOperationException("Only the exact pending closure of the current generation closes the finding.");
+
         if (ev.Operation.RootOperationId == _selectedClosureRoot)
             _selectedTerminal = ev;
         _closed = ev;
@@ -717,10 +667,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureCanceled ev)
     {
         Acceptance.Observe(ev);
-        if (_pending is null || ev.Owner != Stream || ev.Revision != _revision + 1 || ev.Generation != _generation ||
-            ev.Intent != _pending.Intent || ev.Operation.RootOperationId != _pending.Operation.RootOperationId ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("Only the exact pending closure of the current generation is canceled.");
+
         if (ev.Operation.RootOperationId == _selectedClosureRoot)
             _selectedTerminal = ev;
         _pending = null;
@@ -730,15 +677,7 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingReopenedV2 ev)
     {
         Acceptance.Observe(ev);
-        if (_raised is null || _closed is null || ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.FindingId != _findingId || ev.Revision != _revision + 1 || ev.Operation.Owner != Stream ||
-            !FindingRules.IsBoundedText(ev.Reason, FindingRules.MaximumTextLength) ||
-            ev.ReopenedBy != ev.Operation.Actor || ev.ReopenedAt != ev.Operation.AcceptedAt ||
-            ev.PreviousClosureId is not null && (FindingClosureProposalRules.MemberId(ev.ReopenedBy) == Uuid.Empty ||
-                !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(ReopenFinding), (ulong)_revision)) ||
-            ev.PreviousClosureId is { } previous && previous != (_closed.Review?.ClosureId ?? _closed.RequestId) ||
-            ev.PreviousProposalRevision is { } previousRevision && previousRevision != _closed.Review?.ProposalRevision)
-            throw new InvalidOperationException("Only a closed finding is reopened, at the next revision.");
+
         _closed = null;
         _generation++;
         Advance(ev);

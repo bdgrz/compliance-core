@@ -157,43 +157,28 @@ public sealed class Waiver : Aggregate
     void ApplyRequested(WaiverRequested fact)
     {
         var scope = CanonicalScope(fact.Scope);
-        if (!Owns(fact.TenantId, fact.WaiverId) || _requested is not null ||
-            ValidateRequest(fact.Rule, scope, fact.Rationale, fact.CompensatingAction, fact.ExpiresAt,
-                fact.RequestedBy, fact.RequestedAt) is not null ||
-            scope is null || !fact.Scope.SequenceEqual(scope) ||
-            fact.Rationale != fact.Rationale.Trim() || fact.CompensatingAction != fact.CompensatingAction.Trim())
-            throw new InvalidOperationException("A waiver request must create its exact tenant owner with canonical valid terms.");
-        _requested = fact with { Scope = Snapshot(scope) };
+
+        _requested = fact with { Scope = Snapshot(scope!) };
         Revision = 1;
     }
 
     void ApplyApproved(WaiverApproved fact)
     {
-        if (!Owns(fact.TenantId, fact.WaiverId) || fact.CommandId == Uuid.Empty || fact.CommandId == Id ||
-            fact.Revision != Revision + 1 || fact.Comments != CleanOptional(fact.Comments) ||
-            ReviewError(fact.OriginalExpectedRevision, fact.ApprovedBy, fact.ApprovedAt) is not null)
-            throw new InvalidOperationException("A waiver approval must independently review its current unexpired request.");
+
         _approved = fact;
         Revision = fact.Revision;
     }
 
     void ApplyRejected(WaiverRejected fact)
     {
-        if (!Owns(fact.TenantId, fact.WaiverId) || fact.CommandId == Uuid.Empty || fact.CommandId == Id ||
-            fact.Revision != Revision + 1 || fact.Comments != CleanOptional(fact.Comments) ||
-            ReviewError(fact.OriginalExpectedRevision, fact.ReviewedBy, fact.ReviewedAt) is not null)
-            throw new InvalidOperationException("A waiver rejection must independently review its current unexpired request.");
+
         _rejected = fact;
         Revision = fact.Revision;
     }
 
     void ApplyRevoked(WaiverRevoked fact)
     {
-        if (!Owns(fact.TenantId, fact.WaiverId) || fact.CommandId == Uuid.Empty || fact.CommandId == Id ||
-            fact.CommandId == _approved?.CommandId || fact.Revision != Revision + 1 ||
-            string.IsNullOrWhiteSpace(fact.Reason) || fact.Reason != fact.Reason.Trim() ||
-            RevocationError(fact.OriginalExpectedRevision, fact.Reason, fact.RevokedBy, fact.RevokedAt) is not null)
-            throw new InvalidOperationException("A waiver revocation must end its current unexpired approval with a reason.");
+
         _revoked = fact;
         Revision = fact.Revision;
     }

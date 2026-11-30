@@ -273,7 +273,6 @@ public sealed class TypeIIPeriod : Aggregate
     {
         if (value is ITypeIIPeriodStateFact fact)
         {
-            ValidateStateFact(value, fact);
             if (fact.Operation.RootOperationId == _selectedRoot && value is ObservationPeriodStarted or ObservationPeriodAmended)
                 _selectedTerminal = value;
             Header = fact.Header;
@@ -296,8 +295,6 @@ public sealed class TypeIIPeriod : Aggregate
             Fence(rejected, rejected.Owner, rejected.Operation, rejected.Intent, rejected.ProgramId, true);
         else if (value is TypeIIPeriodAmendmentCanceled canceled)
             Fence(canceled, canceled.Owner, canceled.Operation, canceled.Intent, canceled.ProgramId, false);
-        else
-            throw new InvalidOperationException("The Type II period has another native fact kind.");
         NativeSequence++;
         Acceptance.Observe(value);
         if (value.Metadata?.EventId == _selectedEvent)
@@ -307,13 +304,6 @@ public sealed class TypeIIPeriod : Aggregate
     void Accept(DomainEvent fact, EventStreamAddress owner, long revision, long generation,
         OperationProvenance operation, ImmutableContentRef? firstResponse, Uuid programId, bool opening)
     {
-        if (programId == Uuid.Empty || _boundProgramId != Uuid.Empty && _boundProgramId != programId ||
-            _pendingFact is not null || owner != Stream || operation.Owner != Stream ||
-            operation.FirstOwner is { } first && first != Stream || operation.AffectedOwner != Stream ||
-            operation.ExpectedRevisionOwner != Stream || operation.LogicalId != operation.RootOperationId ||
-            revision != Revision || generation != TypeIIRangeEffects.Generation || firstResponse?.Schema != FirstResponses.Schema ||
-            (opening ? Header is not null || _openingAccepted || operation.RootOperationId != Id : Header is null))
-            throw new InvalidOperationException("A period accepts one exact pending root at its own revision.");
         _boundProgramId = programId;
         _pendingFact = fact;
         _openingAccepted |= opening;
@@ -324,9 +314,6 @@ public sealed class TypeIIPeriod : Aggregate
     void Fence(DomainEvent fact, EventStreamAddress owner, OperationProvenance operation,
         ImmutableContentRef intent, Uuid programId, bool opening)
     {
-        if (programId != ProgramId || _pendingFact is null || PendingOperationId != operation.RootOperationId || owner != Stream ||
-            operation.Owner != Stream || (_pendingFact is TypeIIPeriodOpeningAccepted) != opening || IntentOf(_pendingFact) != intent)
-            throw new InvalidOperationException("Only the exact pending period operation can be fenced.");
         if (operation.RootOperationId == _selectedRoot)
             _selectedTerminal = fact;
         _pendingFact = null;

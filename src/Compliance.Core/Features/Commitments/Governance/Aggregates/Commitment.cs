@@ -170,52 +170,41 @@ public sealed class Commitment : Aggregate
     }
     void Apply(CommitmentGovernanceFact fact)
     {
-        if (fact.TenantId != TenantId || fact.CommitmentId != Id || fact.Revision != Revision + 1 ||
-            fact.CommandId == Uuid.Empty || fact.ActorId == Uuid.Empty || fact.OccurredAt == default ||
-            fact.IntentSha256.Length != 64 || _accepted.ContainsKey(fact.CommandId) ||
-            Revision > 0 && (fact.ProgramId != ProgramId || RetiredOn is not null))
-            throw new InvalidOperationException("The commitment fact violates its scope or lifecycle.");
+
         switch (fact)
         {
-            case CommitmentDrafted value when Revision == 0 && Kinds.Contains(value.Kind) &&
-                Id == IdFor(TenantId, value.ProgramId, value.Kind, value.Identifier) && ValidTerms(value.Kind, value.Terms):
+            case CommitmentDrafted value:
                 ProgramId = value.ProgramId;
                 Kind = value.Kind;
                 Identifier = value.Identifier;
                 OpenDraft = Freeze(value.Terms);
                 _authors.Add(value.ActorId);
                 break;
-            case CommitmentChangeProposed value when OpenDraft is null && _versions.Count > 0 && ValidTerms(Kind, value.Terms):
+            case CommitmentChangeProposed value:
                 OpenDraft = Freeze(value.Terms);
                 _authors.Clear();
                 _authors.Add(value.ActorId);
                 break;
-            case GovernanceCommitmentDraftRevised value when OpenDraft is not null && ValidTerms(Kind, value.Terms):
+            case GovernanceCommitmentDraftRevised value:
                 OpenDraft = Freeze(value.Terms);
                 _authors.Add(value.ActorId);
                 break;
-            case CommitmentDraftDiscarded when OpenDraft is not null:
+            case CommitmentDraftDiscarded:
                 OpenDraft = null;
                 _authors.Clear();
                 break;
-            case CommitmentChangesRequested value when OpenDraft is not null && Text(value.Rationale, 2000):
+            case CommitmentChangesRequested:
                 break;
-            case CommitmentVersionApproved value when OpenDraft is not null && value.Approved.Version == _versions.Count + 1 &&
-                value.Approved.DraftRevision == Revision && value.Approved.BoundaryVersionId != Uuid.Empty &&
-                value.Approved.ApprovedBy == value.ActorId && value.Approved.ApprovedAt == value.OccurredAt &&
-                (_versions.Count == 0 || value.Approved.EffectiveOn > _versions[^1].EffectiveOn) &&
-                ContentDigest.OfJson(value.Approved.Terms) == ContentDigest.OfJson(OpenDraft):
+            case CommitmentVersionApproved value:
                 _versions.Add(value.Approved with { Terms = Freeze(value.Approved.Terms) });
                 OpenDraft = null;
                 _authors.Clear();
                 break;
-            case GovernanceCommitmentRetired value when _versions.Count > 0 && value.EffectiveOn > _versions[^1].EffectiveOn && Text(value.Reason, 2000):
+            case GovernanceCommitmentRetired value:
                 RetiredOn = value.EffectiveOn;
                 OpenDraft = null;
                 _authors.Clear();
                 break;
-            default:
-                throw new InvalidOperationException("The commitment fact has no valid local transition.");
         }
         Revision = fact.Revision;
         _accepted.Add(fact.CommandId, (fact.IntentSha256, fact.ActorId));

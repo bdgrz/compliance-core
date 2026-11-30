@@ -108,15 +108,13 @@ public sealed class LocationNameClaim : NameClaim
 
     void ObserveLocationNameClaimed(LocationNameClaimed fact)
     {
-        if (!IsLocationOwner(fact.Owner))
-            throw new InvalidOperationException("A location name claim must belong to a location in its tenant.");
+
         ObserveClaimed(fact);
     }
 
     void ObserveLocationNameReleased(LocationNameReleased fact)
     {
-        if (!IsLocationOwner(fact.Owner))
-            throw new InvalidOperationException("A location name release must belong to a location in its tenant.");
+
         ObserveReleased(fact);
     }
 

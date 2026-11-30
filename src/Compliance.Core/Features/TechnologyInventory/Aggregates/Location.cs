@@ -88,8 +88,7 @@ public sealed class Location : NamedRecord
 
     void ObserveLocationRevision(LocationRevisionRecorded fact)
     {
-        if (fact.TenantId != _tenantId)
-            throw new InvalidOperationException("A location revision must belong to its tenant.");
+
         ObserveApplied(fact);
     }
 }

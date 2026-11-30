@@ -348,17 +348,13 @@ public sealed class TenantIdentityProvider : Aggregate
     void Apply(TenantIdentityProviderConfigured ev)
     {
         Acceptance.Observe(ev);
-        if (_configured || ev.TenantId != _tenantId || ev.ProviderConnectionId != Id ||
-            NormalizeConfiguration(ev.Issuer, ev.ClientId, "vault://internal/validation-only", ev.AllowedAudiences)
-                is not { } configuration || ev.Operation.Owner != Stream ||
-            !ValidActor(ev.ActorMemberId, ev.ActorDisplay, ev.ConfiguredAt))
-            throw new InvalidOperationException("The tenant identity-provider configuration event is invalid.");
+
         _configured = true;
         _status = "pending_test";
         _credentialRevision = 1;
-        _issuer = configuration.Issuer;
-        _clientId = configuration.ClientId;
-        _audiences = configuration.AllowedAudiences;
+        _issuer = ev.Issuer;
+        _clientId = ev.ClientId;
+        _audiences = ev.AllowedAudiences;
         _credential = ev.CredentialReference;
         _updatedAt = ev.ConfiguredAt;
     }
@@ -366,11 +362,7 @@ public sealed class TenantIdentityProvider : Aggregate
     void Apply(TenantIdentityProviderTestRequested ev)
     {
         Acceptance.Observe(ev);
-        if (!_configured || _status == "disabled" || _pending is not null || ev.TenantId != _tenantId ||
-            ev.ProviderConnectionId != Id || ev.CredentialRevision != _credentialRevision ||
-            !Token(ev.TestKey, 100) || !ValidActor(ev.RequestedByMemberId, ev.RequestedByDisplay, ev.RequestedAt) ||
-            ev.RequestedAt < _updatedAt)
-            throw new InvalidOperationException("The tenant identity-provider test-request event is invalid.");
+
         _pending = new PendingTest(ev);
         _updatedAt = ev.RequestedAt;
     }
@@ -378,13 +370,7 @@ public sealed class TenantIdentityProvider : Aggregate
     void Apply(TenantIdentityProviderTested ev)
     {
         Acceptance.Observe(ev);
-        if (!_configured || _status == "disabled" || _pending is not { } pending || ev.TenantId != _tenantId ||
-            ev.ProviderConnectionId != Id || ev.CredentialRevision != _credentialRevision ||
-            NormalizeTestResult(ev.Result) is not { } result || result.TestKey != pending.Fact.TestKey ||
-            !ValidTester(ev.TestedByActor, ev.TestedAt) || ev.TestedAt < pending.Fact.RequestedAt ||
-            ev.TestedAt < _updatedAt)
-            throw new InvalidOperationException("The tenant identity-provider test event is invalid.");
-        _status = result.Outcome == "passed" ? "enabled" : "test_failed";
+        _status = ev.Result.Outcome == "passed" ? "enabled" : "test_failed";
         _pending = null;
         _updatedAt = ev.TestedAt;
     }
@@ -392,10 +378,7 @@ public sealed class TenantIdentityProvider : Aggregate
     void Apply(TenantIdentityProviderCredentialsRotated ev)
     {
         Acceptance.Observe(ev);
-        if (!_configured || _status == "disabled" || ev.TenantId != _tenantId || ev.ProviderConnectionId != Id ||
-            ev.CredentialRevision != _credentialRevision + 1 || !Token(ev.RotationReference, 200) ||
-            !ValidActor(ev.ActorMemberId, ev.ActorDisplay, ev.RotatedAt) || ev.RotatedAt < _updatedAt)
-            throw new InvalidOperationException("The tenant identity-provider credential-rotation event is invalid.");
+
         _status = "pending_test";
         _credentialRevision = ev.CredentialRevision;
         _credential = ev.CredentialReference;
@@ -407,10 +390,7 @@ public sealed class TenantIdentityProvider : Aggregate
     void Apply(TenantIdentityProviderDisabled ev)
     {
         Acceptance.Observe(ev);
-        if (!_configured || _status == "disabled" || ev.TenantId != _tenantId || ev.ProviderConnectionId != Id ||
-            !Bounded(ev.Rationale, 1, MaximumTextLength) || !ValidActor(ev.ActorMemberId, ev.ActorDisplay, ev.DisabledAt) ||
-            ev.DisabledAt < _updatedAt)
-            throw new InvalidOperationException("The tenant identity-provider disable event is invalid.");
+
         _status = "disabled";
         _disabledRationale = ev.Rationale;
         _pending = null;

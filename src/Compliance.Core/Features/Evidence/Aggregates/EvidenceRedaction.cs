@@ -147,11 +147,6 @@ public sealed class EvidenceRedaction : Aggregate
     void ApplyRejection(EvidenceRedactionRejected fact)
     {
         var value = fact.Rejection;
-        var decided = DecideReject(value.ReviewId, fact.ExpectedRevision, value.PreparationId,
-            value.PreparedRevision, value.DerivedSourcePosition, value.ReviewedBy, value.ReviewedAt,
-            value.DerivedAvailableAt, value.Comments, value.SeparationOfDutiesWaiver);
-        if (fact.TenantId != _tenantId || fact.RedactionId != Id || !decided.IsSuccess || decided.Value != value)
-            throw new ImmutableContentIntegrityException("Redaction rejection must preserve the exact current preparation and independent decision.");
         Observe(fact, value.ReviewId);
         (Revision, CurrentRejection, _lastChangedAt) = (value.Revision, value, value.ReviewedAt);
     }

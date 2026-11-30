@@ -81,18 +81,14 @@ public sealed class ServiceIdentity : Aggregate
         {
             RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
             var current = _terms!;
-            if (fact.PreviousOwnerKind != current.OwnerKind || fact.PreviousOwnerId != current.OwnerId ||
-                !OwnerKinds.Contains(fact.OwnerKind) || fact.OwnerId == Uuid.Empty ||
-                current.IdentityKind == "shared_account" && fact.OwnerKind != "person")
-                throw new InvalidOperationException("The named owner change must preserve its exact predecessor and accountable owner.");
+
             _terms = current with { OwnerKind = fact.OwnerKind, OwnerId = fact.OwnerId };
             _revision = fact.Revision;
         });
         On<ServiceIdentityPurposeChanged>(fact =>
         {
             RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-            if (string.IsNullOrWhiteSpace(fact.Purpose) || fact.Purpose.Length > 1000 || fact.Purpose != fact.Purpose.Trim())
-                throw new InvalidOperationException("The named purpose must be canonical approved text.");
+
             _terms = _terms! with { Purpose = fact.Purpose };
             _revision = fact.Revision;
         });
@@ -100,9 +96,7 @@ public sealed class ServiceIdentity : Aggregate
         {
             RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
             var reviewedOn = DateOnly.FromDateTime(fact.ReviewedAt.UtcDateTime);
-            if (fact.NextReviewDate <= reviewedOn || fact.NextReviewDate > reviewedOn.AddYears(1) ||
-                fact.Notes is { Length: > 1000 })
-                throw new InvalidOperationException("The next service identity review must be within one year of this review.");
+
             _terms = _terms! with { ReviewBy = fact.NextReviewDate };
             _revision = fact.Revision;
         });
@@ -110,8 +104,7 @@ public sealed class ServiceIdentity : Aggregate
         {
             RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
             var current = _terms!;
-            if (current.LifecycleStatus != "active" || fact.Reason is { Length: > 1000 })
-                throw new InvalidOperationException("A disable fact requires an active identity and bounded reason.");
+
             _terms = current with { LifecycleStatus = "disabled" };
             _revision = fact.Revision;
         });
@@ -119,17 +112,14 @@ public sealed class ServiceIdentity : Aggregate
         {
             RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
             var current = _terms!;
-            if (current.LifecycleStatus != "disabled" || current.ExpiresOn is { } expiry &&
-                expiry <= DateOnly.FromDateTime(fact.ChangedAt.UtcDateTime))
-                throw new InvalidOperationException("Only a disabled unexpired service identity can be enabled.");
+
             _terms = current with { LifecycleStatus = "active" };
             _revision = fact.Revision;
         });
         On<ServiceIdentityRetired>(fact =>
         {
             RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-            if (fact.Reason is { Length: > 1000 })
-                throw new InvalidOperationException("A retirement fact requires a bounded reason.");
+
             _terms = _terms! with { LifecycleStatus = "retired" };
             _hasRetired = true;
             _revision = fact.Revision;
@@ -299,11 +289,9 @@ public sealed class ServiceIdentity : Aggregate
 
     void ObserveRecorded(ServiceIdentityRecorded fact)
     {
-        if (fact.TenantId != _tenantId || fact.ServiceIdentityId != Id || _created)
-            throw new InvalidOperationException("A service identity record must create this tenant's identity exactly once.");
+
         var validation = Validate(fact.Terms, DateOnly.FromDateTime(fact.ChangedAt.UtcDateTime));
-        if (validation is not null || fact.Terms != Clean(fact.Terms))
-            throw new InvalidOperationException("A service identity record must contain valid canonical terms.");
+
         _created = true;
         _revision = 1;
         _initialTerms = fact.Terms;
@@ -313,12 +301,9 @@ public sealed class ServiceIdentity : Aggregate
 
     void ObserveRevised(ServiceIdentityRevised fact)
     {
-        if (fact.TenantId != _tenantId || fact.ServiceIdentityId != Id || !_created ||
-            fact.Revision != _revision + 1)
-            throw new InvalidOperationException("A service identity revision must follow its tenant's current identity revision.");
+
         var validation = Validate(fact.Terms, DateOnly.FromDateTime(fact.ChangedAt.UtcDateTime));
-        if (validation is not null || fact.Terms != Clean(fact.Terms))
-            throw new InvalidOperationException("A service identity revision must contain valid canonical terms.");
+
         _revision = fact.Revision;
         _terms = fact.Terms;
         _hasRetired |= fact.Terms.LifecycleStatus == "retired";

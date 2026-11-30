@@ -105,15 +105,13 @@ public sealed class OperationalProcessNameClaim : NameClaim
 
     void ObserveOperationalProcessNameClaimed(OperationalProcessNameClaimed fact)
     {
-        if (!IsOperationalProcessOwner(fact.Owner))
-            throw new InvalidOperationException("An operational process name claim must belong to a process in its tenant.");
+
         ObserveClaimed(fact);
     }
 
     void ObserveOperationalProcessNameReleased(OperationalProcessNameReleased fact)
     {
-        if (!IsOperationalProcessOwner(fact.Owner))
-            throw new InvalidOperationException("An operational process name release must belong to a process in its tenant.");
+
         ObserveReleased(fact);
     }
 

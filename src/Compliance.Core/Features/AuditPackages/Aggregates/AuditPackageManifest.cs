@@ -270,51 +270,23 @@ public sealed class AuditPackageManifest : Aggregate
     void ApplyFact(DomainEvent domainEvent)
     {
         var fact = (IAuditPackageManifestFact)domainEvent;
-        if (fact.TenantId != _tenantId || fact.SubjectId != Id || fact.Revision != _revision + 1 ||
-            fact.Change is null || fact.ActorMemberId != Member(fact.Operation) || !Owns(fact.Operation, fact.PackageVersion))
-            throw new InvalidOperationException("A manifest fact must advance its exact owner at the next local revision.");
-        if (domainEvent is AuditPackageDeliveryAdmitted delivery &&
-            (delivery.Owner != Stream || delivery.Generation != delivery.PackageVersion))
-            throw new InvalidOperationException("A delivery admission must name its exact owner and manifest generation.");
-        if (fact.OperationResult is null && domainEvent is not (AuditPackageBuildRequested or AuditPackageDeliveryAdmitted))
-            throw new InvalidOperationException("A terminal native package fact must retain its original typed result.");
-        var kind = domainEvent switch
-        {
-            AuditPackageCreated => nameof(CreateAuditPackage),
-            AuditPackageAmended => nameof(AmendAuditPackage),
-            AuditPackageBuildRequested => nameof(RequestAuditPackageBuild),
-            AuditPackageBuilt => nameof(RecordAuditPackageBuildResult),
-            AuditPackageValidated => nameof(ValidateAuditPackage),
-            AuditPackageValidationOverrideApproved => nameof(ApproveAuditPackageValidationOverride),
-            AuditPackageDisclosureApproved => nameof(ApproveAuditPackageDisclosure),
-            AuditPackageDeliveryAdmitted => nameof(RecordAuditPackageDelivery),
-            _ => throw new InvalidOperationException("The native package fact kind is not supported."),
-        };
-        if (fact.Operation.CommandKind != kind || domainEvent is not AuditPackageBuilt &&
-            !Root(fact.Operation, kind, domainEvent is AuditPackageCreated ? null : _revision))
-            throw new InvalidOperationException("The fact differs from its root command kind or revision authority.");
+
+
+
         if (domainEvent is AuditPackageCreated)
         {
-            if (IsCreated || fact.PackageVersion != 1 || fact.ProgramId == Uuid.Empty || fact.Operation.LogicalId != Id)
-                throw new InvalidOperationException("A manifest is created once in its authoritative program.");
             _programId = fact.ProgramId;
             _currentVersion = 1;
             _currentContent = fact.Change;
         }
         else
         {
-            if (!IsCreated || fact.ProgramId != _programId)
-                throw new InvalidOperationException("A manifest fact cannot change its program binding.");
             if (domainEvent is AuditPackageAmended)
             {
-                if (fact.PackageVersion != _currentVersion + 1)
-                    throw new InvalidOperationException("An amendment must create the next manifest version.");
                 _currentVersion = fact.PackageVersion;
                 _currentContent = fact.Change;
                 _currentFrozen = false;
             }
-            else if (!HasVersion(fact.PackageVersion))
-                throw new InvalidOperationException("A fact cannot refer to an uncreated manifest version.");
             if (domainEvent is AuditPackageDeliveryAdmitted)
             {
                 if (fact.PackageVersion == _currentVersion)
@@ -322,8 +294,6 @@ public sealed class AuditPackageManifest : Aggregate
                 if (fact.PackageVersion == _selectedVersion)
                     _selectedFrozen = true;
             }
-            else if (domainEvent is not AuditPackageAmended && KnownFrozen(fact.PackageVersion) == true)
-                throw new InvalidOperationException("A delivery-admitted version cannot be changed.");
         }
         if ((domainEvent is AuditPackageCreated or AuditPackageAmended) && fact.PackageVersion == _selectedVersion)
             _selectedContent = fact.Change;

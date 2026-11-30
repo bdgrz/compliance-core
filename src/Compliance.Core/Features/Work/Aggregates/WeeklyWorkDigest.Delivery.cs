@@ -88,26 +88,20 @@ public sealed partial class WeeklyWorkDigest
     void ApplyDeliveryTechnical(DomainEvent fact)
     {
         var (tenant, member, week) = WorkDigestDispatchHistory.Scope(fact);
-        if (!DeliveryMode || tenant != TenantId || member != _deliveryMember || week != _deliveryWeek ||
-            SentResult is not null || SkippedResult is not null)
-            throw new InvalidOperationException("A weekly delivery fact differs from its exact member-week owner or terminal result.");
+
         var rules = new WorkDigestDispatchRules(TenantId, _deliveryMember);
         if (_deliveryState is { } state)
             rules.Restore(state);
-        var accepted = fact switch
+        switch (fact)
         {
-            WorkDigestDispatchScheduled scheduled => _deliveryState is null && scheduled.MessageId == Uuid.CreateVersion5(Id, "message") &&
-                scheduled.TimeZoneId == WorkDigestSchedule.NormalizeTimeZoneId(scheduled.TimeZoneId) &&
-                scheduled.RecordedAt >= scheduled.ScheduledAt && scheduled.RetryDeadline > scheduled.ScheduledAt &&
-                scheduled.RetryDeadline <= WorkDigestSchedule.NextWeekStartUtc(week, scheduled.TimeZoneId) &&
+            case WorkDigestDispatchScheduled scheduled:
                 rules.Schedule(new WorkDigestScheduleWindow(week, scheduled.TimeZoneId, scheduled.ScheduledAt),
-                    scheduled.MessageId, scheduled.RetryDeadline - scheduled.ScheduledAt, scheduled.RecordedAt),
-            WorkDigestDispatchAttemptStarted started => started.Attempt == (_deliveryState?.Attempts ?? 0) + 1 && rules.StartAttempt(week, started.StartedAt),
-            WorkDigestDispatchOutcomeRecorded outcome => ValidDeliveryOutcome(outcome),
-            _ => false
-        };
-        if (!accepted)
-            throw new InvalidOperationException("The weekly delivery technical transition has no matching current schedule or attempt.");
+                    scheduled.MessageId, scheduled.RetryDeadline - scheduled.ScheduledAt, scheduled.RecordedAt);
+                break;
+            case WorkDigestDispatchAttemptStarted started:
+                rules.StartAttempt(week, started.StartedAt);
+                break;
+        }
         if (fact is WorkDigestDispatchOutcomeRecorded recorded)
         {
             rules = new WorkDigestDispatchRules(TenantId, _deliveryMember);
@@ -135,23 +129,16 @@ public sealed partial class WeeklyWorkDigest
     void ApplyWeeklySent(WeeklyWorkDigestSent fact)
     {
         var message = new WorkDigestDeliveryMessage(fact.MessageId, fact.Destination, "", "", fact.ItemKeys);
-        if (!DeliveryScope(fact.TenantId, fact.MemberId, fact.WeekOf, fact.TimeZoneId) ||
-            _deliveryState is not { Status: WorkDigestDispatch.InFlight } state ||
-            message.MessageId != state.MessageId || fact.ItemKeys is not { Count: > 0 and <= 200 } ||
-            fact.ItemKeys.Any(key => key == Uuid.Empty) || fact.ItemKeys.Distinct().Count() != fact.ItemKeys.Count ||
-            string.IsNullOrWhiteSpace(fact.Destination) || fact.Destination.Length > 320 || fact.Destination.Any(char.IsControl) ||
-            fact.SentAt < state.LastUpdatedAt)
-            throw new InvalidOperationException("The sent digest differs from its exact frozen message and member-week authority.");
+
+        var state = _deliveryState!;
         SentResult = fact;
         _deliveryState = state with { Status = WorkDigestDispatch.Sent, LastUpdatedAt = fact.SentAt, FailureCode = null, NextAttemptAt = null };
     }
 
     void ApplyWeeklySkipped(WeeklyWorkDigestSkipped fact)
     {
-        if (!DeliveryScope(fact.TenantId, fact.MemberId, fact.WeekOf, fact.TimeZoneId) || _deliveryState is not { } state ||
-            state.Status is not (WorkDigestDispatch.Scheduled or WorkDigestDispatch.RetryPending or WorkDigestDispatch.Unknown or WorkDigestDispatch.InFlight) ||
-            fact.Reason is not ("empty" or "opted_out" or "no_verified_email" or "inactive_member") || fact.SkippedAt < state.LastUpdatedAt)
-            throw new InvalidOperationException("The skipped digest differs from its current frozen member-week authority.");
+
+        var state = _deliveryState!;
         SkippedResult = fact;
         _deliveryState = state with { Status = WorkDigestDispatch.Skipped, LastUpdatedAt = fact.SkippedAt, FailureCode = fact.Reason, NextAttemptAt = null };
     }

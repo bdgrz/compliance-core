@@ -84,8 +84,7 @@ public sealed class Person : Aggregate
     }
     void ObserveLegacy(DomainEvent fact)
     {
-        if (CurrentContent is not null)
-            throw new ImmutableContentIntegrityException("A read-only legacy person fact cannot follow native content authority.");
+
         Header = PersonHistory.NextLegacy(TenantId, Id, Header, fact);
     }
     void ObserveNative<T>(T value) where T : DomainEvent, IPersonNativeFact

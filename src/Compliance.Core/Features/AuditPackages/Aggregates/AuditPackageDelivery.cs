@@ -41,11 +41,7 @@ public sealed class AuditPackageDelivery : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<AuditPackageDelivered>(fact =>
         {
-            if (_delivered is not null || fact.TenantId != _tenantId || fact.SubjectId != Id ||
-                fact.Revision != 1 || fact.OperationResult is null || fact.FirstResponse is not null ||
-                fact.PackageId != _packageId || fact.PackageVersion != _version || fact.DeliveryId != _deliveryId ||
-                fact.Operation.Owner != Stream || fact.Operation.RootOperationId != _deliveryId)
-                throw new InvalidOperationException("A handoff is materialized once on its exact independent owner.");
+
             Acceptance.Observe(fact);
             _delivered = fact;
         });

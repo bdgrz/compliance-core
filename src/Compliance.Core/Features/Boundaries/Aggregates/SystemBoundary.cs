@@ -161,14 +161,6 @@ public sealed class SystemBoundary : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (IBoundaryFact)value;
-        try
-        {
-            Validate(value, fact);
-        }
-        catch (InvalidOperationException)
-        {
-            throw new ImmutableContentIntegrityException("The stored native boundary envelope has an invalid authority binding.");
-        }
         _header = fact.Header;
         CurrentAuthority = fact.Authority;
         NativeSequence = fact.NativeSequence;

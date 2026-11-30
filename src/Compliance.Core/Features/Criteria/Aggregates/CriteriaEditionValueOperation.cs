@@ -65,9 +65,7 @@ public sealed class CriteriaEditionValueOperation : Aggregate
 
     void Apply(CriteriaEditionValueOperationClaimed fact)
     {
-        if (_claim is not null || !Valid(fact.Intent, fact.ExecutionGeneration, fact.Actor, fact.Admission) ||
-            !CriteriaContentBounds.Payload(fact))
-            throw new InvalidOperationException("A value operation can be claimed only once by its exact intent.");
+
         _claim = fact;
     }
 

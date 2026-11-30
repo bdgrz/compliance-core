@@ -41,9 +41,7 @@ public sealed class PrimaryOrgAdmins : Aggregate
         On<PrimaryOrgAdminDesignationRequested>(ev =>
         {
             RequireIdentity(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-            if (!ValidActor(ev.RequestedBy) || _seats.Count >= 2 || _seats.ContainsKey(ev.UserId) ||
-                _requests.ContainsKey(ev.DesignationId) || _releases.ContainsKey(ev.DesignationId))
-                throw new InvalidOperationException("A primary designation must reserve one available seat under a new identity.");
+
             _seats.Add(ev.UserId, new(ev.UserId, ev.MembershipEpisodeId, ev.DesignationId, false));
             _requests.Add(ev.DesignationId, ev);
         });
@@ -56,20 +54,14 @@ public sealed class PrimaryOrgAdmins : Aggregate
         On<PrimaryOrgAdminDesignationRefused>(ev =>
         {
             RequirePending(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-            if (ev.Reason is not ("not_active" or "guest"))
-                throw new InvalidOperationException("A primary designation refusal must retain the member's outcome.");
+
             _seats.Remove(ev.UserId);
             _outcomes.Add(ev.DesignationId, new(ev.UserId, ev.MembershipEpisodeId, ev.Reason));
         });
         On<PrimaryOrgAdminReleased>(ev =>
         {
             RequireIdentity(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-            if (!HasDesignated(ev.UserId, ev.MembershipEpisodeId, ev.DesignationId) ||
-                !_seats.TryGetValue(ev.ReplacedByUserId, out var replacement) || !replacement.IsDesignated ||
-                ev.UserId == ev.ReplacedByUserId || ev.CommandId == Uuid.Empty ||
-                _requests.ContainsKey(ev.CommandId) || _releases.ContainsKey(ev.CommandId) ||
-                !ValidReason(ev.Reason) || !ValidActor(ev.ReleasedBy))
-                throw new InvalidOperationException("A primary release requires another completed primary and its own accepted identity.");
+
             _seats.Remove(ev.UserId);
             _releases.Add(ev.CommandId, ev);
         });

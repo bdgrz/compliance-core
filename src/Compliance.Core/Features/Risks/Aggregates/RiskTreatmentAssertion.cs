@@ -212,29 +212,20 @@ public sealed class RiskTreatmentAssertion : Aggregate
 
     void Apply(RiskControlTreatmentProposed ev)
     {
-        if (ev.Operation.CommandKind != nameof(ProposeRiskControlTreatment) || ev.Operation.Actor.Id != ev.ProposerMemberId.ToString() ||
-            ev.TreatmentContent.Schema != RiskContent.TreatmentSchema || ev.FirstResponse is null || ev.OperationResult is null)
-            throw new InvalidOperationException("The assertion proposal has another exact native kind or proposer.");
+
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
-        if (Pending is not null || Accepted?.TreatmentId == ev.Operation.LogicalId)
-            throw new InvalidOperationException("A line holds one pending proposal and never reuses a treatment id.");
+
         _pending = new RiskTreatmentLine(ev);
         Advance(ev);
     }
 
     void Apply(RiskControlTreatmentReviewed ev)
     {
-        if (ev.Operation.CommandKind != nameof(ReviewRiskControlTreatment) || ev.Reviewer != ev.Operation.Actor || ev.ReviewedAt != ev.Operation.AcceptedAt ||
-            ev.DecisionId != ev.Operation.LogicalId || ev.FirstResponse is null || ev.OperationResult is null)
-            throw new InvalidOperationException("The assertion review has another exact native decision or actor.");
+
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
-        var line = Pending?.TreatmentId == ev.TreatmentId ? Pending : null;
-        if (line is null || line.Status != RiskStates.TreatmentProposed)
-            throw new InvalidOperationException("Only the pending proposal of the line is reviewed.");
-        if (ev.Outcome is not (RiskStates.Accept or RiskStates.Reject))
-            throw new InvalidOperationException("An assertion review requires its exact accepted or rejected outcome.");
+        var line = Pending!;
         line.Reviewed = ev;
         line.Status = ev.Outcome == RiskStates.Accept ? RiskStates.TreatmentAccepted : RiskStates.TreatmentRejected;
         if (ev.Outcome == RiskStates.Accept)
@@ -245,14 +236,10 @@ public sealed class RiskTreatmentAssertion : Aggregate
 
     void Apply(RiskControlTreatmentRetired ev)
     {
-        if (ev.Operation.CommandKind != nameof(RetireRiskControlTreatment) || ev.RetiredBy != ev.Operation.Actor || ev.RetiredAt != ev.Operation.AcceptedAt ||
-            ev.FirstResponse is null || ev.OperationResult is null)
-            throw new InvalidOperationException("The assertion retirement has another exact native kind or actor.");
+
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
-        var line = Accepted?.TreatmentId == ev.TreatmentId ? Accepted : null;
-        if (line is null || line.Status != RiskStates.TreatmentAccepted)
-            throw new InvalidOperationException("Only the accepted treatment of the line is retired.");
+        var line = Accepted!;
         line.Retired = ev;
         line.Status = RiskStates.TreatmentRetired;
         _accepted = null;

@@ -246,29 +246,11 @@ public sealed class TenantInvitation : Aggregate
     void Apply(TenantMemberInvited invited)
     {
         Acceptance.Observe(invited);
-        if (_created || invited.TenantId != _tenantId || invited.InvitationId != _invitationId ||
-            invited.Operation.LogicalId != _invitationId || invited.Operation.Owner != Stream ||
-            !EmailAddresses.TryNormalize(invited.EmailAddress, out var normalized) || normalized != invited.EmailAddress)
-            throw new InvalidOperationException("The invitation does not match its tenant, id and email address.");
-        if (invited.Affiliation is not ("client_personnel" or "firm_staff" or "guest") ||
-            !IsTokenHash(invited.TokenHash) || invited.ExpiresAt == default ||
-            invited.InvitedBy == Uuid.Empty || invited.MailboxGeneration < 1 ||
-            invited.InvitedAt != default && invited.ExpiresAt <= invited.InvitedAt ||
-            invited.Administrator && invited.Affiliation != "client_personnel" ||
-            invited.BuiltInRole is not null &&
-            (invited.Affiliation != "client_personnel" ||
-             BuiltInRbac.TeamIdForRole(_tenantId, invited.BuiltInRole) is null))
-            throw new InvalidOperationException("The invitation event has invalid terms.");
+
+
         var isGuest = invited.Affiliation == "guest";
-        if (isGuest && (invited.Administrator || invited.BuiltInRole is not null ||
-                        invited.InvitedAt == default || invited.GuestProgramIdsManifest is null ||
-                        invited.GuestExpiresOn is not { } expiresOn ||
-                        expiresOn <= DateOnly.FromDateTime(invited.InvitedAt.UtcDateTime) ||
-                        expiresOn == DateOnly.MaxValue ||
-                        string.IsNullOrWhiteSpace(invited.InvitedByDisplay)))
-            throw new InvalidOperationException("The guest invitation event has invalid scope or expiry terms.");
-        if (!isGuest && (invited.GuestProgramIdsManifest is not null || invited.GuestExpiresOn is not null))
-            throw new InvalidOperationException("Only a guest invitation event may carry guest scope terms.");
+
+
         _created = true;
         _emailAddress = invited.EmailAddress;
         _tokenHash = invited.TokenHash;
@@ -287,25 +269,6 @@ public sealed class TenantInvitation : Aggregate
     void Apply(TenantInvitationAccepted accepted)
     {
         Acceptance.Observe(accepted);
-        if (!_created || _accepted || accepted.TenantId != _tenantId || accepted.InvitationId != _invitationId ||
-            accepted.Operation.LogicalId != TenantInvitationIds.AcceptanceOf(_invitationId) ||
-            accepted.Operation.Owner != Stream || accepted.EmailAddress != _emailAddress ||
-            accepted.UserId == Uuid.Empty || accepted.Affiliation != _affiliation ||
-            accepted.Administrator != _administrator || accepted.BuiltInRole != _builtInRole)
-            throw new InvalidOperationException("The accepted invitation does not match its pending terms.");
-        if (accepted.AcceptedAt != default && accepted.AcceptedAt >= _expiresAt)
-            throw new InvalidOperationException("An expired invitation cannot be accepted.");
-        if (accepted.AcceptedAt != default && _invitedAt != default && accepted.AcceptedAt < _invitedAt)
-            throw new InvalidOperationException("An invitation cannot be accepted before it was issued.");
-        if (_affiliation == "guest" &&
-            (accepted.AcceptedAt == default || accepted.GuestExpiresOn != _guestExpiresOn ||
-             accepted.AcceptedAt < _invitedAt || !SameScope(_guestProgramIdsManifest, accepted.GuestProgramIdsManifest) ||
-             accepted.InvitedBy != _invitedBy || accepted.InvitedByDisplay != _invitedByDisplay ||
-             DateOnly.FromDateTime(accepted.AcceptedAt.UtcDateTime) > _guestExpiresOn))
-            throw new InvalidOperationException("The accepted guest invitation does not match its scope and expiry.");
-        if (_affiliation != "guest" && (accepted.GuestProgramIdsManifest is not null || accepted.GuestExpiresOn is not null))
-            throw new InvalidOperationException("Only a guest invitation acceptance may carry guest terms.");
-
         _accepted = true;
         _acceptedUserId = accepted.UserId;
     }

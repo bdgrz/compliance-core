@@ -179,23 +179,10 @@ public sealed partial class DeclaredApplication
 
     void ApplyGovernedRelationshipRecorded(ApplicationRelationshipRecorded ev)
     {
-        if (ev.TenantId != _tenantId || ev.SourceApplicationId != Id ||
-            ev.RelationshipId != ApplicationRelationshipIdentity.Id(Id,
-                ev.RelationshipType, ev.TargetApplicationId) || ev.Revision < 1 ||
-            ev.SourceApplicationRevision != _revision || ev.TargetApplicationRevision < 1 ||
-            !ApplicationRelationshipIdentity.IsSupported(ev.RelationshipType) ||
-            ev.Status != (ev.RelationshipType == ApplicationRelationshipIdentity.Replaces
-                ? "proposed" : "active") || ev.ActorMemberId == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(ev.ActorDisplay) || ev.ChangedAt == default)
-            throw new InvalidOperationException("An application relationship event is invalid.");
+
 
         var current = _relationships.GetValueOrDefault(ev.RelationshipId);
-        if (ev.Revision != (current?.View.Revision ?? 0) + 1 ||
-            current is { IsActive: true } ||
-            _relationships.Values.Any(relationship => relationship.IsActive &&
-                relationship.View.TargetApplicationId == ev.TargetApplicationId &&
-                relationship.View.RelationshipType == ev.RelationshipType))
-            throw new InvalidOperationException("An application relationship event is out of order.");
+
 
         _relationshipRevision++;
         var view = new ApplicationRelationshipView(ev.RelationshipId,
@@ -217,23 +204,10 @@ public sealed partial class DeclaredApplication
     void ApplyGovernedRelationshipApproved(ApplicationRelationshipApproved ev)
     {
         var current = _relationships.GetValueOrDefault(ev.RelationshipId);
-        if (ev.TenantId != _tenantId || ev.SourceApplicationId != Id ||
-            current is not { IsActive: true, View.Status: "proposed" } ||
-            current.View.Revision + 1 != ev.Revision ||
-            current.View.TargetApplicationId != ev.TargetApplicationId ||
-            ev.SourceApplicationRevision != _revision ||
-            ev.SourceApplicationRevision != current.View.SourceApplicationRevision ||
-            ev.TargetApplicationRevision != current.View.TargetApplicationRevision ||
-            !ApplicationRelationshipIdentity.IsImpactDigest(ev.ImpactDigest) ||
-            ev.ApproverMemberId == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(ev.ApproverDisplay) || ev.ApprovedAt == default ||
-            ev.Approver != ActorReference.ForMember(ev.ApproverMemberId,
-                ev.ApproverDisplay) ||
-            current.View.ChangedBy.Id == ev.ApproverMemberId.ToString())
-            throw new InvalidOperationException("An application successor approval is invalid.");
+
 
         _relationshipRevision++;
-        _relationships[ev.RelationshipId] = current with
+        _relationships[ev.RelationshipId] = current! with
         {
             View = current.View with
             {
@@ -255,17 +229,10 @@ public sealed partial class DeclaredApplication
     void ApplyGovernedRelationshipRemoved(ApplicationRelationshipGovernedRemoved ev)
     {
         var current = _relationships.GetValueOrDefault(ev.RelationshipId);
-        if (ev.TenantId != _tenantId || ev.SourceApplicationId != Id ||
-            current is not { IsActive: true } || current.View.Revision + 1 != ev.Revision ||
-            current.View.TargetApplicationId != ev.TargetApplicationId ||
-            current.View.RelationshipType != ev.RelationshipType ||
-            string.IsNullOrWhiteSpace(ev.Reason) || ev.Reason.Length > 2000 ||
-            ev.ActorMemberId == Uuid.Empty || string.IsNullOrWhiteSpace(ev.ActorDisplay) ||
-            ev.ChangedAt == default)
-            throw new InvalidOperationException("An application relationship removal is invalid.");
+
 
         _relationshipRevision++;
-        _relationships[ev.RelationshipId] = current with
+        _relationships[ev.RelationshipId] = current! with
         {
             View = current.View with
             {

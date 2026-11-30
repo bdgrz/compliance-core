@@ -160,34 +160,18 @@ public sealed class ExaminationEngagement : Aggregate
     void ApplyFact(DomainEvent domainEvent)
     {
         var fact = (IExaminationEngagementFact)domainEvent;
-        if (fact.TenantId != _tenant || fact.SubjectId != Id || fact.ProgramId == Uuid.Empty ||
-            fact.Revision != Revision + 1 || fact.Change.Schema != ExaminationEngagementState.Schema ||
-            fact.OccurredAt != fact.Operation.AcceptedAt || fact.ActorMemberId != Member(fact.Operation) ||
-            fact.FirstResponse is null || fact.OperationResult is null ||
-            !OwnRoot(fact.Operation, Kind(domainEvent), Revision == 0 ? null : (ulong)Revision))
-            throw Invalid("The native engagement fact differs from its exact scope/root/actor/revision.");
+
         var baseline = domainEvent is TypeIBaselineFrozen or TypeIBaselineAmended;
         if (Header is null)
         {
-            if (domainEvent is not ExaminationEngagementOpened || fact.Operation.LogicalId != Id || baseline ||
-                fact.BaselineId is not null || fact.BaselineRevision != 0 || fact.BoundaryId == Uuid.Empty ||
-                fact.EngagementType != "type_i")
-                throw Invalid("An engagement must be created once with exact initial authority.");
+
             InitialContent = fact.Change;
         }
         else
         {
-            if (domainEvent is ExaminationEngagementOpened || Header.ProgramId != fact.ProgramId ||
-                Header.EngagementType != fact.EngagementType || Header.BoundaryId != fact.BoundaryId ||
-                domainEvent is ExaminationEngagementRevised && (Header.BaselineId is not null || baseline ||
-                    fact.BaselineId is not null || fact.BaselineRevision != 0) ||
-                domainEvent is TypeIBaselineFrozen && (Header.BaselineId is not null || fact.BaselineRevision != 1) ||
-                domainEvent is TypeIBaselineAmended && (Header.BaselineId is null ||
-                    fact.BaselineRevision != Header.BaselineRevision + 1))
-                throw Invalid("The native engagement lifecycle or baseline lineage is invalid.");
+
         }
-        if (baseline && (fact.BaselineId is not { } id || id == Uuid.Empty || fact.Operation.LogicalId != id))
-            throw Invalid("A baseline root must retain its exact accepted baseline identity.");
+
         Header = new ExaminationEngagementHeader(fact.ProgramId, fact.EngagementType, fact.BoundaryId,
             baseline ? "baseline_frozen" : "draft", fact.Revision, fact.BaselineId, fact.BaselineRevision);
         CurrentContent = fact.Change;

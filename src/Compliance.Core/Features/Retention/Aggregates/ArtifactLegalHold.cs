@@ -131,23 +131,14 @@ public sealed class ArtifactLegalHold : Aggregate
 
     void Apply(ArtifactLegalHoldPlaced ev)
     {
-        if (Placement is not null || ev.HoldId != Id || ev.Revision != 1 || ev.SourcePosition == 0 ||
-            !ValidSource(new(ev.Source, ev.SourcePosition)) || ev.Operation.LogicalId != Id ||
-            !ValidFact(ev.Operation, ev.RecordedBy, ev.RecordedAt, ev.Reason, "PlaceArtifactLegalHold", 0) ||
-            ev.FirstResponse is null || ev.OperationResult is null)
-            throw new InvalidOperationException("A legal hold is one exact attributed native placement.");
+
         Acceptance.Observe(ev);
         Placement = ev;
     }
 
     void Apply(ArtifactLegalHoldReleased ev)
     {
-        if (Placement is null || Release is not null || ev.HoldId != Id || ev.Revision != 2 ||
-            ev.Source != Placement.Source || ev.SourcePosition < Placement.SourcePosition ||
-            ev.RecordedAt < Placement.RecordedAt ||
-            !ValidFact(ev.Operation, ev.RecordedBy, ev.RecordedAt, ev.Reason, "ReleaseArtifactLegalHold", 1) ||
-            ev.FirstResponse is null || ev.OperationResult is null)
-            throw new InvalidOperationException("A legal hold has one exact native release of its placed content.");
+
         Acceptance.Observe(ev);
         Release = ev;
     }

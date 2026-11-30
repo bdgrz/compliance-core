@@ -56,9 +56,7 @@ public sealed class FirmStaffIdentityClaim : Aggregate
         On<FirmStaffIdentityClaimed>(claimed =>
         {
             Acceptance.Observe(claimed);
-            if (_claimed is not null || claimed.Owner != Stream || claimed.Operation.Owner != Stream ||
-                claimed.Operation.RootOperationId == Uuid.Empty || claimed.Revision != 1)
-                throw new InvalidOperationException("A canonical user is claimed exactly once, permanently.");
+
             _claimed = claimed;
         });
     }

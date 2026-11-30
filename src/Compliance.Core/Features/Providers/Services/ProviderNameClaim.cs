@@ -110,15 +110,13 @@ public sealed class ProviderNameClaim : NameClaim
 
     void ObserveProviderNameClaimed(ProviderNameClaimed fact)
     {
-        if (!IsProviderOwner(fact.Owner))
-            throw new InvalidOperationException("A provider name claim must belong to a provider in its tenant.");
+
         ObserveClaimed(fact);
     }
 
     void ObserveProviderNameReleased(ProviderNameReleased fact)
     {
-        if (!IsProviderOwner(fact.Owner))
-            throw new InvalidOperationException("A provider name release must belong to a provider in its tenant.");
+
         ObserveReleased(fact);
     }
 

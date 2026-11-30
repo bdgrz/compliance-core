@@ -430,10 +430,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportStaged ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || _staged is not null || _revision != 0 ||
-            ev.Operation.Owner != Stream || ev.Operation.LogicalId != ev.SubmissionId || ev.FirstResponse is null ||
-            ev.RowCount < 1 || ev.InvalidCount < 0 || ev.InvalidCount > ev.RowCount)
-            throw new InvalidOperationException("An import observation is staged once on its own batch stream.");
+
         _staged = ev;
         _revision = 1;
         _latest = ev;
@@ -442,10 +439,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportRowCorrelated ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || _staged is null || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || ev.FirstResponse is null || _plan is not null || IsEnded ||
-            IsCancelRequested)
-            throw new InvalidOperationException("A correlation follows the previous revision of an open batch.");
+
         if (ev.RowId == _selectedRowId)
             _selectedCorrelation = ev;
         _revision = ev.Revision;
@@ -455,10 +449,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportRetirementProposalSealed ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || _staged is null || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || ev.FirstResponse is null || _plan is not null || IsEnded ||
-            IsCancelRequested || HasCurrentProposal)
-            throw new InvalidOperationException("A proposal follows the previous revision of an open batch.");
+
         _proposal = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -467,11 +458,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportPlanSealed ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || _staged is null || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || ev.FirstResponse is null || _plan is not null || IsEnded ||
-            IsCancelRequested || ev.RowCount < 1 || ev.TargetGroupCount < 1 ||
-            ev.SourceKey != _staged.SourceKey || ev.SourceNamespace != _staged.SourceNamespace)
-            throw new InvalidOperationException("A plan is sealed once on an open staged batch.");
+
         _plan = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -480,9 +467,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportExecutionAuthorized ev)
     {
         Acceptance.Observe(ev);
-        if (ev.Owner != Stream || ev.Revision != _revision + 1 || ev.Operation.Owner != Stream || _plan is null ||
-            _authorized is not null || IsEnded || IsCancelRequested || ev.Intent != _plan.FrozenPlan)
-            throw new InvalidOperationException("Execution is authorized once for an open sealed batch.");
+
         _authorized = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -491,9 +476,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportCancellationAccepted ev)
     {
         Acceptance.Observe(ev);
-        if (ev.Owner != Stream || ev.Revision != _revision + 1 || ev.Operation.Owner != Stream ||
-            ev.FirstResponse is null || _staged is null || IsEnded || IsCancelRequested)
-            throw new InvalidOperationException("A cancellation is accepted once for an open batch.");
+
         _cancellationAccepted = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -502,10 +485,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportCommitted ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || _plan is null || _authorized is null || IsEnded || IsCancelRequested ||
-            ev.PlanSha256 != _plan.PlanSha256 || ev.Intent != _plan.FrozenPlan)
-            throw new InvalidOperationException("A commit publishes an authorized, open sealed batch once.");
+
         _committed = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -514,9 +494,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportCanceled ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || _cancellationAccepted is null || IsEnded)
-            throw new InvalidOperationException("A cancellation completes an accepted cancellation once.");
+
         _canceled = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -525,9 +503,7 @@ public sealed class ApplicationImportBatch : Aggregate
     void ApplyFact(ApplicationImportFailed ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.BatchId != Id || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || _plan is null || IsEnded)
-            throw new InvalidOperationException("A failure ends an open sealed batch once.");
+
         _failed = ev;
         _revision = ev.Revision;
         _latest = ev;

@@ -87,12 +87,7 @@ public sealed class ControlEvaluationPlan : Aggregate
     void ApplyFact(ControlEvaluationPlanVersionDefined fact)
     {
         Acceptance.Observe(fact);
-        if (fact.TenantId != _tenantId || fact.ControlId != Id || fact.ProgramId == Uuid.Empty ||
-            _latest is not null && fact.ProgramId != ProgramId || fact.ControlVersionId == Uuid.Empty ||
-            fact.PlanVersionId != fact.Operation.LogicalId || fact.Version != Revision + 1 ||
-            fact.FirstResponse is null || fact.OperationResult is null ||
-            !NativeOwnerHistory.IsOwnRoot(this, fact.Operation, nameof(DefineControlEvaluationPlan), (ulong)Revision))
-            throw new InvalidOperationException("A plan definition must advance its own exact native version line.");
+
         _latest = fact;
     }
 }

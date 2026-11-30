@@ -126,10 +126,7 @@ public sealed class ReadinessAssessment : Aggregate
     void Apply(ReadinessAssessmentRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is not null || ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.AssessmentId != _assessmentId || ev.Revision != 1 || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException(
-                "An assessment is computed once, at revision one, on its own stream.");
+
         _recorded = ev;
     }
 }

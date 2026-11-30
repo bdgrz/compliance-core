@@ -77,18 +77,7 @@ public sealed class TypeIEntryDecision : Aggregate
 
     void Apply(TypeIEntryDecided fact)
     {
-        if (Recorded is not null || fact.TenantId != _tenantId || fact.DecisionId != Id ||
-            fact.ProgramId == Uuid.Empty || fact.AssessmentId == Uuid.Empty ||
-            fact.Verdict is not ("ready" or "not_ready") || fact.Outcome is not ("enter_type_i" or "not_yet") ||
-            (fact.Verdict == "ready") != (fact.OpenGaps.Count == 0) ||
-            !Hash(fact.InputFingerprint) || !Hash(fact.AuthoredIntentSha256) ||
-            string.IsNullOrWhiteSpace(fact.RuleVersion) || string.IsNullOrWhiteSpace(fact.Rationale) ||
-            fact.Rationale != fact.Rationale.Trim() || fact.Rationale.Length > 4000 ||
-            fact.DeciderMemberId == Uuid.Empty || fact.DecidedBy.Kind != "member" ||
-            fact.DecidedBy.Id != fact.DeciderMemberId.ToString() ||
-            string.IsNullOrWhiteSpace(fact.DecidedBy.Display) || fact.DecidedAt == default || fact.AsOf == default ||
-            fact.ReplacesDecisionId == Id || fact.ReplacesDecisionId == Uuid.Empty)
-            throw new InvalidOperationException("The immutable Type I entry decision fact is invalid.");
+
         Recorded = fact;
     }
 

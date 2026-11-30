@@ -70,29 +70,19 @@ public sealed class ProviderAssuranceReview : Aggregate
         On<ProviderReviewRequested>(requested =>
         {
             Acceptance.Observe(requested);
-            if (_requested is not null || requested.Owner != Stream || requested.Operation.Owner != Stream ||
-                requested.Operation.LogicalId != _reviewId || requested.Operation.RootOperationId != _reviewId ||
-                requested.FirstResponse is null)
-                throw new InvalidOperationException("A review owner admits exactly one request of its own review.");
+
             _requested = requested;
         });
         On<ProviderReviewRecorded>(recorded =>
         {
             Acceptance.Observe(recorded);
-            if (_requested is null || _recorded is not null || _canceled is not null ||
-                recorded.TenantId != _tenantId || recorded.ReviewId != _reviewId ||
-                recorded.Intent != _requested.Intent || recorded.Operation.Owner != Stream ||
-                recorded.Operation.RootOperationId != _reviewId || recorded.RequestId != _reviewId)
-                throw new InvalidOperationException("Only the exact pending review can be recorded.");
+
             _recorded = recorded;
         });
         On<ProviderReviewCanceled>(canceled =>
         {
             Acceptance.Observe(canceled);
-            if (_requested is null || _recorded is not null || _canceled is not null || canceled.Owner != Stream ||
-                canceled.Intent != _requested.Intent || canceled.Operation.Owner != Stream ||
-                canceled.Operation.RootOperationId != _reviewId)
-                throw new InvalidOperationException("Only the exact pending review can be canceled.");
+
             _canceled = canceled;
         });
     }

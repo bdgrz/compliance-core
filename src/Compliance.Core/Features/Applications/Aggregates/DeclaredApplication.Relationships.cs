@@ -186,15 +186,7 @@ public sealed partial class DeclaredApplication
     {
         On<ApplicationRelationshipAdded>(ev =>
         {
-            if (!_created || _retired || ev.TenantId != _tenantId || ev.ApplicationId != Id ||
-                ev.RelationshipId == Uuid.Empty || ev.TargetApplicationId == Uuid.Empty ||
-                ev.TargetApplicationId == Id || ev.RelationshipType is not "depends_on" and not "replaces" ||
-                ev.RelationshipRevision != _relationshipRevision + 1 ||
-                _relationships.ContainsKey(ev.RelationshipId) ||
-                _relationships.Values.Any(relationship => relationship.IsActive &&
-                    relationship.View.TargetApplicationId == ev.TargetApplicationId &&
-                    relationship.View.RelationshipType == ev.RelationshipType))
-                throw new InvalidOperationException("The application relationship event is invalid.");
+
             _relationshipRevision = ev.RelationshipRevision;
             _relationships.Add(ev.RelationshipId, new ApplicationRelationshipState(
                 new ApplicationRelationshipView(ev.RelationshipId, ev.TargetApplicationId,
@@ -210,12 +202,7 @@ public sealed partial class DeclaredApplication
         });
         On<ApplicationRelationshipRemoved>(ev =>
         {
-            if (!_created || _retired || ev.TenantId != _tenantId || ev.ApplicationId != Id ||
-                ev.RelationshipRevision != _relationshipRevision + 1 ||
-                !_relationships.TryGetValue(ev.RelationshipId, out var state) ||
-                !state.IsActive || state.View.TargetApplicationId != ev.TargetApplicationId ||
-                state.View.RelationshipType != ev.RelationshipType)
-                throw new InvalidOperationException("The application relationship removal event is invalid.");
+            var state = _relationships[ev.RelationshipId];
             _relationshipRevision = ev.RelationshipRevision;
             _relationships[ev.RelationshipId] = state with
             {

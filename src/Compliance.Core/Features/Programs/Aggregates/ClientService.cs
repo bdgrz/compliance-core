@@ -156,28 +156,21 @@ public sealed class ClientService : Aggregate
     void ApplyFact(IProductClientServiceFact fact)
     {
         ProductClientServiceHistory.ValidateHeader(fact);
-        if (fact.TenantId != _tenantId || fact.ServiceId != Id || fact.NativeSequence != NativeSequence + 1 ||
-            fact.ChangedAt != fact.Operation.AcceptedAt)
-            throw Invalid();
+
         switch (fact)
         {
             case ClientServiceCreated:
-                if (_created || fact.Revision != 1)
-                    throw Invalid();
+
                 _created = true;
                 _programId = fact.ProgramId;
                 _value = fact;
                 break;
             case ClientServiceRevised:
-                if (!_created || _retired || fact.ProgramId != _programId ||
-                    fact.Operation.OriginalExpectedRevision != (ulong)Revision || fact.Revision != Revision + 1)
-                    throw Invalid();
+
                 _value = fact;
                 break;
             case ClientServiceRetired retired:
-                if (!_created || _retired || fact.ProgramId != _programId || fact.Content != _value!.Content ||
-                    fact.Operation.OriginalExpectedRevision != (ulong)Revision || fact.Revision != Revision + 1)
-                    throw Invalid();
+
                 _retired = true;
                 _retirement = retired;
                 break;

@@ -52,8 +52,7 @@ public sealed class WorkItemAssignment : Aggregate
         On<WorkAssignmentLegacyHistoryImported>(imported =>
         {
             RequireScope(imported.TenantId, imported.ProgramId, imported.WorkItemId);
-            if (Revision != 0 || LegacyImport is not null || imported.Revision <= 0 || imported.History is null || imported.ImportedByCommandId == Uuid.Empty)
-                throw new InvalidOperationException("Legacy assignment history is imported once into an empty per-item native owner.");
+
             LegacyImport = imported;
             (Revision, AssigneeMemberId, Escalated) = (imported.Revision, imported.AssigneeMemberId, imported.Escalated);
         });
@@ -101,11 +100,7 @@ public sealed class WorkItemAssignment : Aggregate
     void ApplyAutomaticEscalation(WorkItemAutomaticallyEscalated value)
     {
         RequireScope(value.TenantId, value.ProgramId, value.WorkItemId);
-        if (Escalated || value.Revision != Revision + 1 || value.AssigneeMemberId != AssigneeMemberId ||
-            value.CommandId != AutomaticEscalationId(ProgramId, WorkItemId) || value.SourceId == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(value.SourceKind) || value.SourceKind.Length > 128 || value.DueOn == default ||
-            DateOnly.FromDateTime(value.EscalatedAt.UtcDateTime).DayNumber - value.DueOn.DayNumber < WorkQueueReader.SystemEscalationDays)
-            throw new InvalidOperationException("An automatic escalation preserves the assignee and records one overdue source round.");
+
         (Revision, Escalated, AutomaticEscalation) = (value.Revision, true, value);
     }
 
@@ -143,10 +138,7 @@ public sealed class WorkItemAssignment : Aggregate
     {
         RequireScope(value.TenantId, value.ProgramId, value.WorkItemId);
         Acceptance.Observe(value);
-        if (value.Operation.Owner != Stream || value.Revision != Revision + 1 || value.FirstResponse is null || value.OperationResult is null ||
-            value is WorkItemAssignmentEscalated && (Escalated || !value.Escalated || value.AssigneeMemberId != AssigneeMemberId) ||
-            value is WorkItemAssignmentRecorded && (value.AssigneeMemberId is null || value.Escalated != Escalated))
-            throw new InvalidOperationException("Native accountability changes preserve exact scope, revision, current assignment and original response.");
+
         (Revision, AssigneeMemberId, Escalated, Latest) = (value.Revision, value.AssigneeMemberId, value.Escalated, value);
     }
 

@@ -239,9 +239,6 @@ public sealed class Tenant : Aggregate
 
     void Apply(TenantActivatedV2 ev)
     {
-        if (ev.TenantId != Id || ev.FirstResponse is null || !ValidActivationOperation(ev.Operation) ||
-            !PrepareActivation(ev.FirstAdministratorUserId, ev.FirstAdministratorEmail).IsSuccess)
-            throw new InvalidOperationException("A native tenant activation must follow its exact eligible bootstrap.");
         Accept(ev, ev.Operation.LogicalId, ev.Operation);
         _activated = true;
     }

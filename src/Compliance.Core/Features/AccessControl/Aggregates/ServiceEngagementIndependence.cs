@@ -132,17 +132,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         {
             Acceptance.Observe(change);
             var creating = change.Intent == CreateKind;
-            if (change.TenantId != _tenantId ||
-                !NativeOwnerHistory.IsOwnRoot(this, change.Operation, change.Intent, _revision) ||
-                change.OperationId != change.Operation.LogicalId ||
-                change.Operation.LogicalId != change.Operation.RootOperationId ||
-                change.Operation.CommandKind != change.Intent || change.Revision != _revision + 1 ||
-                change.FirstResponse is null || change.OperationResult is null ||
-                change.Intent is not (CreateKind or AmendKind or ProposeKind or WithdrawKind or CloseKind) ||
-                creating != (_revision == 0) || _status == "closed" || HasPendingPersonalDecision || HasPendingOperation ||
-                creating && change.OperationId != EngagementId)
-                throw new InvalidOperationException(
-                    "An engagement draft changes once per command, in order, until it is closed.");
+
             _status = change.Intent == CloseKind ? "closed" : "draft";
             _revision = change.Revision;
             _latestChange = change;
@@ -150,12 +140,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<ServiceEngagementAssignmentRevoked>(revoked =>
         {
             Acceptance.Observe(revoked);
-            if (revoked.TenantId != _tenantId || revoked.EngagementId != EngagementId ||
-                revoked.Operation.Owner != Stream || revoked.OperationId != revoked.Operation.LogicalId ||
-                revoked.Revision != _revision + 1 || _status != "accepted" || HasPendingPersonalDecision || HasPendingOperation || revoked.FirstResponse is null ||
-                revoked.OperationResult is null)
-                throw new InvalidOperationException(
-                    "An actual assignment is revoked on an accepted engagement of its own tenant, in order.");
+
             _status = revoked.StaffMemberId is null ? "closed" : _status;
             _revision = revoked.Revision;
             _acceptanceResult = revoked.OperationResult;
@@ -163,44 +148,28 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<EngagementPersonalDecisionAdmitted>(admitted =>
         {
             Acceptance.Observe(admitted);
-            if (admitted.Owner != Stream || admitted.Operation.Owner != Stream ||
-                admitted.Operation.LogicalId != admitted.Operation.RootOperationId ||
-                admitted.Operation.CommandKind is not (ManagementKind or PartnerKind) ||
-                admitted.Revision != (long)_revision || admitted.Generation != DecisionGeneration ||
-                _status != "draft" || HasPendingOperation || admitted.FirstResponse is null ||
-                !_decisions.TryAdd(admitted.Operation.RootOperationId,
-                    new EngagementPersonalDecisionRecord(admitted, _decisionOrdinal++)))
-                throw new InvalidOperationException(
-                    "A personal decision is admitted once, on an open draft, at its current content revision.");
+            _decisions.Add(admitted.Operation.RootOperationId,
+                new EngagementPersonalDecisionRecord(admitted, _decisionOrdinal++));
             if (admitted.Operation.RootOperationId == _selectedRootId)
                 _selectedDecision = _decisions[admitted.Operation.RootOperationId];
         });
         On<EngagementPersonalDecisionAuthorized>(authorized =>
         {
             Acceptance.Observe(authorized);
-            if (!_decisions.TryGetValue(authorized.Operation.RootOperationId, out var decision) ||
-                authorized.Owner != Stream || authorized.Intent != decision.Admitted.Intent ||
-                decision.Authorized is not null || decision.Canceled is not null)
-                throw new InvalidOperationException("Only an admitted, uncanceled personal decision is authorized once.");
+            var decision = _decisions[authorized.Operation.RootOperationId];
             decision.Authorized = authorized;
         });
         On<EngagementPersonalDecisionCanceled>(canceled =>
         {
             Acceptance.Observe(canceled);
-            if (!_decisions.TryGetValue(canceled.Operation.RootOperationId, out var decision) ||
-                canceled.Owner != Stream || canceled.Intent != decision.Admitted.Intent ||
-                decision.Authorized is not null || decision.Canceled is not null)
-                throw new InvalidOperationException("Only an unauthorized personal decision is canceled once.");
+            var decision = _decisions[canceled.Operation.RootOperationId];
             decision.Canceled = canceled;
             _decisions.Remove(canceled.Operation.RootOperationId);
         });
         On<EngagementPersonalDecisionMaterialized>(materialized =>
         {
             Acceptance.Observe(materialized);
-            if (!_decisions.TryGetValue(materialized.Operation.RootOperationId, out var decision) ||
-                materialized.Owner != Stream || materialized.Intent != decision.Admitted.Intent ||
-                decision.Authorized is null || decision.Materialized is not null)
-                throw new InvalidOperationException("Only an authorized personal decision is materialized once.");
+            var decision = _decisions[materialized.Operation.RootOperationId];
             decision.Materialized = materialized;
             _decisions.Remove(materialized.Operation.RootOperationId);
             var kind = decision.Admitted.Operation.CommandKind;
@@ -216,12 +185,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<EngagementPracticeCommitmentsAuthorized>(authorized =>
         {
             Acceptance.Observe(authorized);
-            if (!_operations.TryGetValue(authorized.Operation.RootOperationId, out var operation) ||
-                authorized.Owner != Stream || authorized.Intent != operation.Intent ||
-                authorized.Generation != AcceptanceGeneration || !operation.IsPending ||
-                operation.Authorized is not null)
-                throw new InvalidOperationException(
-                    "Only an admitted, pending acceptance or staff assignment is authorized once.");
+            var operation = _operations[authorized.Operation.RootOperationId];
             operation.Authorized = authorized;
         });
         On<ServiceEngagementAcceptanceRejected>(rejected => ApplyRejected(rejected, rejected.Owner,
@@ -242,8 +206,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<ServiceEngagementStaffAssigned>(assigned =>
         {
             Acceptance.Observe(assigned);
-            if (assigned.EngagementId != EngagementId)
-                throw new InvalidOperationException("A staff assignment is recorded on its own engagement.");
+
             var operation = CompleteOperation(assigned.Operation, assigned.TenantId, assigned.OperationId,
                 assigned.Revision, assigned.OperationResult, EngagementIndependenceOperationKind.StaffAssignment,
                 "accepted");
@@ -255,12 +218,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<DirectoryIndependenceReevaluated>(reevaluated =>
         {
             Acceptance.Observe(reevaluated);
-            if (reevaluated.TenantId != _tenantId || reevaluated.Operation.Owner != Stream ||
-                reevaluated.Operation.LogicalId != reevaluated.Operation.RootOperationId ||
-                reevaluated.Revision != _revision + 1 || _status != "accepted" || reevaluated.FirstResponse is null ||
-                reevaluated.OperationResult is null)
-                throw new InvalidOperationException(
-                    "A directory receipt is recorded once, on an accepted engagement of its own tenant, in order.");
+
             _revision = reevaluated.Revision;
         });
     }

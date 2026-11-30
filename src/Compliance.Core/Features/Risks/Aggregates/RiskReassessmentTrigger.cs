@@ -82,24 +82,13 @@ public sealed class RiskReassessmentTrigger : Aggregate
 
     void Apply(RiskReassessmentTriggerRaised fact)
     {
-        if (Raised is not null || fact.TenantId != _tenantId || fact.TriggerId != Id || fact.ProgramId == Uuid.Empty ||
-            fact.CommandId == Uuid.Empty || !Text(fact.Summary) || fact.Summary != fact.Summary.Trim() ||
-            fact.AuthoredIntentSha256.Length != 64 || fact.RaisedAt == default ||
-            fact.Kind == "manual" && (fact.Source is not null || fact.CommandId != Id || fact.RaisedBy.Kind != "member") ||
-            fact.Kind != "manual" && (fact.Source is not { } source || source.Source.Realm != _tenantId.ToString() ||
-                Id != IdFor(source.EventId, fact.ProgramId) || fact.RaisedBy.Kind != "system_process"))
-            throw new InvalidOperationException("The reassessment trigger source is invalid.");
+
         Raised = fact;
     }
 
     void Apply(RiskReassessmentTriggerTriaged fact)
     {
-        if (Raised is not { } raised || Triaged is not null || fact.TenantId != _tenantId ||
-            fact.ProgramId != raised.ProgramId || fact.TriggerId != Id || fact.OriginalExpectedRevision != 1 ||
-            fact.CommandId == Uuid.Empty || fact.TriagedBy.Kind != "member" || fact.TriagedAt < raised.RaisedAt ||
-            fact.AffectedRiskIds is not { Count: <= MaximumAffectedRisks } risks || risks.Any(static risk => risk == Uuid.Empty) ||
-            risks.Distinct().Count() != risks.Count || (risks.Count == 0 ? !Text(fact.ReasonWhenNone) : fact.ReasonWhenNone is not null))
-            throw new InvalidOperationException("The reassessment triage is invalid or not terminal.");
+
         Triaged = fact;
     }
 

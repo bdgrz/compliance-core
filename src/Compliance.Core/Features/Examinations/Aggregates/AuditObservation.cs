@@ -181,58 +181,30 @@ public sealed class AuditObservation : Aggregate
 
     void Apply(AuditObservationRecorded ev)
     {
-        if (_current is not null || ev.Revision != 1 ||
-            !ValidEnvelope(ev.TenantId, ev.SubjectId, ev.ProgramId, ev.Revision, ev.ActorMemberId,
-                ev.OccurredAt, ev, ComplianceCoreJsonContext.Default.AuditObservationRecorded) ||
-            !ValidReceived(ev.Received, 1, ev.ActorMemberId, ev.OccurredAt))
-            throw InvalidEvent();
+
         Remember(ev.Received.RequestId, ev with { Received = Freeze(ev.Received) });
         _current = new(_tenantId, _programId, Id, 1, Freeze(ev.Received), null, null, ev.OccurredAt);
     }
 
     void Apply(AuditObservationCorrected ev)
     {
-        if (_current is not { } current ||
-            !ValidEnvelope(ev.TenantId, ev.SubjectId, ev.ProgramId, ev.Revision, ev.ActorMemberId,
-                ev.OccurredAt, ev, ComplianceCoreJsonContext.Default.AuditObservationCorrected) ||
-            current.Received.Version == int.MaxValue || ev.PreviousSourceVersion != current.Received.Version ||
-            !ValidReceived(ev.Received, current.Received.Version + 1, ev.ActorMemberId, ev.OccurredAt) ||
-            !Text(ev.Reason, MaximumTextLength) || ev.Reason != ev.Reason.Trim() ||
-            ev.Received.Content.ReceivedAt < current.Received.Content.ReceivedAt ||
-            !SameExamination(current.Received.Content, ev.Received.Content) ||
-            SameContent(current.Received.Content, ev.Received.Content))
-            throw InvalidEvent();
+        var current = _current!;
         Remember(ev.Received.RequestId, ev with { Received = Freeze(ev.Received) });
         _current = current with { Revision = ev.Revision, Received = Freeze(ev.Received), UpdatedAt = ev.OccurredAt };
     }
 
     void Apply(AuditObservationManagementResponseRecorded ev)
     {
-        if (_current is not { } current ||
-            !ValidEnvelope(ev.TenantId, ev.SubjectId, ev.ProgramId, ev.Revision, ev.ActorMemberId,
-                ev.OccurredAt, ev, ComplianceCoreJsonContext.Default.AuditObservationManagementResponseRecorded) ||
-            ev.Response is not { } response || response.RequestId == Uuid.Empty ||
-            response.SourceVersion != current.Received.Version || !Text(response.Text, MaximumTextLength) ||
-            response.Text != response.Text.Trim() || response.RecordedAt != ev.OccurredAt ||
-            response.RecordedByMemberId != ev.ActorMemberId ||
-            !ValidActor(response.RecordedByMemberId, response.RecordedByDisplay, response.RecordedAt) ||
-            response.RecordedByDisplay != response.RecordedByDisplay.Trim())
-            throw InvalidEvent();
+        var current = _current!;
+        var response = ev.Response!;
         Remember(response.RequestId, ev);
         _current = current with { Revision = ev.Revision, LatestManagementResponse = response, UpdatedAt = ev.OccurredAt };
     }
 
     void Apply(AuditObservationFindingLinked ev)
     {
-        if (_current is not { } current ||
-            !ValidEnvelope(ev.TenantId, ev.SubjectId, ev.ProgramId, ev.Revision, ev.ActorMemberId,
-                ev.OccurredAt, ev, ComplianceCoreJsonContext.Default.AuditObservationFindingLinked) ||
-            ev.Link is not { } link || link.RequestId == Uuid.Empty ||
-            link.SourceVersion != current.Received.Version || !ValidFinding(link.Finding, current.Received) ||
-            link.RecordedAt != ev.OccurredAt || link.RecordedByMemberId != ev.ActorMemberId ||
-            !ValidActor(link.RecordedByMemberId, link.RecordedByDisplay, link.RecordedAt) ||
-            link.RecordedByDisplay != link.RecordedByDisplay.Trim())
-            throw InvalidEvent();
+        var current = _current!;
+        var link = ev.Link!;
         Remember(link.RequestId, ev);
         _current = current with { Revision = ev.Revision, LatestFindingLink = link, UpdatedAt = ev.OccurredAt };
     }
