@@ -80,17 +80,9 @@ public sealed class RiskReassessmentTrigger : Aggregate
         return null;
     }
 
-    void Apply(RiskReassessmentTriggerRaised fact)
-    {
+    void Apply(RiskReassessmentTriggerRaised fact) => Raised = fact;
 
-        Raised = fact;
-    }
-
-    void Apply(RiskReassessmentTriggerTriaged fact)
-    {
-
-        Triaged = fact;
-    }
+    void Apply(RiskReassessmentTriggerTriaged fact) => Triaged = fact;
 
     static bool SameActor(ActorReference left, ActorReference right) => left.Kind == right.Kind && left.Id == right.Id;
     static bool Text(string? value) => !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= 2000;

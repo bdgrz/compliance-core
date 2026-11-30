@@ -106,17 +106,9 @@ public sealed class LocationNameClaim : NameClaim
         return Result.Success;
     }
 
-    void ObserveLocationNameClaimed(LocationNameClaimed fact)
-    {
+    void ObserveLocationNameClaimed(LocationNameClaimed fact) => ObserveClaimed(fact);
 
-        ObserveClaimed(fact);
-    }
-
-    void ObserveLocationNameReleased(LocationNameReleased fact)
-    {
-
-        ObserveReleased(fact);
-    }
+    void ObserveLocationNameReleased(LocationNameReleased fact) => ObserveReleased(fact);
 
     bool IsLocationOwner(EventStreamAddress owner) =>
         owner is not null && owner.Realm == _tenantId.ToString() && owner.Area == InventoryRegisters.Area &&

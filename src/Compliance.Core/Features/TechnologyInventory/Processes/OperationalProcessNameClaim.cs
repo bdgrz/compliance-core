@@ -103,17 +103,9 @@ public sealed class OperationalProcessNameClaim : NameClaim
         return Result.Success;
     }
 
-    void ObserveOperationalProcessNameClaimed(OperationalProcessNameClaimed fact)
-    {
+    void ObserveOperationalProcessNameClaimed(OperationalProcessNameClaimed fact) => ObserveClaimed(fact);
 
-        ObserveClaimed(fact);
-    }
-
-    void ObserveOperationalProcessNameReleased(OperationalProcessNameReleased fact)
-    {
-
-        ObserveReleased(fact);
-    }
+    void ObserveOperationalProcessNameReleased(OperationalProcessNameReleased fact) => ObserveReleased(fact);
 
     /// <summary>
     ///     Resolves a command whose logical operation this hydration already accepted: an exact retry succeeds without a

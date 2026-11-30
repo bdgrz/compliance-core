@@ -82,11 +82,8 @@ public sealed class Person : Aggregate
         finally { _emitting = false; }
         return Result.Success;
     }
-    void ObserveLegacy(DomainEvent fact)
-    {
-
+    void ObserveLegacy(DomainEvent fact) =>
         Header = PersonHistory.NextLegacy(TenantId, Id, Header, fact);
-    }
     void ObserveNative<T>(T value) where T : DomainEvent, IPersonNativeFact
     {
         Header = PersonHistory.NextNative(TenantId, Id, Stream, Header, value);

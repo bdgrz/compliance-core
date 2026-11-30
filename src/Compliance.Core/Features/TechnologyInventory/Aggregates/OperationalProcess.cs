@@ -85,9 +85,5 @@ public sealed class OperationalProcess : NamedRecord
         return Result.Success;
     }
 
-    void ObserveOperationalProcessRevision(OperationalProcessRevisionRecorded fact)
-    {
-
-        ObserveApplied(fact);
-    }
+    void ObserveOperationalProcessRevision(OperationalProcessRevisionRecorded fact) => ObserveApplied(fact);
 }

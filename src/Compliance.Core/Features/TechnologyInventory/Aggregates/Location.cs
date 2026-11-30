@@ -86,9 +86,5 @@ public sealed class Location : NamedRecord
         return Result.Success;
     }
 
-    void ObserveLocationRevision(LocationRevisionRecorded fact)
-    {
-
-        ObserveApplied(fact);
-    }
+    void ObserveLocationRevision(LocationRevisionRecorded fact) => ObserveApplied(fact);
 }
