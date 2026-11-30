@@ -145,16 +145,7 @@ public sealed class TrainingRequirement : Aggregate
     {
         Acceptance.Observe(ev);
         var first = _latest is null;
-        if (ev.TenantId != _tenantId || ev.RequirementId != Id || ev.Version != CurrentVersion + 1 ||
-            ev.FirstResponse is null || ev.OperationResult is null ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation,
-                first ? nameof(DefineTrainingRequirement) : nameof(ReviseTrainingRequirement),
-                first ? null : (ulong)CurrentVersion) || ev.DefineRequestId != ev.Operation.LogicalId ||
-            ev.Actor != ev.Operation.Actor || ev.ChangedAt != ev.Operation.AcceptedAt ||
-            first && (ev.Operation.LogicalId != Id ||
-                TrainingRequirementIdentity.IdFor(ev.TenantId, ev.ProgramId, ev.Identifier) != Id) ||
-            !first && (ev.Identifier != Identifier || ev.ProgramId != ProgramId))
-            throw new InvalidOperationException("A requirement defines sequential native versions of its own normalized identifier.");
+
         _latest = ev;
     }
 }

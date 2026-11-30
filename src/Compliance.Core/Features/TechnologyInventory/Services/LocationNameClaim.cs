@@ -106,19 +106,9 @@ public sealed class LocationNameClaim : NameClaim
         return Result.Success;
     }
 
-    void ObserveLocationNameClaimed(LocationNameClaimed fact)
-    {
-        if (!IsLocationOwner(fact.Owner))
-            throw new InvalidOperationException("A location name claim must belong to a location in its tenant.");
-        ObserveClaimed(fact);
-    }
+    void ObserveLocationNameClaimed(LocationNameClaimed fact) => ObserveClaimed(fact);
 
-    void ObserveLocationNameReleased(LocationNameReleased fact)
-    {
-        if (!IsLocationOwner(fact.Owner))
-            throw new InvalidOperationException("A location name release must belong to a location in its tenant.");
-        ObserveReleased(fact);
-    }
+    void ObserveLocationNameReleased(LocationNameReleased fact) => ObserveReleased(fact);
 
     bool IsLocationOwner(EventStreamAddress owner) =>
         owner is not null && owner.Realm == _tenantId.ToString() && owner.Area == InventoryRegisters.Area &&

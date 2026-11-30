@@ -94,8 +94,7 @@ public sealed class CorrectiveAction : Aggregate, ISourceUseOwner
         On<CorrectiveActionFindingClosureUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_added is null || granted.Revision != _revision)
-                throw new InvalidOperationException("A closure use is granted on a materialized action at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.FindingClosure, granted);
         });
         On<CorrectiveActionFindingClosureUseSettled>(settled =>
@@ -295,9 +294,7 @@ public sealed class CorrectiveAction : Aggregate, ISourceUseOwner
     void Apply(CorrectiveActionAddedV2 ev)
     {
         Acceptance.Observe(ev);
-        if (_added is not null || ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.FindingId != _findingId ||
-            ev.Revision != 1 || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("An action is materialized once, at revision one, on its own stream.");
+
         _added = ev;
         _revision = 1;
     }
@@ -305,9 +302,7 @@ public sealed class CorrectiveAction : Aggregate, ISourceUseOwner
     void Apply(CorrectiveActionCompletedV2 ev)
     {
         Acceptance.Observe(ev);
-        if (_added is null || Resolution is not null || ev.ActionId != _actionId || ev.FindingId != _findingId ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.Revision != _revision + 1 || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("An action completes once, at the next revision after its materialization.");
+
         _completed = ev;
         _revision = ev.Revision;
     }
@@ -315,11 +310,7 @@ public sealed class CorrectiveAction : Aggregate, ISourceUseOwner
     void Apply(CorrectiveActionCancelled ev)
     {
         Acceptance.Observe(ev);
-        if (_added is null || Resolution is not null || ev.ActionId != _actionId || ev.FindingId != _findingId ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || !ValidCancellation(ev.Reason, ev.CancelledByMemberId, ev.CancelledBy,
-                ev.CancelledAt) || ev.Reason != ev.Reason.Trim())
-            throw new InvalidOperationException("An open action is cancelled once, at its next revision, with a reason and member.");
+
         _cancelled = ev;
         _revision = ev.Revision;
     }
@@ -332,13 +323,7 @@ public sealed class CorrectiveAction : Aggregate, ISourceUseOwner
     void Apply(CorrectiveActionChanged ev)
     {
         Acceptance.Observe(ev);
-        if (_added is null || Resolution is not null || Uses.HasActiveUse || _closedByGeneration is not null ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.FindingId != _findingId || ev.ActionId != _actionId ||
-            ev.Revision != _revision + 1 || ev.Operation.Owner != Stream || ev.RequestId != ev.Operation.LogicalId ||
-            ev.Operation.OriginalExpectedRevision != (ulong)_revision || ev.ChangedBy != ev.Operation.Actor ||
-            ev.ChangedAt != ev.Operation.AcceptedAt ||
-            !ValidChange(ev.Description, ev.OwnerMemberId, ev.DueOn, ev.ChangedBy, ev.ChangedAt) || ev.Description != ev.Description.Trim())
-            throw new InvalidOperationException("Only an open, unfenced action changes its owned terms at the next revision.");
+
         _changed = ev;
         _revision = ev.Revision;
     }

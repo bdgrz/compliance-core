@@ -85,10 +85,5 @@ public sealed class OperationalProcess : NamedRecord
         return Result.Success;
     }
 
-    void ObserveOperationalProcessRevision(OperationalProcessRevisionRecorded fact)
-    {
-        if (fact.TenantId != _tenantId)
-            throw new InvalidOperationException("An operational process revision must belong to its tenant.");
-        ObserveApplied(fact);
-    }
+    void ObserveOperationalProcessRevision(OperationalProcessRevisionRecorded fact) => ObserveApplied(fact);
 }

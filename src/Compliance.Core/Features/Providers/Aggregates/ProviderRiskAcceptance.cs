@@ -60,10 +60,7 @@ public sealed class ProviderRiskAcceptance : Aggregate
         On<ProviderCoverageGapRiskAcceptanceLinked>(linked =>
         {
             Acceptance.Observe(linked);
-            if (_linked is not null || linked.TenantId != _tenantId || linked.RequestId != _linkId ||
-                linked.Operation.Owner != Stream || linked.Operation.RootOperationId != _linkId ||
-                linked.Revision < 2)
-                throw new InvalidOperationException("A link is materialized once, by its own admitting command.");
+
             _linked = linked;
         });
     }

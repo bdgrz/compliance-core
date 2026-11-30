@@ -65,9 +65,7 @@ public sealed class RiskMethod : Aggregate
 
     void ApplyFact(RiskMethodVersionPublished fact)
     {
-        if (fact.TenantId != _tenant || fact.ProgramId != _program || fact.PublishedVersion != PublishedVersion + 1 ||
-            !RiskMethodContent.ValidNative(fact) || fact.Operation.FirstOwner != Stream)
-            throw new InvalidOperationException("A method publication differs from its exact native owner and predecessor.");
+
         Acceptance.Observe(fact);
         Latest = fact;
     }

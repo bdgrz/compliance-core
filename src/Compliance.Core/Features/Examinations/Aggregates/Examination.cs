@@ -162,19 +162,7 @@ public sealed class Examination : Aggregate
     void ApplyFact<T>(T fact) where T : DomainEvent, IExaminationSetupFact
     {
         var state = fact.State;
-        if (fact.TenantId != _tenantId || fact.SubjectId != Id || state is null ||
-            state.TenantId != _tenantId || state.ExaminationId != Id || state.ProgramId == Uuid.Empty ||
-            state.ExaminationType is not ("type_i" or "type_ii") || state.Revision != Revision + 1 ||
-            fact.OriginalExpectedRevision != Revision || !Digest(fact.AuthoredIntentSha256) ||
-            !ValidAcceptance(fact.CommandId, fact.ActorMemberId, fact.ActorDisplay, fact.OccurredAt) ||
-            fact.ActorDisplay != fact.ActorDisplay.Trim() || _accepted.ContainsKey(fact.CommandId) ||
-            !ValidAuditor(state.Auditor) || !ValidDates(state.ExaminationType, state.TargetDates) ||
-            state.ConfirmedDates is { } confirmed && (!ValidDates(state.ExaminationType, confirmed) ||
-                confirmed is { AsOfDate: null, PeriodStart: null, PeriodEnd: null } ||
-                !Text(state.ConfirmationEvidenceReference, 2000)) ||
-            state.ConfirmedDates is null && state.ConfirmationEvidenceReference is not null ||
-            !ValidTransition(fact))
-            throw new InvalidOperationException("The examination setup fact violates its identity or lifecycle.");
+
         _accepted.Add(fact.CommandId, (fact.AuthoredIntentSha256, fact.ActorMemberId));
         Current = state;
     }

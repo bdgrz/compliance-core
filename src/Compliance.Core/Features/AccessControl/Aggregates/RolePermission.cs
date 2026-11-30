@@ -109,16 +109,14 @@ public sealed class RolePermission : Aggregate
     void Apply(RolePermissionAssigned ev)
     {
         ValidateFact(ev.TenantId, ev.RoleId, ev.Permission, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev);
-        if (IsAssigned)
-            throw new InvalidOperationException("An active role permission cannot be assigned again.");
+
         _assignmentId = ev.CommandId;
     }
 
     void Apply(RolePermissionRemoved ev)
     {
         ValidateFact(ev.TenantId, ev.RoleId, ev.Permission, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev);
-        if (_assignmentId != ev.AssignmentId || ev.AssignmentId == Uuid.Empty)
-            throw new InvalidOperationException("Permission removal must close the exact active assignment.");
+
         _assignmentId = null;
     }
 

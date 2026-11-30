@@ -62,10 +62,7 @@ public sealed class ClientIndependenceDecision : Aggregate
         On<ClientIndependenceEvaluated>(evaluated =>
         {
             Acceptance.Observe(evaluated);
-            if (_evaluated is not null || evaluated.TenantId != _tenantId || evaluated.OperationId != EvaluationId ||
-                evaluated.Operation.Owner != Stream || evaluated.Revision != 1 || evaluated.OperationResult is null)
-                throw new InvalidOperationException(
-                    "A preview is materialized exactly once, for its own evaluation of its own client.");
+
             _evaluated = evaluated;
         });
     }

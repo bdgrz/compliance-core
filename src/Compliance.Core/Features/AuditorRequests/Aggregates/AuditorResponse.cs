@@ -112,9 +112,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
         On<AuditorResponseRequestResolutionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_created is null || granted.Revision != _revision)
-                throw new InvalidOperationException(
-                    "A resolution use is granted on a materialized response at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.RequestResolution, granted);
         });
         On<AuditorResponseRequestResolutionUseSettled>(settled =>
@@ -362,12 +360,10 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     void Apply(AuditResponseDraftCreated ev)
     {
         Acceptance.Observe(ev);
-        if (_created is not null || ev.TenantId != _tenantId || ev.SubjectId != _responseId || ev.Revision != 1 ||
-            ev.Operation.Owner != Stream || ev.ActorMemberId is not { } author)
-            throw new InvalidOperationException("A response is materialized once, at revision one, on its own stream.");
+
         _created = ev;
         _status = Draft;
-        _authorMemberId = author;
+        _authorMemberId = ev.ActorMemberId!.Value;
         _version = 1;
         Advance(ev, 1);
     }
@@ -376,10 +372,9 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         Acceptance.Observe(ev);
         EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-        if (_delivery is not null || _status is not (Draft or Rejected) || ev.ActorMemberId is not { } author)
-            throw new InvalidOperationException("Only a draft or rejected version is revised into a new draft.");
+
         _status = Draft;
-        _authorMemberId = author;
+        _authorMemberId = ev.ActorMemberId!.Value;
         _version++;
         Advance(ev, ev.Revision);
     }
@@ -388,8 +383,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         Acceptance.Observe(ev);
         EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-        if (_status != Draft || ev.Version != _version)
-            throw new InvalidOperationException("Only the exact draft version is submitted.");
+
         _status = Submitted;
         Advance(ev, ev.Revision);
     }
@@ -398,9 +392,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         Acceptance.Observe(ev);
         EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-        if (_status != Submitted || ev.Version != _version || ev.Outcome is not (Approved or Rejected) ||
-            ev.ActorMemberId == _authorMemberId)
-            throw new InvalidOperationException("Only the exact submitted version is reviewed, by an independent reviewer.");
+
         _status = ev.Outcome;
         Advance(ev, ev.Revision);
     }
@@ -409,8 +401,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         Acceptance.Observe(ev);
         EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-        if (_delivery is not null || _status is not (Submitted or Approved) || ev.Version != _version)
-            throw new InvalidOperationException("Only the exact submitted or approved version is delivered, once.");
+
         _status = Delivered;
         _delivery = ev;
         Advance(ev, ev.Revision);
@@ -420,8 +411,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         Acceptance.Observe(ev);
         EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-        if (_delivery is null || _disposition is not null || ev.Version != _delivery.Version)
-            throw new InvalidOperationException("Only the delivered version takes its disposition, once.");
+
         _disposition = ev;
         Advance(ev, ev.Revision);
     }

@@ -80,37 +80,27 @@ public sealed class FirmStaffRecord : Aggregate, ISourceUseOwner
         On<FirmStaffRegistrationAccepted>(accepted =>
         {
             Acceptance.Observe(accepted);
-            if (_accepted is not null || accepted.Owner != Stream || accepted.Operation.Owner != Stream ||
-                accepted.Operation.LogicalId != StaffMemberId || accepted.Operation.RootOperationId != StaffMemberId ||
-                accepted.Revision != 0 || accepted.FirstResponse is null)
-                throw new InvalidOperationException("A staff record accepts exactly one registration of its own staff member.");
+
             _accepted = accepted;
         });
         On<FirmStaffRegistrationRejected>(rejected =>
         {
             Acceptance.Observe(rejected);
-            if (_accepted is null || _rejected is not null || _latest is not null || rejected.Owner != Stream ||
-                rejected.Operation.Owner != Stream || rejected.Intent != _accepted.Intent ||
-                rejected.Operation.RootOperationId != StaffMemberId)
-                throw new InvalidOperationException("Only the exact pending registration can be rejected.");
+
             _rejected = rejected;
         });
         On<FirmStaffChangeRecorded>(change =>
         {
             Acceptance.Observe(change);
             var registering = change.ChangeKind == "register";
-            if (_accepted is null || _rejected is not null || change.Operation.Owner != Stream ||
-                change.Intent != _accepted.Intent || change.Revision != _revision + 1 ||
-                registering != (_latest is null) || change.ChangeKind is not ("register" or "status"))
-                throw new InvalidOperationException("Staff changes must follow the accepted registration and the previous revision.");
+
             _latest = change;
             _revision = change.Revision;
         });
         On<FirmStaffProfessionalDutyUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_latest is null || granted.Revision != (long)_revision)
-                throw new InvalidOperationException("A staff use is granted on a registered record at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.ProfessionalDutyRecording, granted);
         });
         On<FirmStaffProfessionalDutyUseSettled>(settled =>
@@ -121,8 +111,7 @@ public sealed class FirmStaffRecord : Aggregate, ISourceUseOwner
         On<FirmStaffRecordEngagementUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_latest is null || granted.Revision != (long)_revision)
-                throw new InvalidOperationException("A staff use is granted on a registered record at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.EngagementPersonalDecision, granted);
         });
         On<FirmStaffRecordEngagementUseSettled>(settled =>

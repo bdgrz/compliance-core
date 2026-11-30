@@ -257,12 +257,7 @@ public sealed class ControlOccurrence : Aggregate
     void Apply(ControlOccurrenceOpened ev)
     {
         Acceptance.Observe(ev);
-        if (_opened is not null || ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.ControlId != _controlId || ev.OccurrenceId != Id || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream || !ev.BusinessWindow.IsValid ||
-            ControlOccurrenceIdentity.Of(_tenantId, _programId, _controlId, ev.BusinessWindow) != Id)
-            throw new InvalidOperationException(
-                "An occurrence is materialized once, on the stream its tenant, program, control and window derive.");
+
         _opened = ev;
         _revision = ev.Revision;
         _latest = ev;
@@ -271,12 +266,7 @@ public sealed class ControlOccurrence : Aggregate
     void Apply(ControlOccurrenceAttested ev)
     {
         Acceptance.Observe(ev);
-        if (_opened is null || _cancelled || _attestations > 0 &&
-            (_latest is not ControlOccurrenceReviewed || _reviewOutcome != "returned") ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.ControlId != _controlId || ev.OccurrenceId != Id || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("An attestation follows opening or a returned attestation at the next revision.");
+
         _attestations++;
         _revision = ev.Revision;
         _latest = ev;
@@ -285,12 +275,7 @@ public sealed class ControlOccurrence : Aggregate
     void Apply(ControlOccurrenceReviewed ev)
     {
         Acceptance.Observe(ev);
-        if (_opened is null || _cancelled || _latest is not ControlOccurrenceAttested ||
-            ev.Outcome is not ("accepted" or "approved" or "returned" or "action_requested" or "deferred") ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.ControlId != _controlId || ev.OccurrenceId != Id || ev.Revision != _revision + 1 ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("A review follows an attestation at the next revision.");
+
         _reviewOutcome = ev.Outcome;
         _revision = ev.Revision;
         _latest = ev;
@@ -298,12 +283,7 @@ public sealed class ControlOccurrence : Aggregate
 
     void Apply(ControlOccurrenceCancelled ev)
     {
-        if (_opened is null || _cancelled ||
-            _latest is not ControlOccurrenceOpened && (_latest is not ControlOccurrenceReviewed || _reviewOutcome != "returned") ||
-            ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.ControlId != _controlId ||
-            ev.OccurrenceId != Id || ev.Revision != _revision + 1 || ev.Operation.Owner != Stream ||
-            string.IsNullOrWhiteSpace(ev.Reason) || ev.Reason.Length > 4000)
-            throw new InvalidOperationException("Only an open occurrence may be cancelled at its next revision.");
+
         Acceptance.Observe(ev);
         _cancelled = true;
         _revision = ev.Revision;

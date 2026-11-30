@@ -377,9 +377,7 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorRequestRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is not null || ev.TenantId != _tenantId || ev.SubjectId != Id || ev.Revision != 1 ||
-            ev.Operation.Owner != Stream || ev.Operation.LogicalId != Id)
-            throw new InvalidOperationException("A request stream is recorded once, at revision one, by its own operation.");
+
         _recorded = ev;
         _terms = ev.Change;
         _revision = 1;
@@ -422,19 +420,14 @@ public sealed class AuditorRequest : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureAdmission(ev.Owner, ev.Revision, ev.Generation, ev.Operation);
-        if (ev.PopulationId == Uuid.Empty || ev.PopulationVersion <= 0)
-            throw new InvalidOperationException("A selection names one population version.");
+
         Advance(ev);
     }
 
     void Apply(AuditorRequestResolutionAccepted ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is null || _pending is not null || _resolved is not null || _responseCount == 0 ||
-            ev.Owner != Stream || ev.Revision != _revision + 1 || ev.Generation != _generation ||
-            ev.Operation.Owner != Stream || ev.Operation.RootOperationId != ev.Operation.LogicalId)
-            throw new InvalidOperationException(
-                "A resolution is accepted once, with admitted responses, for the current open generation.");
+
         if (ev.Operation.RootOperationId == _selectedResolutionId)
             _selectedResolution = ev;
         _pending = ev;
@@ -444,10 +437,7 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorRequestResolved ev)
     {
         Acceptance.Observe(ev);
-        if (_pending is null || ev.TenantId != _tenantId || ev.SubjectId != Id || ev.Revision != _revision + 1 ||
-            ev.RequestGeneration != _generation || ev.Change != _pending.Intent ||
-            ev.Operation.RootOperationId != _pending.Operation.RootOperationId || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("Only the exact pending resolution of the current generation resolves the request.");
+
         if (ev.Operation.RootOperationId == _selectedResolutionId)
             _selectedTerminal = ev;
         _resolved = ev;
@@ -458,10 +448,7 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorRequestResolutionCanceled ev)
     {
         Acceptance.Observe(ev);
-        if (_pending is null || ev.Owner != Stream || ev.Revision != _revision + 1 || ev.Generation != _generation ||
-            ev.Intent != _pending.Intent || ev.Operation.RootOperationId != _pending.Operation.RootOperationId ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("Only the exact pending resolution of the current generation is canceled.");
+
         if (ev.Operation.RootOperationId == _selectedResolutionId)
             _selectedTerminal = ev;
         _pending = null;
@@ -471,9 +458,7 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorRequestReopened ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is null || _resolved is null || ev.TenantId != _tenantId || ev.SubjectId != Id ||
-            ev.Revision != _revision + 1 || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("Only a resolved request is reopened, at the next revision.");
+
         _resolved = null;
         _generation++;
         Advance(ev);

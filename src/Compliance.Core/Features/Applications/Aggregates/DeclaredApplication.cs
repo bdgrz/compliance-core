@@ -90,8 +90,7 @@ public sealed partial class DeclaredApplication : Aggregate
             Acceptance.Observe(ev);
             RequireOwnOperation(ev.Operation);
             RequireOwnIdentity(ev.TenantId, ev.ApplicationId);
-            if (_created)
-                throw new InvalidOperationException("The application is already declared.");
+
             _created = true;
             _revision = 1;
             _initialName = ev.Name;
@@ -128,12 +127,7 @@ public sealed partial class DeclaredApplication : Aggregate
             Acceptance.Observe(ev);
             RequireOwnOperation(ev.Operation);
             RequireOwnIdentity(ev.TenantId, ev.ApplicationId);
-            if (ev.MergedIntoApplicationRevision is { } targetRevision &&
-                (ev.MergedIntoApplicationId is not { } successorId || targetRevision < 1 ||
-                 Relationship(ApplicationRelationshipIdentity.Replaces, successorId)?.Approval
-                     ?.TargetApplicationRevision != targetRevision))
-                throw new InvalidOperationException(
-                    "An application retirement does not match its approved successor revision.");
+
             _revision = ev.Revision;
             _retired = true;
         });

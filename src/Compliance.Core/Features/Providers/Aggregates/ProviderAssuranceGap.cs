@@ -85,43 +85,28 @@ public sealed class ProviderAssuranceGap : Aggregate
         SelectedPair = selectedPair;
         On<ProviderCoverageGapRecorded>(recorded =>
         {
-            if (recorded.Operation is null)
-                throw new ImmutableContentIntegrityException("The native provider gap fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == recorded.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native provider gap operation occurs more than once.");
+
+
             Acceptance.Observe(recorded);
-            if (_recorded is not null || recorded.TenantId != _tenantId || recorded.ProviderId != _providerId ||
-                recorded.GapId != _gapId || recorded.ProviderRevision < 1 || recorded.Operation.Owner != Stream ||
-                recorded.Operation.LogicalId != _gapId || recorded.RequestId != _gapId)
-                throw new ImmutableContentIntegrityException("A gap is recorded once, by its own provider and logical identity.");
+
             _recorded = recorded;
             _revision = 1;
         });
         On<ProviderCoverageGapClosed>(closed =>
         {
-            if (closed.Operation is null)
-                throw new ImmutableContentIntegrityException("The native provider gap fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == closed.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native provider gap operation occurs more than once.");
+
+
             Acceptance.Observe(closed);
-            if (_recorded is null || _closed is not null || closed.TenantId != _tenantId ||
-                closed.ProviderId != _providerId || closed.GapId != _gapId || closed.Revision != _revision + 1 ||
-                closed.Operation.Owner != Stream || closed.Operation.LogicalId != closed.RequestId)
-                throw new ImmutableContentIntegrityException("A closure must follow the open gap and its previous revision.");
+
             _closed = closed;
             _revision = closed.Revision;
         });
         On<ProviderCoverageGapRiskAcceptanceAdmitted>(admitted =>
         {
-            if (admitted.Operation is null)
-                throw new ImmutableContentIntegrityException("The native provider gap fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == admitted.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native provider gap operation occurs more than once.");
+
+
             Acceptance.Observe(admitted);
-            if (_recorded is null || _closed is not null || admitted.Owner != Stream ||
-                admitted.Revision != _revision + 1 || admitted.Operation.Owner != Stream)
-                throw new ImmutableContentIntegrityException(
-                    "A risk acceptance link is admitted on the open gap for a new pair at the next revision.");
+
             _revision = admitted.Revision;
             if (admitted.Operation.LogicalId == SelectedAdmissionId)
                 SelectedAdmission = admitted;

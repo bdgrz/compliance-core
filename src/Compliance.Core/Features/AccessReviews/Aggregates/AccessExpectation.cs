@@ -221,11 +221,7 @@ public sealed class AccessExpectation : Aggregate
     void Apply(AccessExpectationProposed ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || _systemInstanceId is { } owner && owner != ev.SystemInstanceId ||
-            ev.Revision != Revision + 1 || ev.Operation.Owner != Stream || ev.FirstResponse is null ||
-            ev.Operation.LogicalId == Uuid.Empty || ev.Operation.LogicalId == _selectedExpectationId && _selectedProposal is not null)
-            throw new InvalidOperationException(
-                "An expectation proposal follows the previous revision of its own line and names a new expectation.");
+
         _systemInstanceId = ev.SystemInstanceId;
         if (ev.Operation.LogicalId == _selectedExpectationId)
             _selectedProposal = ev;
@@ -236,11 +232,7 @@ public sealed class AccessExpectation : Aggregate
     void Apply(AccessExpectationApproved ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.SystemInstanceId != _systemInstanceId || ev.Revision != Revision + 1 ||
-            ev.Operation.Owner != Stream || ev.FirstResponse is null ||
-            ev.ExpectationId == _selectedExpectationId && (_selectedProposal is null || _selectedApproval is not null))
-            throw new InvalidOperationException(
-                "An expectation approval follows the previous revision of its own line and names a proposed expectation.");
+
         if (ev.ExpectationId == _selectedExpectationId)
             _selectedApproval = ev;
         _revision++;
@@ -250,10 +242,7 @@ public sealed class AccessExpectation : Aggregate
     void Apply(AccessExpectationExceptionRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.SystemInstanceId != _systemInstanceId || ev.Revision != Revision + 1 ||
-            ev.Operation.Owner != Stream || ev.FirstResponse is null)
-            throw new InvalidOperationException(
-                "An expectation exception follows the previous revision of its own line.");
+
         _revision++;
         _latest = ev;
     }

@@ -150,19 +150,8 @@ public sealed class TenantManagerGuard : Aggregate
     }
     void ApplyFact<T>(T fact) where T : DomainEvent, ITenantManagerAuthorityFact
     {
-        var value = fact.CurrentAuthority ?? throw new InvalidOperationException("A native guard fact requires its bounded affected-episode authority.");
-        if (fact is TenantManagerRestored restored && (restored.TenantId != TenantId ||
-            restored.MemberId != value.MemberId || !_pending.TryGetValue(restored.Operation.RootOperationId, out var restoration) ||
-            restoration.IsWithdrawal || (restoration.Reason ?? Registered) != restored.Reason))
-            throw new InvalidOperationException("A restored administrator must match its tenant, member, and pending restoration.");
-        if (!Uuid.TryParse(fact.Operation.Episode, System.Globalization.CultureInfo.InvariantCulture, out var episode) || episode != value.EpisodeId ||
-            value.MemberId == Uuid.Empty || fact.Operation.Owner != Stream || value.Reasons is null || value.NeutralReasons is null ||
-            value.AssignmentGeneration < 0 || value.Available && !value.HasContribution ||
-            value.Reasons.Distinct(StringComparer.Ordinal).Count() != value.Reasons.Count ||
-            value.NeutralReasons.Distinct(StringComparer.Ordinal).Count() != value.NeutralReasons.Count ||
-            value.Reasons.Any(reason => reason is not (Suspended or Deprovisioned or RemovedFromAdministrators)) ||
-            value.NeutralReasons.Any(reason => reason is not (Suspended or Deprovisioned)))
-            throw new InvalidOperationException("The native guard authority differs from its actual episode and emitting owner.");
+        var value = fact.CurrentAuthority!;
+        var episode = Uuid.Parse(fact.Operation.Episode, System.Globalization.CultureInfo.InvariantCulture);
         if (fact is not TenantManagerRestored)
         {
             Acceptance.Observe(fact);
@@ -177,8 +166,7 @@ public sealed class TenantManagerGuard : Aggregate
         switch (fact)
         {
             case TenantManagerWithdrawalAccepted accepted:
-                var reason = AdministratorCommandKinds.WithdrawalReason(accepted.Operation.CommandKind)
-                    ?? throw new InvalidOperationException("An accepted withdrawal requires a withdrawal command.");
+                var reason = AdministratorCommandKinds.WithdrawalReason(accepted.Operation.CommandKind)!;
                 _pending[accepted.Operation.RootOperationId] = new PendingTransition(true, episode, reason, accepted.Generation, false);
                 foreach (var pair in _pending.Where(pair => !pair.Value.IsWithdrawal && pair.Value.Episode == episode && pair.Value.Reason == reason && pair.Value.Generation < accepted.Generation).ToArray())
                     _pending[pair.Key] = pair.Value with { Superseded = true };

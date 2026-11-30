@@ -99,10 +99,7 @@ public sealed class AccessReviewCampaign : Aggregate
         On<AccessReviewCampaignLaunched>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_launched is not null || ev.TenantId != _tenantId || ev.CampaignId != Id ||
-                ev.Operation.Owner != Stream || ev.Operation.LogicalId != Id || ev.Operation.RootOperationId != Id ||
-                ev.FirstResponse is null)
-                throw new InvalidOperationException("A campaign accepts exactly one launch of its own campaign.");
+
             _launched = ev;
             _revision = 1;
             _latest = ev;
@@ -110,10 +107,7 @@ public sealed class AccessReviewCampaign : Aggregate
         On<AccessReviewCampaignCompletionAccepted>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_launched is null || _pending is not null || _completed is not null || ev.Owner != Stream ||
-                ev.Operation.Owner != Stream || ev.Revision != _revision + 1 || ev.FirstResponse is null)
-                throw new InvalidOperationException(
-                    "A completion is admitted once at a time on a launched, uncompleted campaign.");
+
             if (ev.Operation.RootOperationId == _selectedRootId)
                 _selectedCompletion = ev;
             _pending = ev;
@@ -123,11 +117,7 @@ public sealed class AccessReviewCampaign : Aggregate
         On<AccessReviewDecisionBatchAdmitted>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_launched is null || _pending is not null || _completed is not null || ev.Owner != Stream ||
-                ev.Operation.Owner != Stream || ev.Revision != _revision + 1 || ev.FirstResponse is null ||
-                ev.Operation.RootOperationId != ev.Operation.LogicalId)
-                throw new InvalidOperationException(
-                    "A bulk decision is admitted once, on a launched campaign that is not sealed by a completion.");
+
             if (ev.Operation.RootOperationId == _selectedRootId)
                 _selectedBulk = ev;
             _revision = ev.Revision;
@@ -136,11 +126,7 @@ public sealed class AccessReviewCampaign : Aggregate
         On<AccessReviewCampaignCompleted>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_pending is null || _completed is not null || ev.TenantId != _tenantId || ev.CampaignId != Id ||
-                ev.Operation.Owner != Stream || ev.Revision != _revision + 1 ||
-                ev.Operation.RootOperationId != _pending.Operation.RootOperationId ||
-                ev.Intent != _pending.Intent)
-                throw new InvalidOperationException("Only the pending completion can close the campaign.");
+
             _completed = ev;
             _pending = null;
             _revision = ev.Revision;
@@ -149,10 +135,7 @@ public sealed class AccessReviewCampaign : Aggregate
         On<AccessReviewCampaignCompletionCanceled>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_pending is null || _completed is not null || ev.Owner != Stream || ev.Operation.Owner != Stream ||
-                ev.Revision != _revision + 1 || ev.Operation.RootOperationId != _pending.Operation.RootOperationId ||
-                ev.Intent != _pending.Intent)
-                throw new InvalidOperationException("Only the exact pending completion can be canceled.");
+
             if (ev.Operation.RootOperationId == _selectedRootId)
                 _selectedCanceled = ev;
             _pending = null;

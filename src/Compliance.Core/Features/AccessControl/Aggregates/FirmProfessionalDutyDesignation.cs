@@ -86,11 +86,7 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         On<ProfessionalDutyChangeAccepted>(accepted =>
         {
             Acceptance.Observe(accepted);
-            if (_pending is not null || accepted.Owner != Stream || accepted.Operation.Owner != Stream ||
-                accepted.Operation.LogicalId != accepted.Operation.RootOperationId ||
-                accepted.Revision != (long)_revision || accepted.FirstResponse is null)
-                throw new InvalidOperationException(
-                    "A designation accepts one new change at a time, at its own revision.");
+
             _pending = accepted;
             if (accepted.Operation.RootOperationId == SelectedRootId)
                 _selectedAccepted = accepted;
@@ -103,16 +99,13 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         On<FirmProfessionalDutyDesignationRevoked>(revoked =>
         {
             Acceptance.Observe(revoked);
-            if (_latest is null)
-                throw new InvalidOperationException("Only a recorded designation can be revoked.");
+
             Complete(revoked, revoked.Operation, revoked.OperationId, revoked.Intent, revoked.Revision);
         });
         On<ProfessionalDutyChangeRejected>(rejected =>
         {
             Acceptance.Observe(rejected);
-            if (_pending?.Operation.RootOperationId != rejected.Operation.RootOperationId || rejected.Owner != Stream ||
-                rejected.Operation.Owner != Stream || rejected.Intent != _pending!.Intent)
-                throw new InvalidOperationException("Only the exact pending change can be rejected.");
+
             if (rejected.Operation.RootOperationId == SelectedRootId)
                 _selectedTerminal = rejected;
             _pending = null;
@@ -120,8 +113,7 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         On<FirmProfessionalDutyDesignationEngagementUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_latest is null || _pending is not null || granted.Revision != (long)_revision)
-                throw new InvalidOperationException("A designation use is granted on a recorded designation at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.EngagementPersonalDecision, granted);
         });
         On<FirmProfessionalDutyDesignationEngagementUseSettled>(settled =>

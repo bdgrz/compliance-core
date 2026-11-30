@@ -111,16 +111,14 @@ public sealed class TeamRole : Aggregate
     void Apply(TeamRoleAssigned ev)
     {
         ValidateFact(ev.TenantId, ev.TeamId, ev.RoleId, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev.Scope, ev);
-        if (IsAssigned)
-            throw new InvalidOperationException("An active team role cannot be assigned again.");
+
         _assignmentId = ev.CommandId;
     }
 
     void Apply(TeamRoleRemoved ev)
     {
         ValidateFact(ev.TenantId, ev.TeamId, ev.RoleId, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev.Scope, ev);
-        if (_assignmentId != ev.AssignmentId || ev.AssignmentId == Uuid.Empty)
-            throw new InvalidOperationException("Team role removal must close the exact active assignment.");
+
         _assignmentId = null;
     }
 

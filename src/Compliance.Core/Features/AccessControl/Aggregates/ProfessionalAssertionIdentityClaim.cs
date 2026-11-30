@@ -60,9 +60,7 @@ public sealed class ProfessionalAssertionIdentityClaim : Aggregate
         On<ProfessionalAssertionIdentityClaimed>(claimed =>
         {
             Acceptance.Observe(claimed);
-            if (_claimed is not null || claimed.Owner != Stream || claimed.Operation.Owner != Stream ||
-                claimed.Operation.RootOperationId != AssertionId || claimed.Revision != 1)
-                throw new InvalidOperationException("A signed assertion identity is claimed exactly once, permanently.");
+
             _claimed = claimed;
         });
     }

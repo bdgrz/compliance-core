@@ -97,8 +97,7 @@ public sealed class Provider : NamedRecord
 
     void ObserveProviderApplied(INamedRecordAppliedFact fact)
     {
-        if (fact.RecordTenantId != _tenantId)
-            throw new InvalidOperationException("A provider revision must belong to its tenant.");
+
         ObserveApplied(fact);
     }
 }

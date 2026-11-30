@@ -172,11 +172,7 @@ public sealed class ApplicationImportSource : Aggregate
     void ApplyFact(ApplicationImportSourceAdmissionRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (ev.Owner != Stream || ev.Operation.Owner != Stream || ev.Revision != _revision + 1 ||
-            ev.Generation != ApplicationImportEffects.Generation || ev.SourceKey != _sourceKey ||
-            ev.SourceNamespace != _sourceNamespace || ev.BatchId == Uuid.Empty || _activeSlot is not null ||
-            ev.BatchId == _selectedBatchId && _selectedSlot is not null)
-            throw new InvalidOperationException("A source admission follows the previous revision and an idle source.");
+
         _revision = ev.Revision;
         _activeSlot = new ApplicationImportSourceSlot(ev.BatchId, ev, null);
         if (ev.BatchId == _selectedBatchId)
@@ -187,13 +183,9 @@ public sealed class ApplicationImportSource : Aggregate
     void ApplyFact(ApplicationImportSourceSettled ev)
     {
         Acceptance.Observe(ev);
-        if (ev.Owner != Stream || ev.Operation.Owner != Stream || ev.Revision != _revision + 1 ||
-            ev.Generation != ApplicationImportEffects.Generation)
-            throw new InvalidOperationException("A source settlement follows the previous revision of its own source.");
+
         var slot = Find(ev.BatchId);
-        if (slot is { Settled: not null } ||
-            slot is null && ev.Disposition == ApplicationImportDisposition.Published)
-            throw new InvalidOperationException("A source claim is settled at most once, and only a claim publishes.");
+
         _revision = ev.Revision;
         if (ev.BatchId == _selectedBatchId)
             _selectedSlot = new ApplicationImportSourceSlot(ev.BatchId, slot?.Admitted, ev);

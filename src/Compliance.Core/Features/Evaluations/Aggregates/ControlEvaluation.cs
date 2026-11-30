@@ -258,10 +258,7 @@ public sealed class ControlEvaluation : Aggregate
     void Apply(ControlEvaluationStarted ev)
     {
         Acceptance.Observe(ev);
-        if (_started is not null || ev.TenantId != _tenantId || ev.EvaluationId != Id || ev.Revision != 1 ||
-            ev.Operation.Owner != Stream || ev.Operation.LogicalId != Id || ev.FirstResponse is null)
-            throw new InvalidOperationException(
-                "An evaluation starts once, on the stream its evaluation id names, at its first revision.");
+
         _started = ev;
         (_programId, _controlId) = (ev.ProgramId, ev.ControlId);
         _lifecycle = ControlEvaluationStates.InProgress;

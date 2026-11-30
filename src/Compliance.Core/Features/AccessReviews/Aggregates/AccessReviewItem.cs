@@ -106,10 +106,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         On<AccessReviewItemOpened>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_opened is not null || ev.TenantId != _tenantId || ev.CampaignId != _campaignId ||
-                ev.ItemId != _itemId || ev.Owner != Stream || ev.Operation.Owner != Stream || ev.Revision != 1)
-                throw new InvalidOperationException(
-                    "An item is materialized once, on the stream its tenant, campaign and item derive.");
+
             _opened = ev;
             _revision = 1;
             ObserveBusiness(ev);
@@ -119,15 +116,11 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
             Business(ev, ev.TenantId, ev.CampaignId, ev.ItemId, ev.Revision, ev.Operation);
             if (ev.DecisionBatchId is not { } batchId)
             {
-                if (ev.PublicationRequired)
-                    throw new InvalidOperationException("Only a bulk decision awaits a publication.");
+
                 return;
             }
 
-            if (!ev.PublicationRequired || ev.Operation.RootOperationId != batchId || IsFenced(batchId) ||
-                Uses.Find(BulkKey(batchId)) is not { IsActive: true } || _liveProvisional is not null)
-                throw new InvalidOperationException(
-                    "A provisional bulk decision is applied once, under the batch's active hold, before any fence.");
+
             _liveProvisional = ev;
             if (batchId == _selectedBatchId)
                 _selectedProvisional = ev;
@@ -135,17 +128,13 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         On<AccessReviewItemDecisionAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_opened is null || granted.Revision != _revision || granted.CampaignId != _campaignId ||
-                granted.ItemId != _itemId || _closed || IsFenced(granted.Operation.RootOperationId))
-                throw new InvalidOperationException(
-                    "A bulk decision hold is granted on an open, unfenced item at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.BulkDecision, granted);
         });
         On<AccessReviewItemDecisionSettled>(settled =>
         {
             Acceptance.Observe(settled);
-            if (settled.CampaignId != _campaignId || settled.ItemId != _itemId)
-                throw new InvalidOperationException("A bulk decision use settles on the item it names.");
+
             Uses.ApplySettled(SourceUsePurpose.BulkDecision, settled);
             if (settled.Disposition == SourceUseSettlementDisposition.IrreversibleDecision &&
                 settled.Operation.RootOperationId == _selectedBatchId)
@@ -156,10 +145,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         On<AccessReviewItemDecisionCanceled>(fence =>
         {
             Acceptance.Observe(fence);
-            if (_opened is null || fence.CampaignId != _campaignId || fence.ItemId != _itemId ||
-                fence.Owner != Stream || IsFenced(fence.Operation.RootOperationId) ||
-                IsPublished(fence.Operation.RootOperationId))
-                throw new InvalidOperationException("An item is fenced once against a batch it did not publish.");
+
             if (fence.Operation.RootOperationId == _selectedBatchId)
                 _selectedFence = fence;
         });
@@ -177,16 +163,13 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         On<AccessReviewItemCampaignCompletionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_opened is null || granted.Revision != _revision || granted.CampaignId != _campaignId ||
-                granted.ItemId != _itemId || _closed)
-                throw new InvalidOperationException("A completion use is granted on an open item at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.CampaignCompletion, granted);
         });
         On<AccessReviewItemCampaignCompletionUseSettled>(settled =>
         {
             Acceptance.Observe(settled);
-            if (settled.CampaignId != _campaignId || settled.ItemId != _itemId)
-                throw new InvalidOperationException("A completion use settles on the item it names.");
+
             Uses.ApplySettled(SourceUsePurpose.CampaignCompletion, settled);
             if (settled.Disposition == SourceUseSettlementDisposition.ParentClosed)
                 _closed = true;

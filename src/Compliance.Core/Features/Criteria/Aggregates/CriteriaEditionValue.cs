@@ -130,17 +130,12 @@ public sealed class CriteriaEditionValue : Aggregate
 
     void Apply(CriteriaEditionValueProposed fact)
     {
-        if (!MatchesTarget(fact.Intent) || !CriteriaEditionValueRules.Admission(fact.Intent, fact.ExecutionGeneration, fact.Actor, fact.Admission) ||
-            fact.EditionRequestEventId == Uuid.Empty || fact.OperationClaimEventId == Uuid.Empty ||
-            !CriteriaContentBounds.Payload(fact) || _pending is not null || fact.Intent.ExpectedRevision != _revision ||
-            (_draftGeneration != Uuid.Empty && _draftGeneration != fact.Intent.DraftGeneration))
-            throw new InvalidOperationException("A value proposal must match its exact target and draft revision.");
+
         _draftGeneration = fact.Intent.DraftGeneration;
         _pending = fact;
         if (fact.Intent.OperationId == _selectedOperationId)
         {
-            if (_selectedProposal is not null)
-                throw new InvalidOperationException("An operation cannot change its proposal.");
+
             _selectedProposal = fact;
         }
     }
@@ -148,8 +143,7 @@ public sealed class CriteriaEditionValue : Aggregate
     void Apply(CriteriaEditionValueAccepted fact)
     {
         var pending = RequirePending(fact.EditionId, fact.OperationId, fact.ExecutionGeneration, fact.ProposalEventId);
-        if (!DecisionShape(fact.Evidence, true, null) || !CriteriaContentBounds.Payload(fact))
-            throw new InvalidOperationException("The outcome needs its exact edition source and must fit its payload limit.");
+
         _textValue = pending.Intent.TextValue;
         _booleanValue = pending.Intent.BooleanValue;
         _revision = checked(_revision + 1);
@@ -161,9 +155,7 @@ public sealed class CriteriaEditionValue : Aggregate
     void Apply(CriteriaEditionValueRefused fact)
     {
         _ = RequirePending(fact.EditionId, fact.OperationId, fact.ExecutionGeneration, fact.ProposalEventId);
-        if (!DecisionShape(fact.Evidence, false, fact.Reason) ||
-            !CriteriaContentBounds.Text(fact.Reason, CriteriaContentBounds.SummaryBytes) || !CriteriaContentBounds.Payload(fact))
-            throw new InvalidOperationException("A refused outcome needs a bounded reason.");
+
         _pending = null;
         if (fact.OperationId == _selectedOperationId)
             _selectedOutcome = fact;

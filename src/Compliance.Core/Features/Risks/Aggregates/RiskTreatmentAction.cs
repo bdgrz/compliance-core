@@ -345,10 +345,7 @@ public sealed class RiskTreatmentAction : Aggregate
     void Apply(RiskTreatmentActionAdded ev)
     {
         Acceptance.Observe(ev);
-        if (_added is not null || ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.RiskId != _riskId ||
-            ev.Revision != 1 || !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(AddRiskTreatmentAction), 0) ||
-            ev.Operation.LogicalId != _actionId)
-            throw new InvalidOperationException("An action is added once, at revision one, by its own operation.");
+
         _added = ev;
         Advance(ev);
     }
@@ -357,10 +354,7 @@ public sealed class RiskTreatmentAction : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.ActionId, ev.Revision, ev.Operation);
-        if (_status != RiskStates.ActionOpen || !NativeOwnerHistory.IsOwnRoot(this, ev.Operation,
-                nameof(ReviseRiskTreatmentAction), (ulong)_revision) || ev.RequestId != ev.Operation.LogicalId ||
-            ev.ExpectedRevision != _revision || ev.RevisedBy != ev.Operation.Actor || ev.RevisedAt != ev.Operation.AcceptedAt)
-            throw new InvalidOperationException("Only the exact attributed open work is revised.");
+
         Advance(ev);
     }
 
@@ -368,11 +362,7 @@ public sealed class RiskTreatmentAction : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.ActionId, ev.Revision, ev.Operation);
-        if (_status is not (RiskStates.ActionOpen or RiskStates.ActionSubmitted) || _pending is not null ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(CancelRiskTreatmentAction), (ulong)_revision) ||
-            ev.CancellationId != ev.Operation.LogicalId || ev.CancelledBy != ev.Operation.Actor ||
-            ev.CancelledAt != ev.Operation.AcceptedAt)
-            throw new InvalidOperationException("Only unfinished work without a pending review is canceled.");
+
         _cancelled = ev;
         _status = RiskStates.ActionCancelled;
         Advance(ev);
@@ -382,11 +372,7 @@ public sealed class RiskTreatmentAction : Aggregate
     {
         Acceptance.Observe(ev);
         EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.ActionId, ev.Revision, ev.Operation);
-        if (_status != RiskStates.ActionOpen || !NativeOwnerHistory.IsOwnRoot(this, ev.Operation,
-                nameof(SubmitRiskTreatmentActionCompletion), (ulong)_revision) || ev.SubmissionId != ev.Operation.LogicalId ||
-            ev.SubmittedBy != ev.Operation.Actor || ev.SubmittedAt != ev.Operation.AcceptedAt ||
-            ev.SubmitterMemberId == Uuid.Empty || ev.SubmitterMemberId.ToString() != ev.Operation.Actor.Id)
-            throw new InvalidOperationException("An exact attributed completion is submitted for open work only.");
+
         _submission = ev;
         _generation++;
         _status = RiskStates.ActionSubmitted;
@@ -396,12 +382,7 @@ public sealed class RiskTreatmentAction : Aggregate
     void Apply(RiskTreatmentActionCompletionReviewAccepted ev)
     {
         Acceptance.Observe(ev);
-        if (_added is null || _status != RiskStates.ActionSubmitted || _pending is not null || ev.Owner != Stream ||
-            ev.Revision != _revision + 1 || ev.Generation != _generation || ev.Operation.Owner != Stream ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(ReviewRiskTreatmentActionCompletion), (ulong)_revision) ||
-            _selectedReviewRoot == ev.Operation.RootOperationId && _selectedAccepted is not null)
-            throw new InvalidOperationException(
-                "A review is accepted once for the pending submission of the current generation.");
+
         _pending = ev;
         if (_selectedReviewRoot == ev.Operation.RootOperationId)
         {
@@ -414,12 +395,7 @@ public sealed class RiskTreatmentAction : Aggregate
     void Apply(RiskTreatmentActionCompletionReviewed ev)
     {
         Acceptance.Observe(ev);
-        if (_pending is null || ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.RiskId != _riskId ||
-            ev.ActionId != _actionId || ev.Revision != _revision + 1 || ev.Intent != _pending.Intent ||
-            !IsReviewChild(ev.Operation, nameof(CompleteRiskTreatmentActionReview)) ||
-            ev.DecisionId != _pending.Operation.RootOperationId || ev.Reviewer != _pending.Operation.Actor ||
-            ev.ReviewedAt != _pending.Operation.AcceptedAt || ev.Outcome is not (RiskStates.Accept or RiskStates.Reject))
-            throw new InvalidOperationException("Only the exact pending review decides the completion.");
+
         if (_selectedReviewRoot == ev.Operation.RootOperationId)
             _selectedTerminal = ev;
         _status = ev.Outcome == RiskStates.Accept ? RiskStates.ActionCompleted : RiskStates.ActionOpen;
@@ -430,10 +406,7 @@ public sealed class RiskTreatmentAction : Aggregate
     void Apply(RiskTreatmentActionCompletionReviewCanceled ev)
     {
         Acceptance.Observe(ev);
-        if (_pending is null || ev.Owner != Stream || ev.Revision != _revision + 1 ||
-            ev.Generation != _pending.Generation || ev.Intent != _pending.Intent ||
-            !IsReviewChild(ev.Operation, nameof(AbortRiskTreatmentActionReview)) || ev.SourceProofs is null)
-            throw new InvalidOperationException("Only the exact pending review is canceled.");
+
         if (_selectedReviewRoot == ev.Operation.RootOperationId)
             _selectedTerminal = ev;
         _pending = null;

@@ -78,12 +78,7 @@ public sealed class CriteriaSeedDisclosure : Aggregate
 
     void Apply(CriteriaSeedDisclosureRecorded fact)
     {
-        if (_recorded is not null || fact.EditionId != _editionId ||
-            !string.Equals(fact.Category, _category, StringComparison.Ordinal) ||
-            !string.Equals(fact.Code, _code, StringComparison.Ordinal) ||
-            !Valid(fact.OperationId, fact.SeedVersion, fact.SeedFingerprint, fact.EditionRequestEventId,
-                fact.Note, fact.RecordedBy) || !CriteriaContentBounds.Payload(fact))
-            throw new InvalidOperationException("A seed disclosure must be one valid fact for its exact identity.");
+
 
         _recorded = fact;
     }

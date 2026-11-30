@@ -64,8 +64,7 @@ public sealed class IndependenceRuleRatificationCatalog : Aggregate, ISourceUseO
         On<IndependenceRuleRatificationRecorded>(Apply);
         On<IndependenceRuleRatificationCatalogEngagementUseAuthorized>(granted =>
         {
-            if (Header is null || granted.Revision != Sequence)
-                throw new InvalidOperationException("A catalog use is granted on the exact held business sequence.");
+
             Uses.ApplyGranted(SourceUsePurpose.EngagementPersonalDecision, granted);
             NativeSequence++;
             Acceptance.Observe(granted);

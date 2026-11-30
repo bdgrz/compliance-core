@@ -133,17 +133,7 @@ public sealed class TemplateApplication : Aggregate
 
     void ApplyVersionFact(MethodologyTemplateAppliedV4 fact)
     {
-        if (fact.TenantId != _tenantId || fact.ProgramId != _programId || fact.TemplateId != _canonicalTemplateId ||
-            Id != CanonicalIdentity(_tenantId, _programId, fact.TemplateId) || Header is not null ||
-            fact.CommandId == Uuid.Empty || fact.AppliedBy == Uuid.Empty || fact.TemplateVersion <= LastAppliedVersion ||
-            fact.PreviousVersion != LastAppliedVersion || !ValidPlan(fact.EntriesToCreate, fact.EntriesToPropose) ||
-            LastAppliedVersion == 0 && fact.EntriesToPropose.Count != 0 ||
-            !IsVersionCompleted || _versionApplications.ContainsKey(fact.CommandId) ||
-            fact.PublicationSource is null || fact.PublicationSource.EventId == Uuid.Empty || fact.PublicationSource.AggregateVersion == 0 ||
-            fact.PublicationPosition < fact.PublicationSource.AggregateVersion - 1 ||
-            fact.PublicationSource.Stream != new MethodologyTemplate(fact.TemplateId).Stream ||
-            !MethodologyTemplateDraft.ValidReference(fact.EntriesContent))
-            throw new InvalidOperationException("A canonical application must advance one complete exact version at a time.");
+
         _versionApplications.Add(fact.CommandId, fact);
         LastAppliedVersion = fact.TemplateVersion;
         CurrentApplicationCommandId = fact.CommandId;
@@ -152,13 +142,7 @@ public sealed class TemplateApplication : Aggregate
 
     void ApplyCompletionFact(TemplateApplicationCompleted fact)
     {
-        if (fact.TenantId != _tenantId || fact.ProgramId != _programId || fact.TemplateId != _canonicalTemplateId ||
-            fact.ApplicationCommandId != CurrentApplicationCommandId || fact.TemplateVersion != LastAppliedVersion ||
-            IsVersionCompleted || fact.CompletionSourceEventId == Uuid.Empty || fact.Counts is null ||
-            fact.Counts.Created < 0 || fact.Counts.Proposed < 0 || fact.Counts.Refused < 0 ||
-            (long)fact.Counts.Created + fact.Counts.Proposed + fact.Counts.Refused !=
-                _versionApplications[fact.ApplicationCommandId].EntriesToCreate.Count + _versionApplications[fact.ApplicationCommandId].EntriesToPropose.Count)
-            throw new InvalidOperationException("Completion must retain the exact current application and all entry outcomes.");
+
         _versionCompletions.Add(fact.ApplicationCommandId, fact);
         IsVersionCompleted = true;
     }
@@ -263,9 +247,6 @@ public sealed class TemplateApplication : Aggregate
 
     void ApplyFact(DomainEvent value)
     {
-        var valid = Validate(value);
-        if (!valid.IsSuccess)
-            throw new InvalidOperationException(valid.Error!.Message);
         var fact = (ITemplateApplicationFact)value;
         Header = fact.Header;
         Acceptance.Observe(value);

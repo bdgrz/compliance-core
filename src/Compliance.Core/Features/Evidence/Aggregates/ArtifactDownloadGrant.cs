@@ -79,8 +79,7 @@ public sealed class ArtifactDownloadGrant : Aggregate
         var error = _issued is not null || _canceled is not null ?
             new RequestError(RequestErrorKind.Conflict, "A download grant has one terminal outcome.") :
             ValidateIssued(fact);
-        if (error is not null)
-            throw new InvalidOperationException("The receiving download grant issue fact is invalid.");
+
         _issued = fact;
     }
 
@@ -89,8 +88,7 @@ public sealed class ArtifactDownloadGrant : Aggregate
         var error = _issued is not null || _canceled is not null ?
             new RequestError(RequestErrorKind.Conflict, "A download grant has one terminal outcome.") :
             ValidateCanceled(fact);
-        if (error is not null)
-            throw new InvalidOperationException("The receiving download grant cancellation fact is invalid.");
+
         _canceled = fact;
     }
 

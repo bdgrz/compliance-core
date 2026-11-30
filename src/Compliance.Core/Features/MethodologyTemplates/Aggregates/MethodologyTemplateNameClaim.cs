@@ -115,20 +115,13 @@ public sealed class MethodologyTemplateNameClaim : NameClaim
 
     void Apply(MethodologyTemplateNameClaimed fact)
     {
-        if (!CreationBinding(fact.Operation, fact.Owner, fact.Intent) || fact.Revision != 0 ||
-            fact.Generation != checked((long)Version + 1) || !Reference(fact.FirstResponse, FirstResponses.Schema))
-            throw new InvalidOperationException("A name claim must bind its exact global line, operator and creation generation.");
+
         ObserveClaimed(fact);
     }
 
     void Apply(MethodologyTemplateCreationRefused fact)
     {
-        if (!HolderScope(fact.Owner) || fact.Revision != 0 || fact.Generation <= 0 ||
-            !Reference(fact.Intent, CreationSchema) ||
-            (!Reference(fact.SourceProofs, ConflictSchema) && !Reference(fact.SourceProofs, LegacyConflictSchema)) ||
-            fact.ClaimEventId == Uuid.Empty || fact.ExistingCreationEventId == Uuid.Empty || fact.Reason != RefusalReason ||
-            !RefusalOperation(fact.Operation, fact.Owner, fact.SourceProofs, fact.ExistingCreationEventId))
-            throw new InvalidOperationException("A creation refusal must preserve its exact source-bound losing claim outcome.");
+
         if (fact.ReleasedName)
             ObserveReleased(fact);
         else

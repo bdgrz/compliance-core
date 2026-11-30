@@ -103,19 +103,9 @@ public sealed class OperationalProcessNameClaim : NameClaim
         return Result.Success;
     }
 
-    void ObserveOperationalProcessNameClaimed(OperationalProcessNameClaimed fact)
-    {
-        if (!IsOperationalProcessOwner(fact.Owner))
-            throw new InvalidOperationException("An operational process name claim must belong to a process in its tenant.");
-        ObserveClaimed(fact);
-    }
+    void ObserveOperationalProcessNameClaimed(OperationalProcessNameClaimed fact) => ObserveClaimed(fact);
 
-    void ObserveOperationalProcessNameReleased(OperationalProcessNameReleased fact)
-    {
-        if (!IsOperationalProcessOwner(fact.Owner))
-            throw new InvalidOperationException("An operational process name release must belong to a process in its tenant.");
-        ObserveReleased(fact);
-    }
+    void ObserveOperationalProcessNameReleased(OperationalProcessNameReleased fact) => ObserveReleased(fact);
 
     /// <summary>
     ///     Resolves a command whose logical operation this hydration already accepted: an exact retry succeeds without a

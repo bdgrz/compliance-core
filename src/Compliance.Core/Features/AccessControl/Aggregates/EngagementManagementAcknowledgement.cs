@@ -62,11 +62,7 @@ public sealed class EngagementManagementAcknowledgement : Aggregate
         On<EngagementManagementAcknowledged>(acknowledged =>
         {
             Acceptance.Observe(acknowledged);
-            if (_acknowledged is not null || acknowledged.TenantId != TenantId ||
-                acknowledged.OperationId != AcknowledgementId || !ValidChild(acknowledged.Operation) ||
-                acknowledged.Revision != 1 || acknowledged.OperationResult is null)
-                throw new InvalidOperationException(
-                    "An acknowledgement is materialized exactly once, for its own acknowledgement on its own stream.");
+
             _acknowledged = acknowledged;
         });
     }

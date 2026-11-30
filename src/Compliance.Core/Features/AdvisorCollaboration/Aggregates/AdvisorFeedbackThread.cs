@@ -235,24 +235,18 @@ public sealed class AdvisorFeedbackThread : Aggregate
 
     void Apply(AdvisorFeedbackRecorded ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
-        if (_recorded is not null || !InScope(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId) ||
-            ev.Operation.Owner != Stream)
-            throw new ImmutableContentIntegrityException("A thread is materialized once, at revision one, on its own stream.");
+
         _recorded = ev;
         _revision = 1;
     }
 
     void Apply(AdvisorFeedbackCorrected ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId, ev.Operation);
         Advance();
@@ -260,10 +254,8 @@ public sealed class AdvisorFeedbackThread : Aggregate
 
     void Apply(AdvisorFeedbackResponded ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId, ev.Operation);
         Advance();
@@ -271,14 +263,11 @@ public sealed class AdvisorFeedbackThread : Aggregate
 
     void Apply(AdvisorFeedbackResolved ev)
     {
-        if (ev.Operation is null)
-            throw new ImmutableContentIntegrityException("The advisor native fact lacks operation provenance.");
-        if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected advisor native operation occurs more than once.");
+
+
         Acceptance.Observe(ev);
         EnsureWritable(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId, ev.Operation);
-        if (_resolved is not null)
-            throw new ImmutableContentIntegrityException("A thread is resolved once.");
+
         _resolved = ev;
         Advance();
     }

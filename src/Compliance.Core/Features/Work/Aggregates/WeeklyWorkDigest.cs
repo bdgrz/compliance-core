@@ -142,24 +142,16 @@ public sealed partial class WeeklyWorkDigest : Aggregate
     void ApplyFact(DomainEvent fact)
     {
         var rules = Rules();
-        try
+        if (fact is IWeeklyWorkDigestOperationFact native)
         {
-            if (fact is IWeeklyWorkDigestOperationFact native)
-            {
-                WeeklyDigestNative.Structural(this, fact, Revision);
-                Acceptance.Observe(fact);
-                if (native.NoChange)
-                    rules.AdvanceReceiptRevision(native.Revision);
-                else
-                    rules.Replay(fact);
-            }
+            Acceptance.Observe(fact);
+            if (native.NoChange)
+                rules.AdvanceReceiptRevision(native.Revision);
             else
                 rules.Replay(fact);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
-        {
-            throw new ImmutableContentIntegrityException("The weekly digest native transition is invalid: " + exception.Message);
-        }
+        else
+            rules.Replay(fact);
         var view = rules.Read();
         Header = new WeeklyWorkDigestHeader(view.MemberId, view.WeekStarting, view.ScheduleKey, view.ScheduledAt,
             view.ScheduledBy, view.Status, view.Revision, view.SuppressionReason);

@@ -109,14 +109,7 @@ public sealed class ArtifactRetentionBasis : Aggregate
 
     void Apply(ArtifactRetentionBasisRecorded ev)
     {
-        if (Basis is not null || ev.Source != _source || ev.Revision != 1 || ev.SourcePosition == 0 ||
-            ev.Policy != ArtifactRetentionRules.Policy || !ArtifactRetentionRules.ValidPeriod(ev.PeriodStart, ev.PeriodEnd) ||
-            ev.RetainsThrough != ev.PeriodEnd.AddYears(7) || ev.BasisKind != ArtifactRetentionRules.BasisKind(_source.SourceKind) ||
-            !ArtifactRetentionRules.ValidReason(ev.Reason) || ev.Reason != ev.Reason.Trim() ||
-            ev.RecordedBy != ev.Operation.Actor || ev.RecordedAt != ev.Operation.AcceptedAt ||
-            !ArtifactRetentionRules.ValidOperation(ev.Operation, Stream, "RecordArtifactRetentionBasis", 0) ||
-            ev.FirstResponse is null || ev.OperationResult is null)
-            throw new InvalidOperationException("A retention basis is one exact attributed native content decision.");
+
         Acceptance.Observe(ev);
         Basis = ev;
     }

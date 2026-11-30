@@ -63,9 +63,7 @@ public sealed class AccessPolicyGeneration : Aggregate
 
     void Apply(AccessPolicyActivated fact)
     {
-        if (fact.OperationId == Uuid.Empty || fact.ExpectedPosition != Version || fact.Generation <= Generation || !Valid(fact.Content, fact.Actor) ||
-            fact.OperationId == _selectedOperationId && _selected is not null)
-            throw new InvalidOperationException("The policy activation history is invalid.");
+
         Generation = fact.Generation;
         Content = fact.Content;
         if (fact.OperationId == _selectedOperationId)

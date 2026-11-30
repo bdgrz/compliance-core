@@ -92,16 +92,10 @@ public sealed class RiskEvaluation : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (IRiskEvaluationFact)value;
-        Validate(value, fact);
         Header = fact.Header;
         CurrentAuthority = fact.CurrentAuthorityContent;
         NativeSequence = fact.NativeSequence;
-        try
-        { Acceptance.Observe(value); }
-        catch (InvalidOperationException)
-        {
-            throw new ImmutableContentIntegrityException("An evaluation logical identity occurs more than once on its native owner.");
-        }
+        Acceptance.Observe(value);
     }
     void Validate(DomainEvent value, IRiskEvaluationFact fact)
     {

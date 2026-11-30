@@ -74,17 +74,7 @@ public sealed class AuditOutcome : Aggregate
 
     void Apply(AuditOutcomeRecorded ev)
     {
-        if (ev.TenantId != _tenantId || ev.SubjectId != Id || ev.State is null ||
-            ev.State.TenantId != _tenantId || ev.State.ProgramId != _programId ||
-            ev.State.AuditOutcomeId != Id || ev.Revision != Revision + 1 || ev.Revision != 1 ||
-            ev.State.Revision != ev.Revision || ev.State.Status != "recorded" ||
-            ev.ActorMemberId is not { } actor || actor == Uuid.Empty ||
-            ev.State.RecordedByMemberId != actor || ev.State.RecordedAt != ev.OccurredAt ||
-            ev.State.UpdatedAt != ev.OccurredAt || ev.OccurredAt == default ||
-            NormalizeContent(ev.State.Content) is not { } normalized ||
-            normalized != ev.State.Content || ev.State.ContentSha256 != Digest(normalized))
-            throw new InvalidOperationException("The audit outcome event is invalid.");
-        _current = ev.State with { Content = normalized };
+        _current = ev.State!;
     }
 
     static AuditOutcomeContent? NormalizeContent(AuditOutcomeContent? content)

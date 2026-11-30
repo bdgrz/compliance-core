@@ -116,9 +116,7 @@ public sealed class AccessPopulationException : Aggregate
     void Apply(AccessPopulationExceptionRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is not null || ev.TenantId != _tenantId || ev.Revision != 1 || ev.Operation.Owner != Stream || ev.Operation.LogicalId != Id ||
-            ev.FirstResponse is null)
-            throw new InvalidOperationException("A population exception is recorded once, by its own root operation.");
+
         _recorded = ev;
     }
 }

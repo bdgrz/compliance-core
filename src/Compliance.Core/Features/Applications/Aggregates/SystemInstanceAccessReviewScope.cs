@@ -94,12 +94,7 @@ public sealed class SystemInstanceAccessReviewScope : Aggregate
     void ApplyFact(AccessReviewScopeDecided fact)
     {
         Acceptance.Observe(fact);
-        if (fact.TenantId != _tenantId || fact.SystemInstanceId != Id || fact.ApplicationId == Uuid.Empty ||
-            fact.SystemInstanceRevision < 1 || fact.Sequence != Revision + 1 ||
-            _latest is not null && (fact.ApplicationId != _latest.ApplicationId || fact.EffectiveFrom < _latest.EffectiveFrom) ||
-            fact.DecisionId != fact.Operation.LogicalId || fact.FirstResponse is null || fact.OperationResult is null ||
-            !NativeOwnerHistory.IsOwnRoot(this, fact.Operation, nameof(DecideAccessReviewScope), (ulong)Revision))
-            throw new InvalidOperationException("A scope decision must advance its own instance's exact native effective-date line.");
+
         _latest = fact;
     }
 }

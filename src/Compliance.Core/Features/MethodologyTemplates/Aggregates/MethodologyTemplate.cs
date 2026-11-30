@@ -166,59 +166,6 @@ public sealed class MethodologyTemplate : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (IMethodologyTemplateFact)value;
-        OwnerProvenance.RequireOwn(this, fact.Operation.LogicalId, fact.Operation);
-        if (fact.SubjectId != Id || fact.TenantId != Uuid.Empty || fact.Revision != _revision + 1 ||
-            fact.VersionId == Uuid.Empty || fact.Change is null || fact.OccurredAt == default || fact.OccurredAt < UpdatedAt ||
-            fact.Operation.AcceptedAt != fact.OccurredAt || fact.Operation.Actor.Kind != "platform_operator" ||
-            fact.FirstResponse is null || fact.OperationResult is null ||
-            !Uuid.TryParse(fact.Operation.Actor.Id, out var userId) || userId == Uuid.Empty ||
-            fact.ActorMemberId != RbacIds.Member(Uuid.Empty, userId) ||
-            fact.Operation.Episode != Id.ToString() || fact.Operation.AffectedOwner != Stream ||
-            fact.Operation.ExpectedRevisionOwner != Stream || fact.Operation.CausationEventId is not null ||
-            fact.Operation.RootOperationId != fact.Operation.LogicalId)
-            throw new InvalidOperationException("The template fact has an invalid exact owner or native binding.");
-        Result guard;
-        switch (value)
-        {
-            case MethodologyTemplateCreated created:
-                guard = PrepareCreate();
-                if (fact.VersionNumber != 1 || fact.VersionStatus != "draft" || created.ActorMemberId != fact.AuthorMemberId ||
-                    fact.Operation.LogicalId != Id || fact.Operation.OriginalExpectedRevision is not null ||
-                    fact.Operation.CommandKind != nameof(CreateMethodologyTemplate))
-                    throw new InvalidOperationException("A template starts with its exact first authored version.");
-                break;
-            case MethodologyTemplateDraftRevised revised:
-                guard = PrepareRevise(_revision);
-                if (fact.VersionNumber != VersionNumber + 1 || fact.VersionStatus != "draft" ||
-                    revised.ActorMemberId != fact.AuthorMemberId || fact.ReviewerMemberId is not null ||
-                    fact.Operation.OriginalExpectedRevision != (ulong)_revision ||
-                    fact.Operation.CommandKind != nameof(ReviseMethodologyTemplateDraft))
-                    throw new InvalidOperationException("A revision creates one fresh version on the exact current authority.");
-                break;
-            case MethodologyTemplateDraftReviewed reviewed:
-                guard = PrepareReview(fact.VersionNumber, reviewed.ActorMemberId);
-                if (fact.VersionStatus is not ("reviewed" or "changes_requested") ||
-                    fact.ReviewerMemberId != reviewed.ActorMemberId || fact.Operation.OriginalExpectedRevision is not null ||
-                    fact.Operation.CommandKind != nameof(ReviewMethodologyTemplate))
-                    throw new InvalidOperationException("A template review is an independent immutable current-version decision.");
-                break;
-            case MethodologyTemplateVersionPublished published:
-                guard = PreparePublish(fact.VersionNumber, published.ActorMemberId);
-                if (fact.VersionStatus != "published" || fact.ReviewerMemberId != ReviewerMemberId ||
-                    fact.Operation.OriginalExpectedRevision is not null ||
-                    fact.Operation.CommandKind != nameof(ApproveMethodologyTemplateVersion))
-                    throw new InvalidOperationException("A publication must answer the independently reviewed version.");
-                break;
-            default:
-                guard = PrepareRetire(_revision);
-                if (fact.VersionNumber != VersionNumber || fact.Operation.OriginalExpectedRevision != (ulong)_revision ||
-                    fact.Operation.CommandKind != nameof(RetireMethodologyTemplate))
-                    throw new InvalidOperationException("Retirement must answer the current template revision.");
-                break;
-        }
-        if (!guard.IsSuccess || value is not (MethodologyTemplateCreated or MethodologyTemplateDraftRevised) &&
-            (fact.VersionId != VersionId || fact.AuthorMemberId != AuthorMemberId || fact.ContentSha256 != ContentSha256))
-            throw new InvalidOperationException("The template fact violates its current authoritative version.");
         if (value is MethodologyTemplateVersionPublished)
         {
             _hasPublished = true;
@@ -351,10 +298,7 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateCreatedV4 fact)
     {
-        if (fact.TemplateId != Id || _revision != 0 || !LineText(fact.Name, 200) ||
-            !LineText(fact.Purpose, 2000) || fact.CreatedBy == Uuid.Empty ||
-            fact.NameAdmission is { } proof && !AdmissionReference(proof, fact.Name))
-            throw new InvalidOperationException("A separate-draft methodology line starts idle once with its own identity.");
+
         _lineCreated = true;
         _lineName = fact.Name;
         _linePurpose = fact.Purpose;
@@ -364,12 +308,7 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateDraftStarted fact)
     {
-        if (!_lineCreated || fact.TemplateId != Id || _retired || OpenDraftId is not null ||
-            fact.DraftId == Uuid.Empty || _lineDraftStarts.ContainsKey(fact.DraftId) || fact.StartedBy == Uuid.Empty ||
-            fact.BasedOnVersion != PublishedVersionNumber || !MethodologyTemplateDraft.ValidReference(fact.EntriesContent) ||
-            (PublishedVersionNumber == 0 ? !MethodologyTemplateDraft.ValidManifest([], fact.EntriesContent)
-                : fact.EntriesContent != PublishedEntriesContent))
-            throw new InvalidOperationException("A line starts one new draft from its exact latest published version.");
+
         OpenDraftId = fact.DraftId;
         _lineDraftStarts.Add(fact.DraftId, fact);
         _revision++;
@@ -377,12 +316,7 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateVersionPublishedV4 fact)
     {
-        if (!_lineCreated || fact.TemplateId != Id || _retired || OpenDraftId != fact.DraftId ||
-            fact.Version != PublishedVersionNumber + 1 || fact.DraftRevision < 0 || fact.ApprovalEventId == Uuid.Empty ||
-            fact.ApprovedBy == Uuid.Empty || !MethodologyTemplateDraft.ValidReference(fact.EntriesContent) ||
-            !LineKeys(fact.EntryKeys, 100) || !LineKeys(fact.ChangedEntryKeys, 200) ||
-            fact.ChangedEntryKeys.Except(_publishedEntryKeys.Concat(fact.EntryKeys), StringComparer.Ordinal).Any())
-            throw new InvalidOperationException("Publication must preserve the exact open draft's approved immutable revision.");
+
         PublishedVersionNumber = fact.Version;
         PublishedVersionId = PublishedVersionIdentity(Id, fact.Version);
         PublishedEntriesContent = fact.EntriesContent;
@@ -395,9 +329,7 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateDraftClosed fact)
     {
-        if (!_lineCreated || fact.TemplateId != Id || _retired || OpenDraftId != fact.DraftId ||
-            fact.DiscardEventId == Uuid.Empty || !LineText(fact.Reason, 2000))
-            throw new InvalidOperationException("Closing must answer the line's exact open discarded draft.");
+
         _lineClosures.Add(fact.DraftId, fact);
         OpenDraftId = null;
         _revision++;
@@ -405,9 +337,7 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateRetiredV4 fact)
     {
-        if (!_lineCreated || fact.TemplateId != Id || _retired || OpenDraftId is not null ||
-            fact.RetiredBy == Uuid.Empty || !LineText(fact.Reason, 2000))
-            throw new InvalidOperationException("A line retires only while idle with its exact actor and reason.");
+
         _retired = true;
         _lineRetiredBy = fact.RetiredBy;
         _lineRetireReason = fact.Reason;

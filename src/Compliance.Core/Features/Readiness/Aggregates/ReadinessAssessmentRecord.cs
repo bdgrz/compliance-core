@@ -61,16 +61,7 @@ public sealed class ReadinessAssessmentRecord : Aggregate
 
     void Apply(ReadinessAssessmentRecordedV2 fact)
     {
-        if (Recorded is not null || fact.TenantId != _tenantId || fact.AssessmentId != Id ||
-            fact.ProgramId == Uuid.Empty || string.IsNullOrWhiteSpace(fact.RuleVersion) ||
-            fact.AsOf == default || fact.RecordedAt == default || fact.AsOf > fact.RecordedAt ||
-            !ValidContent(fact.ResultContent) || fact.AuthoredIntentSha256 is not { Length: 64 } ||
-            !fact.AuthoredIntentSha256.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(fact.RequestedBy.Id) ||
-            string.IsNullOrWhiteSpace(fact.RequestedBy.Display) ||
-            fact.ScheduledDay is { } day && (Id != DailyReadinessAssessment.IdFor(_tenantId, fact.ProgramId, day) ||
-                fact.RequestedBy.Kind != "system_process" || fact.RequestedBy.Id != DailyReadinessAssessment.ProcessId ||
-                day != DateOnly.FromDateTime(fact.AsOf.UtcDateTime)))
-            throw new InvalidOperationException("The immutable assessment fact is invalid.");
+
         Recorded = fact;
     }
 

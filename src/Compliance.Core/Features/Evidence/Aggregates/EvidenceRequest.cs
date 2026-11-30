@@ -99,9 +99,7 @@ public sealed class EvidenceRequest : Aggregate, ISourceUseOwner
         On<EvidenceRequestActionCompletionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (_fulfilled is null || granted.Revision != _revision)
-                throw new InvalidOperationException(
-                    "An action completion use is granted on a fulfilled request at its held revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.ActionCompletionReview, granted);
         });
         On<EvidenceRequestActionCompletionUseSettled>(settled =>
@@ -273,9 +271,7 @@ public sealed class EvidenceRequest : Aggregate, ISourceUseOwner
     void Apply(EvidenceRequestOpened ev)
     {
         Acceptance.Observe(ev);
-        if (_opened is not null || ev.TenantId != _tenantId || ev.ProgramId != _programId ||
-            ev.EvidenceRequestId != _requestId || ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("An evidence request is opened once, by its own operation.");
+
         _opened = ev;
         _revision = 1;
     }

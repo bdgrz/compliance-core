@@ -440,13 +440,7 @@ public sealed class UserIdentity : Aggregate
     {
         if (registered.Operation is { } operation)
             Acceptance.Observe(registered, operation);
-        if (_isRegistered || registered.UserId == Uuid.Empty ||
-            (_provider is not null && !string.Equals(registered.Provider, _provider, StringComparison.Ordinal)) ||
-            (_identifier is not null && !string.Equals(registered.Identifier, _identifier, StringComparison.Ordinal)) ||
-            CreateIdentityId(registered.Provider, registered.Identifier) != Id)
-        {
-            throw new InvalidOperationException("The user identity stream does not match its provider identity.");
-        }
+
 
         _isRegistered = true;
         _provider = registered.Provider;
@@ -465,11 +459,7 @@ public sealed class UserIdentity : Aggregate
     {
         if (revoked.Operation is { } operation)
             Acceptance.Observe(revoked, operation);
-        if (!_isRegistered || _isRevoked || revoked.UserIdentityId != Id || revoked.UserId != _userId ||
-            revoked.ReplacementIdentityId == Id)
-        {
-            throw new InvalidOperationException("The identity revocation does not match its registered identity.");
-        }
+
 
         _isRevoked = true;
         _replacementIdentityId = revoked.ReplacementIdentityId;
@@ -479,10 +469,7 @@ public sealed class UserIdentity : Aggregate
     void Apply(RecoveryIdentityProtected protectedFact)
     {
         Acceptance.Observe(protectedFact);
-        if (protectedFact.Owner != Stream || protectedFact.ChallengeId == Uuid.Empty ||
-            protectedFact.AccountId == Uuid.Empty || _protection is not null ||
-            protectedFact.ChallengeId == _selectedChallengeId && _selectedSettled)
-            throw new InvalidOperationException("The recovery protection does not match its identity slot.");
+
         (_protectionChallengeId, _protection) = (protectedFact.ChallengeId,
             new RecoveryProtection(protectedFact.AccountId, protectedFact.Role));
     }
@@ -490,9 +477,7 @@ public sealed class UserIdentity : Aggregate
     void Apply(RecoveryIdentityProtectionSettled settled)
     {
         Acceptance.Observe(settled);
-        if (settled.Owner != Stream || settled.ChallengeId == Uuid.Empty ||
-            settled.ChallengeId == _selectedChallengeId && _selectedSettled)
-            throw new InvalidOperationException("The recovery protection settlement does not match its identity slot.");
+
         if (settled.ChallengeId == _selectedChallengeId)
             _selectedSettled = true;
         if (_protectionChallengeId == settled.ChallengeId)

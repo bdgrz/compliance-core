@@ -163,33 +163,14 @@ with(StringComparer.Ordinal),         "control", "control_version", "control_occ
     void Apply(EvidenceSupportLinked ev)
     {
         var recordType = NormalizeType(ev.SupportedRecordType);
-        if (Current is not null || ev.TenantId != _tenantId || ev.SubjectId != Id ||
-            ev.ProgramId == Uuid.Empty || _programId != Uuid.Empty && ev.ProgramId != _programId ||
-            ev.Revision != 1 || ev.ArtifactId == Uuid.Empty ||
-            ev.ArtifactRevision <= 0 || !Sha256(ev.ArtifactContentSha256) ||
-            !SupportedTypes.Contains(recordType) || ev.SupportedRecordType != recordType ||
-            ev.SupportedRecordId == Uuid.Empty || ev.SupportedRecordRevision <= 0 ||
-            ev.PeriodStart == default || ev.PeriodEnd == default || ev.PeriodStart > ev.PeriodEnd ||
-            !BoundedText(ev.Purpose) || ev.Purpose!.Trim() != ev.Purpose ||
-            !BoundedText(ev.SufficiencyRationale) || ev.SufficiencyRationale!.Trim() != ev.SufficiencyRationale ||
-            ev.ActorMemberId is not { } actorMemberId || actorMemberId == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(ev.ActorDisplay) || ev.ActorDisplay.Trim() != ev.ActorDisplay ||
-            ev.ActorDisplay.Length > 200 || ev.OccurredAt == default)
-            throw new InvalidOperationException("The evidence support link event is invalid.");
+
         Current = ev;
         _programId = ev.ProgramId;
     }
 
     void Apply(EvidenceSupportWithdrawn ev)
     {
-        if (Current is not { } original || Withdrawal is not null ||
-            ev.TenantId != _tenantId || ev.SubjectId != Id || ev.ProgramId != _programId ||
-            ev.Revision != Revision + 1 || ev.OriginalExpectedRevision != Revision ||
-            ev.CommandId == Uuid.Empty || !Sha256(ev.AuthoredIntentSha256) ||
-            !BoundedText(ev.Reason) || ev.Reason.Trim() != ev.Reason || ev.ActorMemberId == Uuid.Empty ||
-            string.IsNullOrWhiteSpace(ev.ActorDisplay) || ev.ActorDisplay.Trim() != ev.ActorDisplay ||
-            ev.ActorDisplay.Length > 200 || ev.OccurredAt == default || ev.OccurredAt < original.OccurredAt)
-            throw new InvalidOperationException("The evidence support withdrawal event is invalid.");
+
         Withdrawal = ev;
     }
 

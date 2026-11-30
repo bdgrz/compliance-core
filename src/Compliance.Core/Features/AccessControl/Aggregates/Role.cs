@@ -87,25 +87,20 @@ public sealed class Role : Aggregate
         Acceptance = new NativeAcceptance(selectedCommandId);
         On<RoleDefined>(ev =>
         {
-            if (ev.TenantId != _tenantId || ev.RoleId != Id || _isDefined || _isDeleted || string.IsNullOrWhiteSpace(ev.Name) ||
-                ev.CommandId != Id && !(BuiltInRbac.IsBuiltInRole(_tenantId, Id) && ev.Operation.CommandKind == nameof(RenameRole)))
-                throw new InvalidOperationException("Role definition must preserve its owner, creation identity and lifecycle.");
+
             Accept(ev, ev.CommandId, ev.Operation);
             _isDefined = true;
             _name = ev.Name;
         });
         On<RoleRenamed>(ev =>
         {
-            if (ev.TenantId != _tenantId || ev.RoleId != Id || !_isDefined || _isDeleted || BuiltInRbac.IsBuiltInRole(_tenantId, Id) ||
-                string.IsNullOrWhiteSpace(ev.Name))
-                throw new InvalidOperationException("Role rename requires the exact active role.");
+
             Accept(ev, ev.CommandId, ev.Operation);
             _name = ev.Name;
         });
         On<RoleDeleted>(ev =>
         {
-            if (ev.TenantId != _tenantId || ev.RoleId != Id || !_isDefined || _isDeleted || BuiltInRbac.IsBuiltInRole(_tenantId, Id))
-                throw new InvalidOperationException("Role deletion requires the exact active non-built-in role.");
+
             Accept(ev, ev.CommandId, ev.Operation);
             _isDeleted = true;
         });

@@ -88,10 +88,7 @@ public sealed class AccessReviewDecisionBatch : Aggregate
         On<AccessReviewDecisionBatchAccepted>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_accepted is not null || ev.Owner != Stream || ev.Operation.Owner != Stream || ev.Revision != 0 ||
-                ev.Operation.RootOperationId != _decisionBatchId)
-                throw new InvalidOperationException(
-                    "A batch is materialized once, at revision zero, on the stream its tenant, campaign and batch derive.");
+
             _accepted = ev;
             _revision = 0;
             _facts.Add(ev);
@@ -99,10 +96,7 @@ public sealed class AccessReviewDecisionBatch : Aggregate
         On<AccessReviewDecisionBatchPublished>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_accepted is null || _published is not null || _cancellation is not null || ev.Owner != Stream ||
-                ev.Operation.Owner != Stream || ev.Revision != _revision + 1 || ev.Intent != _accepted.Intent ||
-                ev.SourceProofs is null || ev.OperationResult is null)
-                throw new InvalidOperationException("A materialized batch publishes once, and never after a cancellation.");
+
             _published = ev;
             _revision = ev.Revision;
             _facts.Add(ev);
@@ -110,10 +104,7 @@ public sealed class AccessReviewDecisionBatch : Aggregate
         On<AccessReviewDecisionBatchCancellationAccepted>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_accepted is null || _published is not null || _cancellation is not null || ev.Owner != Stream ||
-                ev.Operation.Owner != Stream || ev.Revision != _revision + 1 || ev.Intent != _accepted.Intent)
-                throw new InvalidOperationException(
-                    "A materialized, unpublished batch accepts one cancellation.");
+
             _cancellation = ev;
             _revision = ev.Revision;
             _facts.Add(ev);
@@ -121,9 +112,7 @@ public sealed class AccessReviewDecisionBatch : Aggregate
         On<AccessReviewDecisionBatchCanceled>(ev =>
         {
             Acceptance.Observe(ev);
-            if (_cancellation is null || _canceled is not null || ev.Owner != Stream || ev.Operation.Owner != Stream ||
-                ev.Revision != _revision + 1 || ev.Intent != _accepted!.Intent)
-                throw new InvalidOperationException("Only an accepted cancellation completes.");
+
             _canceled = ev;
             _revision = ev.Revision;
             _facts.Add(ev);

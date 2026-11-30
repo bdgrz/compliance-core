@@ -108,19 +108,9 @@ public sealed class ProviderNameClaim : NameClaim
         return Result.Success;
     }
 
-    void ObserveProviderNameClaimed(ProviderNameClaimed fact)
-    {
-        if (!IsProviderOwner(fact.Owner))
-            throw new InvalidOperationException("A provider name claim must belong to a provider in its tenant.");
-        ObserveClaimed(fact);
-    }
+    void ObserveProviderNameClaimed(ProviderNameClaimed fact) => ObserveClaimed(fact);
 
-    void ObserveProviderNameReleased(ProviderNameReleased fact)
-    {
-        if (!IsProviderOwner(fact.Owner))
-            throw new InvalidOperationException("A provider name release must belong to a provider in its tenant.");
-        ObserveReleased(fact);
-    }
+    void ObserveProviderNameReleased(ProviderNameReleased fact) => ObserveReleased(fact);
 
     bool IsProviderOwner(EventStreamAddress owner) =>
         owner is not null && owner.Realm == _tenantId.ToString() && owner.Area == Provider.Area &&

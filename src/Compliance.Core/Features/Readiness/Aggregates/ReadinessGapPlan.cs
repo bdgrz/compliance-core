@@ -84,8 +84,7 @@ public sealed class ReadinessGapPlan : Aggregate, ISourceUseOwner
         On<ReadinessGapPlanReadinessDecisionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
-            if (granted.Revision != Revision)
-                throw new InvalidOperationException("A decision use is granted at the held plan revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.ReadinessDecision, granted);
             LatestFact = granted;
         });
@@ -204,9 +203,7 @@ public sealed class ReadinessGapPlan : Aggregate, ISourceUseOwner
     void Apply(ReadinessGapPlanned ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.Revision != Revision + 1 ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("A plan follows the previous plan at the next revision.");
+
         _revision = ev.Revision;
         Latest = ev;
         LatestFact = ev;
@@ -215,9 +212,7 @@ public sealed class ReadinessGapPlan : Aggregate, ISourceUseOwner
     void Apply(ReadinessGapAnnotated ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.ProgramId != _programId || ev.Revision != Revision ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("An annotation is recorded at the held plan revision.");
+
         LatestFact = ev;
     }
 

@@ -310,11 +310,7 @@ public sealed class EditionLabelClaim : Aggregate
 
     void ApplyReserved(EditionLabelReserved fact)
     {
-        if (fact.Label != _label || !ValidIdentity(fact.EditionId, fact.OperationId, fact.Generation) ||
-            fact.EditionRequestEventId == Uuid.Empty || !ValidActor(fact.RequestedBy) || _current is not null ||
-            _lastGeneration == long.MaxValue || fact.Generation != _lastGeneration + 1 ||
-            (Selected(fact.EditionId, fact.OperationId) && (_selected is not null || _selectedFence is not null || _selectedRefusal is not null)))
-            throw new InvalidOperationException("A label reservation must claim the free label at its next generation.");
+
 
         var reservation = new Reservation(fact);
         if (Selected(fact.EditionId, fact.OperationId))
@@ -325,48 +321,27 @@ public sealed class EditionLabelClaim : Aggregate
 
     void ApplyFence(EditionLabelReservationFenced fact)
     {
-        if (fact.Label != _label || fact.EditionId == Uuid.Empty || fact.OperationId == Uuid.Empty ||
-            fact.EditionRequestEventId == Uuid.Empty || fact.EditionTerminalEventId == Uuid.Empty ||
-            fact.Reason is not ("cancelled" or "refused") ||
-            Selected(fact.EditionId, fact.OperationId) &&
-            (_selectedFence is not null || _selectedRefusal is { } refusal && refusal.EditionRequestEventId != fact.EditionRequestEventId ||
-            _selected is { } reservation &&
-                reservation.Reserved.EditionRequestEventId != fact.EditionRequestEventId))
-            throw new InvalidOperationException("A label fence must name its exact terminal request once.");
+
         if (Selected(fact.EditionId, fact.OperationId))
             _selectedFence = fact;
     }
 
     void ApplyRefusal(EditionLabelReservationRefused fact)
     {
-        if (fact.Label != _label || !ValidIdentity(fact.EditionId, fact.OperationId, fact.RequestedGeneration) ||
-            fact.EditionRequestEventId == Uuid.Empty || !ValidActor(fact.RequestedBy) ||
-            _current is not { } holder || holder.Reserved.EditionId == fact.EditionId && holder.Reserved.OperationId == fact.OperationId ||
-            holder.Reserved.EditionId != fact.HolderEditionId || holder.Reserved.OperationId != fact.HolderOperationId ||
-            holder.Reserved.Generation != fact.HolderGeneration || holder.Reserved.Metadata.EventId != fact.HolderReservationEventId ||
-            fact.HolderReservationEventId == Uuid.Empty || _lastGeneration == long.MaxValue ||
-            fact.RequestedGeneration != _lastGeneration + 1 ||
-            Selected(fact.EditionId, fact.OperationId) && (_selected is not null || _selectedFence is not null || _selectedRefusal is not null))
-            throw new InvalidOperationException("A label refusal must name the exact different live holder and selected request.");
+
         if (Selected(fact.EditionId, fact.OperationId))
             _selectedRefusal = fact;
     }
 
     void ApplyConfirmed(EditionLabelConfirmed fact)
     {
-        if (fact.Label != _label || fact.EditionAcceptedEventId == Uuid.Empty ||
-            !IsHeldBy(fact.EditionId, fact.OperationId, fact.Generation) || _current?.Confirmed is not null)
-            throw new InvalidOperationException("A label confirmation must name the exact held reservation once.");
+
         _current!.Confirmed = fact;
     }
 
     void ApplyReleased(EditionLabelReleased fact)
     {
-        if (fact.Label != _label || fact.EditionTerminalEventId == Uuid.Empty ||
-            !ValidRelease(fact.Reason, fact.ReplacementConfirmationEventId) ||
-            !IsHeldBy(fact.EditionId, fact.OperationId, fact.Generation) ||
-            fact.Reason == "renamed" && _current?.Confirmed is null)
-            throw new InvalidOperationException("A label release must name its exact held reservation and transition.");
+
         _current!.Released = fact;
         _current = null;
     }

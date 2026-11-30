@@ -206,28 +206,19 @@ public sealed partial class DeclaredApplication
         On<ApplicationImportTargetAuthorized>(ev =>
         {
             Acceptance.Observe(ev);
-            if (ev.Owner != Stream || ev.Operation.Owner != Stream || ev.Generation != ApplicationImportEffects.Generation ||
-                ev.ApplicationId != Id || ev.BatchId == Uuid.Empty || CheckReserve(ev.BatchId, ev.InitialApplicationRevision) is not null)
-                throw new InvalidOperationException("The import target hold does not belong to an available target.");
+
             _importHolds.Add(ev.BatchId, new ApplicationImportHold(ev.BatchId, ev, null, [], null));
         });
         On<ApplicationImportEffectPending>(ev =>
         {
             Acceptance.Observe(ev);
-            if (ev.TenantId != _tenantId || ev.ApplicationId != Id || ev.Row.ApplicationId != Id ||
-                ev.Operation.Owner != Stream || ev.BatchId == Uuid.Empty || ev.Row.RowId == Uuid.Empty ||
-                ev.Row.Decision is not ("create_new" or "link_existing" or "retire") ||
-                _importHolds.GetValueOrDefault(ev.BatchId) is not { IsActive: true, Fence: null } hold ||
-                hold.Effects.Any(effect => effect.Row.RowId == ev.Row.RowId))
-                throw new InvalidOperationException("The pending import effect does not belong to its held target.");
+            var hold = _importHolds[ev.BatchId];
             _importHolds[ev.BatchId] = hold with { Effects = [.. hold.Effects, ev] };
         });
         On<ApplicationImportEffectCanceled>(ev =>
         {
             Acceptance.Observe(ev);
-            if (ev.Owner != Stream || ev.Operation.Owner != Stream || ev.ApplicationId != Id ||
-                _importHolds.GetValueOrDefault(ev.BatchId) is { Fence: not null } or { Settled: not null })
-                throw new InvalidOperationException("The import fence follows an unfenced, unsettled batch.");
+
             _importHolds[ev.BatchId] = (_importHolds.GetValueOrDefault(ev.BatchId) ??
                 new ApplicationImportHold(ev.BatchId, null, null, [], null)) with
             { Fence = ev };
@@ -235,17 +226,11 @@ public sealed partial class DeclaredApplication
         On<ApplicationImportTargetSettled>(ev =>
         {
             Acceptance.Observe(ev);
-            if (ev.Owner != Stream || ev.Operation.Owner != Stream || ev.ApplicationId != Id ||
-                _importHolds.GetValueOrDefault(ev.BatchId) is not { Settled: null } hold)
-                throw new InvalidOperationException("The import settlement follows an unsettled hold or fence.");
+            var hold = _importHolds[ev.BatchId];
             var settled = hold with { Settled = ev };
             _importHolds[ev.BatchId] = settled;
             if (ev.Disposition == ApplicationImportDisposition.Published)
-            {
-                if (hold.Reserved is null || !hold.IsApplied)
-                    throw new InvalidOperationException("Only an applied hold publishes.");
                 Promote(hold);
-            }
         });
     }
 

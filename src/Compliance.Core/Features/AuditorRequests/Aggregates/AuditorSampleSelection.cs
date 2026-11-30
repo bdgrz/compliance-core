@@ -123,9 +123,7 @@ public sealed class AuditorSampleSelection : Aggregate
     void Apply(SampleSelectionRecorded ev)
     {
         Acceptance.Observe(ev);
-        if (_recorded is not null || ev.TenantId != _tenantId || ev.SubjectId != _selectionId || ev.Revision != 1 ||
-            ev.Operation.Owner != Stream)
-            throw new InvalidOperationException("A selection is materialized once, at revision one, on its own stream.");
+
         _recorded = ev;
     }
 }

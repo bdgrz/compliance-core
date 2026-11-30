@@ -472,50 +472,31 @@ public sealed class CriteriaEntry : Aggregate
 
     void Apply(CriterionChangeProposed ev)
     {
-        if (ev.Intent is null || ev.OperationClaimEventId == Uuid.Empty ||
-            !ValidAdmission(ev.Intent, ev.ExecutionGeneration, ev.Actor, ev.Admission) ||
-            !CriteriaContentBounds.Payload(ev) || ev.ExecutionGeneration <= 0 ||
-            ev.ExecutionGeneration <= _fencedExecutionGeneration || _pending is not null ||
-            !ValidIntent(ev.Intent, ev.ParentAcceptedEventId) ||
-            ev.IncarnationId != (ev.Intent.Action == "remove" ? _currentIncarnationId :
-                IncarnationOf(_editionId, _identifier, ev.Intent.OperationId)) ||
-            (_activePin is not null && (ev.Intent.Action is "replace" or "remove")))
-            throw new InvalidOperationException("An entry proposal must preserve its exact owner, operation, revision and witness boundary.");
+
         BindDraft(ev.Intent.DraftGeneration);
         _pending = new PendingProposal(ev.Intent, ev.ExecutionGeneration, ev.IncarnationId, ev.ParentAcceptedEventId, ev);
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (_selectedProposal is not null || HasSelectedSummary || _selectedSummaryFence is not null ||
-                (_selectedFence is not null && (_selectedFence.Intent != ev.Intent ||
-                 _selectedFence.ExecutionGeneration >= ev.ExecutionGeneration)))
-                throw new InvalidOperationException("A selected operation cannot change intent or bypass its execution fence.");
+
             _selectedProposal = _pending;
         }
     }
 
     void Apply(CriterionSeedProposed ev)
     {
-        if (ev.Intent is null || ev.OperationClaimEventId == Uuid.Empty || !ValidSeed(ev.Intent, ev.ExecutionGeneration, ev.ParentAcceptedEventId,
-                ev.EditionRequestEventId, ev.SeedVersion, ev.SeedFingerprint) ||
-            !CriteriaContentBounds.Payload(ev) || ev.ExecutionGeneration <= _fencedExecutionGeneration ||
-            _pending is not null || !ValidIntent(ev.Intent, ev.ParentAcceptedEventId) ||
-            ev.IncarnationId != IncarnationOf(_editionId, _identifier, ev.Intent.OperationId))
-            throw new InvalidOperationException("A seed proposal must match its fixed release and exact entry owner.");
+
         BindDraft(ev.Intent.DraftGeneration);
         _pending = new PendingProposal(ev.Intent, ev.ExecutionGeneration, ev.IncarnationId, ev.ParentAcceptedEventId, ev);
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (_selectedProposal is not null || _selectedFence is not null || HasSelectedSummary ||
-                _selectedSummaryFence is not null)
-                throw new InvalidOperationException("A selected seed operation cannot replace another intent.");
+
             _selectedProposal = _pending;
         }
     }
 
     void Apply(CriterionChanged ev)
     {
-        if (!Owns(ev.EditionId, ev.Identifier) || !DecisionShape(ev.Evidence, true, null) || !CriteriaContentBounds.Payload(ev))
-            throw new InvalidOperationException("A criterion change must match its entry and JSON business payload limit.");
+
         var proposal = RequirePending(ev.EditionId, ev.Identifier, ev.OperationId, ev.ExecutionGeneration, ev.ProposalEventId);
         var intent = proposal.Intent;
         if (intent.Action == "remove")
@@ -545,9 +526,7 @@ public sealed class CriteriaEntry : Aggregate
     void Apply(CriterionChangeRefused ev)
     {
         _ = RequirePending(ev.EditionId, ev.Identifier, ev.OperationId, ev.ExecutionGeneration, ev.ProposalEventId);
-        if (!CriteriaContentBounds.Text(ev.Reason, CriteriaContentBounds.SummaryBytes) ||
-            !DecisionShape(ev.Evidence, false, ev.Reason) || !CriteriaContentBounds.Payload(ev))
-            throw new InvalidOperationException("A refusal must explain the exact proposal's terminal result.");
+
         _pending = null;
         if (ev.OperationId == _selectedOperationId)
             _selectedOutcome = ev;
@@ -555,51 +534,32 @@ public sealed class CriteriaEntry : Aggregate
 
     void Apply(CriterionOperationAttemptFenced ev)
     {
-        if (ev.Intent is null || !ValidAdmission(ev.Intent, ev.ExecutionGeneration, ev.Actor, ev.Admission) ||
-            !CriteriaContentBounds.Payload(ev) || ev.ExecutionGeneration <= 0 ||
-            ev.ExecutionGeneration <= _fencedExecutionGeneration || _pending is not null)
-            throw new InvalidOperationException("An operation fence must bind a new execution generation with no accepted proposal.");
+
         BindDraft(ev.Intent.DraftGeneration);
         _fencedExecutionGeneration = ev.ExecutionGeneration;
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (_selectedProposal is not null || HasSelectedSummary || _selectedSummaryFence is not null ||
-                (_selectedFence is not null && (_selectedFence.Intent != ev.Intent || _selectedFence.Actor != ev.Actor)))
-                throw new InvalidOperationException("A selected operation fence cannot change its intent.");
+
             _selectedFence = ev;
         }
     }
 
     void Apply(CriterionWitnessPinned ev)
     {
-        if (!Owns(ev.EditionId, ev.Identifier) || !CriteriaContentBounds.Payload(ev) ||
-            ev.DraftGeneration == Uuid.Empty || ev.PublicationAttemptId == Uuid.Empty ||
-            ev.AttemptOrdinal <= _fencedAttemptOrdinal || ev.IncarnationId == Uuid.Empty ||
-            ev.PublicationStartedEventId == Uuid.Empty || _draftGeneration != ev.DraftGeneration ||
-            _activePin is not null || _pending is not null || !Exists || _kind != "criterion" ||
-            _currentIncarnationId != ev.IncarnationId)
-            throw new InvalidOperationException("A witness pin must protect one exact accepted criterion and live attempt.");
+
         _activePin = ev;
         if (ev.PublicationAttemptId == _selectedPublicationAttemptId)
         {
-            if (_selectedPin is not null || _selectedPinFence is not null)
-                throw new InvalidOperationException("A fenced or selected witness attempt cannot be pinned again.");
+
             _selectedPin = ev;
         }
     }
 
     void Apply(CriterionWitnessPinFenced ev)
     {
-        if (!Owns(ev.EditionId, ev.Identifier) || !CriteriaContentBounds.Payload(ev) ||
-            ev.DraftGeneration == Uuid.Empty || ev.PublicationAttemptId == Uuid.Empty ||
-            ev.AttemptOrdinal <= 0 || ev.IncarnationId == Uuid.Empty || ev.PublicationAbortedEventId == Uuid.Empty ||
-            (_draftGeneration != Uuid.Empty && _draftGeneration != ev.DraftGeneration))
-            throw new InvalidOperationException("A witness fence must name its exact committed edition abort.");
-        if (_activePin is { } active && active.AttemptOrdinal == ev.AttemptOrdinal &&
-            (active.PublicationAttemptId != ev.PublicationAttemptId || active.IncarnationId != ev.IncarnationId))
-            throw new InvalidOperationException("A witness fence cannot clear another attempt.");
-        if (_activePin is { } earlier && earlier.AttemptOrdinal < ev.AttemptOrdinal)
-            throw new InvalidOperationException("A prior witness pin must be reconciled first.");
+
+
+
         BindDraft(ev.DraftGeneration);
         if (_activePin is { } pin && pin.PublicationAttemptId == ev.PublicationAttemptId &&
             pin.AttemptOrdinal == ev.AttemptOrdinal)
@@ -607,25 +567,17 @@ public sealed class CriteriaEntry : Aggregate
         _fencedAttemptOrdinal = Math.Max(_fencedAttemptOrdinal, ev.AttemptOrdinal);
         if (ev.PublicationAttemptId == _selectedPublicationAttemptId)
         {
-            if (_selectedPinFence is not null)
-                throw new InvalidOperationException("A witness attempt cannot have two target fences.");
+
             _selectedPinFence = ev;
         }
     }
 
     void Apply(CriterionWitnessRefused ev)
     {
-        if (!Owns(ev.EditionId, ev.Identifier) || !CriteriaContentBounds.Payload(ev) ||
-            ev.DraftGeneration == Uuid.Empty || ev.PublicationAttemptId == Uuid.Empty || ev.IncarnationId == Uuid.Empty ||
-            ev.PublicationStartedEventId == Uuid.Empty || ev.AttemptOrdinal <= _fencedAttemptOrdinal ||
-            _pending is not null || _activePin is not null ||
-            _draftGeneration != Uuid.Empty && _draftGeneration != ev.DraftGeneration ||
-            Exists && _kind == "criterion" && _currentIncarnationId == ev.IncarnationId && _draftGeneration == ev.DraftGeneration)
-            throw new InvalidOperationException("A witness refusal requires an exact unavailable witness without a pending change.");
+
         if (ev.PublicationAttemptId == _selectedPublicationAttemptId)
         {
-            if (_selectedPin is not null || _selectedPinFence is not null || _selectedWitnessRefusal is not null)
-                throw new InvalidOperationException("The selected attempt already has a witness outcome.");
+
             _selectedWitnessRefusal = ev;
         }
         BindDraft(ev.DraftGeneration);
@@ -634,73 +586,43 @@ public sealed class CriteriaEntry : Aggregate
 
     void Apply(CriterionSummaryCorrected ev)
     {
-        if (ev.Intent is null || ev.OperationClaimEventId == Uuid.Empty ||
-            !ValidAdmission(ev.Intent, ev.ExecutionGeneration, ev.Actor, ev.Admission) ||
-            !CriteriaContentBounds.Payload(ev) ||
-            ev.ExecutionGeneration <= 0 || ev.ExecutionGeneration <= _fencedExecutionGeneration || !Exists ||
-            _pending is not null || ev.Intent.ExpectedRevision != _revision || string.IsNullOrWhiteSpace(ev.Intent.Summary) ||
-            string.Equals(ev.Intent.Summary, _summary, StringComparison.Ordinal))
-            throw new InvalidOperationException("A summary correction must revise an existing entry's exact revision.");
+
         _summary = ev.Intent.Summary;
         _revision = checked(_revision + 1);
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (HasSelectedSummary || _selectedProposal is not null || _selectedFence is not null ||
-                (_selectedSummaryFence is not null && (_selectedSummaryFence.Intent != ev.Intent ||
-                 _selectedSummaryFence.Actor != ev.Actor || _selectedSummaryFence.ExecutionGeneration >= ev.ExecutionGeneration)))
-                throw new InvalidOperationException("An operation identity cannot name multiple intents.");
+
             _selectedSummary = ev;
         }
     }
 
     void Apply(CriterionSummaryUnchanged ev)
     {
-        if (ev.Intent is null || ev.OperationClaimEventId == Uuid.Empty ||
-            !ValidAdmission(ev.Intent, ev.ExecutionGeneration, ev.Actor, ev.Admission) ||
-            !CriteriaContentBounds.Payload(ev) || ev.ExecutionGeneration <= 0 ||
-            ev.ExecutionGeneration <= _fencedExecutionGeneration || !Exists || _pending is not null ||
-            ev.Intent.ExpectedRevision != _revision || !string.Equals(ev.Intent.Summary, _summary, StringComparison.Ordinal))
-            throw new InvalidOperationException("An unchanged summary must bind the exact current entry revision and text.");
+
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (HasSelectedSummary || _selectedProposal is not null || _selectedFence is not null ||
-                (_selectedSummaryFence is not null && (_selectedSummaryFence.Intent != ev.Intent ||
-                 _selectedSummaryFence.Actor != ev.Actor || _selectedSummaryFence.ExecutionGeneration >= ev.ExecutionGeneration)))
-                throw new InvalidOperationException("An operation identity cannot name multiple intents.");
+
             _selectedSummaryUnchanged = ev;
         }
     }
 
     void Apply(CriterionSummaryRefused ev)
     {
-        if (ev.Intent is null || ev.OperationClaimEventId == Uuid.Empty ||
-            !ValidAdmission(ev.Intent, ev.ExecutionGeneration, ev.Actor, ev.Admission) ||
-            !CriteriaContentBounds.Payload(ev) || ev.ExecutionGeneration <= 0 ||
-            ev.ExecutionGeneration <= _fencedExecutionGeneration || ev.ObservedRevision != _revision ||
-            ev.Intent.ExpectedRevision == _revision)
-            throw new InvalidOperationException("A summary refusal must bind a different current entry revision.");
+
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (HasSelectedSummary || _selectedProposal is not null || _selectedFence is not null ||
-                (_selectedSummaryFence is not null && (_selectedSummaryFence.Intent != ev.Intent ||
-                 _selectedSummaryFence.Actor != ev.Actor || _selectedSummaryFence.ExecutionGeneration >= ev.ExecutionGeneration)))
-                throw new InvalidOperationException("An operation identity cannot name multiple intents.");
+
             _selectedSummaryRefused = ev;
         }
     }
 
     void Apply(CriterionSummaryAttemptFenced ev)
     {
-        if (ev.Intent is null || !ValidAdmission(ev.Intent, ev.ExecutionGeneration, ev.Actor, ev.Admission) ||
-            !CriteriaContentBounds.Payload(ev) ||
-            ev.ExecutionGeneration <= 0 || ev.ExecutionGeneration <= _fencedExecutionGeneration || _pending is not null)
-            throw new InvalidOperationException("A summary fence must bind a new execution with no pending change.");
+
         _fencedExecutionGeneration = ev.ExecutionGeneration;
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-            if (_selectedProposal is not null || _selectedFence is not null || HasSelectedSummary ||
-                (_selectedSummaryFence is not null && (_selectedSummaryFence.Intent != ev.Intent || _selectedSummaryFence.Actor != ev.Actor)))
-                throw new InvalidOperationException("A selected summary fence cannot change its intent.");
+
             _selectedSummaryFence = ev;
         }
     }

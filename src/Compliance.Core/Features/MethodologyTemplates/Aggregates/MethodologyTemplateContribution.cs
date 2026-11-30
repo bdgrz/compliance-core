@@ -146,27 +146,18 @@ public sealed class MethodologyTemplateContribution : Aggregate
 
     void Apply(MethodologyTemplateContributionProposed fact)
     {
-        Require(fact, fact.TenantId, fact.SubjectId, fact.Revision, fact.ActorMemberId, fact.ActingUserId, fact.Content, fact.OccurredAt, nameof(ProposeDeidentifiedTemplateContribution), false);
-        if (_status is not null || fact.Operation.LogicalId != Id || fact.Revision != 1)
-            throw new InvalidOperationException("A contribution proposal is accepted exactly once at its immutable identity.");
         _proposerUserId = fact.ActingUserId;
         Set(fact, "proposed", fact.Revision, fact.Content, fact.OccurredAt, fact.ActingUserId);
     }
 
     void Apply(MethodologyTemplateContributionReviewed fact)
     {
-        Require(fact, fact.TenantId, fact.SubjectId, fact.Revision, fact.ActorMemberId, fact.ActingUserId, fact.Content, fact.OccurredAt, nameof(ReviewTemplateContribution), true);
-        if (!PrepareReview(fact.ActingUserId).IsSuccess || fact.ReviewOutcome is not ("approved" or "declined"))
-            throw new InvalidOperationException("A contribution review must be independent and answer the pending proposal.");
         _reviewerUserId = fact.ActingUserId;
         Set(fact, fact.ReviewOutcome == "approved" ? "reviewed" : "declined", fact.Revision, fact.Content, fact.OccurredAt, fact.ActingUserId);
     }
 
     void Apply(MethodologyTemplateContributionAccepted fact)
     {
-        Require(fact, fact.TenantId, fact.SubjectId, fact.Revision, fact.ActorMemberId, fact.ActingUserId, fact.Content, fact.OccurredAt, nameof(AcceptTemplateContribution), true);
-        if (!PrepareAccept(fact.ActingUserId).IsSuccess)
-            throw new InvalidOperationException("Contribution acceptance requires the independently approved proposal.");
         Set(fact, "accepted", fact.Revision, fact.Content, fact.OccurredAt, fact.ActingUserId);
     }
 

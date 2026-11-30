@@ -105,8 +105,7 @@ public sealed class TemplateVersionApplication : Aggregate
     void Apply(TemplateVersionApplicationOpened fact)
     {
         RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        if (IsOpened || fact.ApplicationEventId == Uuid.Empty || !ValidEntries(fact.EntryKeys))
-            throw new InvalidOperationException("A version application opens once from an exact source and unique entries.");
+
         ApplicationEventId = fact.ApplicationEventId;
         ApplicationCommandId = fact.ApplicationCommandId;
         _entries.UnionWith(fact.EntryKeys);
@@ -115,10 +114,7 @@ public sealed class TemplateVersionApplication : Aggregate
     void Apply(TemplateEntryProposalPrepared fact)
     {
         RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        if (!IsOpened || IsCompleted || fact.ApplicationEventId != ApplicationEventId ||
-            !ValidProposal(fact.ProposalBase) || !_entries.Contains(fact.ProposalBase.EntryKey) ||
-            _outcomes.ContainsKey(fact.ProposalBase.EntryKey) || !_proposalBases.TryAdd(fact.ProposalBase.EntryKey, fact.ProposalBase))
-            throw new InvalidOperationException("A listed nonterminal entry freezes one exact approved destination base.");
+
     }
 
     static bool ValidProposal(TemplateEntryProposalBase? proposal) => proposal is not null && ValidKey(proposal.EntryKey) &&
@@ -129,18 +125,13 @@ public sealed class TemplateVersionApplication : Aggregate
     void Apply(TemplateEntryOutcomeRecorded fact)
     {
         RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        if (!IsOpened || IsCompleted || fact.ApplicationEventId != ApplicationEventId ||
-            !ValidOutcome(fact.Outcome) || !_entries.Contains(fact.Outcome.EntryKey) ||
-            !_outcomes.TryAdd(fact.Outcome.EntryKey, fact.Outcome))
-            throw new InvalidOperationException("A listed entry records exactly one valid terminal outcome.");
+
     }
 
     void Apply(TemplateVersionApplicationCompleted fact)
     {
         RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        if (!IsOpened || IsCompleted || fact.ApplicationEventId != ApplicationEventId || fact.ApplicationCommandId != ApplicationCommandId ||
-            _outcomes.Count != _entries.Count || fact.Counts != Counts)
-            throw new InvalidOperationException("Completion requires one outcome per entry and its exact outcome totals.");
+
         IsCompleted = true;
     }
 

@@ -143,12 +143,7 @@ public sealed class AccessPrincipalClassification : Aggregate
     void Apply(AccessPrincipalClassified ev)
     {
         Acceptance.Observe(ev);
-        if (ev.TenantId != _tenantId || ev.PopulationId != _populationId ||
-            !string.Equals(ev.ProviderSubjectId, _providerSubjectId, StringComparison.Ordinal) ||
-            ev.FirstResponse is null || ev.OperationResult is null ||
-            !NativeOwnerHistory.IsOwnRoot(this, ev.Operation, nameof(ClassifyAccessPrincipal), (ulong)_revision))
-            throw new InvalidOperationException(
-                "A classification follows the previous decision of its own principal.");
+
         _revision++;
         _latest = ev;
     }

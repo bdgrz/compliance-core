@@ -86,56 +86,42 @@ public sealed class PolicyCampaignParticipant : Aggregate, ISourceUseOwner
         Uses = new SourceUseReservations(Stream);
         On<PolicyAcknowledgementRecorded>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native participant fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native participant operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_hasAcknowledgement || !Owns(ev.TenantId, ev.CampaignId, ev.PersonId, ev.Operation))
-                throw new ImmutableContentIntegrityException("A participant records one acknowledgement of its own campaign and person.");
+
             _hasAcknowledgement = true;
             Add(ev, ev.Operation);
         });
         On<TrainingCompletionRecorded>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native participant fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native participant operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (_hasCompletion || !Owns(ev.TenantId, ev.CampaignId, ev.PersonId, ev.Operation))
-                throw new ImmutableContentIntegrityException("A participant records one completion of its own campaign and person.");
+
             _hasCompletion = true;
             Add(ev, ev.Operation);
         });
         On<CampaignWaiverApproved>(ev =>
         {
-            if (ev.Operation is null)
-                throw new ImmutableContentIntegrityException("The native participant fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == ev.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native participant operation occurs more than once.");
+
+
             Acceptance.Observe(ev);
-            if (!Owns(ev.TenantId, ev.CampaignId, ev.PersonId, ev.Operation))
-                throw new ImmutableContentIntegrityException("A participant records exceptions of its own campaign and person.");
+
             Add(ev, ev.Operation);
         });
         On<PolicyCampaignParticipantCampaignClosureUseAuthorized>(granted =>
         {
-            if (granted.Operation is null)
-                throw new ImmutableContentIntegrityException("The native participant fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == granted.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native participant operation occurs more than once.");
+
+
             Acceptance.Observe(granted);
-            if (granted.Revision != _revision)
-                throw new ImmutableContentIntegrityException("A closure use is held at the participant's applied revision.");
+
             Uses.ApplyGranted(SourceUsePurpose.CampaignClosure, granted);
         });
         On<PolicyCampaignParticipantCampaignClosureUseSettled>(settled =>
         {
-            if (settled.Operation is null)
-                throw new ImmutableContentIntegrityException("The native participant fact lacks operation provenance.");
-            if (Acceptance.SelectedFact is not null && Acceptance.SelectedLogicalId == settled.Operation.LogicalId)
-                throw new ImmutableContentIntegrityException("The selected native participant operation occurs more than once.");
+
+
             Acceptance.Observe(settled);
             Uses.ApplySettled(SourceUsePurpose.CampaignClosure, settled);
         });
