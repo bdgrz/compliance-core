@@ -76,10 +76,7 @@ public sealed class TypeIEntryDecision : Aggregate
         fact.ReplacesDecisionId, fact.DeciderMemberId, fact.DecidedBy, fact.DecidedAt);
 
     void Apply(TypeIEntryDecided fact)
-    {
-
-        Recorded = fact;
-    }
+        => Recorded = fact;
 
     static bool Hash(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     static Result Failure(RequestErrorKind kind, string message) => Result.Failure(new RequestError(kind, message));

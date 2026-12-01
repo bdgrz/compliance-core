@@ -169,10 +169,7 @@ with(StringComparer.Ordinal),         "control", "control_version", "control_occ
     }
 
     void Apply(EvidenceSupportWithdrawn ev)
-    {
-
-        Withdrawal = ev;
-    }
+        => Withdrawal = ev;
 
     static string NormalizeType(string? value) => value?.Trim().ToLowerInvariant() ?? string.Empty;
 

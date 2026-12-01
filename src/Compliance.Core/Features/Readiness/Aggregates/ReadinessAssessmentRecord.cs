@@ -60,10 +60,7 @@ public sealed class ReadinessAssessmentRecord : Aggregate
     }
 
     void Apply(ReadinessAssessmentRecordedV2 fact)
-    {
-
-        Recorded = fact;
-    }
+        => Recorded = fact;
 
     static bool ValidContent(ImmutableContentRef content) => content.ContentId != Uuid.Empty && content.Bytes > 0 &&
         content.Sha256 is { Length: 64 } && content.Sha256.All(Uri.IsHexDigit) &&

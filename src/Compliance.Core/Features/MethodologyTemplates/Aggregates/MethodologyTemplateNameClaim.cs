@@ -114,10 +114,7 @@ public sealed class MethodologyTemplateNameClaim : NameClaim
         long generation, ImmutableContentRef intent) => Invalid($"Name {NormalizedName} release requires a committed conflicting line creation.");
 
     void Apply(MethodologyTemplateNameClaimed fact)
-    {
-
-        ObserveClaimed(fact);
-    }
+        => ObserveClaimed(fact);
 
     void Apply(MethodologyTemplateCreationRefused fact)
     {

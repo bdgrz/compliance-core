@@ -112,10 +112,7 @@ public sealed class TemplateVersionApplication : Aggregate
     }
 
     void Apply(TemplateEntryProposalPrepared fact)
-    {
-        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-
-    }
+        => RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
 
     static bool ValidProposal(TemplateEntryProposalBase? proposal) => proposal is not null && ValidKey(proposal.EntryKey) &&
         proposal.RecordKind is "control" or "policy" or "risk" && proposal.RecordId != Uuid.Empty &&
@@ -123,10 +120,7 @@ public sealed class TemplateVersionApplication : Aggregate
          proposal.ApprovedVersionId is null && proposal.ApprovedRevision is > 0);
 
     void Apply(TemplateEntryOutcomeRecorded fact)
-    {
-        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-
-    }
+        => RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
 
     void Apply(TemplateVersionApplicationCompleted fact)
     {
