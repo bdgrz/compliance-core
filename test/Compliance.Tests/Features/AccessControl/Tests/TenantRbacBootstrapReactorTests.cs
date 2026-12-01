@@ -97,7 +97,7 @@ public sealed class TenantRbacBootstrapReactorTests
 
         // Assert
         var grants = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().ToArray();
-        Assert.Equal(50, grants.Length);
+        Assert.Equal(55, grants.Length);
         Assert.Equal([BuiltInRbac.ComplianceManagementRoleId(tenantId)],
             grants.Where(grant => grant.Permission == Bdgrz.Compliance.Features.Evidence.Services.EvidenceSupportPermissions.Withdraw)
                 .Select(grant => grant.RoleId));
@@ -121,7 +121,7 @@ public sealed class TenantRbacBootstrapReactorTests
         Assert.Equal(new[] { BuiltInRbac.ComplianceManagementRoleId(tenantId), BuiltInRbac.ComplianceParticipationRoleId(tenantId) }.Order(),
             grants.Where(grant => grant.Permission == Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record)
                 .Select(grant => grant.RoleId).Order());
-        Assert.Equal(50, grants.Select(grant => (grant.RoleId, grant.Permission)).Distinct().Count());
+        Assert.Equal(55, grants.Select(grant => (grant.RoleId, grant.Permission)).Distinct().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineRole>().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineTeam>().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<AssignTeamRole>().Count());
@@ -132,7 +132,7 @@ public sealed class TenantRbacBootstrapReactorTests
             Assert.NotEqual(Uuid.Empty, grant.OperationId);
             Assert.Equal(0UL, grant.ExpectedRevision);
         });
-        Assert.Equal(50, grants.Select(grant => grant.OperationId).Distinct().Count());
+        Assert.Equal(55, grants.Select(grant => grant.OperationId).Distinct().Count());
         AssertPermissions(grants, BuiltInRbac.TenantAdministrationRoleId(tenantId),
             RbacPermissions.TenantAccess, RbacPermissions.TenantRbacManage, RbacPermissions.ProgramManage, "policies.approve",
             RbacPermissions.ApplicationInventoryManage, RbacPermissions.ApplicationRestrictedRead,
@@ -158,11 +158,16 @@ public sealed class TenantRbacBootstrapReactorTests
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record,
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Manage,
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Review,
-            Bdgrz.Compliance.Features.Evidence.Services.EvidenceSupportPermissions.Withdraw);
+            Bdgrz.Compliance.Features.Evidence.Services.EvidenceSupportPermissions.Withdraw,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingAnalysisPermissions.Revise,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Propose,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Review,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Reopen);
         AssertPermissions(grants, BuiltInRbac.ComplianceParticipationRoleId(tenantId),
             RbacPermissions.TenantAccess, RbacPermissions.ApplicationImportStage, RbacPermissions.EvidenceRedactionPrepare,
             Bdgrz.Compliance.Features.Remediation.Contracts.WaiverPermissions.Request,
-            Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record);
+            Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingAnalysisPermissions.Revise);
         AssertPermissions(grants, BuiltInRbac.ViewerRoleId(tenantId),
             RbacPermissions.TenantAccess, RbacPermissions.EvidenceArtifactRead);
     }

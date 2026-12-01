@@ -1,5 +1,6 @@
 using Bdgrz.Compliance.Tests.Testing;
 using Cntryl.Portia;
+using Microsoft.Extensions.DependencyInjection;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.AdvisorCollaboration.Processes;
 using Bdgrz.Compliance.Features.Applications.Models;
@@ -13,6 +14,8 @@ using Bdgrz.Compliance.Features.Processes.Processes;
 using Bdgrz.Compliance.Features.Providers.Rules;
 using Bdgrz.Compliance.Features.Readiness.Models;
 using Bdgrz.Compliance.Features.Remediation.Models;
+using Bdgrz.Compliance.Features.Remediation.Handlers;
+using Bdgrz.Compliance.Features.Evidence.Models;
 using Bdgrz.Compliance.Features.Responsibilities.Models;
 using Bdgrz.Compliance.Features.Tenants.Processes;
 using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
@@ -85,8 +88,8 @@ public sealed class FindingIdentifiedOperationTests
         var add = new AddCorrectiveAction(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, finding.FindingId, 1,
             "Remove stale access.", fixture.OwnerMemberId, fixture.Today.AddDays(5));
         var first = await fixture.AsAsync(fixture.LeadUserId, add);
-        await fixture.AsAsync(fixture.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-            finding.FindingId, 2, "low", fixture.OwnerMemberId, fixture.Today.AddDays(9), "All", null, "Triage."));
+        await fixture.AsAsync(fixture.LeadUserId, new ReviseFindingAnalysis(Uuid.CreateVersion4(),
+            fixture.TenantId, fixture.ProgramId, finding.FindingId, 2, "Triage.", "low", []));
         var version = (await fixture.FindingStreamAsync(finding.FindingId)).Version;
 
         // Act
@@ -114,9 +117,9 @@ public sealed class FindingIdentifiedOperationTests
         var actionId = finding.CorrectiveActions[0].ActionId;
         var complete = fixture.Complete(finding, actionId, "Removed.", OperationsFixture.FullSupport);
         var first = await fixture.AsAsync(fixture.OwnerUserId, complete);
-        await fixture.AsAsync(fixture.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-            finding.FindingId, finding.Revision, "low", fixture.OwnerMemberId, fixture.Today.AddDays(9), "All", null,
-            "Triage."));
+        await fixture.AsAsync(fixture.LeadUserId, new ReviseFindingAnalysis(Uuid.CreateVersion4(),
+            fixture.TenantId, fixture.ProgramId, finding.FindingId, finding.Revision,
+            "Triage.", "low", []));
         var version = (await fixture.ActionAsync(finding.FindingId, actionId)).Version;
 
         // Act
@@ -163,24 +166,45 @@ public sealed class FindingIdentifiedOperationTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
-        var close = fixture.Close(finding);
-        var first = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
-        await fixture.RunClosureAsync(finding.FindingId, close.CommandId);
+        finding = await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(fixture, EvidenceInspectionOutcome.Clean);
+        var proposed = await fixture.AsAsync(fixture.LeadUserId,
+            ProposeFindingClosureHandlerTests.Command(fixture, finding, artifact));
+        var review = FindingClosureReviewHandlerTests.Review(fixture, proposed, true);
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var handler = ActivatorUtilities.CreateInstance<ReviewFindingClosureHandler>(scope.ServiceProvider);
+        var first = await handler.HandleAsync(
+            ProposeFindingClosureHandlerTests.Context(review, fixture.ApproverUserId),
+            CancellationToken.None
+        );
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        await fixture.RunClosureAsync(finding.FindingId, review.CommandId);
         var version = (await fixture.FindingStreamAsync(finding.FindingId)).Version;
 
         // Act
-        var retry = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
-        var changed = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
-            close with { Rationale = "A different rationale." }, RequestErrorKind.Conflict);
-        var actor = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.LeadUserId, close,
-            RequestErrorKind.Conflict);
+        var retry = await handler.HandleAsync(
+            ProposeFindingClosureHandlerTests.Context(review, fixture.ApproverUserId),
+            CancellationToken.None
+        );
+        var changed = await handler.HandleAsync(
+            ProposeFindingClosureHandlerTests.Context(
+                review with { Comments = "A different rationale." },
+                fixture.ApproverUserId
+            ),
+            CancellationToken.None
+        );
+        var actor = await handler.HandleAsync(
+            ProposeFindingClosureHandlerTests.Context(review, fixture.BackupUserId),
+            CancellationToken.None
+        );
 
         // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
         Assert.Equal(first.Value, retry.Value);
-        Assert.Equal(close.CommandId, retry.Value.OperationId);
+        Assert.Equal(review.CommandId, retry.Value.OperationId);
         Assert.Equal(version, (await fixture.FindingStreamAsync(finding.FindingId)).Version);
-        Assert.False(changed.IsSuccess);
-        Assert.False(actor.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Forbidden, actor.Error?.Kind);
     }
 
     [Fact]
