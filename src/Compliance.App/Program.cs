@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bdgrz.Compliance;
+using Bdgrz.Compliance.Features.AccessControl;
 using Bdgrz.Compliance.Features.AccessControl.Services;
 using Bdgrz.Compliance.Features.Applications.Commands;
 using Bdgrz.Compliance.Features.Applications.Queries;
@@ -1787,7 +1788,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
                 .OnBind(Program.BindAuditorRequestResponsesRead)
                 .Parameter<Uuid>("tenant_id", PortiaHttpParameterLocation.Header, required: true)
                 .Parameter<Uuid>("program_id", PortiaHttpParameterLocation.Query, required: true)
-                .Parameter<Uuid>("auditor_request_id", PortiaHttpParameterLocation.Route, required: true)
+                .Parameter<Uuid>("auditor_request_id", PortiaHttpParameterLocation.Query, required: true)
                 .Parameter<int?>("limit", PortiaHttpParameterLocation.Query, required: false)
                 .Parameter<string?>("cursor", PortiaHttpParameterLocation.Query, required: false))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
@@ -2479,7 +2480,8 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
                 .OnBind(Program.BindApplicationRevisionAsync)
                 .Accepts<ApplicationRevisionHttpBody>("application/json", isOptional: true, "*/*")
                 .Parameter<Uuid>("tenant_id", PortiaHttpParameterLocation.Header, required: true)
-                .Parameter<Uuid>("command_id", PortiaHttpParameterLocation.Route, required: true).OnNativeResult()).WithNativeFirstResponse<ReviseApplication>()
+                .Parameter<Uuid>("application_id", PortiaHttpParameterLocation.Route, required: true)
+                .Parameter<Uuid>("command_id", PortiaHttpParameterLocation.Query, required: true).OnNativeResult()).WithNativeFirstResponse<ReviseApplication>()
         .AddOpenApiOperationTransformer(Program.PreserveApplicationHttpSchemaAsync)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Applications");
@@ -2957,7 +2959,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
     app.MapPortiaPut<AssignTeamRole>("/v1/teams/{team_id}/role-assignments/{role_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<AssignTeamRole>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Teams");
-    app.MapPortiaDelete<RemoveTeamRole>("/v1/teams/{team_id}/role-assignments/{role_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<RemoveTeamRole>()
+    app.MapPortiaDelete<RemoveTeamRole>("/v1/teams/{team_id}/role-assignments/{role_id}", config => TeamRoleHttp.ConfigureRemove(config).OnNativeResult()).WithNativeFirstResponse<RemoveTeamRole>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Teams");
     app.MapPortiaPut<DefineRole>("/v1/roles/{role_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<DefineRole>()
@@ -3479,7 +3481,7 @@ public partial class Program
 
     internal static ListRequestResponses BindAuditorRequestResponsesRead(HttpContext context) => new(
         ApplicationRouteId(context, "tenant_id"), ApplicationRouteId(context, "program_id"),
-        ApplicationRouteId(context, "auditor_request_id"), AuditorReadLimit(context), PortiaHttpBinding.ReadQuery(context, "cursor"));
+        ApplicationQueryId(context, "auditor_request_id"), AuditorReadLimit(context), PortiaHttpBinding.ReadQuery(context, "cursor"));
 
     internal static GetSampleSelection BindAuditorSampleSelectionRead(HttpContext context) => new(
         ApplicationRouteId(context, "tenant_id"), ApplicationRouteId(context, "program_id"),
@@ -3530,10 +3532,13 @@ public partial class Program
             8, "SystemOwnerPersonId", true, true, out var systemOwnerSupplied);
         var accessOwner = ReadApplicationValue<ReviseApplication, Uuid?>(context, body, options,
             9, "AccessOwnerPersonId", true, true, out var accessOwnerSupplied);
-        // The command id and tenant come from the route; the application is named by the body, so the
-        // application-scoped declaration route and this revision route never share a template.
-        return new ReviseApplication(ApplicationRouteId(context, "command_id"), ApplicationRouteId(context, "tenant_id"),
-            Read<Uuid>(2, "ApplicationId", false, false),
+        var applicationId = ApplicationRouteId(context, "application_id");
+        var suppliedApplicationId = ReadApplicationValue<ReviseApplication, Uuid>(context, body, options,
+            2, "ApplicationId", false, true, out var applicationIdSupplied);
+        if (applicationIdSupplied && suppliedApplicationId != applicationId)
+            throw new BadHttpRequestException("Application identity does not match the route.");
+        return new ReviseApplication(ApplicationQueryId(context, "command_id"), ApplicationRouteId(context, "tenant_id"),
+            applicationId,
             Read<long>(3, "ExpectedRevision", false, false), Read<string>(4, "Name", false, false),
             Read<string>(5, "Purpose", false, false), Read<string?>(6, "OwnerReference", true, false),
             classification, systemOwner, accessOwner, Read<bool?>(10, "IsRestricted", true, true),
@@ -3573,6 +3578,13 @@ public partial class Program
 
         T Read<T>(int index, string name, bool nullable, bool hasDefault) =>
             ReadApplicationValue<PreviewApplicationChange, T>(context, body, options, index, name, nullable, hasDefault, out _);
+    }
+
+    static Uuid ApplicationQueryId(HttpContext context, string name)
+    {
+        var raw = PortiaHttpBinding.ReadQuery(context, name);
+        return Uuid.TryParse(raw, CultureInfo.InvariantCulture, out var value) && value != Uuid.Empty
+            ? value : throw new BadHttpRequestException($"Invalid request identity '{name}'.");
     }
 
     static Uuid ApplicationRouteId(HttpContext context, string name)
@@ -3620,8 +3632,7 @@ public partial class Program
 // metadata above. Nonnullable UUID/bool documentation preserves Portia's current export shape.
 readonly record struct ApplicationRevisionHttpBody
 {
-    [JsonRequired]
-    public Uuid ApplicationId { get; init; }
+    public Uuid? ApplicationId { get; init; }
     [JsonRequired]
     public long ExpectedRevision { get; init; }
     [JsonRequired]
