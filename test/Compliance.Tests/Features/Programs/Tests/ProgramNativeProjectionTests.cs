@@ -35,6 +35,7 @@ using Bdgrz.Compliance.Features.Programs.Models;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Programs.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class ProgramNativeProjectionTests
 {
     [Theory]

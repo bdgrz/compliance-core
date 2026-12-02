@@ -45,6 +45,7 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class CampaignAdmissionTests
 {
     [Fact]

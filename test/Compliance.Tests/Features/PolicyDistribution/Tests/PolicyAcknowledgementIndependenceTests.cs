@@ -99,6 +99,7 @@ using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class PolicyAcknowledgementIndependenceTests
 {
     [Theory]

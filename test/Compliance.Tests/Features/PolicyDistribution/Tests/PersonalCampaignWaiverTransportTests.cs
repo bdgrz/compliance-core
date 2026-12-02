@@ -110,6 +110,7 @@ using Bdgrz.Compliance.Features.Workforce.Models;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalCampaignWaiverTransportTests
 {
     [Theory]

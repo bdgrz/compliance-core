@@ -12,6 +12,7 @@ using Bdgrz.Compliance.Features.Workforce.Models;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class CassieWorkforceSourceDirectoryTests
 {
     [Fact]

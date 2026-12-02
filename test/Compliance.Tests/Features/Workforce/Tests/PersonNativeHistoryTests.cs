@@ -89,6 +89,7 @@ using Bdgrz.Compliance.Features.Workforce.Queries;
 using Bdgrz.Compliance.Features.Workforce.Readers;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonNativeHistoryTests
 {
     [Fact]

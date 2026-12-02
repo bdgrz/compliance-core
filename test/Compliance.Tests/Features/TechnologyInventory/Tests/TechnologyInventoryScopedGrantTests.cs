@@ -86,6 +86,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class TechnologyInventoryScopedGrantTests
 {
     static readonly DateTimeOffset Now = new(2026, 10, 4, 12, 0, 0, TimeSpan.Zero);

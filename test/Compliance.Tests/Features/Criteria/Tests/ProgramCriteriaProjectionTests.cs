@@ -30,6 +30,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 namespace Bdgrz.Compliance.Tests.Features.Criteria.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class ProgramCriteriaProjectionTests
 {
     [Fact]

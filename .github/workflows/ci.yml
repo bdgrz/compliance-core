@@ -13,20 +13,19 @@ permissions:
   packages: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
+  COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
 
 jobs:
-  backend:
-    name: Backend
+  quality:
+    name: Code quality
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
-      COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -76,14 +75,132 @@ jobs:
             --logger 'console;verbosity=normal' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
-      - name: Test
-        if: ${{ success() || (failure() && (steps.digest_regression.outcome == 'failure' || steps.identity_regression.outcome == 'failure')) }}
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: unit
+            name: Unit tests
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration
+          - lane: cassie
+            name: Cassie tests
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category=CassieIntegration
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Compliance.slnx
+
+      - name: Build
+        run: dotnet build Compliance.slnx --configuration Release --no-restore
+
+      - name: Start Cassie test service
+        if: matrix.lane == 'cassie'
         run: |
           docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
-          dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+
+      - name: Test
+        env:
+          TEST_FILTER: ${{ matrix.filter }}
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll --filter "$TEST_FILTER" \
+            --logger trx --results-directory "$RUNNER_TEMP/test-results" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload failed test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.lane }}-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+
+      - name: Stop Cassie test service
+        if: ${{ always() && matrix.lane == 'cassie' }}
+        run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+
+  integration:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: fitz
+            name: Fitz tests
+            filter: Category=BrokerIntegration&FullyQualifiedName!~Bdgrz.Compliance.Tests.E2E.
+          - lane: e2e
+            name: E2E tests
+            filter: Category=WebIntegration|(Category=BrokerIntegration&FullyQualifiedName~Bdgrz.Compliance.Tests.E2E.)
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Compliance.slnx
+
+      - name: Build
+        run: dotnet build Compliance.slnx --configuration Release --no-restore
+
+      - name: Start Cassie test service
+        run: |
+          docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
+            --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
+
+      - name: Test
+        env:
+          TEST_FILTER: ${{ matrix.filter }}
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll --filter "$TEST_FILTER" \
+            --logger trx --results-directory "$RUNNER_TEMP/test-results" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload failed test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.lane }}-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
 
       - name: Stop Cassie test service
         if: ${{ always() }}
         run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+
+  backend:
+    name: Backend
+    if: ${{ always() }}
+    needs: [quality, tests, integration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check required jobs
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          TEST_RESULT: ${{ needs.tests.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+        run: |
+          printf 'Code quality: %s\nRequired tests: %s\nIntegration tests: %s\n' "$QUALITY_RESULT" "$TEST_RESULT" "$INTEGRATION_RESULT"
+          [[ "$QUALITY_RESULT" == success && "$TEST_RESULT" == success && "$INTEGRATION_RESULT" == success ]]

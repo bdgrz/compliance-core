@@ -90,6 +90,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Controls.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalControlDecisionTransportTests
 {
     [Theory]

@@ -95,6 +95,7 @@ using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 /// <summary>Unit-level policy proof with production request authorization and local permission observations.</summary>
+[Trait("Category", "CassieIntegration")]
 public sealed class ApplicationRevisionPreviewContractTests
 {
     static readonly DateTimeOffset Now = new(2026, 10, 11, 12, 0, 0, TimeSpan.Zero);

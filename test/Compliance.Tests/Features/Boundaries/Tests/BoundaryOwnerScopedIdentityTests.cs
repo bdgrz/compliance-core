@@ -61,6 +61,7 @@ using Bdgrz.Compliance.Features.Boundaries.Models;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class BoundaryOwnerScopedIdentityTests
 {
     [Theory]
