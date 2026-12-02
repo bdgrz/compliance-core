@@ -170,8 +170,8 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
         try
         {
             // Reset can fail because the lease source was disposed; reclaim through an independent source.
-            await using (var cleanup = new CassieDataSource(_available.ConnectionString))
-                await RemoveDiscardedTablesAsync(cleanup);
+            await using var cleanup = new CassieDataSource(_available.ConnectionString);
+            await RemoveDiscardedTablesAsync(cleanup);
         }
         catch (Exception error)
         {
