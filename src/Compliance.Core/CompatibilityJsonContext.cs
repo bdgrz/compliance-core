@@ -8,6 +8,7 @@ using Bdgrz.Compliance.Features.Exports.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Rules;
 using Bdgrz.Compliance.Features.Operations.Handlers;
+using Bdgrz.Compliance.Features.Operations.Models;
 using Bdgrz.Compliance.Features.Programs.Models;
 using Bdgrz.Compliance.Features.Remediation.Models;
 
@@ -32,6 +33,10 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(MethodologyTemplateRecordContent))]
 [JsonSerializable(typeof(MethodologyTemplateReviewView))]
 [JsonSerializable(typeof(ContributionDigestProjection))]
+[JsonSerializable(typeof(TypeIIPeriodCloseSnapshotContent))]
+[JsonSerializable(typeof(TypeIIPeriodAmendmentView))]
+[JsonSerializable(typeof(TypeIIPeriodCloseApprovalView))]
+[JsonSerializable(typeof(TypeIIPeriodCloseSnapshotView))]
 [JsonSerializable(typeof(ClientExportContent))]
 [JsonSerializable(typeof(ClientExportBuildAttemptView))]
 [JsonSerializable(typeof(ClientExportAttestDeliveryView))]

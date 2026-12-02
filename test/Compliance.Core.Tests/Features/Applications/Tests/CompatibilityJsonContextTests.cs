@@ -7,6 +7,7 @@ using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Rules;
 using Bdgrz.Compliance.Features.Operations.Handlers;
+using Bdgrz.Compliance.Features.Operations.Models;
 using Bdgrz.Compliance.Features.Programs.Models;
 using Bdgrz.Compliance.Features.Remediation.Models;
 using Cntryl.Portia;
@@ -15,6 +16,34 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenTypeIIPeriodHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var day = new DateOnly(2026, 1, 2);
+        var source = new ExaminationContentReference("assessment", id, id, 2, "hash");
+        var content = new TypeIIPeriodCloseSnapshotContent(id, [source], [id], [id]);
+        var amendment = new TypeIIPeriodAmendmentView(day, day.AddDays(1), day, day.AddDays(2),
+            "reason", id, "actor", at);
+        var approval = new TypeIIPeriodCloseApprovalView([id], "rationale", id, "lead", "approver", at, 2);
+        var snapshot = new TypeIIPeriodCloseSnapshotView(id, 1, [source], [id], [id], "hash", null,
+            null, [], [], id, "lead", "actor", at) { OriginalExpectedRevision = 2 };
+
+        // Act
+        var contentBytes = JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<TypeIIPeriodCloseSnapshotContent>());
+        var amendmentBytes = JsonSerializer.SerializeToUtf8Bytes(amendment, CompatibilityJsonContext.Get<TypeIIPeriodAmendmentView>());
+        var approvalBytes = JsonSerializer.SerializeToUtf8Bytes(approval, CompatibilityJsonContext.Get<TypeIIPeriodCloseApprovalView>());
+        var snapshotBytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, CompatibilityJsonContext.Get<TypeIIPeriodCloseSnapshotView>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(content), contentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(amendment), amendmentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(approval), approvalBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(snapshot), snapshotBytes);
+    }
+
     [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenMethodologyContributionState()
     {
