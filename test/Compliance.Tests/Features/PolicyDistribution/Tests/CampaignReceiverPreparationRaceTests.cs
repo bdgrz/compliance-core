@@ -27,7 +27,6 @@ using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
 using Bdgrz.Compliance.Tests.Features.Workforce.Tests;

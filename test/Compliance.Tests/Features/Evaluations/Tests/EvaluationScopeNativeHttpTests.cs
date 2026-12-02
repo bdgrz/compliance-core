@@ -25,7 +25,6 @@ using Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 using Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
 using Bdgrz.Compliance.Features.AccessControl.Aggregates;

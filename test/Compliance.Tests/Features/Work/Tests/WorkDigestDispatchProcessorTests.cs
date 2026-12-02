@@ -19,7 +19,6 @@ using Bdgrz.Compliance.Tests.Features.Exports.Tests;
 using Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 using Bdgrz.Compliance.Tests.Features.Operations.Tests;
 using Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Features.AccessControl.Aggregates;

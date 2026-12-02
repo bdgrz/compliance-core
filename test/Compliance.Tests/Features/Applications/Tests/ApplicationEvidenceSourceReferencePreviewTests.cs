@@ -18,7 +18,6 @@ using Bdgrz.Compliance.Tests.Features.Examinations.Tests;
 using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Features.Applications.Aggregates;
 using Bdgrz.Compliance.Features.Applications.Events;
 using Bdgrz.Compliance.Features.Applications.Handlers;
