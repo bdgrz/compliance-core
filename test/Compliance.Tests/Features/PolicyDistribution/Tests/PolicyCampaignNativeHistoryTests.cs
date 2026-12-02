@@ -62,6 +62,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Collection("Cassie test server")]
 [Trait("Category", "CassieIntegration")]
 public sealed class PolicyCampaignNativeHistoryTests
 {
@@ -73,7 +74,7 @@ public sealed class PolicyCampaignNativeHistoryTests
     public async Task ShouldRejectUnselectedRosterOrResultRootReuseGivenDefaultOrExecutorRead(bool participant, bool execute)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var campaignId = await host.LaunchAsync(CampaignHost.PolicySubject, host.OfflinePerson);
         DomainEvent malformed;
         EventStreamAddress stream;
@@ -152,7 +153,7 @@ public sealed class PolicyCampaignNativeHistoryTests
     public async Task ShouldRejectActualPrefixSubstitutionOrTruncationGivenHydratedParticipantCut(bool truncate)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var campaignId = await host.LaunchAsync(CampaignHost.PolicySubject, host.OfflinePerson);
         for (var index = 0; index < 2; index++)
             Assert.True((await CampaignSeed.ApproveWaiverAsync(host.Provider, host.Tenant, host.Program, campaignId,
@@ -189,7 +190,7 @@ public sealed class PolicyCampaignNativeHistoryTests
     public async Task ShouldSelectOriginalTerminalClosureGivenLaterGenerationsAndDifferentReceiverCommand()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaignId = await host.LaunchAsync();
         var first = new CloseCampaign(Uuid.CreateVersion4(), host.Tenant, host.Program, campaignId, "First generation.", 1);
@@ -222,7 +223,7 @@ public sealed class PolicyCampaignNativeHistoryTests
     public async Task ShouldRejectMalformedUnselectedHistoricalRootGivenAcceptedReceiverRetry()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var campaignId = await host.LaunchAsync(CampaignHost.PolicySubject, host.OfflinePerson);
         var root = Uuid.CreateVersion4();
         for (var index = 0; index < 2; index++)
@@ -258,7 +259,7 @@ public sealed class PolicyCampaignNativeHistoryTests
     public async Task ShouldRequireExactSelectedRosterAbsenceGivenExistingCampaignAppend(bool alreadySeen)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var campaignId = await host.LaunchAsync(CampaignHost.PolicySubject, host.OfflinePerson);
         var snapshot = Uuid.CreateVersion4();
         var empty = new RosterAudience(new Dictionary<Uuid, RosterMatch>(), new HashSet<Uuid>());

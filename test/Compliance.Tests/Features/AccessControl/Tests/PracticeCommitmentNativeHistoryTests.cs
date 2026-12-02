@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 using Bdgrz.Compliance.Tests.Testing;
 using Cntryl.Portia;
+using Cntryl.Portia.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Bdgrz.Compliance.Features.AccessControl.History;
+using Bdgrz.Compliance.Features.AccessControl.Readers;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.AccessControl.Rules;
 using Bdgrz.Compliance.Features.AccessControl.Services;
@@ -83,6 +85,66 @@ namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 
 public sealed class PracticeCommitmentNativeHistoryTests
 {
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("commit_actor")]
+    [InlineData("settlement_revision")]
+    public async Task ShouldVerifyPracticeHistoryBeforeReturningHydratedOwnerGivenPersistedFacts(string fault)
+    {
+        // Arrange
+        await using var host = new IndependenceHost();
+        var subject = Uuid.CreateVersion4();
+        await PracticeCommitmentFacts.CommitSubjectAsync(host.Provider, host.Tenant, PracticeSubjectKind.Staff,
+            subject, "attest", Uuid.CreateVersion4(), Uuid.CreateVersion4(), host.MemberReference, IndependenceHost.At);
+        var original = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant, PracticeSubjectKind.Staff, subject));
+        var facts = await FactsAsync(host, original);
+        if (fault == "commit_actor")
+        {
+            var committed = Assert.IsType<PracticeIndependenceCommitted>(facts[1]);
+            var changed = committed with
+            {
+                Operation = committed.Operation with { Actor = ActorReference.ForFirmStaff(Uuid.CreateVersion4(), "Other") },
+            };
+            changed.AttachMetadata(committed.Metadata);
+            facts[1] = changed;
+        }
+        else if (fault == "settlement_revision")
+        {
+            var settled = Assert.IsType<PracticeIndependenceReservationSettled>(facts[2]);
+            var changed = settled with { Revision = settled.Revision + 1 };
+            changed.AttachMetadata(settled.Metadata);
+            facts[2] = changed;
+        }
+        var events = new InMemoryEventStore();
+        await events.AppendAsync(original.Stream, 0, facts);
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventStore>(events);
+        services.AddPortia();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var reader = new PracticeCommitmentAggregateReader(
+            scope.ServiceProvider.GetRequiredService<IAggregateReader>(), events);
+        PracticeIndependenceCommitment? hydrated = null;
+
+        // Act
+        var failure = await Record.ExceptionAsync(async () => hydrated = await reader.HydrateAsync(
+            new PracticeIndependenceCommitment(host.Tenant, PracticeSubjectKind.Staff, subject)));
+
+        // Assert
+        if (fault == "valid")
+        {
+            Assert.Null(failure);
+            Assert.Equal(1UL, hydrated!.Revision);
+            Assert.Equal("attest", hydrated.Practice);
+            Assert.False(hydrated.Uses.HasActiveUse);
+        }
+        else
+        {
+            Assert.IsType<ImmutableContentIntegrityException>(failure);
+            Assert.Null(hydrated);
+        }
+    }
+
     [Theory]
     [InlineData("payload")]
     [InlineData("event_id")]
