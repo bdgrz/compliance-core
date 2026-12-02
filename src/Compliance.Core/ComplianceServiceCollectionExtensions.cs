@@ -420,6 +420,7 @@ public static class ComplianceServiceCollectionExtensions
         services.AddScoped<WorkDigestHistoryReader>();
         services.AddScoped<WorkDigestRetryOperations>();
         services.AddScoped<WorkDigestDispatchProcessor>();
+        services.AddScoped<WeeklyWorkDigestProcessor>();
         services.AddScoped<WorkDigestDispatchSweep>();
         services.AddSingleton(EmailChallengeTokenKeys.FromConfiguration(configuration,
             emailDeliverySettings.Mode == "mock"));
