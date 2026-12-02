@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Bdgrz.Compliance.Features.AccessControl;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 
-namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
+namespace Bdgrz.Compliance.Host.Api.Tests.Features.AccessControl.Tests;
 
 public sealed class TeamRoleHttpTests
 {
