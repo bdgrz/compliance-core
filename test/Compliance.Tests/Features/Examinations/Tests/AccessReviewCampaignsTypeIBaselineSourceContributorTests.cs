@@ -148,8 +148,10 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         var cursor = EventCursor.Start;
         await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(fixture.TenantId.ToString()),
             EventCursor.Start, CancellationToken.None))
-        {
             records.Add(record);
+        await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(
+                           fixture.TenantId.ToString(), AccessReviewCampaign.Area), EventCursor.Start, CancellationToken.None))
+        {
             if (record.Stream == AccessReviewEffects.CampaignStream(fixture.TenantId, campaignId))
                 cursor = record.NextCursor;
         }
@@ -211,8 +213,10 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         var cursor = EventCursor.Start;
         await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(fixture.TenantId.ToString()),
             EventCursor.Start, CancellationToken.None))
-        {
             records.Add(record);
+        await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(
+                           fixture.TenantId.ToString(), AccessReviewCampaign.Area), EventCursor.Start, CancellationToken.None))
+        {
             if (record.Stream == campaign.Stream)
                 cursor = record.NextCursor;
         }
