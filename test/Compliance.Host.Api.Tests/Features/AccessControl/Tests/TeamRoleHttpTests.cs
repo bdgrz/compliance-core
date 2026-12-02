@@ -73,6 +73,22 @@ public sealed class TeamRoleHttpTests
         Assert.Throws<BadHttpRequestException>(act);
     }
 
+    [Theory]
+    [InlineData("shared_resource")]
+    [InlineData("organization")]
+    public void ShouldRejectScopeGivenMissingResourceTypeOrForeignOrganization(string kind)
+    {
+        // Arrange
+        var context = Request($"?expected_revision=1&scope_kind={kind}&scope_id=22f455d2-fb10-4f28-a157-23e18e706e70");
+        context.Request.Headers["Tenant-Id"] = "11f455d2-fb10-4f28-a157-23e18e706e70";
+
+        // Act
+        var error = Record.Exception(() => TeamRoleHttp.BindRemove(context));
+
+        // Assert
+        Assert.IsType<BadHttpRequestException>(error);
+    }
+
     [Fact]
     public void ShouldRejectMultipleTenantHeadersGivenAmbiguousRequestIdentity()
     {
