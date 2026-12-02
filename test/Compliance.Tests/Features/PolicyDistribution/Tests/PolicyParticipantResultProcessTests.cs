@@ -72,13 +72,14 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 using Bdgrz.Compliance.Features.UserIdentities.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Collection("Cassie test server")]
 public sealed class PolicyParticipantResultProcessTests
 {
     [Fact]
     public async Task ShouldApplyAdmittedAcknowledgementsToTheirParticipantsGivenRootReactor()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var personal = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -116,7 +117,7 @@ public sealed class PolicyParticipantResultProcessTests
     public async Task ShouldApplyCompletionAndWaiverWithTheirTerminalViewsGivenTrainingCampaign()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync(CampaignHost.TrainingSubject);
         var completion = new RecordTrainingCompletion(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign,
@@ -149,7 +150,7 @@ public sealed class PolicyParticipantResultProcessTests
     {
         // Arrange
         var hold = new CrashAfterReplaces();
-        await using var host = new CampaignHost(hold.Wrap);
+        await using var host = await CampaignHost.CreateAsync(hold.Wrap);
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var request = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -180,7 +181,7 @@ public sealed class PolicyParticipantResultProcessTests
     {
         // Arrange
         var hold = new CrashAfterReplaces();
-        await using var host = new CampaignHost(hold.Wrap);
+        await using var host = await CampaignHost.CreateAsync(hold.Wrap);
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var first = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -223,7 +224,7 @@ public sealed class PolicyParticipantResultProcessTests
     {
         // Arrange
         var hold = new CrashAfterReplaces();
-        await using var host = new CampaignHost(hold.Wrap);
+        await using var host = await CampaignHost.CreateAsync(hold.Wrap);
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var request = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -247,7 +248,7 @@ public sealed class PolicyParticipantResultProcessTests
     public async Task ShouldMatchTheDesignCatalogGivenBothCampaignProcessDefinitions()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
 
         // Act
         var results = host.Definition(Bdgrz.Compliance.Features.PolicyDistribution.Processes.IndependentChildMaterialization.ProcessName);
