@@ -484,4 +484,6 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(Bdgrz.Compliance.Features.Workforce.Commands.ConcludeMemberPersonLink))]
 [JsonSerializable(typeof(Bdgrz.Compliance.Features.Workforce.Commands.UnlinkPersonFromMember))]
 [JsonSerializable(typeof(Bdgrz.Compliance.Features.Examinations.Models.ExaminationClosure))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.MethodologyTemplates.Models.MethodologyTemplateCreationConflictProofs))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.MethodologyTemplates.Models.MethodologyTemplateLegacyCreationConflictProofs))]
 sealed partial class ComplianceCoreAdditionalJsonContext : JsonSerializerContext;

@@ -4,7 +4,9 @@ using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Evidence.Commands;
 using Bdgrz.Compliance.Features.Kernel.Services;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
 using Bdgrz.Compliance.Features.NativeOperations.Models;
+using Bdgrz.Compliance.Features.Proofs.Models;
 using Cntryl.Portia;
 
 namespace Bdgrz.Compliance.Tests.Features.Kernel.Tests;
@@ -14,6 +16,35 @@ public sealed class CoreJsonMetadataCompatibilityTests
     static readonly Uuid First = Uuid.Parse("11111111-1111-4111-8111-111111111111", CultureInfo.InvariantCulture);
     static readonly Uuid Second = Uuid.Parse("22222222-2222-4222-8222-222222222222", CultureInfo.InvariantCulture);
     static readonly Uuid Third = Uuid.Parse("33333333-3333-4333-8333-333333333333", CultureInfo.InvariantCulture);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShouldSerializeConflictProofsGivenCurrentOrLegacyCreation(bool legacy)
+    {
+        // Arrange
+        var source = new EventStreamAddress("realm", "methodology", "name");
+        var required = new ImmutableContentRef(First, new string('a', 64), 7, "application/json", "required.v1");
+        SourceFactProof<T> Proof<T>(Uuid eventId) where T : DomainEvent =>
+            new(source, eventId, 2, 3, "event.v1", new string('b', 64), required, 4, 5);
+        object proofs = legacy
+            ? new MethodologyTemplateLegacyCreationConflictProofs(Proof<MethodologyTemplateNameClaimed>(First),
+                Proof<MethodologyTemplateCreated>(Second))
+            : new MethodologyTemplateCreationConflictProofs(Proof<MethodologyTemplateNameClaimed>(First),
+                Proof<MethodologyTemplateCreatedV4>(Second));
+        var type = proofs.GetType();
+
+        // Act
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(proofs, type, ComplianceCoreJsonMetadata.Default);
+        var restored = JsonSerializer.Deserialize(bytes, type, ComplianceCoreJsonMetadata.Default);
+        using var document = JsonDocument.Parse(bytes);
+
+        // Assert
+        Assert.Equal(proofs, restored);
+        Assert.Equal(First.ToString(), document.RootElement.GetProperty("claim").GetProperty("event_id").GetString());
+        Assert.Equal(Second.ToString(), document.RootElement.GetProperty("existing_creation").GetProperty("event_id").GetString());
+        Assert.Equal(ContentDigest.Sha256(bytes), ContentDigest.Sha256(proofs, type));
+    }
 
     [Fact]
     public void ShouldResolveMetadataGivenEveryPublicCommandContract()
