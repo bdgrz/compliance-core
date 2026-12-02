@@ -5,6 +5,7 @@ using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Operations.Handlers;
+using Bdgrz.Compliance.Features.Programs.Models;
 using Bdgrz.Compliance.Features.Remediation.Models;
 using Cntryl.Portia;
 
@@ -12,6 +13,30 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenRolloverContentAndHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var content = new ProgramRolloverContent(id, id, id, "snapshot", id, "outcome",
+            new DateOnly(2026, 1, 2), new DateOnly(2027, 1, 2), id, id, [], [], ["coverage"])
+        { ProposalRationale = "reason" };
+        var version = new ProgramRolloverVersionView(1, content, "hash", id, "author", at, "change");
+        var approval = new ProgramRolloverApprovalView(1, "approved", "rationale", "hash", id,
+            id, "lead", "approver", at);
+
+        // Act
+        var contentBytes = JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<ProgramRolloverContent>());
+        var versionBytes = JsonSerializer.SerializeToUtf8Bytes(version, CompatibilityJsonContext.Get<ProgramRolloverVersionView>());
+        var approvalBytes = JsonSerializer.SerializeToUtf8Bytes(approval, CompatibilityJsonContext.Get<ProgramRolloverApprovalView>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(content), contentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(version), versionBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(approval), approvalBytes);
+    }
+
     [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenExaminationAndPackageContent()
     {
