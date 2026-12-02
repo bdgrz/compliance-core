@@ -93,6 +93,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Collection("Cassie test server")]
 public sealed class PolicyCampaignClosureProcessTests
 {
     [Theory]
