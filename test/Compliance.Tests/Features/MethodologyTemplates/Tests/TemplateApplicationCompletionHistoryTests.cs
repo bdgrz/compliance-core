@@ -7,6 +7,7 @@ using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Readers;
 using Bdgrz.Compliance.Features.NativeOperations.Models;
 using Bdgrz.Compliance.Features.Proofs.Models;
+using Bdgrz.Compliance.Features.SourceFacts.Models;
 using Bdgrz.Compliance.Features.SourceFacts.Services;
 using Bdgrz.Compliance.Tests.Testing;
 using Cntryl.Portia;
@@ -110,6 +111,8 @@ public sealed class TemplateApplicationCompletionHistoryTests
         {
             if (history == "wrong_offset")
                 Assert.IsAssignableFrom<SourceFactVerificationException>(failure);
+            else if (history == "nonexistent_destination")
+                Assert.IsType<SourceFactUnavailableException>(failure);
             else
                 Assert.IsType<ImmutableContentIntegrityException>(failure);
             Assert.Null(result);
