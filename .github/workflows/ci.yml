@@ -100,7 +100,17 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
 
+      - name: Verify Cassie reset failure regression
+        id: cassie_reset_regression
+        if: matrix.lane == 'cassie'
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --filter 'FullyQualifiedName~ShouldReclaimDatabaseAndReportResetFailureGivenDisposedDataSource' \
+            --logger trx --results-directory "$RUNNER_TEMP/cassie-reset-regression" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
       - name: Test
+        if: ${{ success() || (failure() && steps.cassie_reset_regression.outcome == 'failure') }}
         env:
           TEST_FILTER: ${{ matrix.filter }}
         run: |
@@ -113,7 +123,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.lane }}-test-results
-          path: ${{ runner.temp }}/test-results
+          path: |
+            ${{ runner.temp }}/test-results
+            ${{ runner.temp }}/cassie-reset-regression
           if-no-files-found: ignore
 
       - name: Stop Cassie test service
