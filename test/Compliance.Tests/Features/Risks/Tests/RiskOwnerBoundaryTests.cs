@@ -178,12 +178,12 @@ public sealed class RiskOwnerBoundaryTests
             "method_changed", reference, at, Uuid.CreateVersion4(), fixture.RiskId);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(request).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(request, TestContext.Current.CancellationToken).ExpectSuccess();
         await RequestScenario.For(provider).GivenActor(RequestActor.System)
-            .When(request with { CommandId = Uuid.CreateVersion4(), RaisedAt = at.AddMinutes(5) }).ExpectSuccess();
+            .When(request with { CommandId = Uuid.CreateVersion4(), RaisedAt = at.AddMinutes(5) }, TestContext.Current.CancellationToken).ExpectSuccess();
         await using var scope = provider.CreateAsyncScope();
         var snapshot = await scope.ServiceProvider.GetRequiredService<RiskGovernanceReader>()
-            .ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId);
+            .ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId, TestContext.Current.CancellationToken);
         var open = snapshot.OpenTriggers(fixture.RiskId, [Assessment(at.AddMinutes(-1))]);
         var resolved = snapshot.OpenTriggers(fixture.RiskId, [Assessment(at.AddMinutes(1)) with { Phase = "residual" }]);
 
@@ -208,18 +208,18 @@ public sealed class RiskOwnerBoundaryTests
             0, personId, "Owns the service.");
 
         // Act
-        await fixture.Scenario(fixture.AssessorUserId).When(request).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(request, TestContext.Current.CancellationToken).ExpectSuccess();
         await fixture.Scenario(fixture.AssessorUserId).When(request with
         {
             CommandId = Uuid.CreateVersion4(),
             ExpectedRevision = 1
-        }).ExpectFailure(RequestErrorKind.Conflict);
+        }, TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
         await fixture.Scenario(fixture.AssessorUserId).When(request with
         {
             CommandId = Uuid.CreateVersion4(),
             ExpectedRevision = 1,
             PersonId = Uuid.Empty
-        }).ExpectFailure(RequestErrorKind.Validation);
+        }, TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Validation);
         var owner = await ProgramManagementServices.HydrateAsync(provider,
             new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId));
 
@@ -229,7 +229,7 @@ public sealed class RiskOwnerBoundaryTests
         Assert.Equal(RbacIds.Member(fixture.TenantId, fixture.ApproverUserId), view.CorrelatedMemberId);
         await using var ownerScope = provider.CreateAsyncScope();
         Assert.IsType<RiskOwnerAssigned>(Assert.Single(await ownerScope.ServiceProvider.GetRequiredService<RiskGovernanceReader>()
-            .ReadGovernanceFactsAsync(owner)));
+            .ReadGovernanceFactsAsync(owner, TestContext.Current.CancellationToken)));
         Assert.Equal(1, owner.Revision);
     }
 
@@ -261,7 +261,7 @@ public sealed class RiskOwnerBoundaryTests
             new RequestDispatchContext(ProgramManagementServices.Actor(fixture.ApproverUserId),
                 new HttpInvocation("POST", "/synthetic/review", "/synthetic/review", "synthetic")), CancellationToken.None);
         var admitted = await fixture.ActionAsync(added.Value.ActionId);
-        var process = await RiskActionProcesses.RunAsync(provider, fixture.TenantId, review.CommandId);
+        var process = await RiskActionProcesses.RunAsync(provider, fixture.TenantId, review.CommandId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
@@ -293,7 +293,7 @@ public sealed class RiskOwnerBoundaryTests
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(40), revisedOwner.MemberId, [evidence]);
 
         // Act
-        await fixture.Scenario(fixture.AssessorUserId).When(edit).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(edit, TestContext.Current.CancellationToken).ExpectSuccess();
         var view = Assert.Single((await fixture.GovernanceAsync()).TreatmentActions);
         var action = await fixture.ActionAsync(added.Value.ActionId);
 
@@ -325,16 +325,16 @@ public sealed class RiskOwnerBoundaryTests
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), worker.MemberId);
 
         // Act
-        await fixture.Scenario(fixture.AssessorUserId).When(edit).ExpectSuccess();
-        await fixture.Scenario(fixture.AssessorUserId).When(edit).ExpectSuccess();
-        await fixture.Scenario(fixture.AssessorUserId).When(edit with { Title = "Changed" }).ExpectFailure(RequestErrorKind.Conflict);
+        await fixture.Scenario(fixture.AssessorUserId).When(edit, TestContext.Current.CancellationToken).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(edit, TestContext.Current.CancellationToken).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(edit with { Title = "Changed" }, TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
 
         // Assert
         var action = await fixture.ActionAsync(added.Value.ActionId);
         Assert.Equal(2, action.Revision);
         Assert.Equal("Updated action", Assert.Single((await fixture.GovernanceAsync()).TreatmentActions).Title);
         Assert.Single((await RiskTreatmentActionHistory.ReadAsync(
-            provider.GetRequiredService<IDomainEventReader>(), action)).OfType<RiskTreatmentActionRevised>());
+            provider.GetRequiredService<IDomainEventReader>(), action, TestContext.Current.CancellationToken)).OfType<RiskTreatmentActionRevised>());
     }
 
     [Fact]
@@ -354,13 +354,13 @@ public sealed class RiskOwnerBoundaryTests
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), worker.MemberId);
 
         // Act
-        await fixture.Scenario(fixture.AssessorUserId).When(edit).ExpectFailure(RequestErrorKind.Conflict);
+        await fixture.Scenario(fixture.AssessorUserId).When(edit, TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
         await fixture.Scenario(fixture.AssessorUserId).When(edit with
         {
             CommandId = Uuid.CreateVersion4(),
             ActionId = second.Value.ActionId,
             ExpectedRevision = 2
-        }).ExpectFailure(RequestErrorKind.Conflict);
+        }, TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
 
         // Assert
         Assert.Equal(1, (await fixture.ActionAsync(first.Value.ActionId)).Revision);
@@ -386,7 +386,7 @@ public sealed class RiskOwnerBoundaryTests
             fixture.ReviewAction(added.Value.ActionId, 2, "reject"));
         await using var scope = provider.CreateAsyncScope();
         var snapshot = await scope.ServiceProvider.GetRequiredService<RiskGovernanceReader>()
-            .ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId);
+            .ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId, TestContext.Current.CancellationToken);
         var late = snapshot.View(fixture.RiskId, [], DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60));
 
         // Assert

@@ -38,7 +38,7 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-provider-{Guid.NewGuid():N}";
         using var worker = split ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var previousMode = TestHostMode.Current;
         HttpClient client;
@@ -60,7 +60,7 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         var exact = $"{path}/{registration.ProviderId}";
         await WaitForRevisionAsync(owner, exact, 1);
         if (worker is not null)
-            await worker.StopAsync();
+            await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var revised = await owner.PutAsJsonAsync($"{path}/revise-provider/{Guid.NewGuid()}", new
@@ -72,44 +72,44 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.Accepted, revised.StatusCode);
         if (split)
         {
-            using var lagging = await owner.GetAsync($"{exact}?minimum_revision=2");
+            using var lagging = await owner.GetAsync($"{exact}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, lagging.StatusCode);
             Assert.Equal("true", lagging.Headers.GetValues("Portia-Transient").Single());
         }
         using var restartedWorker = split ? BuildWorker(applicationName) : null;
         if (restartedWorker is not null)
-            await restartedWorker.StartAsync();
+            await restartedWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await WaitForRevisionAsync(owner, exact, 2);
 
         // Assert
-        using var historical = await owner.GetAsync($"{exact}/revisions/1");
+        using var historical = await owner.GetAsync($"{exact}/revisions/1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, historical.StatusCode);
-        var original = await historical.Content.ReadFromJsonAsync<ProviderDocument>();
+        var original = await historical.Content.ReadFromJsonAsync<ProviderDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(1, original!.Revision);
         Assert.Equal("Original supplier", original.Content.Name);
-        using var currentResponse = await owner.GetAsync(exact);
-        var current = await currentResponse.Content.ReadFromJsonAsync<ProviderDocument>();
+        using var currentResponse = await owner.GetAsync(exact, Xunit.TestContext.Current.CancellationToken);
+        var current = await currentResponse.Content.ReadFromJsonAsync<ProviderDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(2, current!.Revision);
         Assert.Equal("Revised supplier", current.Content.Name);
-        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"));
+        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         var mcpHistory = await mcp.When("bdgrz.provider.revision.get", new Dictionary<string, object?>
         {
             ["tenant_id"] = tenantId,
             ["provider_id"] = registration.ProviderId,
             ["revision"] = 1,
-        }).ExpectSuccess();
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         Assert.Equal(1, Assert.IsType<JsonElement>(mcpHistory.StructuredJson)
             .GetProperty("result").GetProperty("revision").GetInt64());
         var otherTenantId = await CreateTenantAsync(owner);
         await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, otherTenantId);
         var otherPath = $"/api/v1/tenants/{otherTenantId}/providers";
         await RecordWhenAuthorizedAsync(owner, otherPath);
-        using var foreign = await owner.GetAsync($"{otherPath}/{registration.ProviderId}");
-        using var foreignHistory = await owner.GetAsync($"{otherPath}/{registration.ProviderId}/revisions/1");
+        using var foreign = await owner.GetAsync($"{otherPath}/{registration.ProviderId}", Xunit.TestContext.Current.CancellationToken);
+        using var foreignHistory = await owner.GetAsync($"{otherPath}/{registration.ProviderId}/revisions/1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignHistory.StatusCode);
         if (restartedWorker is not null)
-            await restartedWorker.StopAsync();
+            await restartedWorker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
     }
 
     IHost BuildWorker(string applicationName)

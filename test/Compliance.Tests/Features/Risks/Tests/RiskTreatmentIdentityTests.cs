@@ -60,7 +60,7 @@ public sealed class RiskTreatmentIdentityTests
         await using var source = new RiskEvaluationSourceFixture();
         await source.SeedAsync(owner);
         var facts = await source.FactsAsync(tenant, risk);
-        var hydrated = await source.Evaluations.ReadAsync(tenant, program, risk);
+        var hydrated = await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken);
 
         // Act
         var original = await source.Operations().ChooseTreatmentAsync(RiskEvaluationSourceFixture.Context(request, user), CancellationToken.None);

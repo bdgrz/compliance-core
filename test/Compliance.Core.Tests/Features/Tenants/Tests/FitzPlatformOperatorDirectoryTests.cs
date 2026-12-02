@@ -16,7 +16,7 @@ public sealed class FitzPlatformOperatorDirectoryTests
         var identity = new CheckpointIdentity("PlatformOperatorDirectory",
             EventStreamPattern.ForPattern("bdgrz", "platform-operators"));
         var expected = new HashSet<Uuid>();
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             for (var index = 0; index < 201; index++)
             {
@@ -26,14 +26,14 @@ public sealed class FitzPlatformOperatorDirectoryTests
                     Uuid.CreateVersion4(), new ActorAttribution("portia:system", "Portia"));
                 granted.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), PlatformOperator.IdentityOf(userId),
                     1, DateTimeOffset.UtcNow));
-                await directory.ApplyAsync(granted);
+                await directory.ApplyAsync(granted, TestContext.Current.CancellationToken);
             }
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var first = await directory.ListAsync(200, null);
-        var second = await directory.ListAsync(200, first.NextCursor);
+        var first = await directory.ListAsync(200, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListAsync(200, first.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(200, first.Items.Count);

@@ -16,7 +16,7 @@ public sealed class CorrectiveActionCancellationWorkTests
     public async Task ShouldRemoveActionWorkWithoutClosureWorkGivenCancellationProjected()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
@@ -32,10 +32,10 @@ public sealed class CorrectiveActionCancellationWorkTests
             ProjectionCheckpoint.Start, events, work.ApplyAsync);
         await ProjectAsync(closures, CassieFindingClosureWorkItemDirectory.ProjectorName, pattern,
             ProjectionCheckpoint.Start, events, closures.ApplyAsync);
-        Assert.Single((await work.LoadProjectedProgramAsync(fixture.TenantId, fixture.ProgramId)).Value);
-        Assert.Empty((await closures.LoadProjectedProgramAsync(fixture.TenantId, fixture.ProgramId)).Value);
-        var workCheckpoint = await work.LoadCheckpointAsync(fixture.TenantId);
-        var closureCheckpoint = await closures.LoadCheckpointAsync(fixture.TenantId);
+        Assert.Single((await work.LoadProjectedProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken)).Value);
+        Assert.Empty((await closures.LoadProjectedProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken)).Value);
+        var workCheckpoint = await work.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
+        var closureCheckpoint = await closures.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
 
         // Act
         var cancelled = await fixture.AsAsync(fixture.LeadUserId, new CancelCorrectiveAction(Uuid.CreateVersion4(),
@@ -45,8 +45,8 @@ public sealed class CorrectiveActionCancellationWorkTests
             work.ApplyAsync);
         await ProjectAsync(closures, CassieFindingClosureWorkItemDirectory.ProjectorName, pattern, closureCheckpoint, events,
             closures.ApplyAsync);
-        var actionWork = await work.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
-        var closureWork = await closures.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
+        var actionWork = await work.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
+        var closureWork = await closures.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(actionWork.IsSuccess, actionWork.Error?.Message);

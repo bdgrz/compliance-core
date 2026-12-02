@@ -84,7 +84,7 @@ public sealed class CriteriaEditionValueReceiptReaderTests
         var reader = new SourceCriteriaEditionValueOperationReader(fixture, fixture, fixture, fixture);
 
         // Act
-        var result = await reader.ReadAsync(fixture.EditionId, "field", "coverage_note", null, null, fixture.OperationId);
+        var result = await reader.ReadAsync(fixture.EditionId, "field", "coverage_note", null, null, fixture.OperationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("pending", result.Value!.Status);
@@ -125,7 +125,7 @@ public sealed class CriteriaEditionValueReceiptReaderTests
 
         // Act
         var result = await reader.ReadAsync(fixture.EditionId, "field", "coverage_note", "security", null,
-            fixture.OperationId);
+            fixture.OperationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

@@ -85,7 +85,7 @@ public sealed class RiskDraftRevisionIdentityTests
             ExpectedRevision = change == "revision" ? 2 : request.ExpectedRevision,
             Title = change == "content" ? "Changed original intent" : request.Title,
         }, change == "actor" ? Uuid.CreateVersion4() : user), CancellationToken.None);
-        var hydrated = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id, command));
+        var hydrated = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id, command), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(original.IsSuccess, original.Error?.Message);

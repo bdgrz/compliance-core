@@ -17,7 +17,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkTests
     public async Task ShouldRefreshClosureWorkIdentityGivenFindingRecordsActionOutcome()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var (finding, source) = await FindingCorrectiveActionOutcomeWorkflowTests.TerminalAsync(fixture, "completed");
@@ -27,14 +27,14 @@ public sealed class FindingCorrectiveActionOutcomeWorkTests
             scope.ServiceProvider.GetRequiredService<FindingReader>(), TimeProvider.System);
         var pattern = directory.SourcePattern(fixture.TenantId);
         await ProjectAsync(directory, events, pattern, ProjectionCheckpoint.Start);
-        var previous = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId)).Value);
-        var checkpoint = await directory.LoadCheckpointAsync(fixture.TenantId);
+        var previous = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken)).Value);
+        var checkpoint = await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
         var report = FindingCorrectiveActionOutcomeWorkflowTests.Report(fixture, finding, source, "completed");
 
         // Act
         await RequestScenario.For(provider).GivenActor(RequestActor.System).When(report).ExpectSuccess();
         await ProjectAsync(directory, events, pattern, checkpoint);
-        var current = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
+        var current = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
         var refreshed = await fixture.GetFindingAsync(finding.FindingId);
 
         // Assert

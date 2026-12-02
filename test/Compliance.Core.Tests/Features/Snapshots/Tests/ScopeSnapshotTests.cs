@@ -495,25 +495,25 @@ public sealed class ScopeSnapshotTests
         Assert.True(snapshot.Freeze(snapshotId, null, programId, manifest, json,
             digest, null, Uuid.CreateVersion4(), "Lead", DateTimeOffset.UtcNow).IsSuccess);
         var frozen = Assert.Single(new AggregateScenario<ImmutableSnapshot>(snapshot).PendingEvents);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieSnapshotSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieSnapshotSchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieSnapshotDirectory(database.Database);
         var identity = new CheckpointIdentity("SnapshotDirectory",
             EventStreamPattern.ForPattern(tenantId.ToString(), "snapshots"));
 
         // Act
         await using (var uncommitted = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
-            await directory.ApplyAsync(frozen);
-        var rolledBack = await directory.GetAsync(tenantId, snapshotId);
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await directory.ApplyAsync(frozen, TestContext.Current.CancellationToken);
+        var rolledBack = await directory.GetAsync(tenantId, snapshotId, TestContext.Current.CancellationToken);
         await using (var committed = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(frozen);
-            await committed.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(frozen, TestContext.Current.CancellationToken);
+            await committed.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, snapshotId);
-        var page = await directory.ListProgramAsync(tenantId, programId, 1, null);
-        var foreign = await directory.GetAsync(otherTenantId, snapshotId);
+        var current = await directory.GetAsync(tenantId, snapshotId, TestContext.Current.CancellationToken);
+        var page = await directory.ListProgramAsync(tenantId, programId, 1, null, TestContext.Current.CancellationToken);
+        var foreign = await directory.GetAsync(otherTenantId, snapshotId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(rolledBack);

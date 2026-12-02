@@ -115,7 +115,7 @@ public sealed class RecordManagementAssertionHandlerTests
 
         // Act
         var result = await handler.HandleAsync(fixture.Context(fixture.Request(sources.Content)), CancellationToken.None);
-        var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(fixture.TenantId, fixture.ProgramId, fixture.AssertionId));
+        var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(fixture.TenantId, fixture.ProgramId, fixture.AssertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -137,7 +137,7 @@ public sealed class RecordManagementAssertionHandlerTests
         // Act
         var result = await handler.HandleAsync(fixture.Context(fixture.Request(sources.Content)), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.AssertionId));
+            fixture.ProgramId, fixture.AssertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -157,7 +157,7 @@ public sealed class RecordManagementAssertionHandlerTests
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(
-            fixture.TenantId, fixture.ProgramId, request.AssertionId));
+            fixture.TenantId, fixture.ProgramId, request.AssertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -182,7 +182,7 @@ public sealed class RecordManagementAssertionHandlerTests
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(
-            fixture.TenantId, fixture.ProgramId, request.AssertionId));
+            fixture.TenantId, fixture.ProgramId, request.AssertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -271,7 +271,7 @@ public sealed class RecordManagementAssertionHandlerTests
         fixture.Clock.Set(Now.AddMinutes(9));
         var retry = await fixture.Handler().HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(
-            fixture.TenantId, fixture.ProgramId, request.AssertionId));
+            fixture.TenantId, fixture.ProgramId, request.AssertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

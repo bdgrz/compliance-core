@@ -89,9 +89,10 @@ public sealed class PersonalReadinessAnnotationTransportTests
             Assert.True(result.IsSuccess, result.Error?.Message);
             Assert.Equal(before.CommittedStreamPosition + 1, after.CommittedStreamPosition);
             var readiness = scope.ServiceProvider.GetRequiredService<ReadinessReader>();
-            var program = await readiness.ReadProgramAsync(source.TenantId, source.ProgramId);
+            var program = await readiness.ReadProgramAsync(source.TenantId, source.ProgramId,
+                TestContext.Current.CancellationToken);
             Assert.Equal(result.Value, Assert.Single((await readiness.ReadAnnotationsAsync(source.TenantId,
-                program, assessment.AssessmentId))!));
+                program, assessment.AssessmentId, TestContext.Current.CancellationToken))!));
             Assert.Equal(RbacIds.Member(source.TenantId, source.DeciderUserId), result.Value.AuthorMemberId);
             Assert.Equal(result.Value.AuthorMemberId.ToString(), result.Value.AuthoredBy.Id);
             Assert.Equal(gap.GapId, result.Value.GapId);

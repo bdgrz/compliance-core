@@ -111,7 +111,7 @@ public sealed class PolicyCampaignNativeHistoryTests
             (stream, id, version) = (owner.Stream, owner.Id, owner.Version);
         }
         DomainEventSeed.Attach(malformed, id, version + 1);
-        await host.Scope.ServiceProvider.GetRequiredService<IEventStore>().AppendAsync(stream, version, [malformed]);
+        await host.Scope.ServiceProvider.GetRequiredService<IEventStore>().AppendAsync(stream, version, [malformed], TestContext.Current.CancellationToken);
         var entered = false;
 
         // Act
@@ -122,18 +122,18 @@ public sealed class PolicyCampaignNativeHistoryTests
                 var owner = new PolicyCampaignParticipant(host.Tenant, campaignId, host.OfflinePerson);
                 if (execute)
                     await host.Scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(owner, _ =>
-                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
                 else
-                    await host.Scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(owner);
+                    await host.Scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(owner, TestContext.Current.CancellationToken);
             }
             else
             {
                 var owner = new PolicyDistributionCampaign(host.Tenant, campaignId);
                 if (execute)
                     await host.Scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(owner, _ =>
-                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
                 else
-                    await host.Scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(owner);
+                    await host.Scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(owner, TestContext.Current.CancellationToken);
             }
         });
 
@@ -171,7 +171,7 @@ public sealed class PolicyCampaignNativeHistoryTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () => await reader.HydrateAsync(new PolicyCampaignParticipant(
-            host.Tenant, campaignId, host.OfflinePerson)));
+            host.Tenant, campaignId, host.OfflinePerson), TestContext.Current.CancellationToken));
 
         // Assert
         if (truncate)
@@ -233,7 +233,7 @@ public sealed class PolicyCampaignNativeHistoryTests
         var malformed = original with { Operation = original.Operation with { LogicalId = Uuid.CreateVersion4() } };
         DomainEventSeed.Attach(malformed, participant.Id, participant.Version + 1);
         await host.Scope.ServiceProvider.GetRequiredService<IEventStore>().AppendAsync(participant.Stream,
-            participant.Version, [malformed]);
+            participant.Version, [malformed], TestContext.Current.CancellationToken);
         var command = new ApplyPolicyParticipantResult(Uuid.CreateVersion5(root, "apply"),
             NativeFactReference.Of(parent.Stream, admitted), participant.Stream, root, admitted.Generation, null,
             admitted.Intent, campaignId, host.OfflinePerson, CampaignParticipantResultKind.Waiver);
@@ -275,7 +275,7 @@ public sealed class PolicyCampaignNativeHistoryTests
             new PolicyDistributionCampaign(host.Tenant, campaignId, root, alreadySeen ? snapshot : Uuid.Empty),
             owner => AggregateOutcome.Commit(owner.Reconcile(provenance, target, new string('b', 64), host.Today,
                 prior.AmendmentsManifest, host.ManagerActor, host.Clock.GetUtcNow(), prior.FirstResponse!, prior.OperationResult!)),
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var after = await host.CampaignAsync(campaignId);
 
         // Assert

@@ -106,7 +106,7 @@ public sealed class InventoryBoundaryReferenceReadTests
         // Arrange
         var scenario = CreateScenario("public");
         var asset = await scenario.Reader.HydrateAsync(new InformationAsset(scenario.TenantId,
-            scenario.AssetId));
+            scenario.AssetId), TestContext.Current.CancellationToken);
         scenario.Directory.Page = new([Reference(scenario.TenantId, "information", scenario.AssetId)], null);
         scenario.Directory.OnList = () => Assert.True(asset.Revise(1,
             current => current with { Classification = "restricted" }, Author,
@@ -134,7 +134,7 @@ public sealed class InventoryBoundaryReferenceReadTests
         // Arrange
         var scenario = CreateScenario("public");
         var asset = await scenario.Reader.HydrateAsync(new InformationAsset(scenario.TenantId,
-            scenario.AssetId));
+            scenario.AssetId), TestContext.Current.CancellationToken);
         scenario.Directory.Page = new([Reference(scenario.TenantId, "information", scenario.AssetId)], null);
         scenario.Directory.OnList = () => Assert.True(asset.Revise(1,
             current => current with { Classification = "confidential" }, Author,

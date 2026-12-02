@@ -84,7 +84,7 @@ public sealed class RbacContentTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var tenant = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
         var deletion = Uuid.CreateVersion4();
@@ -169,7 +169,7 @@ public sealed class RbacContentTransportTests
 
         // Act
         using var response = await client.PutAsync($"/api/v1/tenants/{tenant}/roles/{role}/deletions/{commandId}",
-            new StringContent("{}", Encoding.UTF8, "application/json"));
+            new StringContent("{}", Encoding.UTF8, "application/json"), cancellationToken: TestContext.Current.CancellationToken);
         var facts = await FactsAsync(factory, new Role(tenant, role).Stream);
 
         // Assert
@@ -189,11 +189,11 @@ public sealed class RbacContentTransportTests
         var role = $"/api/v1/tenants/{tenant}/roles/{Uuid.CreateVersion4()}";
 
         // Act
-        using var postTeam = await client.PostAsJsonAsync(team, new { name = "Reviewers" });
-        using var deleteTeam = await client.DeleteAsync(team);
-        using var postRole = await client.PostAsJsonAsync(role, new { name = "Reviewer" });
-        using var deleteRole = await client.DeleteAsync(role);
-        using var postSlug = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/slug-changes", new { slug = "acme-next" });
+        using var postTeam = await client.PostAsJsonAsync(team, new { name = "Reviewers" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var deleteTeam = await client.DeleteAsync(team, cancellationToken: TestContext.Current.CancellationToken);
+        using var postRole = await client.PostAsJsonAsync(role, new { name = "Reviewer" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var deleteRole = await client.DeleteAsync(role, cancellationToken: TestContext.Current.CancellationToken);
+        using var postSlug = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/slug-changes", new { slug = "acme-next" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, postTeam.StatusCode);
@@ -216,7 +216,7 @@ public sealed class RbacContentTransportTests
             "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/slug-changes/{commandId}", body);
+        using var response = await client.PutAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/slug-changes/{commandId}", body, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -234,7 +234,7 @@ public sealed class RbacContentTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var arguments = new Dictionary<string, object?>
         {
             ["tenant_id"] = Uuid.CreateVersion4().ToString(),
@@ -252,8 +252,8 @@ public sealed class RbacContentTransportTests
             arguments["command_id"] = commandId;
 
         // Act
-        var tools = await scenario.ListTools();
-        var result = await scenario.When(tool, arguments);
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
+        var result = await scenario.When(tool, arguments, TestContext.Current.CancellationToken);
 
         // Assert
         var listed = Assert.Single(tools, item => item.Name == tool);

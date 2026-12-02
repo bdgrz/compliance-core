@@ -117,8 +117,8 @@ public sealed class CampaignTransportTests
         };
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -161,24 +161,24 @@ public sealed class CampaignTransportTests
         const string body = """{"identifier":"tr-http","content":{"course_name":"Security Awareness","description":null,"audience_kind":"core_security","audience_teams":null,"delivery_source":"manual"}}""";
 
         // Act
-        using var defined = await client.PutAsync(define, Json(body));
-        var definedText = await defined.Content.ReadAsStringAsync();
+        using var defined = await client.PutAsync(define, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        var definedText = await defined.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var revisePath = $"{scope.ProgramPath}/training-requirements/revise-training-requirement/{Guid.NewGuid()}";
         var revise = $$$"""{"requirement_id":"{{{requirementId}}}","expected_version":1,"content":{"course_name":"Security Awareness v2","description":null,"audience_kind":"core_security","audience_teams":null,"delivery_source":"manual"}}""";
-        using var revised = await client.PutAsync(revisePath, Json(revise));
-        var revisedText = await revised.Content.ReadAsStringAsync();
-        using var definedAgain = await client.PutAsync(define, Json(body));
-        using var revisedAgain = await client.PutAsync(revisePath, Json(revise));
+        using var revised = await client.PutAsync(revisePath, Json(revise), cancellationToken: TestContext.Current.CancellationToken);
+        var revisedText = await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var definedAgain = await client.PutAsync(define, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var revisedAgain = await client.PutAsync(revisePath, Json(revise), cancellationToken: TestContext.Current.CancellationToken);
         using var changed = await client.PutAsync(define, Json(body.Replace("Annual", "Other", StringComparison.Ordinal)
-            .Replace("Security Awareness", "Changed", StringComparison.Ordinal)));
+            .Replace("Security Awareness", "Changed", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         using var mismatched = await client.PutAsync($"{scope.ProgramPath}/training-requirements/{Guid.NewGuid()}",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, defined.StatusCode);
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
-        Assert.Equal(definedText, await definedAgain.Content.ReadAsStringAsync());
-        Assert.Equal(revisedText, await revisedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(definedText, await definedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(revisedText, await revisedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, mismatched.StatusCode);
         using var document = JsonDocument.Parse(revisedText);
@@ -198,18 +198,18 @@ public sealed class CampaignTransportTests
         var acknowledgement = $$"""{"person_id":"{{scope.Person}}","policy_version":1,"content_sha256":"{{CampaignHost.PolicySubject.ContentSha256}}","acknowledgement_text":"{{PolicyDistributionCampaign.DefaultAcknowledgementText}}","expected_campaign_revision":1}""";
 
         // Act
-        using var accepted = await client.PutAsync(acknowledgementPath, Json(acknowledgement));
-        var acceptedText = await accepted.Content.ReadAsStringAsync();
-        using var again = await client.PutAsync(acknowledgementPath, Json(acknowledgement));
+        using var accepted = await client.PutAsync(acknowledgementPath, Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
+        var acceptedText = await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var again = await client.PutAsync(acknowledgementPath, Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
         using var changed = await client.PutAsync(acknowledgementPath, Json(acknowledgement.Replace(
-            CampaignHost.PolicySubject.ContentSha256, new string('c', 64), StringComparison.Ordinal)));
+            CampaignHost.PolicySubject.ContentSha256, new string('c', 64), StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var closePath = $"{scope.ProgramPath}/campaigns/{campaign}/closure/{Guid.NewGuid()}";
         const string close = """{"rationale":"Done","expected_revision":2}""";
-        using var closing = await client.PutAsync(closePath, Json(close));
-        var closingText = await closing.Content.ReadAsStringAsync();
-        using var closingAgain = await client.PutAsync(closePath, Json(close));
+        using var closing = await client.PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
+        var closingText = await closing.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var closingAgain = await client.PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
         using var late = await client.PutAsync($"{scope.ProgramPath}/campaigns/{campaign}/acknowledgements/{Guid.NewGuid()}",
-            Json(acknowledgement));
+            Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
@@ -218,10 +218,10 @@ public sealed class CampaignTransportTests
         Assert.EndsWith(document.RootElement.GetProperty("operation_id").GetString()!, statusUrl, StringComparison.Ordinal);
         Assert.Equal(statusUrl, accepted.Headers.Location?.OriginalString);
         Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
-        Assert.Equal(acceptedText, await again.Content.ReadAsStringAsync());
+        Assert.Equal(acceptedText, await again.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, closing.StatusCode);
-        Assert.Equal(closingText, await closingAgain.Content.ReadAsStringAsync());
+        Assert.Equal(closingText, await closingAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
     }
 

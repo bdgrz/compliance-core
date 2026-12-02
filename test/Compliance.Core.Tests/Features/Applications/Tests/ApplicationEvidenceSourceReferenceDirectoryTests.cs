@@ -46,8 +46,8 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
             "control_version", 1));
 
         // Act
-        var references = await directory.ListByControlAsync(tenantId, controlId, 20, null);
-        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, [programId]);
+        var references = await directory.ListByControlAsync(tenantId, controlId, 20, null, TestContext.Current.CancellationToken);
+        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, [programId], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, references.Items.Count);
@@ -73,10 +73,10 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         // Act
         await ApplyAsync(directory, Identity(tenantId), Support(tenantId, programId, controlId,
             "control_occurrence", 1));
-        var references = await directory.ListByControlAsync(tenantId, controlId, 20, null);
-        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, [programId]);
+        var references = await directory.ListByControlAsync(tenantId, controlId, 20, null, TestContext.Current.CancellationToken);
+        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, [programId], TestContext.Current.CancellationToken);
         var unrelatedProgramUnresolved = await directory.HasUnresolvedReferencesAsync(tenantId,
-            [Uuid.CreateVersion4()]);
+            [Uuid.CreateVersion4()], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(references.Items);
@@ -95,10 +95,10 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await directory.ApplyAsync(Support(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
-                Uuid.CreateVersion4(), "control", 1)));
+                Uuid.CreateVersion4(), "control", 1), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("tenant projection batch", exception.Message, StringComparison.Ordinal);
@@ -123,7 +123,7 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         DomainEvent domainEvent = support;
         domainEvent.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(),
             support.SubjectId, 1, support.OccurredAt));
-        await events.AppendAsync(stream, 0, [domainEvent]);
+        await events.AppendAsync(stream, 0, [domainEvent], TestContext.Current.CancellationToken);
 
         // Act
         var lagging = await consistency.CaptureAsync(tenantId, CancellationToken.None);
@@ -133,9 +133,9 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         {
             Assert.True(await source.MoveNextAsync());
             await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                ProjectionCheckpoint.Start));
-            await directory.ApplyAsync(support);
-            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor));
+                ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(support, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var caughtUp = await consistency.CaptureAsync(tenantId, CancellationToken.None);
         var nextSupport = Support(tenantId, programId, controlId, "control", 2);
@@ -143,7 +143,7 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         nextSupport.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(),
             nextSupport.SubjectId, 1, DateTimeOffset.UtcNow.AddMinutes(1)));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "evidence-support",
-            nextSupport.SubjectId.ToString()), 0, [nextEvent]);
+            nextSupport.SubjectId.ToString()), 0, [nextEvent], TestContext.Current.CancellationToken);
         var changed = await consistency.ConfirmUnchangedAndCaughtUpAsync(tenantId,
             caughtUp.Value, CancellationToken.None);
 
@@ -172,7 +172,7 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         var identity = Identity(linked.TenantId);
         var events = new InMemoryEventStore();
         await events.AppendAsync(new EventStreamAddress(linked.TenantId.ToString(), "evidence-support",
-            linked.SubjectId.ToString()), 0, [linked, withdrawn]);
+            linked.SubjectId.ToString()), 0, [linked, withdrawn], TestContext.Current.CancellationToken);
         var projector = new ApplicationEvidenceSourceReferenceProjector(directory);
         var withdrawalHandler = Assert.IsAssignableFrom<IProjectorHandler<EvidenceSupportWithdrawn>>(projector);
 
@@ -180,18 +180,18 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         await foreach (var record in events.ReadAsync(identity.Pattern, EventCursor.Start, CancellationToken.None))
         {
             await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                await directory.LoadCheckpointAsync(linked.TenantId)));
+                await directory.LoadCheckpointAsync(linked.TenantId, TestContext.Current.CancellationToken)), TestContext.Current.CancellationToken);
             if (record.Event is EvidenceSupportLinked)
-                await directory.ApplyAsync(record.Event);
+                await directory.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
             else
             {
                 var projected = await withdrawalHandler.HandleAsync(new ProjectorContext<EvidenceSupportWithdrawn>(
                     withdrawn, record, new ProjectionContext(identity)), CancellationToken.None);
                 Assert.True(projected.IsSuccess, projected.Error?.Message);
             }
-            await batch.CommitAsync(new ProjectionCheckpoint(record.NextCursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(record.NextCursor), TestContext.Current.CancellationToken);
         }
-        var references = await directory.ListByControlAsync(linked.TenantId, linked.SupportedRecordId, 20, null);
+        var references = await directory.ListByControlAsync(linked.TenantId, linked.SupportedRecordId, 20, null, TestContext.Current.CancellationToken);
         var consistency = await new ApplicationEvidenceSourceReferenceReadConsistency(directory, events)
             .CaptureAsync(linked.TenantId, CancellationToken.None);
 
@@ -201,7 +201,7 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         Assert.Equal(linked.ArtifactId, reference.ArtifactId);
         Assert.Null(reference.SupportStatus);
         Assert.True(consistency.IsSuccess, consistency.Error?.Message);
-        Assert.False(await directory.HasUnresolvedReferencesAsync(linked.TenantId, [linked.ProgramId]));
+        Assert.False(await directory.HasUnresolvedReferencesAsync(linked.TenantId, [linked.ProgramId], TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -236,11 +236,11 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
         var directory = new FitzApplicationEvidenceSourceReferenceDirectory(new InMemoryKvClient(),
             new SupportReader(mismatch == "missing" ? null : owner));
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(linked.TenantId),
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Act
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(candidate));
+            await directory.ApplyAsync(candidate, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("withdrawal", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -289,16 +289,16 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
             ActorReference.ForMember(Uuid.CreateVersion4(), "Lead"), linked.OccurredAt.AddMinutes(1)));
         var directory = new FitzApplicationEvidenceSourceReferenceDirectory(new InMemoryKvClient(), new SupportReader(owner));
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(linked.TenantId),
-            ProjectionCheckpoint.Start));
-        await directory.ApplyAsync(linked);
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+        await directory.ApplyAsync(linked, TestContext.Current.CancellationToken);
 
         // Act
-        await directory.ApplyAsync(owner.Withdrawal!);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await directory.ApplyAsync(owner.Withdrawal!, TestContext.Current.CancellationToken);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(await directory.HasUnresolvedReferencesAsync(linked.TenantId, [linked.ProgramId]));
-        Assert.Empty((await directory.ListByControlAsync(linked.TenantId, linked.SupportedRecordId, 20, null)).Items);
+        Assert.True(await directory.HasUnresolvedReferencesAsync(linked.TenantId, [linked.ProgramId], TestContext.Current.CancellationToken));
+        Assert.Empty((await directory.ListByControlAsync(linked.TenantId, linked.SupportedRecordId, 20, null, TestContext.Current.CancellationToken)).Items);
     }
 
     static EvidenceSupport LinkedOwner(string supportedType)

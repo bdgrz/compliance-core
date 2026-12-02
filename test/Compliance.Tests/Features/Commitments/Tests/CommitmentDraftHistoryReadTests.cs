@@ -60,7 +60,7 @@ public sealed class CommitmentDraftHistoryReadTests
         var actorId = Uuid.CreateVersion4();
         var now = new DateTimeOffset(2026, 9, 21, 12, 0, 0, TimeSpan.Zero);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Checkpoint(tenantId), ProjectionCheckpoint.Start)))
+                         Checkpoint(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await ProjectChangeAsync(native, directory, Created(tenantId, programId, draftId, actorId,
                 "First statement", now));
@@ -72,13 +72,13 @@ public sealed class CommitmentDraftHistoryReadTests
                 "Other first statement", now));
             await ProjectChangeAsync(native, directory, Revised(tenantId, programId, otherDraftId, 2, actorId,
                 "Other second statement", now.AddMinutes(1)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var first = await directory.ListRevisionsAsync(tenantId, draftId, 2, null);
-        var second = await directory.ListRevisionsAsync(tenantId, draftId, 2, first.NextCursor);
-        var original = await directory.GetRevisionAsync(tenantId, draftId, 1);
+        var first = await directory.ListRevisionsAsync(tenantId, draftId, 2, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListRevisionsAsync(tenantId, draftId, 2, first.NextCursor, TestContext.Current.CancellationToken);
+        var original = await directory.GetRevisionAsync(tenantId, draftId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([1L, 2L], first.Items.Select(item => item.Revision));
@@ -107,7 +107,7 @@ public sealed class CommitmentDraftHistoryReadTests
         var actorId = Uuid.CreateVersion4();
         var now = new DateTimeOffset(2026, 9, 21, 12, 0, 0, TimeSpan.Zero);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Checkpoint(tenantId), ProjectionCheckpoint.Start)))
+                         Checkpoint(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await ProjectChangeAsync(native, directory, Created(tenantId, programId, draftId, actorId,
                 "First statement", now));
@@ -117,18 +117,18 @@ public sealed class CommitmentDraftHistoryReadTests
                 "Other first statement", now));
             await ProjectChangeAsync(native, directory, Revised(tenantId, programId, otherDraftId, 2, actorId,
                 "Other second statement", now.AddMinutes(1)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var first = await directory.ListRevisionsAsync(tenantId, draftId, 1, null);
-        var otherFirst = await directory.ListRevisionsAsync(tenantId, otherDraftId, 1, null);
+        var first = await directory.ListRevisionsAsync(tenantId, draftId, 1, null, TestContext.Current.CancellationToken);
+        var otherFirst = await directory.ListRevisionsAsync(tenantId, otherDraftId, 1, null, TestContext.Current.CancellationToken);
 
         // Act
         var malformed = await Record.ExceptionAsync(async () =>
-            await directory.ListRevisionsAsync(tenantId, draftId, 1, "not-a-cursor"));
+            await directory.ListRevisionsAsync(tenantId, draftId, 1, "not-a-cursor", TestContext.Current.CancellationToken));
         var crossRecord = await Record.ExceptionAsync(async () =>
-            await directory.ListRevisionsAsync(tenantId, draftId, 1, otherFirst.NextCursor));
+            await directory.ListRevisionsAsync(tenantId, draftId, 1, otherFirst.NextCursor, TestContext.Current.CancellationToken));
         var crossTenant = await Record.ExceptionAsync(async () =>
-            await directory.ListRevisionsAsync(otherTenantId, draftId, 1, first.NextCursor));
+            await directory.ListRevisionsAsync(otherTenantId, draftId, 1, first.NextCursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<KvDirectoryQueryException>(malformed);

@@ -113,7 +113,7 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
         var actor = ActorReference.ForMember(fixture.LeadMemberId, "Compliance Lead");
         Assert.True(person.Record("Ada Lovelace", null, actor, Now).IsSuccess);
         Assert.Null(person.CorrelateMembership(1, userId, actor, Now));
-        await PersonSeeds.AppendAsync(sourceScope.ServiceProvider, person);
+        await PersonSeeds.AppendAsync(sourceScope.ServiceProvider, person, TestContext.Current.CancellationToken);
         var launched = await Launched(fixture, content, campaignId, 1);
         var audience = await CampaignFacts.FrozenAsync(content, fixture.TenantId, campaignId,
             new CampaignAudienceEntry(personId, "Ada Lovelace", "employee", "Engineering",
@@ -122,13 +122,13 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
         // Act
         await ProjectAsync(directory, fixture.TenantId, launched, audience);
         var result = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            Today, Today.AddDays(30), null);
+            Today, Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
         var outsideHorizon = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, Today, Today.AddDays(6), null);
+            fixture.ProgramId, Today, Today.AddDays(6), null, ct: TestContext.Current.CancellationToken);
         var otherProgram = await directory.LoadProgramAsync(fixture.TenantId,
-            Uuid.CreateVersion4(), Today, DateOnly.MaxValue, null);
+            Uuid.CreateVersion4(), Today, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var otherTenant = await directory.LoadProgramAsync(Uuid.CreateVersion4(),
-            fixture.ProgramId, Today, DateOnly.MaxValue, null);
+            fixture.ProgramId, Today, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -145,11 +145,11 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
         Assert.Empty(outsideHorizon.Value);
         Assert.Empty(otherProgram.Value);
         Assert.Empty(otherTenant.Value);
-        Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(FitzPolicyCampaignWorkItemDirectory.ProjectorName,
             ((IAccountableWorkItemDirectoryReader)directory).ProjectorName);
         Assert.Equal(new ProjectionCheckpoint(new EventCursor("campaign-work-cursor")),
-            await directory.LoadCheckpointAsync(fixture.TenantId));
+            await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -172,9 +172,9 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
 
         // Act
         var covered = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            Today.AddDays(9), DateOnly.MaxValue, null);
+            Today.AddDays(9), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var expired = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            Today.AddDays(10), DateOnly.MaxValue, null);
+            Today.AddDays(10), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(covered.Value);
@@ -209,7 +209,7 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
 
         // Act
         var result = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            Today.AddDays(3), DateOnly.MaxValue, null);
+            Today.AddDays(3), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(result.Value);
@@ -240,7 +240,7 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
 
         // Act
         var result = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            Today, DateOnly.MaxValue, null);
+            Today, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(result.Value);
@@ -266,7 +266,7 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
 
         // Act
         var result = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            Today, DateOnly.MaxValue, null);
+            Today, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(result.Value);

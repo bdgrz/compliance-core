@@ -81,7 +81,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
         var support = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -109,7 +109,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
         var support = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -128,7 +128,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
         var support = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -148,7 +148,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
         var support = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -186,7 +186,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
         var support = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
@@ -208,7 +208,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(context, CancellationToken.None);
         var support = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -225,7 +225,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         var request = fixture.Request(artifact, controlId, 1);
         var first = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
         Assert.True(first.IsSuccess, first.Error?.Message);
-        var control = await fixture.Controls.RulesAsync(fixture.TenantId, fixture.ProgramId, controlId);
+        var control = await fixture.Controls.RulesAsync(fixture.TenantId, fixture.ProgramId, controlId, TestContext.Current.CancellationToken);
         Assert.Null(control.Revise(fixture.ProgramId, 1,
             new("Updated review", "New owner instruction", "Review access", "Quarterly review", ["Approval record"]),
             RbacIds.Member(fixture.TenantId, fixture.UserId), "Evidence lead", Now));
@@ -238,7 +238,7 @@ public sealed class LinkEvidenceSupportHandlerTests
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(first.Value, result.Value);
         var owner = await fixture.Reader.HydrateAsync(new EvidenceSupport(fixture.TenantId,
-            fixture.ProgramId, EvidenceSupport.IdFor(request)));
+            fixture.ProgramId, EvidenceSupport.IdFor(request)), TestContext.Current.CancellationToken);
         Assert.Equal(1UL, owner.CommittedStreamPosition);
     }
 

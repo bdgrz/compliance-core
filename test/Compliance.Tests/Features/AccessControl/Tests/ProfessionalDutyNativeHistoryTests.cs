@@ -108,7 +108,7 @@ public sealed class ProfessionalDutyNativeHistoryTests
         }
 
         // Act
-        var error = await Record.ExceptionAsync(async () => _ = await ProfessionalDutyHistory.ReadAsync(new Records(state.Owner.Stream, facts), state.Owner));
+        var error = await Record.ExceptionAsync(async () => _ = await ProfessionalDutyHistory.ReadAsync(new Records(state.Owner.Stream, facts), state.Owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -129,7 +129,7 @@ public sealed class ProfessionalDutyNativeHistoryTests
         // Act
         var selected = await host.HydrateAsync(new FirmProfessionalDutyDesignation(state.User, FirmProfessionalDuty.RuleRatifier,
             null, state.First, state.First));
-        var history = await ProfessionalDutyHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), selected);
+        var history = await ProfessionalDutyHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), selected, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3UL, selected.Revision);

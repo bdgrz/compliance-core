@@ -82,7 +82,7 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-operations-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var (ownerClient, outsiderClient) = CreateClients(factory, splitHosts);
         using var owner = ownerClient;
@@ -134,7 +134,7 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
         await ControlOperatingSeed.ApproveAsync(factory.Services, tenant, program, controlId,
             Uuid.Parse(planVersionId, CultureInfo.InvariantCulture), Uuid.CreateVersion4(), "Approver",
             DateTimeOffset.UtcNow);
-        using var missedResponse = await owner.GetAsync($"{controlPath}/occurrences?state=missed");
+        using var missedResponse = await owner.GetAsync($"{controlPath}/occurrences?state=missed", Xunit.TestContext.Current.CancellationToken);
         var missed = (await ReadAsync(missedResponse)).GetProperty("items")[0];
         var occurrenceId = missed.GetProperty("occurrence_id").GetString();
         using var attestation = await owner.PutAsJsonAsync(
@@ -159,10 +159,10 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
             });
         var findings = await WaitForAsync(owner, $"{programPath}/findings",
             page => page.GetProperty("items").GetArrayLength() > 0);
-        using var work = await owner.GetAsync($"{programPath}/my-work");
-        using var outsiderPlan = await outsider.GetAsync($"{controlPath}/operating-plan");
+        using var work = await owner.GetAsync($"{programPath}/my-work", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderPlan = await outsider.GetAsync($"{controlPath}/operating-plan", Xunit.TestContext.Current.CancellationToken);
         using var otherProgram = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/controls/{controlId}/operating-plan");
+            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/controls/{controlId}/operating-plan", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, proposal.StatusCode);

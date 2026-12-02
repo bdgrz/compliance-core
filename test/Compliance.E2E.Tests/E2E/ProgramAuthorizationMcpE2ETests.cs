@@ -70,7 +70,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-grant-lifecycle-{Guid.NewGuid():N}";
         var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         try
         {
@@ -103,7 +103,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 });
                 Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
                 using var tenantDocument = JsonDocument.Parse(
-                    await registered.Content.ReadAsStringAsync());
+                    await registered.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                 var tenantId = Uuid.Parse(tenantDocument.RootElement.GetProperty("tenant_id")
                     .GetString()!, CultureInfo.InvariantCulture);
                 await WaitForPermissionsAsync(administrator, tenantId, administratorUserId,
@@ -119,9 +119,9 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 Assert.Equal(HttpStatusCode.OK, firstCreated.StatusCode);
                 Assert.Equal(HttpStatusCode.OK, secondCreated.StatusCode);
                 using var firstDocument = JsonDocument.Parse(
-                    await firstCreated.Content.ReadAsStringAsync());
+                    await firstCreated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                 using var secondDocument = JsonDocument.Parse(
-                    await secondCreated.Content.ReadAsStringAsync());
+                    await secondCreated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                 var firstProgramId = firstDocument.RootElement.GetProperty("program_id").GetString()!;
                 var secondProgramId = secondDocument.RootElement.GetProperty("program_id").GetString()!;
                 var firstPath = $"{programsPath}/{firstProgramId}";
@@ -142,16 +142,16 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 string? lastStandingResponse = null;
                 while (DateTimeOffset.UtcNow < deniedDeadline)
                 {
-                    using var response = await member.GetAsync(firstPath);
+                    using var response = await member.GetAsync(firstPath, Xunit.TestContext.Current.CancellationToken);
                     if (response.StatusCode == HttpStatusCode.Forbidden)
                     {
                         standingDenied = true;
                         break;
                     }
                     lastStandingResponse = $"{(int)response.StatusCode} " +
-                        await response.Content.ReadAsStringAsync();
+                        await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.True(standingDenied,
                     $"The member did not reach active ungranted state; last GET: {lastStandingResponse}");
@@ -174,16 +174,16 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 while (DateTimeOffset.UtcNow < issueDeadline)
                 {
                     using var issued = await administrator.PostAsJsonAsync(grantPath,
-                        new { proposal });
+                        new { proposal }, Xunit.TestContext.Current.CancellationToken);
                     if (issued.StatusCode == HttpStatusCode.NoContent)
                     {
                         issuedGrant = true;
                         break;
                     }
                     lastIssueResponse = $"{(int)issued.StatusCode} " +
-                        await issued.Content.ReadAsStringAsync();
+                        await issued.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.NotFound, issued.StatusCode);
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.True(issuedGrant,
                     $"Reader grant {grantId} could not be issued; last POST: {lastIssueResponse}");
@@ -191,27 +191,27 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
 
                 // Act
                 await WaitForProgramAsync(member, firstPath, 1);
-                using (var allowed = await member.GetAsync(firstPath))
+                using (var allowed = await member.GetAsync(firstPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
-                using (var denied = await member.GetAsync(secondPath))
+                using (var denied = await member.GetAsync(secondPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
                 await using var memberMcp = await McpScenario.ConnectAsync(member,
-                    new Uri(member.BaseAddress!, "/mcp"));
+                    new Uri(member.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 _ = await memberMcp.When("bdgrz.program.get", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId.ToString(),
                     ["program_id"] = firstProgramId,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 _ = await memberMcp.When("bdgrz.program.get", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId.ToString(),
                     ["program_id"] = secondProgramId,
-                }).ExpectFailure("Forbidden");
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("Forbidden");
                 using (var access = await administrator.GetAsync(
-                           $"/api/v1/tenants/{tenantId}/members/{memberUserId}/access"))
+                           $"/api/v1/tenants/{tenantId}/members/{memberUserId}/access", Xunit.TestContext.Current.CancellationToken))
                 {
                     Assert.Equal(HttpStatusCode.OK, access.StatusCode);
-                    using var document = JsonDocument.Parse(await access.Content.ReadAsStringAsync());
+                    using var document = JsonDocument.Parse(await access.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                     var path = Assert.Single(document.RootElement.GetProperty("grant_paths")
                         .EnumerateArray());
                     Assert.True(path.GetProperty("is_effective").GetBoolean());
@@ -229,18 +229,18 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 await using var checkpointScope = factory.Services.CreateAsyncScope();
                 var checkpoints = checkpointScope.ServiceProvider
                     .GetRequiredService<IProjectionCheckpointStore>();
-                var beforeRevocation = await checkpoints.LoadAsync(checkpointIdentity);
+                var beforeRevocation = await checkpoints.LoadAsync(checkpointIdentity, Xunit.TestContext.Current.CancellationToken);
                 if (splitHosts)
                 {
                     await worker!.StopAsync();
                     worker.Dispose();
                     worker = null;
                 }
-                using (var revoked = await administrator.DeleteAsync(grantPath))
+                using (var revoked = await administrator.DeleteAsync(grantPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
                 if (splitHosts)
                 {
-                    var duringLag = await checkpoints.LoadAsync(checkpointIdentity);
+                    var duringLag = await checkpoints.LoadAsync(checkpointIdentity, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(beforeRevocation.Cursor, duringLag.Cursor);
                     var pending = false;
                     await foreach (var record in checkpointScope.ServiceProvider
@@ -251,18 +251,18 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                             revokedFact.GrantId == grantId;
                     Assert.True(pending);
                 }
-                using (var denied = await member.GetAsync(firstPath))
+                using (var denied = await member.GetAsync(firstPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
                 _ = await memberMcp.When("bdgrz.program.get", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId.ToString(),
                     ["program_id"] = firstProgramId,
-                }).ExpectFailure("Forbidden");
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("Forbidden");
                 using (var access = await administrator.GetAsync(
-                           $"/api/v1/tenants/{tenantId}/members/{memberUserId}/access"))
+                           $"/api/v1/tenants/{tenantId}/members/{memberUserId}/access", Xunit.TestContext.Current.CancellationToken))
                 {
                     Assert.Equal(HttpStatusCode.OK, access.StatusCode);
-                    using var document = JsonDocument.Parse(await access.Content.ReadAsStringAsync());
+                    using var document = JsonDocument.Parse(await access.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                     Assert.False(Assert.Single(document.RootElement.GetProperty("grant_paths")
                         .EnumerateArray()).GetProperty("is_effective").GetBoolean());
                     Assert.DoesNotContain(RbacPermissions.TenantAccess,
@@ -272,15 +272,15 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 if (splitHosts)
                 {
                     worker = BuildWorker(applicationName);
-                    await worker.StartAsync();
+                    await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 }
                 await WaitForRevocationAsync(administrator, tenantId, grantId);
                 using (var history = await administrator.GetAsync(
-                           $"/api/v1/tenants/{tenantId}/access-grants"))
+                           $"/api/v1/tenants/{tenantId}/access-grants", Xunit.TestContext.Current.CancellationToken))
                 {
                     // Assert
                     Assert.Equal(HttpStatusCode.OK, history.StatusCode);
-                    using var document = JsonDocument.Parse(await history.Content.ReadAsStringAsync());
+                    using var document = JsonDocument.Parse(await history.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                     var grant = Assert.Single(document.RootElement.GetProperty("grants")
                         .EnumerateArray(), item =>
                         item.GetProperty("grant_id").GetString() == grantId.ToString());
@@ -300,7 +300,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }
@@ -318,7 +318,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
         if (splitHosts)
         {
             worker = BuildWorker(applicationName);
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         try
@@ -352,7 +352,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                         slug = $"program-mcp-{Guid.NewGuid():N}"[..24],
                     });
                 Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
-                var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>();
+                var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 Assert.NotNull(tenant);
                 var tenantId = Uuid.Parse(tenant.TenantId, CultureInfo.InvariantCulture);
                 await WaitForPermissionsAsync(administrator, tenantId, administratorId,
@@ -369,10 +369,10 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     ["plan"] = plan,
                 };
                 await using var administratorMcp = await McpScenario.ConnectAsync(administrator,
-                    new Uri(administrator.BaseAddress!, "/mcp"));
+                    new Uri(administrator.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
 
                 // Act: create, read, and list using the machine-facing contract.
-                var created = await administratorMcp.When("bdgrz.program.create", createInput)
+                var created = await administratorMcp.When("bdgrz.program.create", createInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var registration = Assert.IsType<JsonElement>(created.StructuredJson)
                     .GetProperty("result");
@@ -386,13 +386,13 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     ["program_id"] = programId,
                     ["minimum_revision"] = 1,
                 };
-                var read = await administratorMcp.When("bdgrz.program.get", readInput)
+                var read = await administratorMcp.When("bdgrz.program.get", readInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var current = Assert.IsType<JsonElement>(read.StructuredJson).GetProperty("result");
                 Assert.Equal("MCP managed program", current.GetProperty("name").GetString());
                 Assert.Equal(1, current.GetProperty("revision").GetInt64());
                 var listInput = new Dictionary<string, object?> { ["tenant_id"] = tenant.TenantId };
-                var list = await administratorMcp.When("bdgrz.program.list", listInput)
+                var list = await administratorMcp.When("bdgrz.program.list", listInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var programs = Assert.IsType<JsonElement>(list.StructuredJson).GetProperty("result");
                 Assert.Equal(programId, Assert.Single(programs.GetProperty("items").EnumerateArray())
@@ -414,7 +414,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 var deliveryDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < deliveryDeadline &&
                        !delivery.TryGetLatest(tenantId, participantEmail, out token))
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 Assert.NotNull(token);
                 await TenantInvitationTestSupport.VerifyEmailAsync(factory, participant,
                     participantId, participantEmail,
@@ -428,7 +428,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     tenantId, participantId, BuiltInRbac.ComplianceParticipationRole,
                     RbacPermissions.TenantAccess);
                 Assert.DoesNotContain(RbacPermissions.ProgramManage, effectivePermissions);
-                using (var standingPermissionDenied = await participant.GetAsync(programPath))
+                using (var standingPermissionDenied = await participant.GetAsync(programPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.Forbidden, standingPermissionDenied.StatusCode);
                 var participantMemberId = RbacIds.Member(tenantId,
                     Uuid.Parse(participantId, CultureInfo.InvariantCulture));
@@ -449,12 +449,12 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
                 await WaitForGrantAsync(administrator, tenantId, grantId);
 
-                using var participantRead = await participant.GetAsync(programPath);
-                using var participantList = await participant.GetAsync(programsPath);
+                using var participantRead = await participant.GetAsync(programPath, Xunit.TestContext.Current.CancellationToken);
+                using var participantList = await participant.GetAsync(programsPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, participantRead.StatusCode);
                 Assert.Equal(HttpStatusCode.OK, participantList.StatusCode);
                 using (var readBody = JsonDocument.Parse(
-                           await participantRead.Content.ReadAsStringAsync()))
+                           await participantRead.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
                 {
                     Assert.Equal(tenant.TenantId,
                         readBody.RootElement.GetProperty("tenant_id").GetString());
@@ -464,7 +464,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                         readBody.RootElement.GetProperty("name").GetString());
                 }
                 using (var listBody = JsonDocument.Parse(
-                           await participantList.Content.ReadAsStringAsync()))
+                           await participantList.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
                 {
                     var item = Assert.Single(listBody.RootElement.GetProperty("items")
                         .EnumerateArray());
@@ -476,15 +476,15 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     new { expected_revision = 1, name = "Unauthorized revision", plan });
 
                 await using var participantMcp = await McpScenario.ConnectAsync(participant,
-                    new Uri(participant.BaseAddress!, "/mcp"));
-                var participantMcpRead = await participantMcp.When("bdgrz.program.get", readInput)
+                    new Uri(participant.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
+                var participantMcpRead = await participantMcp.When("bdgrz.program.get", readInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var participantMcpProgram = Assert.IsType<JsonElement>(
                     participantMcpRead.StructuredJson).GetProperty("result");
                 Assert.Equal(programId, participantMcpProgram.GetProperty("program_id").GetString());
                 Assert.Equal("MCP managed program",
                     participantMcpProgram.GetProperty("name").GetString());
-                var participantMcpList = await participantMcp.When("bdgrz.program.list", listInput)
+                var participantMcpList = await participantMcp.When("bdgrz.program.list", listInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var participantMcpPage = Assert.IsType<JsonElement>(
                     participantMcpList.StructuredJson).GetProperty("result");
@@ -497,7 +497,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                         ["tenant_id"] = tenant.TenantId,
                         ["name"] = "Unauthorized MCP program",
                         ["plan"] = plan,
-                    });
+                    }, Xunit.TestContext.Current.CancellationToken);
                 var reviseInput = new Dictionary<string, object?>
                 {
                     ["command_id"] = Uuid.CreateVersion4().ToString(),
@@ -507,19 +507,19 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     ["name"] = "MCP revised program",
                     ["plan"] = Plan("Reviser"),
                 };
-                var deniedMcpRevise = participantMcp.When("bdgrz.program.revise", reviseInput);
+                var deniedMcpRevise = participantMcp.When("bdgrz.program.revise", reviseInput, Xunit.TestContext.Current.CancellationToken);
 
                 // The participant may read the platform criteria catalog but not select it.
                 using var participantEditions = await participant.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/criteria-editions");
+                    $"/api/v1/tenants/{tenantId}/criteria-editions", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, participantEditions.StatusCode);
                 string editionId;
                 using (var editionsBody = JsonDocument.Parse(
-                           await participantEditions.Content.ReadAsStringAsync()))
+                           await participantEditions.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
                     editionId = Assert.Single(editionsBody.RootElement.EnumerateArray())
                         .GetProperty("edition_id").GetString()!;
                 using var participantEntry = await participant.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/criteria-editions/{editionId}/entries/CC6.1");
+                    $"/api/v1/tenants/{tenantId}/criteria-editions/{editionId}/entries/CC6.1", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, participantEntry.StatusCode);
                 _ = await participantMcp.When("bdgrz.criteria.entries.list",
                     new Dictionary<string, object?>
@@ -527,7 +527,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                         ["tenant_id"] = tenant.TenantId,
                         ["edition_id"] = editionId,
                         ["limit"] = 5,
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 using var deniedSelect = await participant.PutAsJsonAsync(
                     $"{programPath}/criteria-edition" + $"/selections/{Uuid.CreateVersion4()}",
                     new { expected_revision = 1, edition_id = editionId });
@@ -540,7 +540,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     ["edition_id"] = editionId,
                 };
                 var deniedMcpSelect = participantMcp.When("bdgrz.program.criteria.select",
-                    selectInput);
+                    selectInput, Xunit.TestContext.Current.CancellationToken);
 
                 // Assert: every participant write is denied and none reaches the source stream.
                 Assert.Equal(HttpStatusCode.Forbidden, deniedCreate.StatusCode);
@@ -559,7 +559,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 var createdEvent = Assert.IsType<ProgramCreated>(Assert.Single(sourceEvents));
                 Assert.Equal(programId, createdEvent.ProgramId.ToString());
                 using (var unchanged = JsonDocument.Parse(
-                           await participant.GetStringAsync(programPath)))
+                           await participant.GetStringAsync(programPath, cancellationToken: Xunit.TestContext.Current.CancellationToken)))
                 {
                     Assert.Equal(1, unchanged.RootElement.GetProperty("revision").GetInt64());
                     Assert.Equal("MCP managed program",
@@ -567,17 +567,17 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 }
 
                 // The administrator can revise through MCP; denied requests did not write.
-                _ = await administratorMcp.When("bdgrz.program.revise", reviseInput)
+                _ = await administratorMcp.When("bdgrz.program.revise", reviseInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 await WaitForProgramAsync(administrator, programPath, 2);
                 readInput["minimum_revision"] = 2;
-                var revisedRead = await administratorMcp.When("bdgrz.program.get", readInput)
+                var revisedRead = await administratorMcp.When("bdgrz.program.get", readInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var revised = Assert.IsType<JsonElement>(revisedRead.StructuredJson)
                     .GetProperty("result");
                 Assert.Equal("MCP revised program", revised.GetProperty("name").GetString());
                 Assert.Equal(2, revised.GetProperty("revision").GetInt64());
-                var revisedList = await administratorMcp.When("bdgrz.program.list", listInput)
+                var revisedList = await administratorMcp.When("bdgrz.program.list", listInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var listed = Assert.IsType<JsonElement>(revisedList.StructuredJson)
                     .GetProperty("result");
@@ -589,19 +589,19 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     new { name = "Second program", plan });
                 Assert.Equal(HttpStatusCode.OK, secondCreated.StatusCode);
                 using var secondDocument = JsonDocument.Parse(
-                    await secondCreated.Content.ReadAsStringAsync());
+                    await secondCreated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                 var secondProgramId = secondDocument.RootElement.GetProperty("program_id").GetString()!;
                 var secondProgramPath = $"{programsPath}/{secondProgramId}";
                 await WaitForProgramAsync(administrator, secondProgramPath, 1);
-                using (var differentProgram = await participant.GetAsync(secondProgramPath))
+                using (var differentProgram = await participant.GetAsync(secondProgramPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.Forbidden, differentProgram.StatusCode);
                 _ = await participantMcp.When("bdgrz.program.get", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenant.TenantId,
                     ["program_id"] = secondProgramId,
-                }).ExpectFailure("Forbidden");
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("Forbidden");
                 using (var missingProgram = await participant.GetAsync(
-                           $"{programsPath}/{Uuid.CreateVersion4()}"))
+                           $"{programsPath}/{Uuid.CreateVersion4()}", Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.NotFound, missingProgram.StatusCode);
 
                 var checkpointIdentity = new CheckpointIdentity("AccessGrantsV1",
@@ -609,7 +609,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 await using var checkpointScope = factory.Services.CreateAsyncScope();
                 var checkpoints = checkpointScope.ServiceProvider
                     .GetRequiredService<IProjectionCheckpointStore>();
-                var checkpointBeforeRevoke = await checkpoints.LoadAsync(checkpointIdentity);
+                var checkpointBeforeRevoke = await checkpoints.LoadAsync(checkpointIdentity, Xunit.TestContext.Current.CancellationToken);
                 if (splitHosts)
                 {
                     await worker!.StopAsync();
@@ -617,11 +617,11 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                     worker = null;
                 }
 
-                using (var revoked = await administrator.DeleteAsync(grantPath))
+                using (var revoked = await administrator.DeleteAsync(grantPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
                 if (splitHosts)
                 {
-                    var checkpointDuringLag = await checkpoints.LoadAsync(checkpointIdentity);
+                    var checkpointDuringLag = await checkpoints.LoadAsync(checkpointIdentity, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(checkpointBeforeRevoke.Cursor, checkpointDuringLag.Cursor);
                     var pendingRevoke = false;
                     await foreach (var record in checkpointScope.ServiceProvider
@@ -632,16 +632,16 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                             revokedFact.GrantId == grantId;
                     Assert.True(pendingRevoke);
                 }
-                using (var revokedRead = await participant.GetAsync(programPath))
+                using (var revokedRead = await participant.GetAsync(programPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.Forbidden, revokedRead.StatusCode);
-                _ = await participantMcp.When("bdgrz.program.get", readInput)
+                _ = await participantMcp.When("bdgrz.program.get", readInput, Xunit.TestContext.Current.CancellationToken)
                     .ExpectFailure("Forbidden");
                 using (var accessResponse = await administrator.GetAsync(
-                           $"/api/v1/tenants/{tenantId}/members/{participantId}/access"))
+                           $"/api/v1/tenants/{tenantId}/members/{participantId}/access", Xunit.TestContext.Current.CancellationToken))
                 {
                     Assert.Equal(HttpStatusCode.OK, accessResponse.StatusCode);
                     using var accessDocument = JsonDocument.Parse(
-                        await accessResponse.Content.ReadAsStringAsync());
+                        await accessResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                     var path = Assert.Single(accessDocument.RootElement.GetProperty("grant_paths")
                         .EnumerateArray());
                     Assert.False(path.GetProperty("is_effective").GetBoolean());
@@ -650,7 +650,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                 if (splitHosts)
                 {
                     worker = BuildWorker(applicationName);
-                    await worker.StartAsync();
+                    await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 }
                 await WaitForRevocationAsync(administrator, tenantId, grantId);
                 var mcpGrantId = Uuid.CreateVersion4();
@@ -679,21 +679,21 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
                             },
                             ["effective_from"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O"),
                         },
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 await WaitForGrantAsync(administrator, tenantId, mcpGrantId);
-                using (var restoredRead = await participant.GetAsync(programPath))
+                using (var restoredRead = await participant.GetAsync(programPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.OK, restoredRead.StatusCode);
                 _ = await administratorMcp.When("bdgrz.access-grant.revoke",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenant.TenantId,
                         ["grant_id"] = mcpGrantId.ToString(),
-                    }).ExpectSuccess();
-                using (var deniedAgain = await participant.GetAsync(programPath))
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
+                using (var deniedAgain = await participant.GetAsync(programPath, Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.Forbidden, deniedAgain.StatusCode);
                 await WaitForRevocationAsync(administrator, tenantId, mcpGrantId);
                 var grantList = await administratorMcp.When("bdgrz.access-grant.list",
-                    new Dictionary<string, object?> { ["tenant_id"] = tenant.TenantId })
+                    new Dictionary<string, object?> { ["tenant_id"] = tenant.TenantId }, Xunit.TestContext.Current.CancellationToken)
                     .ExpectSuccess();
                 var grantHistory = Assert.IsType<JsonElement>(grantList.StructuredJson)
                     .GetProperty("result").GetProperty("grants");
@@ -707,7 +707,7 @@ public sealed class ProgramAuthorizationMcpE2ETests(BrokerStackFixture broker)
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }

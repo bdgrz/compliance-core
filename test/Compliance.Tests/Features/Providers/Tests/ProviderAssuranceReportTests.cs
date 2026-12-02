@@ -71,7 +71,7 @@ public sealed class ProviderAssuranceReportTests
         var owner = await host.ReportAsync(reportId);
         Assert.Equal(2, owner.Revision);
         Assert.Equal("Renamed Assurance LLP", (await host.Content.ReadJsonAsync<AssuranceReportContent>(
-            host.Tenant.ToString(), owner.LatestContent!)).Issuer);
+            host.Tenant.ToString(), owner.LatestContent!, TestContext.Current.CancellationToken)).Issuer);
     }
 
     [Fact]
@@ -163,7 +163,8 @@ public sealed class ProviderAssuranceReportTests
         string? cursor = null;
         do
         {
-            var page = await directory.ListReportsAsync(host.Tenant, host.ProviderId, 50, cursor);
+            var page = await directory.ListReportsAsync(host.Tenant, host.ProviderId, 50, cursor,
+                TestContext.Current.CancellationToken);
             listed.AddRange(page.Items);
             cursor = page.NextCursor;
         } while (cursor is not null);

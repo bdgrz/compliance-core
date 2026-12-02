@@ -36,14 +36,14 @@ public sealed class UnitOperationHelpersTests
         var content = new FitzKvImmutableContentStore(new PersistenceKvClient(new InMemoryKvClient()));
 
         // Act
-        var descriptor = await UnitResponses.FreezeAsync(content, "bdgrz");
+        var descriptor = await UnitResponses.FreezeAsync(content, "bdgrz", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(200, descriptor.HttpStatus);
         Assert.Equal(UnitResult.Schema, descriptor.ResultSchema);
         var body = Assert.IsType<StandardResponseBody>(descriptor.Body);
         Assert.Equal(UnitResult.Schema, body.Content.Schema);
-        Assert.NotNull(await content.ReadJsonAsync<UnitResult>("bdgrz", body.Content));
+        Assert.NotNull(await content.ReadJsonAsync<UnitResult>("bdgrz", body.Content, TestContext.Current.CancellationToken));
     }
 
     [Fact]

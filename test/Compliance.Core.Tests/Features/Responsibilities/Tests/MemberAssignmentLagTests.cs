@@ -73,16 +73,16 @@ public sealed class MemberAssignmentLagTests
         Assert.True(member.Register().IsSuccess);
         Assert.True(member.Suspend(RbacIds.Member(tenantId, administratorId),
             "Administrator", now, "Access review failed.").IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var boundary = new BoundaryRules(tenantId, boundaryId);
         Assert.True(boundary.Create(Uuid.CreateVersion4(), versionId,
             new BoundaryContent("Member work", "readiness", ["security"], []),
             RbacIds.Member(tenantId, administratorId), "Administrator", now).IsSuccess);
         await BoundarySeeds.AppendAsync(scopeServices.ServiceProvider.GetRequiredService<IAggregateReader>(), writer,
-            scopeServices.ServiceProvider.GetRequiredService<IImmutableContentStore>(), boundary);
+            scopeServices.ServiceProvider.GetRequiredService<IImmutableContentStore>(), boundary, TestContext.Current.CancellationToken);
         var membershipProjection = new FixedMembershipDirectory(true);
-        Assert.True((await reader.HydrateAsync(new Member(tenantId, userId))).IsSuspended);
-        Assert.False((await membershipProjection.GetAsync(tenantId.ToString(), userId))!.IsSuspended);
+        Assert.True((await reader.HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken)).IsSuspended);
+        Assert.False((await membershipProjection.GetAsync(tenantId.ToString(), userId, TestContext.Current.CancellationToken))!.IsSuspended);
         var handler = new AssignResponsibilityHandler(
             membershipProjection, new AllowScope(),
             scopeServices.ServiceProvider.GetRequiredService<ControlOperations>(),
@@ -111,7 +111,7 @@ public sealed class MemberAssignmentLagTests
         Assert.Equal(RequestErrorKind.Validation, result.Error.Kind);
         Assert.False(previewResult.IsSuccess);
         Assert.Equal(RequestErrorKind.Validation, previewResult.Error.Kind);
-        var unchanged = await scopeServices.ServiceProvider.GetRequiredService<BoundaryReader>().ReadAsync(tenantId, boundaryId);
+        var unchanged = await scopeServices.ServiceProvider.GetRequiredService<BoundaryReader>().ReadAsync(tenantId, boundaryId, TestContext.Current.CancellationToken);
         Assert.Empty(unchanged.GetResponsibilitySet(request.Scope).ReadAssignments());
     }
 
@@ -149,7 +149,7 @@ public sealed class MemberAssignmentLagTests
         var writer = scopeServices.ServiceProvider.GetRequiredService<IAggregateWriter>();
         var member = new Member(tenantId, userId);
         Assert.True(member.Register().IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var boundary = new BoundaryRules(tenantId, boundaryId);
         Assert.True(boundary.Create(Uuid.CreateVersion4(), versionId,
             new BoundaryContent("Member work", "readiness", ["security"], []),
@@ -158,7 +158,7 @@ public sealed class MemberAssignmentLagTests
             memberId, ResponsibilityType.ControlOwner, administratorMemberId,
             "Administrator", now.AddMinutes(-2), now.AddMinutes(-2), null, []));
         await BoundarySeeds.AppendAsync(scopeServices.ServiceProvider.GetRequiredService<IAggregateReader>(), writer,
-            scopeServices.ServiceProvider.GetRequiredService<IImmutableContentStore>(), boundary);
+            scopeServices.ServiceProvider.GetRequiredService<IImmutableContentStore>(), boundary, TestContext.Current.CancellationToken);
         var waiver = new SeparationOfDutiesWaiver(tenantId, waiverId);
         var waiverScope = new SeparationOfDutiesWaiverScope("boundary", boundaryId,
             versionId, 1, SeparationOfDutiesActions.Review);
@@ -166,7 +166,7 @@ public sealed class MemberAssignmentLagTests
             "Administrator", "Small team exception", now.AddDays(-2), now.AddDays(2)));
         Assert.Null(waiver.Approve(RbacIds.Member(tenantId, Uuid.CreateVersion4()),
             "Second administrator", now.AddDays(-1)));
-        await writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var interleavingReader = new SuspendingWaiverReader(source, writer, tenantId, userId,
             administratorMemberId, now);
         var contentStore = scopeServices.ServiceProvider.GetRequiredService<IImmutableContentStore>();
@@ -192,10 +192,10 @@ public sealed class MemberAssignmentLagTests
 
         // Assert
         Assert.True(interleavingReader.SuspensionCommitted);
-        Assert.True((await source.HydrateAsync(new Member(tenantId, userId))).IsSuspended);
+        Assert.True((await source.HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken)).IsSuspended);
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Validation, result.Error.Kind);
-        var unchanged = await scopeServices.ServiceProvider.GetRequiredService<BoundaryReader>().ReadAsync(tenantId, boundaryId);
+        var unchanged = await scopeServices.ServiceProvider.GetRequiredService<BoundaryReader>().ReadAsync(tenantId, boundaryId, TestContext.Current.CancellationToken);
         Assert.Single(unchanged.GetResponsibilitySet(responsibilityScope).ReadAssignments());
     }
 

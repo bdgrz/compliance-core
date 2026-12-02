@@ -244,7 +244,7 @@ public sealed class TeamMemberTests
 
         // Act
         var result = await AssignAsync(provider, request);
-        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(request.OperationId));
+        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(request.OperationId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -318,7 +318,7 @@ public sealed class TeamMemberTests
 
         // Act
         var retry = await AssignAsync(provider, request);
-        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner());
+        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess);
@@ -377,7 +377,7 @@ public sealed class TeamMemberTests
 
         // Act
         var result = await RemoveAsync(provider, request);
-        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(request.OperationId));
+        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(request.OperationId), TestContext.Current.CancellationToken);
         var history = await HistoryAsync(provider);
 
         // Assert
@@ -487,7 +487,7 @@ public sealed class TeamMemberTests
         // Act
         var result = await AssignAsync(provider, effect);
         var retry = await AssignAsync(provider, effect);
-        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner());
+        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -594,7 +594,7 @@ public sealed class TeamMemberTests
                 AggregateOutcome.CommitOnSuccess(member.Deprovision(MemberId, "Alex Admin", ActionAt,
                     "Access ended.")), new RequestDispatchContext(RequestActor.System), CancellationToken.None)).IsSuccess)));
         var retry = await AssignAsync(provider, request);
-        var assignment = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner());
+        var assignment = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess);
@@ -649,8 +649,8 @@ public sealed class TeamMemberTests
             AggregateOutcome.CommitOnSuccess(member.Deprovision(MemberId, "Alex Admin", ActionAt, "Access ended.")),
             system, CancellationToken.None)).IsSuccess);
         var proof = Assert.IsType<MembershipTerminationProof>(
-            (await reader.HydrateAsync(new Member(TenantId, UserId))).TerminationProof);
-        var assignment = await reader.HydrateAsync(Owner());
+            (await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken)).TerminationProof);
+        var assignment = await reader.HydrateAsync(Owner(), TestContext.Current.CancellationToken);
         if (assignment.IsAssigned)
             Assert.True((await executor.ExecuteAsync(Owner(), owner => AggregateOutcome.CommitOnSuccess(
                 owner.RemoveForRetirement(proof, assignment.AssignmentEventId, Uuid.CreateVersion4(), ActionAt)),

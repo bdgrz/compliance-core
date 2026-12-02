@@ -432,7 +432,7 @@ public sealed class ApplicationChangePreviewTests
             sourceId, targetId, "depends_on", 1, "active", 1, 1, actorId, "Owner", now);
         recorded.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), sourceId, 1, now));
         var stream = new EventStreamAddress(tenantId.ToString(), "applications", sourceId.ToString());
-        await events.AppendAsync(stream, 0, [recorded]);
+        await events.AppendAsync(stream, 0, [recorded], TestContext.Current.CancellationToken);
         var boundaries = new FitzApplicationBoundaryReferenceDirectory(kv, _controlFacts.Content);
         var controls = new FitzApplicationControlDraftReferenceDirectory(kv, _controlFacts.Content);
         var consistency = new ApplicationIncomingRelationshipReadConsistency(
@@ -458,9 +458,9 @@ public sealed class ApplicationChangePreviewTests
                 new ProjectionBatchContext(new CheckpointIdentity(
                     ApplicationIncomingRelationshipProjector.ProjectorName,
                     EventStreamPattern.ForPattern(tenantId.ToString(), "applications")),
-                    ProjectionCheckpoint.Start));
-            await relationshipDirectory.ApplyAsync(cursor.Current.Event);
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor));
+                    ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await relationshipDirectory.ApplyAsync(cursor.Current.Event, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var recovered = await handler.HandleAsync(request, CancellationToken.None);
 
@@ -706,7 +706,7 @@ public sealed class ApplicationChangePreviewTests
             actorId, "Manager", now));
         control.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), controlId, 1, now));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "controls",
-            controlId.ToString()), 0, [control]);
+            controlId.ToString()), 0, [control], TestContext.Current.CancellationToken);
         await using (var cursor = events.ReadAsync(EventStreamPattern.ForPattern(
                          tenantId.ToString(), "controls"), EventCursor.Start,
                      CancellationToken.None).GetAsyncEnumerator())
@@ -715,9 +715,9 @@ public sealed class ApplicationChangePreviewTests
             await using var batch = await controls.BeginAsync(new ProjectionBatchContext(
                 new CheckpointIdentity("ApplicationControlDraftReferencesV1",
                     EventStreamPattern.ForPattern(tenantId.ToString(), "controls")),
-                ProjectionCheckpoint.Start));
-            await controls.ApplyAsync(control);
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor));
+                ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await controls.ApplyAsync(control, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var handler = new PreviewApplicationChangeHandler(new SourceReader(source), applications,
             boundaries, new ApplicationBoundaryReferenceReadConsistency(boundaries, events), controls,
@@ -898,7 +898,7 @@ public sealed class ApplicationChangePreviewTests
                     "Payroll", applicationId, "The control applies to payroll.", false)]),
             actorId, "Manager", now));
         control.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), controlId, 1, now));
-        await events.AppendAsync(stream, 0, [control]);
+        await events.AppendAsync(stream, 0, [control], TestContext.Current.CancellationToken);
         var handler = new PreviewApplicationChangeHandler(new SourceReader(source), applications,
             references, new ApplicationBoundaryReferenceReadConsistency(references, events), controls,
             new ApplicationControlDraftReferenceReadConsistency(controls, events),
@@ -919,9 +919,9 @@ public sealed class ApplicationChangePreviewTests
             await using var batch = await controls.BeginAsync(new ProjectionBatchContext(
                 new CheckpointIdentity("ApplicationControlDraftReferencesV1",
                     EventStreamPattern.ForPattern(tenantId.ToString(), "controls")),
-                ProjectionCheckpoint.Start));
-            await controls.ApplyAsync(control);
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor));
+                ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await controls.ApplyAsync(control, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var recovered = await handler.HandleAsync(request, CancellationToken.None);
 
@@ -1136,10 +1136,10 @@ public sealed class ApplicationChangePreviewTests
         await using (var batch = await references.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity("ApplicationBoundaryReferencesV3",
                              EventStreamPattern.ForPattern(tenantId.ToString(), "boundaries")),
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await references.ApplyAsync(boundary);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await references.ApplyAsync(boundary, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var handler = new PreviewApplicationChangeHandler(new SourceReader(source),
             applications, references, new ApplicationBoundaryReferenceReadConsistency(
@@ -1313,7 +1313,7 @@ public sealed class ApplicationChangePreviewTests
                     "application", "Payroll", applicationId, "Operations", "In scope", false)]), actorId, "Manager", now));
         boundary.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), boundaryId,
             1, now));
-        await events.AppendAsync(stream, 0, [boundary]);
+        await events.AppendAsync(stream, 0, [boundary], TestContext.Current.CancellationToken);
         var handler = new PreviewApplicationChangeHandler(new SourceReader(source),
             applications, references, new ApplicationBoundaryReferenceReadConsistency(
                 references, events), controls,
@@ -1335,9 +1335,9 @@ public sealed class ApplicationChangePreviewTests
             await using var batch = await references.BeginAsync(new ProjectionBatchContext(
                 new CheckpointIdentity("ApplicationBoundaryReferencesV3",
                     EventStreamPattern.ForPattern(tenantId.ToString(), "boundaries")),
-                ProjectionCheckpoint.Start));
-            await references.ApplyAsync(boundary);
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor));
+                ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await references.ApplyAsync(boundary, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var recovered = await handler.HandleAsync(request, CancellationToken.None);
 

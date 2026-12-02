@@ -83,10 +83,11 @@ public sealed class RecordAuditPackageBuildResultHandlerTests
         Assert.IsType<ReceiverOutcome.Replayed>(retry.Value);
         Assert.Equal("built", saved.Current!.Status);
         var owner = await fixture.OwnerAsync();
-        var built = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.Inner.PeriodEvents, owner)).Facts.OfType<AuditPackageBuilt>());
+        var built = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.Inner.PeriodEvents, owner,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageBuilt>());
         Assert.NotNull(built.OperationResult);
         var terminal = await fixture.Inner.ContentStore.ReadJsonAsync<MutationResultContent>(fixture.Inner.TenantId.ToString(),
-            built.OperationResult);
+            built.OperationResult, TestContext.Current.CancellationToken);
         Assert.Equal(UnitResult.Schema, terminal.Schema);
         Assert.IsType<StandardResponseBody>(terminal.Value);
         Assert.Equal(3, owner.Revision);
@@ -132,7 +133,8 @@ public sealed class RecordAuditPackageBuildResultHandlerTests
         // Assert
         Assert.True(absent.Error!.IsTransient);
         Assert.Null(pendingOutput);
-        Assert.Empty((await AuditPackageManifestHistory.ReadAsync(fixture.Inner.PeriodEvents, before)).Facts.OfType<AuditPackageBuilt>());
+        Assert.Empty((await AuditPackageManifestHistory.ReadAsync(fixture.Inner.PeriodEvents, before,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageBuilt>());
         Assert.Equal(2, before.Revision);
         Assert.IsType<ReceiverOutcome.Performed>(resumed.Value);
         Assert.IsType<ReceiverOutcome.Applied>(committed.Value);
@@ -207,7 +209,8 @@ public sealed class RecordAuditPackageBuildResultHandlerTests
         var command = await fixture.ResultAsync(start);
         Assert.True((await fixture.RecordAsync(command)).IsSuccess);
         await fixture.Inner.ArtifactStore.QuarantineAsync(new Bdgrz.Compliance.Features.Artifacts.Models.ArtifactContentReference(
-            fixture.Inner.TenantId, command.Output.ArchiveSha256!, command.Output.ArchiveBytes!.Value));
+            fixture.Inner.TenantId, command.Output.ArchiveSha256!, command.Output.ArchiveBytes!.Value),
+            TestContext.Current.CancellationToken);
 
         // Act
         var replay = await fixture.RecordAsync(command);

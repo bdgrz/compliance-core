@@ -39,7 +39,7 @@ public sealed class RuntimeCriteriaValueProjectionTests
 
         // Act
         await fixture.SeedFactsAsync();
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
         var store = new ProbeStore(fixture.Client);
         var edition = await store.EditionAsync(fixture.EditionId);
@@ -62,7 +62,7 @@ public sealed class RuntimeCriteriaValueProjectionTests
 
         // Act
         await fixture.PublishAsync();
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
         var store = new ProbeStore(fixture.Client);
         var edition = await store.EditionAsync(fixture.EditionId);
@@ -90,9 +90,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
         // Act
         await fixture.SummaryOutcomeAsync(refused);
         await fixture.PublishAsync();
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -114,9 +114,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
         // Act
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, fixture.DraftHead, "draft");
         await fixture.PublishAsync();
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -155,9 +155,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var completeProposal = await fixture.ProposeAsync(complete, 1, completeClaim.Metadata.EventId);
         await fixture.AcceptAsync(complete, 1, completeProposal.Metadata.EventId, fixture.DraftHead, "draft");
         await fixture.PublishAsync();
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
         var detail = await fixture.Reader.GetLegacyEditionAsync(Uuid.CreateVersion4(), fixture.EditionId);
 
         // Assert
@@ -181,7 +181,7 @@ public sealed class RuntimeCriteriaValueProjectionTests
 
         // Act
         var outcome = await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, publishingHead, "draft");
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
         var row = await new ProbeStore(fixture.Client).EditionAsync(fixture.EditionId);
         var unresolved = await new ProbeStore(fixture.Client).UnresolvedAsync(outcome.Metadata.EventId);
@@ -208,11 +208,11 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var future = fixture.FutureTerminal(publication);
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, future);
         await fixture.PublishAsync(publication);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
 
         // Act
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -232,11 +232,11 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var proposal = await fixture.ProposeAsync(intent, 1, claim.Metadata.EventId);
         var terminal = await fixture.PublishAsync();
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
 
         // Act
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -255,11 +255,11 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var proposal = await fixture.ProposeAsync(intent, 1, Uuid.CreateVersion4());
         var terminal = await fixture.PublishAsync();
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
 
         // Act
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -279,11 +279,11 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var proposal = await fixture.ProposeAsync(intent, 1, Uuid.CreateVersion4());
         var terminal = await fixture.PublishAsync();
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
 
         // Act
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -303,11 +303,11 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var proposal = await fixture.ProposeAsync(intent, 2, claim.Metadata.EventId);
         var terminal = await fixture.PublishAsync();
         await fixture.AcceptAsync(intent, 2, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
 
         // Act
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -326,7 +326,7 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var proposal = await fixture.ProposeAsync(intent, 1, Uuid.CreateVersion4());
         var terminal = await fixture.PublishAsync();
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
 
         // Act
@@ -354,9 +354,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
 
         // Act
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -379,9 +379,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
         var wrongTerminal = Uuid.CreateVersion4();
         var outcome = await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId,
             terminal with { EventId = wrongTerminal });
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
         var unresolved = await new ProbeStore(fixture.Client).UnresolvedAsync(outcome.Metadata.EventId);
 
         // Assert
@@ -412,9 +412,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
         // Act
         await fixture.AcceptAsync(intent, 1, proposal.Metadata.EventId,
             terminal with { ResourceOffset = terminal.ResourceOffset + 1 });
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -436,9 +436,9 @@ public sealed class RuntimeCriteriaValueProjectionTests
 
         // Act
         await fixture.RefuseAsync(intent, 1, proposal.Metadata.EventId, terminal);
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
-        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var edition = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(edition.IsSuccess);
@@ -460,10 +460,10 @@ public sealed class RuntimeCriteriaValueProjectionTests
 
         // Act
         await fixture.RefuseAsync(intent, 1, proposal.Metadata.EventId, terminal, "edition_abandoned");
-        await batch.CommitAsync(ProjectionCheckpoint.Start);
+        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         await batch.DisposeAsync();
         var row = await new ProbeStore(fixture.Client).EditionAsync(fixture.EditionId);
-        var publicView = await fixture.Reader.GetEditionAsync(fixture.EditionId);
+        var publicView = await fixture.Reader.GetEditionAsync(fixture.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(row);

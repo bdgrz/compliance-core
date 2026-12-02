@@ -46,7 +46,7 @@ public sealed class NativeContentTests
         var store = Store();
         var registration = new Bdgrz.Compliance.Features.Criteria.Models.CriteriaTextOverlayRegistration(
             Uuid.CreateVersion4(), "CC6.1", 3);
-        var (response, result) = await NativeContent.FreezeAsync(store, TenantId, "test.registration.v1", registration);
+        var (response, result) = await NativeContent.FreezeAsync(store, TenantId, "test.registration.v1", registration, TestContext.Current.CancellationToken);
         var first = NativeFacts.Ref();
         var fact = new NativeFactReference(new EventStreamAddress(TenantId.ToString(), "probes", "one"),
             Uuid.CreateVersion4(), 1);
@@ -54,12 +54,12 @@ public sealed class NativeContentTests
         // Act
         var committed = await NativeContent.ResponseAsync<Bdgrz.Compliance.Features.Criteria.Models.CriteriaTextOverlayRegistration>(
             store, TenantId, Result<AcceptedAppendResult>.Success(new AcceptedAppendResult.Committed(fact, 1, first,
-                response)));
+                response)), TestContext.Current.CancellationToken);
         var replayed = await NativeContent.ResponseAsync<Bdgrz.Compliance.Features.Criteria.Models.CriteriaTextOverlayRegistration>(
             store, TenantId, Result<AcceptedAppendResult>.Success(new AcceptedAppendResult.Replayed(fact, first,
-                response)));
+                response)), TestContext.Current.CancellationToken);
         var conflict = await NativeContent.ResponseAsync<Bdgrz.Compliance.Features.Criteria.Models.CriteriaTextOverlayRegistration>(
-            store, TenantId, Result<AcceptedAppendResult>.Success(AcceptedAppendResult.Conflict.Instance));
+            store, TenantId, Result<AcceptedAppendResult>.Success(AcceptedAppendResult.Conflict.Instance), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(registration, committed.Value);
@@ -74,7 +74,7 @@ public sealed class NativeContentTests
     {
         // Arrange
         var store = Store();
-        var (response, _) = await NativeContent.FreezeUnitAsync(store, TenantId);
+        var (response, _) = await NativeContent.FreezeUnitAsync(store, TenantId, TestContext.Current.CancellationToken);
         var fact = new NativeFactReference(new EventStreamAddress(TenantId.ToString(), "probes", "one"),
             Uuid.CreateVersion4(), 1);
 
@@ -97,12 +97,12 @@ public sealed class NativeContentTests
     {
         // Arrange
         var store = Store();
-        var reference = await NativeContent.WriteAsync(store, TenantId, "test.text.v1", new UnitResult());
+        var reference = await NativeContent.WriteAsync(store, TenantId, "test.text.v1", new UnitResult(), TestContext.Current.CancellationToken);
 
         // Act
-        var read = await NativeContent.ReadAsync<UnitResult>(store, TenantId, reference);
+        var read = await NativeContent.ReadAsync<UnitResult>(store, TenantId, reference, TestContext.Current.CancellationToken);
         var other = await Record.ExceptionAsync(() => NativeContent.ReadAsync<UnitResult>(store, Uuid.CreateVersion4(),
-            reference));
+            reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotNull(read);

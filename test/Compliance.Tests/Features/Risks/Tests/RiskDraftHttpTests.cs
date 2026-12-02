@@ -94,7 +94,7 @@ public sealed class RiskDraftHttpTests
         var id = RiskDraft.IdFor(fixture.Tenant, fixture.Program, "R-HTTP");
         var creation = new CreateRiskDraft(id, fixture.Tenant, fixture.Program, "R-HTTP", "Original title", "Scenario", "Effect");
         using var first = await fixture.CreateAsync(creation);
-        var firstBody = await first.Content.ReadAsStringAsync();
+        var firstBody = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var revision = new ReviseRiskDraft(Uuid.CreateVersion4(), fixture.Tenant, fixture.Program, id, 1, "First revision", "Scenario", "Effect");
         using var revised = await fixture.ReviseAsync(revision);
         using var later = await fixture.ReviseAsync(revision with { CommandId = Uuid.CreateVersion4(), ExpectedRevision = 2, Title = "Later state" });
@@ -111,10 +111,10 @@ public sealed class RiskDraftHttpTests
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
         Assert.Equal(HttpStatusCode.OK, creationReplay.StatusCode);
-        Assert.Equal(firstBody, await creationReplay.Content.ReadAsStringAsync());
+        Assert.Equal(firstBody, await creationReplay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, revisionReplay.StatusCode);
-        Assert.Equal("{}", await revised.Content.ReadAsStringAsync());
-        Assert.Equal("{}", await revisionReplay.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await revisionReplay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, deniedReplay.StatusCode);
         Assert.Equal(3, await fixture.CountAsync(id));

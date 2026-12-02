@@ -34,7 +34,7 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(new ReplayReader(facts), editionHead: new EditionHead(true));
 
         // Act
-        var result = await reader.GetOperationAsync(id, operation, null);
+        var result = await reader.GetOperationAsync(id, operation, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -57,7 +57,7 @@ public sealed class SourceCriteriaOperationReaderTests
             new ReplayReader(new AggregateScenario<CriteriaEdition>(owner).PendingEvents.ToArray()), editionHead: new EditionHead(false));
 
         // Act
-        var result = await reader.GetOperationAsync(id, operation, null);
+        var result = await reader.GetOperationAsync(id, operation, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -85,8 +85,8 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(new ReplayReader(facts), editionHead: new EditionHead(true));
 
         // Act
-        var cancelled = await reader.GetOperationAsync(id, draftId, null);
-        var cancellationReceipt = await reader.GetOperationAsync(id, cancelId, null);
+        var cancelled = await reader.GetOperationAsync(id, draftId, null, TestContext.Current.CancellationToken);
+        var cancellationReceipt = await reader.GetOperationAsync(id, cancelId, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("refused", cancelled.Value!.Status);
@@ -128,7 +128,7 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(new EmptyAggregateReader());
 
         // Act
-        var result = await reader.GetOperationAsync(editionId, operationId, null);
+        var result = await reader.GetOperationAsync(editionId, operationId, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -147,7 +147,7 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(new EmptyAggregateReader());
 
         // Act
-        var result = await reader.GetOperationAsync(editionId, operationId, "CC6.1");
+        var result = await reader.GetOperationAsync(editionId, operationId, "CC6.1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -162,7 +162,7 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(aggregateReader);
 
         // Act
-        var result = await reader.GetOperationAsync(Uuid.Empty, Uuid.CreateVersion4(), null);
+        var result = await reader.GetOperationAsync(Uuid.Empty, Uuid.CreateVersion4(), null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -177,7 +177,7 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(new EmptyAggregateReader());
 
         // Act
-        var result = await reader.GetDraftAsync(Uuid.CreateVersion4());
+        var result = await reader.GetDraftAsync(Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -193,7 +193,7 @@ public sealed class SourceCriteriaOperationReaderTests
         var reader = new SourceCriteriaOperationReader(new EmptyAggregateReader(), editionHead: new EditionHead(qualified));
 
         // Act
-        var result = await reader.GetDraftAsync(Uuid.CreateVersion4());
+        var result = await reader.GetDraftAsync(Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(qualified, result.IsSuccess);

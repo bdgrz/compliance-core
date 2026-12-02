@@ -33,11 +33,11 @@ public sealed class FlattenedQueryRouteTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync(uri);
+        using var response = await client.GetAsync(uri, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(expectedRequest, await response.Content.ReadAsStringAsync());
+        Assert.Equal(expectedRequest, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -54,7 +54,7 @@ public sealed class FlattenedQueryRouteTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync(uri);
+        using var response = await client.GetAsync(uri, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

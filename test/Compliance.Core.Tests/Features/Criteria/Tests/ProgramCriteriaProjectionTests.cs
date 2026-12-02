@@ -57,11 +57,11 @@ public sealed class ProgramCriteriaProjectionTests
         Assert.True((await new ReviseProgramHandler(ProgramSeeds.Operations(fixture.Repository, fixture.Repository, fixture.Store, content))
             .HandleAsync(new RequestContext<ReviseProgram>(new ReviseProgram(Uuid.CreateVersion4(), tenantId, programId,
                 2, "SOC 2 revised", plan), actor), CancellationToken.None)).IsSuccess);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements, TestContext.Current.CancellationToken);
         using var replay = BuildReplayWorker(fixture.Store, content, database.Database, tenantId);
 
         // Act
-        await replay.StartAsync();
+        await replay.StartAsync(TestContext.Current.CancellationToken);
         ProgramView? current = null;
         IReadOnlyList<ProgramRevisionView> history = [];
         try
@@ -71,8 +71,8 @@ public sealed class ProgramCriteriaProjectionTests
             {
                 await using var scope = replay.Services.CreateAsyncScope();
                 var directory = scope.ServiceProvider.GetRequiredService<IProgramDirectoryReader>();
-                current = await directory.GetAsync(tenantId, programId);
-                history = (await directory.ListRevisionsAsync(tenantId, programId, 200, null))
+                current = await directory.GetAsync(tenantId, programId, TestContext.Current.CancellationToken);
+                history = (await directory.ListRevisionsAsync(tenantId, programId, 200, null, TestContext.Current.CancellationToken))
                     ?.Items ?? [];
                 if (current?.Revision == 3 && history.Count == 3)
                     break;
@@ -81,7 +81,7 @@ public sealed class ProgramCriteriaProjectionTests
         }
         finally
         {
-            await replay.StopAsync();
+            await replay.StopAsync(TestContext.Current.CancellationToken);
         }
 
         // Assert

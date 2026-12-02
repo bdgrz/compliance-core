@@ -64,7 +64,7 @@ public sealed class EventStoreSourceFactResolverTests
 
         // Act
         var failure = await Record.ExceptionAsync(() =>
-            resolver.VerifyAsync(proof with { PayloadSha256 = new string('0', 64) }));
+            resolver.VerifyAsync(proof with { PayloadSha256 = new string('0', 64) }, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);
@@ -77,7 +77,7 @@ public sealed class EventStoreSourceFactResolverTests
         var (resolver, proof) = await SeedAsync();
 
         // Act
-        var fact = await resolver.ResolveAsync(Stream, 1);
+        var fact = await resolver.ResolveAsync(Stream, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(SecondId, fact.Locator.EventId);
@@ -96,7 +96,7 @@ public sealed class EventStoreSourceFactResolverTests
         var (resolver, proof) = await SeedAsync();
 
         // Act
-        var verified = await resolver.VerifyAsync(proof);
+        var verified = await resolver.VerifyAsync(proof, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(SecondId, verified.EventId);
@@ -133,7 +133,7 @@ public sealed class EventStoreSourceFactResolverTests
         };
 
         // Act
-        var failure = await Record.ExceptionAsync(() => resolver.VerifyAsync(wrong));
+        var failure = await Record.ExceptionAsync(() => resolver.VerifyAsync(wrong, TestContext.Current.CancellationToken));
 
         // Assert
         if (mismatch is "stream" or "realm")
@@ -149,7 +149,7 @@ public sealed class EventStoreSourceFactResolverTests
         var (resolver, _) = await SeedAsync();
 
         // Act
-        var failure = await Record.ExceptionAsync(() => resolver.ResolveAsync(Stream, 2));
+        var failure = await Record.ExceptionAsync(() => resolver.ResolveAsync(Stream, 2, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);
@@ -162,7 +162,7 @@ public sealed class EventStoreSourceFactResolverTests
         var (resolver, proof) = await SeedAsync();
 
         // Act
-        var failure = await Record.ExceptionAsync(() => resolver.VerifyAsync(proof with { PhysicalPosition = 42 }));
+        var failure = await Record.ExceptionAsync(() => resolver.VerifyAsync(proof with { PhysicalPosition = 42 }, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactUnavailableException>(failure);

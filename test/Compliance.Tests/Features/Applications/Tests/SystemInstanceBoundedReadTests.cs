@@ -187,9 +187,9 @@ public sealed class SystemInstanceBoundedReadTests
             new LegacySystemInstanceSource(fixture.Directory, fixture.Reader));
 
         // Act
-        var pending = await activity.GetInstanceStateAsync(fixture.TenantId, legacyId);
+        var pending = await activity.GetInstanceStateAsync(fixture.TenantId, legacyId, TestContext.Current.CancellationToken);
         var missing = await activity.GetInstanceStateAsync(fixture.TenantId,
-            Uuid.CreateVersion4());
+            Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(SystemInstanceReferenceState.Pending, pending);

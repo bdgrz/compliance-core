@@ -85,9 +85,9 @@ public sealed class ReadinessOwnerReadTests
             "Acknowledged limitation.", runner, Now.AddMinutes(3));
 
         // Act
-        var old = await readiness.ReadViewAsync(tenant, program, oldId);
-        var current = await readiness.ReadViewAsync(tenant, program, currentId);
-        var replayed = await new ReadinessReader(reader, content, scope.ServiceProvider.GetRequiredService<IDomainEventReader>()).ReadViewAsync(tenant, program, currentId);
+        var old = await readiness.ReadViewAsync(tenant, program, oldId, TestContext.Current.CancellationToken);
+        var current = await readiness.ReadViewAsync(tenant, program, currentId, TestContext.Current.CancellationToken);
+        var replayed = await new ReadinessReader(reader, content, scope.ServiceProvider.GetRequiredService<IDomainEventReader>()).ReadViewAsync(tenant, program, currentId, TestContext.Current.CancellationToken);
         var filtered = await new ListReadinessGapsHandler(readiness).HandleAsync(
             new RequestContext<ListReadinessGaps>(new ListReadinessGaps(tenant, program, currentId, "planned",
                 OwnerMemberId: runner, Kind: "catalog_support_gap", RuleId: "catalog_support_declared",
@@ -110,8 +110,8 @@ public sealed class ReadinessOwnerReadTests
         Assert.Equal(runner, filtered.Value.Items[0].Plan!.OwnerMemberId);
         Assert.Equal(current.InputFingerprint, replayed.InputFingerprint);
         Assert.Equal(current.Gaps.Select(gap => gap.GapId), replayed.Gaps.Select(gap => gap.GapId));
-        Assert.Null(await readiness.ReadViewAsync(Uuid.CreateVersion4(), program, currentId));
-        Assert.Null(await readiness.ReadViewAsync(tenant, Uuid.CreateVersion4(), currentId));
+        Assert.Null(await readiness.ReadViewAsync(Uuid.CreateVersion4(), program, currentId, TestContext.Current.CancellationToken));
+        Assert.Null(await readiness.ReadViewAsync(tenant, Uuid.CreateVersion4(), currentId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -146,11 +146,11 @@ public sealed class ReadinessOwnerReadTests
             new ReadinessEvaluation([], [], [], new string('b', 64)), Now.AddMinutes(5), runner, Now.AddMinutes(5));
 
         // Act
-        var current = await readiness.ReadViewAsync(tenant, program, first);
-        var programOwner = await readiness.ReadProgramAsync(tenant, program);
-        var summaries = await readiness.ReadSummariesAsync(tenant, programOwner);
-        var annotations = await readiness.ReadAnnotationsAsync(tenant, programOwner, first);
-        var entries = await readiness.ReadEntryDecisionsAsync(tenant, programOwner);
+        var current = await readiness.ReadViewAsync(tenant, program, first, TestContext.Current.CancellationToken);
+        var programOwner = await readiness.ReadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
+        var summaries = await readiness.ReadSummariesAsync(tenant, programOwner, TestContext.Current.CancellationToken);
+        var annotations = await readiness.ReadAnnotationsAsync(tenant, programOwner, first, TestContext.Current.CancellationToken);
+        var entries = await readiness.ReadEntryDecisionsAsync(tenant, programOwner, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);
@@ -163,7 +163,7 @@ public sealed class ReadinessOwnerReadTests
         Assert.Equal(ProgramReadiness.Proceed, summaries[1].DecisionOutcome);
         Assert.False(Assert.Single(annotations!).Current);
         Assert.Equal(entry, Assert.Single(entries).DecisionId);
-        Assert.Null(await readiness.ReadViewAsync(Uuid.CreateVersion4(), program, first));
-        Assert.Null(await readiness.ReadViewAsync(tenant, Uuid.CreateVersion4(), first));
+        Assert.Null(await readiness.ReadViewAsync(Uuid.CreateVersion4(), program, first, TestContext.Current.CancellationToken));
+        Assert.Null(await readiness.ReadViewAsync(tenant, Uuid.CreateVersion4(), first, TestContext.Current.CancellationToken));
     }
 }

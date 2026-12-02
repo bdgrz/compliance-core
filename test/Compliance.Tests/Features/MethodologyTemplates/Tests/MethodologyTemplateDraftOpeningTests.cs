@@ -78,7 +78,7 @@ public sealed class MethodologyTemplateDraftOpeningTests
             Assert.False(refused.IsSuccess);
         }
         var owner = await fixture.OwnerAsync();
-        var requested = await fixture.Scenario.Reader.HydrateAsync(new MethodologyTemplateDraft(request.TemplateId, request.DraftId));
+        var requested = await fixture.Scenario.Reader.HydrateAsync(new MethodologyTemplateDraft(request.TemplateId, request.DraftId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("unopened", owner.Status);
@@ -118,13 +118,13 @@ public sealed class MethodologyTemplateDraftOpeningTests
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
 
         // Act
-        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
-        var held = await checkpoints.LoadAsync(identity);
+        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         var first = Assert.Single(scenario.SentRequests.OfType<OpenMethodologyTemplateDraft>());
         scenario.RespondTo<OpenMethodologyTemplateDraft>(Result.Success);
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
         var sent = scenario.SentRequests.OfType<OpenMethodologyTemplateDraft>().ToArray();
-        var completed = await checkpoints.LoadAsync(identity);
+        var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Same(failure, rejected.Error);

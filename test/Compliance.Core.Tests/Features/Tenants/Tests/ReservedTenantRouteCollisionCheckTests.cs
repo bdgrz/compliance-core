@@ -60,7 +60,7 @@ public sealed class ReservedTenantRouteCollisionCheckTests
             Uuid.CreateVersion4(), reservedSlug.Id, 1, DateTimeOffset.UtcNow));
         await fixture.Store.AppendAsync(
             new EventStreamAddress("bdgrz", "tenant-slugs", reservedSlug.Id.ToString()),
-            0, new List<DomainEvent> { historicalClaim });
+            0, new List<DomainEvent> { historicalClaim }, TestContext.Current.CancellationToken);
         var services = new ServiceCollection();
         services.AddSingleton<IAggregateReader>(fixture.Repository);
         using var provider = services.BuildServiceProvider();

@@ -68,7 +68,7 @@ public sealed class SystemDescriptionNativeTests
         var actor = await handler.HandleAsync(fixture.Context(request, fixture.Approver), CancellationToken.None);
         var intent = await handler.HandleAsync(fixture.Context(request with { Comments = "Different authored review" }, fixture.Reviewer), CancellationToken.None);
         var revision = await handler.HandleAsync(fixture.Context(request with { ExpectedRevision = 3 }, fixture.Reviewer), CancellationToken.None);
-        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -149,7 +149,7 @@ public sealed class SystemDescriptionNativeTests
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
         Assert.Equal(2, (await fixture.FactsAsync()).Count);
-        Assert.Equal("draft", (await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description)).CurrentVersion!.Status);
+        Assert.Equal("draft", (await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken)).CurrentVersion!.Status);
     }
 
     [Fact]
@@ -200,10 +200,11 @@ public sealed class SystemDescriptionNativeTests
         // Assert
         Assert.True(revised.IsSuccess, revised.Error?.Message);
         Assert.Equal(0, unavailable.BlockedReads);
-        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
         Assert.Equal(3, current.View.Versions.Count);
         Assert.Equal("Current third version", current.CurrentVersion!.Content.Title);
-        await Assert.ThrowsAsync<ImmutableContentUnavailableException>(async () => await reader.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description));
+        await Assert.ThrowsAsync<ImmutableContentUnavailableException>(async () => await reader.ReadAsync(fixture.Tenant,
+            fixture.Program, fixture.Description, TestContext.Current.CancellationToken));
         Assert.Equal(1, unavailable.BlockedReads);
     }
 
@@ -243,7 +244,7 @@ public sealed class SystemDescriptionNativeTests
         // Act
         var retry = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var changed = await handler.HandleAsync(fixture.Context(request with { Title = "Changed intent" }), CancellationToken.None);
-        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -265,7 +266,7 @@ public sealed class SystemDescriptionNativeTests
 
         // Act
         var loser = await handler.HandleAsync(fixture.Context(Revision(fixture, Uuid.CreateVersion4(), 1, "Losing version")), CancellationToken.None);
-        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var current = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(loser.IsSuccess);
@@ -281,13 +282,13 @@ public sealed class SystemDescriptionNativeTests
         // Arrange
         await using var fixture = new SystemDescriptionNativeFixture();
         await fixture.SeedAsync(approved: true);
-        var before = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var before = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
         var factsBefore = (await fixture.FactsAsync()).Count;
 
         // Act
         var result = await new ReviseSystemDescriptionDraftHandler(fixture.Operations).HandleAsync(
             fixture.Context(Revision(fixture, Uuid.CreateVersion4(), before.Revision, "Must not mutate approved")), CancellationToken.None);
-        var after = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var after = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

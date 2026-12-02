@@ -100,8 +100,8 @@ public sealed class TypeIIRangeTransportTests
         const string cancel = start + "/amendments/{amendment_id}/cancellations/{command_id}";
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -138,13 +138,13 @@ public sealed class TypeIIRangeTransportTests
         var body = Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}""");
 
         // Act
-        using var first = await client.PutAsync(path, body);
-        var firstText = await first.Content.ReadAsStringAsync();
-        using var retried = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""));
-        var retryText = await retried.Content.ReadAsStringAsync();
+        using var first = await client.PutAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         await fixture.RunAsync(period, command);
-        using var afterApply = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""));
-        using var changed = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(8):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""));
+        using var afterApply = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(8):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -170,22 +170,22 @@ public sealed class TypeIIRangeTransportTests
         var amendment = Uuid.CreateVersion4();
         var basePath = $"/api/v1/tenants/{tenant}/programs/{fixture.ProgramId}/type-ii-periods/{period}";
         using var amended = await client.PutAsync($"{basePath}/amendments/{amendment}",
-            Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""));
+            Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, amended.StatusCode);
         var cancelPath = $"{basePath}/amendments/{amendment}/cancellations/{Uuid.CreateVersion4()}";
 
         // Act
         using var canceled = await client.PutAsync(cancelPath,
-            Json("""{"expected_revision":1,"reason":"The window is no longer needed."}"""));
+            Json("""{"expected_revision":1,"reason":"The window is no longer needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var retried = await client.PutAsync(cancelPath,
-            Json("""{"expected_revision":1,"reason":"The window is no longer needed."}"""));
+            Json("""{"expected_revision":1,"reason":"The window is no longer needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var changed = await client.PutAsync(cancelPath,
-            Json("""{"expected_revision":1,"reason":"A different reason."}"""));
+            Json("""{"expected_revision":1,"reason":"A different reason."}"""), cancellationToken: TestContext.Current.CancellationToken);
         var saved = await fixture.PeriodAsync(period);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, canceled.StatusCode);
-        Assert.Equal("{}", await canceled.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await canceled.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.IsType<TypeIIPeriodAmendmentCanceled>(saved.TerminalFor(amendment));
@@ -203,14 +203,14 @@ public sealed class TypeIIRangeTransportTests
 
         // Act
         using var start = await client.PutAsync($"/api/v1/tenants/{tenant}/programs/{program}/type-ii-periods/{period}",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRoute = await client.PostAsync(
             $"/api/v1/tenants/{tenant}/programs/{program}/examinations/{examination}/observation-periods/{period}/starts",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, start.StatusCode);
-        Assert.Contains("operating plan", await start.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("operating plan", await start.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.True(oldRoute.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
     }
 

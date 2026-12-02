@@ -64,7 +64,7 @@ public sealed class PartnerIndependenceEvaluationTests
         var recorded = Assert.IsType<PartnerIndependenceEvaluationRecorded>(Assert.Single(events));
         Assert.Equal(recorded.Metadata.EventId, replay.Recorded!.Metadata.EventId);
         var evaluation = await host.Content.ReadJsonAsync<PartnerIndependenceEvaluationView>(host.Tenant.ToString(),
-            replay.Recorded.EvaluationContent);
+            replay.Recorded.EvaluationContent, TestContext.Current.CancellationToken);
         Assert.Equal(host.Tenant, evaluation.TenantId);
         Assert.Equal(request.EngagementId, evaluation.EngagementId);
         Assert.Equal(request.ExpectedEngagementRevision, evaluation.DraftRevision);

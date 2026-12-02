@@ -114,7 +114,7 @@ public sealed class ProviderReviewProcessTests
             {
                 [nameof(AuthorizeProviderAssuranceReportProviderReviewUse)] = held.Fact,
             },
-        }, record.Version);
+        }, record.Version, TestContext.Current.CancellationToken);
         var abort = await host.CommandAsync(record, nameof(AbortProviderReview), "abort");
         Assert.IsType<ReceiverOutcome.Applied>((await host.ReceiveAsync(abort)).Value);
         Assert.True((await host.ReportAsync(report.ReportId)).Uses.HasActiveUse);
@@ -154,7 +154,8 @@ public sealed class ProviderReviewProcessTests
         Assert.Equal("material", recorded.ProviderMateriality);
         Assert.Equal(RbacIds.Member(host.Tenant, host.User).ToString(), recorded.Actor.Id);
         Assert.Equal(review.Requested!.Intent, recorded.Intent);
-        var registration = await host.Content.ReadJsonAsync<ProviderReviewRegistration>(host.Tenant.ToString(), recorded.OperationResult!);
+        var registration = await host.Content.ReadJsonAsync<ProviderReviewRegistration>(host.Tenant.ToString(),
+            recorded.OperationResult!, TestContext.Current.CancellationToken);
         Assert.Equal(reviewId, registration.ReviewId);
         Assert.IsType<ProviderAssuranceReportProviderReviewUseAuthorized>(reportFacts[1]);
         Assert.IsType<ProviderAssuranceReportProviderReviewUseSettled>(reportFacts[2]);
@@ -367,7 +368,8 @@ public sealed class ProviderReviewProcessTests
         Assert.False(reportOwner.Uses.HasActiveUse);
         Assert.IsType<ProviderAssuranceReportProviderReviewUseSettled>(reportFacts[^1]);
         Assert.DoesNotContain(reportFacts, fact => fact is ProviderAssuranceReportProviderReviewUseAuthorized);
-        var failure = await host.Content.ReadJsonAsync<ProviderReviewFailureProof>(host.Tenant.ToString(), canceled.SourceProofs!);
+        var failure = await host.Content.ReadJsonAsync<ProviderReviewFailureProof>(host.Tenant.ToString(),
+            canceled.SourceProofs!, TestContext.Current.CancellationToken);
         Assert.Equal(ProviderReviewFailureProof.SourceMismatch, failure.Reason);
     }
 
@@ -431,7 +433,7 @@ public sealed class ProviderReviewProcessTests
         var acquire = (AuthorizeProviderAssuranceReportProviderReviewUse)await host.CommandAsync(record,
             nameof(AuthorizeProviderAssuranceReportProviderReviewUse), "acquire");
         var noGrants = await host.Content.WriteJsonAsync(host.Tenant.ToString(), Uuid.CreateVersion4(),
-            "provider-review-use-proofs.v1", Array.Empty<NativeFactReference>());
+            "provider-review-use-proofs.v1", Array.Empty<NativeFactReference>(), TestContext.Current.CancellationToken);
         var complete = new CompleteProviderAssuranceReview(Uuid.CreateVersion4(), record.Source,
             ProviderAssuranceStreams.Review(host.Tenant, reviewId), reviewId, 0, null, record.Intent, reviewId, noGrants);
 
@@ -502,10 +504,10 @@ public sealed class ProviderReviewProcessTests
         var directory = scope.ServiceProvider.GetRequiredService<IAssuranceReader>();
 
         // Act
-        var beforeCompletion = await directory.GetReviewAsync(host.Tenant, reviewId);
+        var beforeCompletion = await directory.GetReviewAsync(host.Tenant, reviewId, TestContext.Current.CancellationToken);
         await host.DriveReviewAsync(reviewId);
         await host.CatchUpAsync();
-        var afterCompletion = await directory.GetReviewAsync(host.Tenant, reviewId);
+        var afterCompletion = await directory.GetReviewAsync(host.Tenant, reviewId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(beforeCompletion);

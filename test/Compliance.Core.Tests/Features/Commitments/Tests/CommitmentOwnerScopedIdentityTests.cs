@@ -98,14 +98,14 @@ public sealed class CommitmentOwnerScopedIdentityTests
         // Assert
         foreach (var draft in drafts)
         {
-            var decisions = await directory.ListDecisionsAsync(tenant, draft, 10, null);
+            var decisions = await directory.ListDecisionsAsync(tenant, draft, 10, null, TestContext.Current.CancellationToken);
             Assert.Equal(2, decisions.Items.Count);
             Assert.All(decisions.Items, decision => Assert.Equal(draft, decision.DraftId));
             Assert.Single(decisions.Items, decision => decision.DecisionId == shared);
-            Assert.Equal(draft, (await directory.GetVersionAsync(tenant, draft, 1))?.DraftId);
-            Assert.Equal(draft, (await directory.GetDecisionAsync(tenant, draft, shared))?.DraftId);
+            Assert.Equal(draft, (await directory.GetVersionAsync(tenant, draft, 1, TestContext.Current.CancellationToken))?.DraftId);
+            Assert.Equal(draft, (await directory.GetDecisionAsync(tenant, draft, shared, TestContext.Current.CancellationToken))?.DraftId);
         }
-        Assert.Null(await directory.GetDecisionAsync(tenant, Uuid.CreateVersion4(), shared));
-        Assert.Null(await directory.GetDecisionAsync(Uuid.CreateVersion4(), drafts[0], shared));
+        Assert.Null(await directory.GetDecisionAsync(tenant, Uuid.CreateVersion4(), shared, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetDecisionAsync(Uuid.CreateVersion4(), drafts[0], shared, TestContext.Current.CancellationToken));
     }
 }

@@ -53,22 +53,22 @@ public sealed class ProductClientServiceNativeProjectionTests
         var second = Assert.IsType<ClientServiceCreated>(Assert.Single(await ProductClientServiceSeeds.FactsAsync(content, secondRules)));
         var wrong = missing ? second.Content with { ContentId = Uuid.CreateVersion4() } :
             await content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(), ProductClientServiceContent.Schema,
-                new ProductClientServiceContent("Another service", "Purpose", "Owner"));
+                new ProductClientServiceContent("Another service", "Purpose", "Owner"), TestContext.Current.CancellationToken);
         var malformed = second with { Content = wrong };
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieClientServiceDirectory(database.Database, content);
         var identity = new CheckpointIdentity("ClientServiceDirectory", EventStreamPattern.ForPattern(tenant.ToString()));
         Exception? failure;
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first);
-            failure = await Record.ExceptionAsync(() => directory.ApplyAsync(malformed).AsTask());
+            await directory.ApplyAsync(first, TestContext.Current.CancellationToken);
+            failure = await Record.ExceptionAsync(() => directory.ApplyAsync(malformed, TestContext.Current.CancellationToken).AsTask());
         }
-        var firstView = await directory.GetAsync(tenant, firstRules.Id);
-        var secondView = await directory.GetAsync(tenant, secondRules.Id);
-        var firstHistory = await directory.ListRevisionsAsync(tenant, firstRules.Id, 200, null);
+        var firstView = await directory.GetAsync(tenant, firstRules.Id, TestContext.Current.CancellationToken);
+        var secondView = await directory.GetAsync(tenant, secondRules.Id, TestContext.Current.CancellationToken);
+        var firstHistory = await directory.ListRevisionsAsync(tenant, firstRules.Id, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);

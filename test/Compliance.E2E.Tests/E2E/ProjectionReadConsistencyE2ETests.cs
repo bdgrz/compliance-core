@@ -73,7 +73,7 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
         if (splitHosts)
         {
             worker = BuildWorker(applicationName);
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         try
@@ -125,34 +125,34 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                 _ = await WaitForOkAsync(owner, applicationsB);
                 if (worker is not null)
                 {
-                    await worker.StopAsync();
+                    await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     workerStopped = true;
                 }
 
                 // Act
                 using var boundaryResponse = await owner.PostAsJsonAsync(
                     $"/api/v1/tenants/{tenantA}/programs/{programId}/boundaries",
-                    new { content = BoundaryContent(applicationId) });
+                    new { content = BoundaryContent(applicationId) }, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, boundaryResponse.StatusCode);
                 var boundaryId = (await ReadAsync(boundaryResponse))
                     .GetProperty("boundary_id").GetString()!;
                 if (splitHosts)
                 {
-                    using var pending = await owner.GetAsync(referencesPath);
+                    using var pending = await owner.GetAsync(referencesPath, Xunit.TestContext.Current.CancellationToken);
                     AssertTransientConflict(pending);
                     restartedWorker = BuildWorker(applicationName);
-                    await restartedWorker.StartAsync();
+                    await restartedWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 }
 
                 JsonElement? caughtUp = null;
                 var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (caughtUp is null && DateTimeOffset.UtcNow < deadline)
                 {
-                    using var response = await owner.GetAsync(referencesPath);
+                    using var response = await owner.GetAsync(referencesPath, Xunit.TestContext.Current.CancellationToken);
                     if (response.StatusCode == HttpStatusCode.Conflict)
                     {
                         AssertTransientConflict(response);
-                        await Task.Delay(100);
+                        await Task.Delay(100, TestContext.Current.CancellationToken);
                         continue;
                     }
                     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -166,16 +166,16 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                 Assert.True(caughtUp is not null,
                     "The boundary-reference projection did not catch up before the deadline.");
                 using (var crossTenantReferences = await owner.GetAsync(
-                           $"{applicationsB}/{applicationId}/boundary-references"))
+                           $"{applicationsB}/{applicationId}/boundary-references", Xunit.TestContext.Current.CancellationToken))
                 using (var crossTenantApplication = await owner.GetAsync(
-                           $"{applicationsB}/{applicationId}"))
+                           $"{applicationsB}/{applicationId}", Xunit.TestContext.Current.CancellationToken))
                 using (var absentInTenantB = await owner.GetAsync(
-                           $"{applicationsB}/{Guid.NewGuid()}/boundary-references"))
-                using (var tenantBApplications = await owner.GetAsync(applicationsB))
-                using (var outsiderReferences = await outsider.GetAsync(referencesPath))
+                           $"{applicationsB}/{Guid.NewGuid()}/boundary-references", Xunit.TestContext.Current.CancellationToken))
+                using (var tenantBApplications = await owner.GetAsync(applicationsB, Xunit.TestContext.Current.CancellationToken))
+                using (var outsiderReferences = await outsider.GetAsync(referencesPath, Xunit.TestContext.Current.CancellationToken))
                 using (var unknownTenantReferences = await outsider.GetAsync(
                            $"/api/v1/tenants/{Guid.NewGuid()}/applications/{applicationId}" +
-                           "/boundary-references"))
+                           "/boundary-references", Xunit.TestContext.Current.CancellationToken))
                 {
                     Assert.Equal(HttpStatusCode.NotFound, crossTenantReferences.StatusCode);
                     Assert.Equal(HttpStatusCode.NotFound, crossTenantApplication.StatusCode);
@@ -199,30 +199,30 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                         outsiderProblem.GetProperty("detail").GetString());
                 }
                 await using (var mcp = await McpScenario.ConnectAsync(owner,
-                                 new Uri(owner.BaseAddress!, "/mcp")))
+                                 new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
                 {
                     _ = await mcp.When("bdgrz.application.boundary_references.list",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantB,
                             ["application_id"] = applicationId,
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     _ = await mcp.When("bdgrz.application.boundary_references.list",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantA,
                             ["application_id"] = applicationId,
-                        }).ExpectSuccess();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 }
                 await using (var mcp = await McpScenario.ConnectAsync(outsider,
-                                 new Uri(outsider.BaseAddress!, "/mcp")))
+                                 new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
                 {
                     _ = await mcp.When("bdgrz.application.boundary_references.list",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantA,
                             ["application_id"] = applicationId,
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                 }
             }
         }
@@ -230,13 +230,13 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
         {
             if (restartedWorker is not null)
             {
-                await restartedWorker.StopAsync();
+                await restartedWorker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 restartedWorker.Dispose();
             }
             if (worker is not null)
             {
                 if (!workerStopped)
-                    await worker.StopAsync();
+                    await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }

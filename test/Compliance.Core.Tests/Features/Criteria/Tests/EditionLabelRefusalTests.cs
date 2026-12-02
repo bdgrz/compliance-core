@@ -119,11 +119,11 @@ public sealed class EditionLabelRefusalTests
         new AggregateScenario<EditionLabelClaim>(releasing).Given(held);
         Assert.True(releasing.Release(holderEdition, holderOperation, 1, Uuid.CreateVersion4(), "cancelled").IsSuccess);
         var store = new InMemoryEventStore();
-        await store.AppendAsync(holder.Stream, 0, held);
-        await store.AppendAsync(holder.Stream, 1, Facts(releasing));
+        await store.AppendAsync(holder.Stream, 0, held, TestContext.Current.CancellationToken);
+        await store.AppendAsync(holder.Stream, 1, Facts(releasing), TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(holder.Stream, 1, staleRefusal));
+        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(holder.Stream, 1, staleRefusal, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventStreamConcurrencyException>(failure);

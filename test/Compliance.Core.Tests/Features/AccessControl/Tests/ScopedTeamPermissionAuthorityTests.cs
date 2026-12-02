@@ -75,9 +75,9 @@ public sealed class ScopedTeamPermissionAuthorityTests
         Assert.True((await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
             new RegisterMember(Uuid.CreateVersion4(), tenant, user, affiliation,
                 affiliation == "guest" ? new DateOnly(2027, 1, 1) : null,
-                affiliation == "guest" ? [program] : null), RequestActor.System)).IsSuccess);
+                affiliation == "guest" ? [program] : null), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var member = await reader.HydrateAsync(new Member(tenant, user));
+        var member = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         await RbacManagementServices.SeedAsync(provider, new Team(tenant, team), owner => owner.Define("Reviewers"));
         await RbacManagementServices.SeedAsync(provider, new Role(tenant, role), owner => owner.Define("Custom role"));
         await RbacManagementServices.SeedAsync(provider, new TeamMember(tenant, team, memberId), owner => owner.Assign(member.MembershipEpisodeId));
@@ -91,8 +91,10 @@ public sealed class ScopedTeamPermissionAuthorityTests
         var authorizer = new TeamRolePermissionAuthorizer(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), TimeProvider.System);
 
         // Act
-        var organizationAllowed = await authorizer.IsAllowedAsync(tenant, user, memberId, RbacPermissions.ProgramManage);
-        var programAllowed = await authorizer.IsAllowedAsync(tenant, user, memberId, program, RbacPermissions.ProgramManage);
+        var organizationAllowed = await authorizer.IsAllowedAsync(tenant, user, memberId, RbacPermissions.ProgramManage,
+            TestContext.Current.CancellationToken);
+        var programAllowed = await authorizer.IsAllowedAsync(tenant, user, memberId, program, RbacPermissions.ProgramManage,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(organizationExpected, organizationAllowed);

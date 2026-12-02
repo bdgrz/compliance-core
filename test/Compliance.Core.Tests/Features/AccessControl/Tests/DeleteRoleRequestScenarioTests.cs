@@ -28,7 +28,7 @@ public sealed class DeleteRoleRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new DeleteRole(TenantId, RoleId))
+            .When(new DeleteRole(TenantId, RoleId), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()
@@ -46,7 +46,7 @@ public sealed class DeleteRoleRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new DeleteRole(TenantId, RoleId))
+            .When(new DeleteRole(TenantId, RoleId), TestContext.Current.CancellationToken)
             // Assert
             .ExpectDenied(RequestErrorKind.Forbidden)
             .ExpectNotHandled();

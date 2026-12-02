@@ -44,15 +44,15 @@ public sealed class FitzCriterionApplicabilityWorkItemDirectoryTests
             FitzCriterionApplicabilityWorkItemDirectory.ProjectorName,
             EventStreamPattern.ForPattern(tenantId.ToString(), "criterion-applicability"));
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         await directory.ApplyAsync(Proposed(tenantId, programId, decisionId, editionId,
-            proposerId, proposer, 1, 1, proposedAt));
+            proposerId, proposer, 1, 1, proposedAt), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await directory.ApplyAsync(Reviewed(tenantId, programId, editionId, decisionId,
                 ActorReference.ForMember(Uuid.CreateVersion4(), "Reviewer"), 3, 1, "reject",
-                proposedAt.AddMinutes(1))));
+                proposedAt.AddMinutes(1)), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("advance its existing source revision", failure.Message,
@@ -84,40 +84,40 @@ public sealed class FitzCriterionApplicabilityWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Proposed(tenantId, programId, decisionId, editionId,
-                proposerId, proposer, 1, 1, proposedAt));
-            await batch.CommitAsync(firstCheckpoint);
+                proposerId, proposer, 1, 1, proposedAt), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(firstCheckpoint, TestContext.Current.CancellationToken);
         }
         var firstProposal = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         firstCheckpoint)))
+                         firstCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Reviewed(tenantId, programId, editionId, decisionId, reviewer,
-                2, 1, "reject", proposedAt.AddMinutes(1)));
+                2, 1, "reject", proposedAt.AddMinutes(1)), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(Proposed(tenantId, programId, secondId, editionId,
-                proposerId, proposer, 3, 2, proposedAt.AddMinutes(2)));
-            await batch.CommitAsync(secondCheckpoint);
+                proposerId, proposer, 3, 2, proposedAt.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(secondCheckpoint, TestContext.Current.CancellationToken);
         }
         var secondProposal = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         secondCheckpoint)))
+                         secondCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Reviewed(tenantId, programId, editionId, secondId, reviewer,
-                4, 2, "accept", proposedAt.AddMinutes(3)));
-            await batch.CommitAsync(reviewedCheckpoint);
+                4, 2, "accept", proposedAt.AddMinutes(3)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(reviewedCheckpoint, TestContext.Current.CancellationToken);
         }
         var accepted = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         reviewedCheckpoint)))
+                         reviewedCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new CriterionNotApplicableWithdrawn(tenantId, programId, secondId, 5, 2, proposer, proposedAt.AddMinutes(4), editionId, "AC-2.4", NativeFacts.Ref(MappingLineContent.Schema), new MappingLineHeader(5, 2, secondId, null, null, true), NativeFacts.Root(new CriterionApplicability(tenantId, programId, editionId, "AC-2.4"),
-                    Uuid.CreateVersion4(), "WithdrawCriterionNotApplicable", 4, proposerId, proposedAt.AddMinutes(4)), NativeFacts.Ref(), NativeFacts.Ref()));
-            await batch.CommitAsync(withdrawnCheckpoint);
+                    Uuid.CreateVersion4(), "WithdrawCriterionNotApplicable", 4, proposerId, proposedAt.AddMinutes(4)), NativeFacts.Ref(), NativeFacts.Ref()), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(withdrawnCheckpoint, TestContext.Current.CancellationToken);
         }
         var withdrawn = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
@@ -148,8 +148,8 @@ public sealed class FitzCriterionApplicabilityWorkItemDirectoryTests
         Assert.Contains(proposerId, second.Excluded);
         Assert.Empty(accepted.Value);
         Assert.Empty(withdrawn.Value);
-        Assert.Equal(5, await directory.LoadRevisionAsync(tenantId));
-        Assert.Equal(withdrawnCheckpoint, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(5, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
+        Assert.Equal(withdrawnCheckpoint, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     static CriterionNotApplicableProposed Proposed(Uuid tenantId, Uuid programId,

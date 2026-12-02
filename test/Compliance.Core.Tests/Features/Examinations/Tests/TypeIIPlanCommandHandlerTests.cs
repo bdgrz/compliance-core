@@ -83,7 +83,7 @@ public sealed class TypeIIPlanCommandHandlerTests
                 fixture.ProgramId, planId, 1, "approve", "All control owners and gaps were reviewed.")),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, planId));
+            fixture.ProgramId, planId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -107,7 +107,7 @@ public sealed class TypeIIPlanCommandHandlerTests
                 fixture.ProgramId, planId, 1, "approve", "Review attempted by its proposer.")),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, planId));
+            fixture.ProgramId, planId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -133,7 +133,7 @@ public sealed class TypeIIPlanCommandHandlerTests
         var result = await fixture.ApproveHandler(RbacPermissions.ManagementExecutiveCiso)
             .HandleAsync(Fixture.Context(fixture.ApproverUserId, request), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, planId));
+            fixture.ProgramId, planId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -162,7 +162,7 @@ public sealed class TypeIIPlanCommandHandlerTests
         var result = await fixture.ApproveHandler().HandleAsync(Fixture.Context(
             fixture.ApproverUserId, request, roleClaim: "ceo"), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, planId));
+            fixture.ProgramId, planId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -191,7 +191,7 @@ public sealed class TypeIIPlanCommandHandlerTests
         // Act
         var retry = await handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, planId));
+            fixture.ProgramId, planId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

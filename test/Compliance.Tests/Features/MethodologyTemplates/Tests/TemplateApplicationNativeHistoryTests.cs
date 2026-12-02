@@ -193,7 +193,7 @@ public sealed class TemplateApplicationNativeHistoryTests
         var version = fixture.Version(1);
         Assert.True((await fixture.ApplyAsync(version)).IsSuccess);
         var before = await fixture.Scenario.Reader.HydrateAsync(new TemplateApplication(fixture.Tenant,
-            fixture.Program, fixture.Application));
+            fixture.Program, fixture.Application), TestContext.Current.CancellationToken);
         var missing = new UnreadableSchema(fixture.Scenario.Content, unavailable);
         fixture.Scenario.Clock.Now = Now.AddDays(1);
         var operations = fixture.Scenario.ApplicationOperations(missing);
@@ -215,7 +215,7 @@ public sealed class TemplateApplicationNativeHistoryTests
             fixture.Scenario.Events, missing)).HandleAsync(MethodologyTemplateScenario.Context(new GetTemplateApplication(
                 fixture.Tenant, fixture.Program, fixture.Application), fixture.User), CancellationToken.None);
         var after = await fixture.Scenario.Reader.HydrateAsync(new TemplateApplication(fixture.Tenant,
-            fixture.Program, fixture.Application));
+            fixture.Program, fixture.Application), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

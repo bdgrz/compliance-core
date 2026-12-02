@@ -130,7 +130,7 @@ public sealed class AttestClientRbacManagementWallTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new DefineTeam(Tenant, teamId, "System team"), RequestActor.System);
+            new DefineTeam(Tenant, teamId, "System team"), RequestActor.System, TestContext.Current.CancellationToken);
         var retained = await ProgramManagementServices.HydrateAsync(provider, new Team(Tenant, teamId));
 
         // Assert
@@ -182,7 +182,7 @@ public sealed class AttestClientRbacManagementWallTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new RevokeAccessGrant(Tenant, Uuid.CreateVersion4()), RequestActor.System);
+            new RevokeAccessGrant(Tenant, Uuid.CreateVersion4()), RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

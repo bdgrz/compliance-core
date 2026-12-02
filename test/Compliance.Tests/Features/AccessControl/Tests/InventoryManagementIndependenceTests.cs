@@ -119,8 +119,8 @@ public sealed class InventoryManagementIndependenceTests
         Assert.NotEqual(firstContext.RequestId, retryContext.RequestId);
 
         // Act
-        var first = await fixture.Bus.DispatchAsync(firstRequest, firstContext);
-        var retry = await fixture.Bus.DispatchAsync(retryRequest, retryContext);
+        var first = await fixture.Bus.DispatchAsync(firstRequest, firstContext, TestContext.Current.CancellationToken);
+        var retry = await fixture.Bus.DispatchAsync(retryRequest, retryContext, TestContext.Current.CancellationToken);
         var events = await fixture.ApplicationEventsAsync(fixture.Tenant);
 
         // Assert
@@ -151,7 +151,7 @@ public sealed class InventoryManagementIndependenceTests
             ApplicationKind: "service", Criticality: "critical");
         Assert.Empty(await fixture.ApplicationEventsAsync(fixture.Tenant));
         Assert.Empty(await fixture.ApplicationEventsAsync(fixture.ForeignTenant));
-        var authorized = await fixture.Bus.SendAsync(request, fixture.Actor);
+        var authorized = await fixture.Bus.SendAsync(request, fixture.Actor, TestContext.Current.CancellationToken);
         Assert.True(authorized.IsSuccess, authorized.Error?.Message);
         var targetBefore = await fixture.ApplicationEventsAsync(fixture.Tenant);
         var foreignBefore = await fixture.ApplicationEventsAsync(fixture.ForeignTenant);
@@ -178,7 +178,7 @@ public sealed class InventoryManagementIndependenceTests
 
         // Act
         var refused = await fixture.Bus.SendAsync(request with { Name = "Refused application" },
-            foreignTenantCaller ? fixture.ForeignActor : fixture.Actor);
+            foreignTenantCaller ? fixture.ForeignActor : fixture.Actor, TestContext.Current.CancellationToken);
         var targetAfter = await fixture.ApplicationEventsAsync(fixture.Tenant);
         var foreignAfter = await fixture.ApplicationEventsAsync(fixture.ForeignTenant);
 
@@ -200,13 +200,13 @@ public sealed class InventoryManagementIndependenceTests
         await using var fixture = new Fixture("client_personnel");
         fixture.Memberships.AllowUserInForeignTenant = true;
         var request = new DeclareApplication(Uuid.CreateVersion4(), fixture.Tenant, "Application", "Purpose");
-        var first = await fixture.Bus.DispatchAsync(request, fixture.Context(false));
+        var first = await fixture.Bus.DispatchAsync(request, fixture.Context(false), TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
         var original = Assert.Single(await fixture.ApplicationEventsAsync(fixture.Tenant));
 
         // Act
-        var otherMember = await fixture.Bus.SendAsync(request, fixture.AdministratorActor);
-        var otherTenant = await fixture.Bus.SendAsync(request with { TenantId = fixture.ForeignTenant }, fixture.Actor);
+        var otherMember = await fixture.Bus.SendAsync(request, fixture.AdministratorActor, TestContext.Current.CancellationToken);
+        var otherTenant = await fixture.Bus.SendAsync(request with { TenantId = fixture.ForeignTenant }, fixture.Actor, TestContext.Current.CancellationToken);
         var originalTenantEvents = await fixture.ApplicationEventsAsync(fixture.Tenant);
         var foreignTenantEvents = await fixture.ApplicationEventsAsync(fixture.ForeignTenant);
 
@@ -235,18 +235,18 @@ public sealed class InventoryManagementIndependenceTests
             Classification: "confidential", SystemOwnerPersonId: fixture.PersonId,
             AccessOwnerPersonId: fixture.PersonId, IsRestricted: true,
             ApplicationKind: "service", Criticality: "critical");
-        var created = await fixture.Bus.DispatchAsync(original, fixture.Context(false));
+        var created = await fixture.Bus.DispatchAsync(original, fixture.Context(false), TestContext.Current.CancellationToken);
         Assert.True(created.IsSuccess, created.Error?.Message);
         fixture.Permissions.RestrictedReadAllowed = false;
-        Assert.Null(await fixture.Applications.GetAsync(fixture.Tenant, targetId));
+        Assert.Null(await fixture.Applications.GetAsync(fixture.Tenant, targetId, TestContext.Current.CancellationToken));
         var before = await fixture.ApplicationEventsAsync(fixture.Tenant);
         var retry = changedContent ? original with { Name = "Different private application" } : original;
 
         // Act
-        var refused = await fixture.Bus.DispatchAsync(retry, fixture.Context(false));
+        var refused = await fixture.Bus.DispatchAsync(retry, fixture.Context(false), TestContext.Current.CancellationToken);
         var after = await fixture.ApplicationEventsAsync(fixture.Tenant);
         fixture.Permissions.RestrictedReadAllowed = true;
-        var allowed = await fixture.Bus.DispatchAsync(original, fixture.Context(false));
+        var allowed = await fixture.Bus.DispatchAsync(original, fixture.Context(false), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(refused.IsSuccess);
@@ -282,8 +282,8 @@ public sealed class InventoryManagementIndependenceTests
         };
 
         // Act
-        var refused = await fixture.Bus.DispatchAsync(request, fixture.Context(false));
-        var current = await fixture.Reader.HydrateAsync(new DeclaredApplication(fixture.Tenant, targetId));
+        var refused = await fixture.Bus.DispatchAsync(request, fixture.Context(false), TestContext.Current.CancellationToken);
+        var current = await fixture.Reader.HydrateAsync(new DeclaredApplication(fixture.Tenant, targetId), TestContext.Current.CancellationToken);
         var after = await fixture.ApplicationEventsAsync(fixture.Tenant);
 
         // Assert
@@ -318,17 +318,17 @@ public sealed class InventoryManagementIndependenceTests
         var context = fixture.Context(mcp);
 
         // Act
-        var declare = await fixture.Bus.DispatchAsync(new DeclareApplication(Uuid.CreateVersion4(), fixture.Tenant, "Attempted", "Purpose"), context);
+        var declare = await fixture.Bus.DispatchAsync(new DeclareApplication(Uuid.CreateVersion4(), fixture.Tenant, "Attempted", "Purpose"), context, TestContext.Current.CancellationToken);
         var revise = await fixture.Bus.DispatchAsync(new ReviseApplication(Uuid.CreateVersion4(), fixture.Tenant, fixture.ApplicationId,
-            1, "Attempted", "Purpose", null), context);
+            1, "Attempted", "Purpose", null), context, TestContext.Current.CancellationToken);
         var record = await fixture.Bus.DispatchAsync(new RecordTechnologyComponent(Uuid.CreateVersion4(), fixture.Tenant, "repository",
-            "Attempted", fixture.PersonId), context);
+            "Attempted", fixture.PersonId), context, TestContext.Current.CancellationToken);
         var component = await fixture.Bus.DispatchAsync(new ReviseTechnologyComponent(Uuid.CreateVersion4(), fixture.Tenant,
-            fixture.ComponentId, 1, "Attempted", fixture.PersonId, "active"), context);
+            fixture.ComponentId, 1, "Attempted", fixture.PersonId, "active"), context, TestContext.Current.CancellationToken);
         var stage = await fixture.Bus.DispatchAsync(new StageApplicationImport(fixture.Tenant, Uuid.CreateVersion4(),
-            "manual", "applications", "partial", [new("row", "Attempted", "Purpose", null)]), context);
-        var application = await fixture.Reader.HydrateAsync(new DeclaredApplication(fixture.Tenant, fixture.ApplicationId));
-        var technology = await fixture.Reader.HydrateAsync(new TechnologyComponent(fixture.Tenant, fixture.ComponentId));
+            "manual", "applications", "partial", [new("row", "Attempted", "Purpose", null)]), context, TestContext.Current.CancellationToken);
+        var application = await fixture.Reader.HydrateAsync(new DeclaredApplication(fixture.Tenant, fixture.ApplicationId), TestContext.Current.CancellationToken);
+        var technology = await fixture.Reader.HydrateAsync(new TechnologyComponent(fixture.Tenant, fixture.ComponentId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, declare.Error?.Kind);
@@ -357,10 +357,10 @@ public sealed class InventoryManagementIndependenceTests
 
         // Act
         var application = await fixture.Bus.SendAsync(new ReviseApplication(Uuid.CreateVersion4(), fixture.Tenant, fixture.ApplicationId,
-            1, "Allowed revision", "Purpose", null), fixture.Actor);
+            1, "Allowed revision", "Purpose", null), fixture.Actor, TestContext.Current.CancellationToken);
         var component = await fixture.Bus.SendAsync(new ReviseTechnologyComponent(Uuid.CreateVersion4(), fixture.Tenant,
-            fixture.ComponentId, 1, "Allowed revision", fixture.PersonId, "active"), fixture.Actor);
-        var retained = await fixture.Reader.HydrateAsync(new TechnologyComponent(fixture.Tenant, fixture.ComponentId));
+            fixture.ComponentId, 1, "Allowed revision", fixture.PersonId, "active"), fixture.Actor, TestContext.Current.CancellationToken);
+        var retained = await fixture.Reader.HydrateAsync(new TechnologyComponent(fixture.Tenant, fixture.ComponentId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(application.IsSuccess, application.Error?.Message);
@@ -380,8 +380,8 @@ public sealed class InventoryManagementIndependenceTests
         var context = fixture.Context(true);
 
         // Act
-        var application = await fixture.Bus.DispatchAsync(new GetApplication(fixture.Tenant, fixture.ApplicationId), context);
-        var component = await fixture.Bus.DispatchAsync(new GetTechnologyComponent(fixture.Tenant, fixture.ComponentId), context);
+        var application = await fixture.Bus.DispatchAsync(new GetApplication(fixture.Tenant, fixture.ApplicationId), context, TestContext.Current.CancellationToken);
+        var component = await fixture.Bus.DispatchAsync(new GetTechnologyComponent(fixture.Tenant, fixture.ComponentId), context, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(application.IsSuccess, application.Error?.Message);
@@ -398,9 +398,9 @@ public sealed class InventoryManagementIndependenceTests
         fixture.Permissions.Allowed = false;
 
         // Act
-        var application = await fixture.Bus.SendAsync(new DeclareApplication(Uuid.CreateVersion4(), fixture.Tenant, "Attempted", "Purpose"), fixture.Actor);
+        var application = await fixture.Bus.SendAsync(new DeclareApplication(Uuid.CreateVersion4(), fixture.Tenant, "Attempted", "Purpose"), fixture.Actor, TestContext.Current.CancellationToken);
         var component = await fixture.Bus.SendAsync(new RecordTechnologyComponent(Uuid.CreateVersion4(), fixture.Tenant,
-            "repository", "Attempted", Uuid.CreateVersion4()), fixture.Actor);
+            "repository", "Attempted", Uuid.CreateVersion4()), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, application.Error?.Kind);
@@ -476,7 +476,7 @@ public sealed class InventoryManagementIndependenceTests
 
         public async Task RestrictApplicationAsync(Uuid applicationId, DeclareApplication request)
         {
-            var application = await Reader.HydrateAsync(new DeclaredApplication(Tenant, applicationId));
+            var application = await Reader.HydrateAsync(new DeclaredApplication(Tenant, applicationId), TestContext.Current.CancellationToken);
             Assert.Null(application.Revise(application.Revision, request.Name, request.Purpose,
                 request.OwnerReference, RbacIds.Member(Tenant, User), "Original manager", DateTimeOffset.UtcNow,
                 request.Classification, request.SystemOwnerPersonId, request.AccessOwnerPersonId, true));
@@ -487,10 +487,10 @@ public sealed class InventoryManagementIndependenceTests
         {
             await SeedPersonAsync();
             var admin = PersonalActor(_administrator);
-            var application = await Bus.SendAsync(new DeclareApplication(Uuid.CreateVersion4(), Tenant, "Original application", "Purpose"), admin);
+            var application = await Bus.SendAsync(new DeclareApplication(Uuid.CreateVersion4(), Tenant, "Original application", "Purpose"), admin, TestContext.Current.CancellationToken);
             Assert.True(application.IsSuccess, application.Error?.Message);
             ApplicationId = application.Value!.ApplicationId;
-            var component = await Bus.SendAsync(new RecordTechnologyComponent(Uuid.CreateVersion4(), Tenant, "repository", "Original component", PersonId), admin);
+            var component = await Bus.SendAsync(new RecordTechnologyComponent(Uuid.CreateVersion4(), Tenant, "repository", "Original component", PersonId), admin, TestContext.Current.CancellationToken);
             Assert.True(component.IsSuccess, component.Error?.Message);
             ComponentId = component.Value!.ComponentId;
         }
@@ -519,7 +519,7 @@ public sealed class InventoryManagementIndependenceTests
         {
             await AttestAssignmentHistoryFixture.SeedAsync(_provider, tenant, User, closed, practice);
             var retained = await Reader.HydrateAsync(new PracticeIndependenceCommitment(tenant,
-                PracticeSubjectKind.CanonicalUser, User));
+                PracticeSubjectKind.CanonicalUser, User), TestContext.Current.CancellationToken);
             var history = await PracticeCommitmentHistory.ReadAsync(_scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), retained);
             Assert.Equal(User, Assert.Single(history.Assignments()).UserId);
         }

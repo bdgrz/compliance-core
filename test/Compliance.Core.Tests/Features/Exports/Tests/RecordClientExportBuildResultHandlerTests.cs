@@ -96,7 +96,7 @@ public sealed class RecordClientExportBuildResultHandlerTests
         var retry = await fixture.DispatchAsync(request,
             RequestActor.CreateSystem(Worker, "bdgrz.system"), trigger);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
         var buildEvent = await fixture.FindLatestBuiltAsync();
 
         // Assert
@@ -141,7 +141,7 @@ public sealed class RecordClientExportBuildResultHandlerTests
         var mismatchedSnapshot = await fixture.DispatchAsync(wrongSnapshot,
             RequestActor.CreateSystem(Worker, "bdgrz.system"), trigger);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, nonWorker.Error?.Kind);
@@ -172,7 +172,7 @@ public sealed class RecordClientExportBuildResultHandlerTests
         var staleAttempt = await fixture.DispatchAsync(fixture.Command(firstTrigger, 2, "built"),
             RequestActor.CreateSystem(Worker, "bdgrz.system"), firstTrigger);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retryResult.IsSuccess, retryResult.Error?.Message);

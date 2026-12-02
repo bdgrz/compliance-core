@@ -37,14 +37,14 @@ public sealed class CassieAccessControlPagingTests
     public async Task ShouldReturnEachMatchingRowOnceGivenNativeKeysetPages(string kind, bool descending, bool search)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         await using var scenario = Create(database.Database, tenant, kind, descending, search ? "a" : null);
         await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(
-                         new CheckpointIdentity(scenario.Component, EventStreamPattern.ForPattern(tenant.ToString())), ProjectionCheckpoint.Start)))
+                         new CheckpointIdentity(scenario.Component, EventStreamPattern.ForPattern(tenant.ToString())), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await scenario.Seed();
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var found = new List<string>();
         var cursors = new HashSet<string>(StringComparer.Ordinal);

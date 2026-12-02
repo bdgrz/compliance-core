@@ -85,14 +85,14 @@ public sealed class ApplicationImportReadTests
                 fixture.Tenant, batchId, row.RowId, 1, "create_new", null, null, "Reviewed"))).IsSuccess,
             _ => await AcceptAfterCorrelationAsync(fixture, batchId, row.RowId),
         };
-        var revision = (await fixture.Reader.HydrateAsync(new ApplicationImportBatch(fixture.Tenant, batchId))).Revision;
+        var revision = (await fixture.Reader.HydrateAsync(new ApplicationImportBatch(fixture.Tenant, batchId), TestContext.Current.CancellationToken)).Revision;
 
         // Act
         var lagging = await fixture.Bus.SendAsync(new GetApplicationImport(fixture.Tenant, batchId, revision),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         await fixture.CatchUpImportDirectoryAsync();
         var recovered = await fixture.Bus.SendAsync(new GetApplicationImport(fixture.Tenant, batchId, revision),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result);
@@ -116,7 +116,7 @@ public sealed class ApplicationImportReadTests
 
         // Act
         var preview = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, batchId,
-            MinimumRevision: 2), fixture.Actor);
+            MinimumRevision: 2), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(preview.IsSuccess, preview.Error?.Message);
@@ -142,8 +142,8 @@ public sealed class ApplicationImportReadTests
         await fixture.CatchUpImportDirectoryAsync();
 
         // Act
-        var unchanged = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, same), fixture.Actor);
-        var differs = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, changed), fixture.Actor);
+        var unchanged = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, same), fixture.Actor, TestContext.Current.CancellationToken);
+        var differs = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, changed), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         var sameRow = Assert.Single(unchanged.Value!.Items);
@@ -166,11 +166,11 @@ public sealed class ApplicationImportReadTests
         await fixture.CatchUpImportDirectoryAsync();
 
         // Act
-        var preview = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, batchId), fixture.Actor);
+        var preview = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, batchId), fixture.Actor, TestContext.Current.CancellationToken);
         var report = await fixture.Bus.SendAsync(new GetApplicationImportRejectedReport(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         var missing = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains("batch_canceled", Assert.Single(preview.Value!.Items).AcceptanceBlockers);
@@ -190,11 +190,11 @@ public sealed class ApplicationImportReadTests
 
         // Act
         var accepting = await fixture.Bus.SendAsync(new GetApplicationImportProgress(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         var run = await ApplicationImportProcessSupport.RunAsync(fixture.Provider,
             fixture.Provider.CreateScope().ServiceProvider, fixture.Tenant, batchId);
         var committed = await fixture.Bus.SendAsync(new GetApplicationImportProgress(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepting.IsSuccess, accepting.Error?.Message);
@@ -221,7 +221,7 @@ public sealed class ApplicationImportReadTests
 
         // Act
         var report = await fixture.Bus.SendAsync(new GetApplicationImportRejectedReport(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert: the invalid row lists its findings and the uncorrelated row still needs a decision.
         Assert.Equal("preview_ready", report.Value!.State);
@@ -240,12 +240,12 @@ public sealed class ApplicationImportReadTests
 
         // Act
         var wrongTenant = await fixture.Bus.SendAsync(new GetApplicationImportProgress(Uuid.CreateVersion4(), batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         var ahead = await fixture.Bus.SendAsync(new GetApplicationImportProgress(fixture.Tenant, batchId, 99),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         var unknown = await fixture.Bus.SendAsync(new GetApplicationImportRejectedReport(fixture.Tenant,
-            Uuid.CreateVersion4()), fixture.Actor);
-        var invalid = await fixture.Bus.SendAsync(new GetApplicationImport(fixture.Tenant, batchId, 0), fixture.Actor);
+            Uuid.CreateVersion4()), fixture.Actor, TestContext.Current.CancellationToken);
+        var invalid = await fixture.Bus.SendAsync(new GetApplicationImport(fixture.Tenant, batchId, 0), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(wrongTenant.IsSuccess);
@@ -261,22 +261,22 @@ public sealed class ApplicationImportReadTests
         // Arrange
         await using var fixture = new ApplicationImportCompositionTests.Fixture();
         var (batchId, _, _) = await fixture.SeedAsync();
-        var batch = await fixture.Reader.HydrateAsync(new ApplicationImportBatch(fixture.Tenant, batchId));
+        var batch = await fixture.Reader.HydrateAsync(new ApplicationImportBatch(fixture.Tenant, batchId), TestContext.Current.CancellationToken);
         var source = await fixture.Reader.HydrateAsync(new ApplicationImportSource(fixture.Tenant, "manual",
-            "applications"));
+            "applications"), TestContext.Current.CancellationToken);
         var preview = await fixture.Bus.SendAsync(new PreviewApplicationImportOmissionProposal(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
 
         // Act
         var frozen = await fixture.SendPersonalAsync(new FreezeApplicationImportOmissionProposal(Uuid.CreateVersion4(),
             fixture.Tenant, batchId, 1, source.CommittedStreamPosition, batch.ContentDigest!, "Reviewed omission"));
         var read = await fixture.Bus.SendAsync(new GetApplicationImportOmissionProposal(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         var row = (await fixture.RowsOfAsync(batchId)).Single();
         Assert.True((await fixture.SendPersonalAsync(new CorrelateApplicationImportRow(Uuid.CreateVersion4(),
             fixture.Tenant, batchId, row.RowId, 2, "create_new", null, null, "Reviewed"))).IsSuccess);
         var hidden = await fixture.Bus.SendAsync(new GetApplicationImportOmissionProposal(fixture.Tenant, batchId),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["omitted"], preview.Value!.MissingRows.Select(missing => missing.SourceRecordId));

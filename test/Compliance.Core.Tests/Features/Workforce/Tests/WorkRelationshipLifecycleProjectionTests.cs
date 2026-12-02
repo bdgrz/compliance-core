@@ -22,7 +22,7 @@ public sealed class WorkRelationshipLifecycleProjectionTests
     public async Task ShouldProjectNamedLifecycleGivenRecordedRelationship()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var recorded = Recorded();
         await ApplyAsync(directory, recorded.TenantId, recorded);
@@ -38,8 +38,8 @@ public sealed class WorkRelationshipLifecycleProjectionTests
                 Start.AddMonths(2), Author, Now),
             new WorkRelationshipEnded(recorded.TenantId, recorded.RelationshipId, "E-100", 5,
                 Start.AddMonths(3), "Contract completed", Author, Now));
-        var view = await directory.GetAsync(recorded.TenantId, recorded.RelationshipId);
-        var otherTenant = await directory.GetAsync(Uuid.CreateVersion4(), recorded.RelationshipId);
+        var view = await directory.GetAsync(recorded.TenantId, recorded.RelationshipId, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.GetAsync(Uuid.CreateVersion4(), recorded.RelationshipId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -64,7 +64,7 @@ public sealed class WorkRelationshipLifecycleProjectionTests
     public async Task ShouldRefuseNamedFactGivenMissingPredecessor(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var recorded = Recorded();
         await ApplyAsync(directory, recorded.TenantId, recorded);
@@ -82,7 +82,7 @@ public sealed class WorkRelationshipLifecycleProjectionTests
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
-        Assert.Equal(1, (await directory.GetAsync(recorded.TenantId, recorded.RelationshipId))!.Revision);
+        Assert.Equal(1, (await directory.GetAsync(recorded.TenantId, recorded.RelationshipId, TestContext.Current.CancellationToken))!.Revision);
     }
 
     static WorkRelationshipRecorded Recorded()

@@ -79,12 +79,12 @@ public sealed class PolicyNativeDirectoryReadTests
         var reads = new PolicyReader(source.Reader, source.Events, bad);
         var queried = new FitzPolicyDirectory(kv, reads);
         var handler = new ListPoliciesHandler(queried, new PolicyDirectoryReadConsistency(queried, source.Events), source.Clock);
-        var before = await source.Reader.HydrateAsync(new Policy(tenant, second));
+        var before = await source.Reader.HydrateAsync(new Policy(tenant, second), TestContext.Current.CancellationToken);
 
         // Act
         var result = await handler.HandleAsync(new Cntryl.Portia.RequestContext<ListPolicies>(new ListPolicies(tenant, program, 50)),
             CancellationToken.None);
-        var after = await source.Reader.HydrateAsync(new Policy(tenant, second));
+        var after = await source.Reader.HydrateAsync(new Policy(tenant, second), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -92,7 +92,7 @@ public sealed class PolicyNativeDirectoryReadTests
         Assert.Equal(unavailable, result.Error!.IsTransient);
         Assert.Equal(1, bad.RejectedReads);
         Assert.Equal(before.CommittedStreamPosition, after.CommittedStreamPosition);
-        Assert.True((await source.Policies.ReadAsync(tenant, program, first)).IsVisible);
+        Assert.True((await source.Policies.ReadAsync(tenant, program, first, TestContext.Current.CancellationToken)).IsVisible);
     }
 
     [Fact]
@@ -110,11 +110,11 @@ public sealed class PolicyNativeDirectoryReadTests
         await ProjectAsync(directory, source, tenant);
 
         // Act
-        var first = await directory.ListProgramAsync(tenant, program, 1, null);
-        var second = await directory.ListProgramAsync(tenant, program, 1, first.NextCursor);
-        var foreign = await directory.ListProgramAsync(Uuid.CreateVersion4(), program, 50, null);
+        var first = await directory.ListProgramAsync(tenant, program, 1, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListProgramAsync(tenant, program, 1, first.NextCursor, TestContext.Current.CancellationToken);
+        var foreign = await directory.ListProgramAsync(Uuid.CreateVersion4(), program, 50, null, TestContext.Current.CancellationToken);
         var invalid = await Assert.ThrowsAsync<KvDirectoryQueryException>(() =>
-            directory.ListProgramAsync(tenant, otherProgram, 1, first.NextCursor).AsTask());
+            directory.ListProgramAsync(tenant, otherProgram, 1, first.NextCursor, TestContext.Current.CancellationToken).AsTask());
 
         // Assert
         Assert.Single(first.Items);

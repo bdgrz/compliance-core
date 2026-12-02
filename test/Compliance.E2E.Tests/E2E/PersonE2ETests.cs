@@ -83,15 +83,15 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
             work_email = "not-an-email",
         });
         var current = await WaitForRevisionAsync(owner, personPath, 2);
-        using var listed = await owner.GetAsync($"{path}?limit=1");
-        using var invalidLimit = await owner.GetAsync($"{path}?limit=201");
-        using var invalidCursor = await owner.GetAsync($"{path}?cursor=invalid");
-        using var outsiderRead = await outsider.GetAsync(personPath);
-        using var outsiderList = await outsider.GetAsync(path);
+        using var listed = await owner.GetAsync($"{path}?limit=1", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.GetAsync($"{path}?limit=201", Xunit.TestContext.Current.CancellationToken);
+        using var invalidCursor = await owner.GetAsync($"{path}?cursor=invalid", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRead = await outsider.GetAsync(personPath, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
         using var outsiderWrite = await outsider.PutAsJsonAsync($"{path}/{Guid.NewGuid():D}",
-            new { display_name = "Intruder" });
+            new { display_name = "Intruder" }, Xunit.TestContext.Current.CancellationToken);
         using var otherTenantRead = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/people/{personId}");
+            $"/api/v1/tenants/{otherTenantId}/people/{personId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("Ada Lovelace", original.GetProperty("display_name").GetString());
@@ -118,19 +118,19 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.NotFound, outsiderWrite.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, otherTenantRead.StatusCode);
         await using (var mcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.workforce.person.record", new Dictionary<string, object?>
             {
                 ["person_id"] = Guid.NewGuid(),
                 ["tenant_id"] = tenantId,
                 ["display_name"] = "Grace Hopper",
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.workforce.person.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["person_id"] = personId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.workforce.person.revise", new Dictionary<string, object?>
             {
                 ["command_id"] = Guid.NewGuid(),
@@ -138,23 +138,23 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
                 ["person_id"] = personId,
                 ["expected_revision"] = 2,
                 ["display_name"] = "Augusta Ada King",
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
         var third = await WaitForRevisionAsync(owner, personPath, 3);
         Assert.Equal("Augusta Ada King", third.GetProperty("display_name").GetString());
         Assert.Equal(JsonValueKind.Null, third.GetProperty("work_email").ValueKind);
         await using (var mcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.workforce.person.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["person_id"] = personId,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.workforce.person.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
     }
 
@@ -164,7 +164,7 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-person-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var priorMode = TestHostMode.Current;
         HttpClient client;
@@ -191,20 +191,20 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
         var first = await WaitForRevisionAsync(owner, $"{path}/{firstId}", 1);
         Assert.Equal("ada.personal@example.com", first.GetProperty("personal_contact")
             .GetProperty("personal_email").GetString());
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var created = await owner.PutAsJsonAsync($"{path}/{Guid.NewGuid():D}",
-            new { display_name = "Grace Hopper" });
+            new { display_name = "Grace Hopper" }, Xunit.TestContext.Current.CancellationToken);
         var personId = (await ReadAsync(created)).GetProperty("person_id").GetString();
-        using var laggedGet = await owner.GetAsync($"{path}/{personId}");
-        using var laggedList = await owner.GetAsync(path);
+        using var laggedGet = await owner.GetAsync($"{path}/{personId}", Xunit.TestContext.Current.CancellationToken);
+        using var laggedList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var projected = await WaitForRevisionAsync(owner, $"{path}/{personId}", 1);
-            using var listed = await owner.GetAsync(path);
+            using var listed = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
 
             // Assert
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -218,7 +218,7 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

@@ -38,9 +38,9 @@ public sealed class ServiceIdentityReviewMembershipTests
     {
         // Arrange
         await using var fixture = await Fixture.CreateAsync(ownerKind, state);
-        var before = await fixture.Reader.HydrateAsync(new ServiceIdentity(fixture.Tenant, fixture.IdentityId));
-        var memberBefore = await fixture.Reader.HydrateAsync(new Member(fixture.Tenant, fixture.User));
-        var projected = await fixture.Memberships.GetAsync(fixture.Tenant.ToString(), fixture.User);
+        var before = await fixture.Reader.HydrateAsync(new ServiceIdentity(fixture.Tenant, fixture.IdentityId), TestContext.Current.CancellationToken);
+        var memberBefore = await fixture.Reader.HydrateAsync(new Member(fixture.Tenant, fixture.User), TestContext.Current.CancellationToken);
+        var projected = await fixture.Memberships.GetAsync(fixture.Tenant.ToString(), fixture.User, TestContext.Current.CancellationToken);
         Assert.NotNull(projected);
         Assert.False(projected.IsSuspended);
         Assert.False(projected.IsDeprovisioned);
@@ -58,11 +58,11 @@ public sealed class ServiceIdentityReviewMembershipTests
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, Assert.IsType<RequestError>(result.Error).Kind);
-        var after = await fixture.Reader.HydrateAsync(new ServiceIdentity(fixture.Tenant, fixture.IdentityId));
+        var after = await fixture.Reader.HydrateAsync(new ServiceIdentity(fixture.Tenant, fixture.IdentityId), TestContext.Current.CancellationToken);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(before.Revision, after.Revision);
         Assert.DoesNotContain(await fixture.FactsAsync(after.Stream), fact => fact is ServiceIdentityReviewed);
-        var memberAfter = await fixture.Reader.HydrateAsync(new Member(fixture.Tenant, fixture.User));
+        var memberAfter = await fixture.Reader.HydrateAsync(new Member(fixture.Tenant, fixture.User), TestContext.Current.CancellationToken);
         Assert.Equal(memberBefore.Version, memberAfter.Version);
     }
 
@@ -84,7 +84,7 @@ public sealed class ServiceIdentityReviewMembershipTests
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        var identity = await fixture.Reader.HydrateAsync(new ServiceIdentity(fixture.Tenant, fixture.IdentityId));
+        var identity = await fixture.Reader.HydrateAsync(new ServiceIdentity(fixture.Tenant, fixture.IdentityId), TestContext.Current.CancellationToken);
         Assert.Equal(2, identity.Revision);
         var review = Assert.IsType<ServiceIdentityReviewed>((await fixture.FactsAsync(identity.Stream))[^1]);
         Assert.Equal(RbacIds.Member(fixture.Tenant, fixture.User).ToString(), review.Reviewer.Id);

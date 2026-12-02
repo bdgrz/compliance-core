@@ -88,7 +88,7 @@ public sealed class WorkAssignmentSourceReplayTests
 
         // Act
         var replay = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request,
-            ProgramManagementServices.Actor(fixture.LeadUserId));
+            ProgramManagementServices.Actor(fixture.LeadUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

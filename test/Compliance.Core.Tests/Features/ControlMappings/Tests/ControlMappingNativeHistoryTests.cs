@@ -109,7 +109,7 @@ public sealed class ControlMappingNativeHistoryTests
             _ => throw new InvalidOperationException(),
         };
         DomainEventSeed.Attach(repeated, seeded.Owner.Id, 3);
-        await fixture.Events.AppendAsync(seeded.Owner.Stream, 2, [repeated]);
+        await fixture.Events.AppendAsync(seeded.Owner.Stream, 2, [repeated], TestContext.Current.CancellationToken);
         var entered = false;
 
         // Act
@@ -120,18 +120,18 @@ public sealed class ControlMappingNativeHistoryTests
                 var owner = (CriterionApplicability)MappingLineContent.Owner(repeated);
                 if (execute)
                     await fixture.Executor.ExecuteAsync(owner, _ =>
-                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
                 else
-                    await fixture.Reader.HydrateAsync(owner);
+                    await fixture.Reader.HydrateAsync(owner, TestContext.Current.CancellationToken);
             }
             else
             {
                 var owner = (ControlCriterionMapping)MappingLineContent.Owner(repeated);
                 if (execute)
                     await fixture.Executor.ExecuteAsync(owner, _ =>
-                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
                 else
-                    await fixture.Reader.HydrateAsync(owner);
+                    await fixture.Reader.HydrateAsync(owner, TestContext.Current.CancellationToken);
             }
         });
 
@@ -150,7 +150,7 @@ public sealed class ControlMappingNativeHistoryTests
         await using var fixture = new NativeFixture();
         var seeded = await fixture.SeedAsync(applicability, "accept");
         var review = (IMappingLineFact)seeded.Facts[1];
-        var body = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, review.Content);
+        var body = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, review.Content, TestContext.Current.CancellationToken);
         var decoded = await MappingLineContent.ReadAsync(fixture.Content, seeded.Facts[1], CancellationToken.None);
         object wrong = decoded.Change switch
         {
@@ -159,7 +159,7 @@ public sealed class ControlMappingNativeHistoryTests
             _ => throw new InvalidOperationException(),
         };
         var altered = body with { Change = JsonSerializer.SerializeToElement(wrong, wrong.GetType(), ComplianceCoreJsonMetadata.Default) };
-        var reference = await NativeContent.WriteAsync(fixture.Content, fixture.Tenant, MappingLineContent.Schema, altered);
+        var reference = await NativeContent.WriteAsync(fixture.Content, fixture.Tenant, MappingLineContent.Schema, altered, TestContext.Current.CancellationToken);
         DomainEvent malformed = seeded.Facts[1] switch
         {
             ControlCriterionMappingReviewed mapping => mapping with { Content = reference },
@@ -177,15 +177,15 @@ public sealed class ControlMappingNativeHistoryTests
         Exception? failure;
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await apply(seeded.Facts[0], CancellationToken.None);
             failure = await Record.ExceptionAsync(async () => await apply(malformed, CancellationToken.None));
         }
-        var checkpoint = applicability ? await applicabilityDirectory.LoadCheckpointAsync(fixture.Tenant)
-            : await mappingDirectory.LoadCheckpointAsync(fixture.Tenant);
-        var rows = applicability ? (await applicabilityDirectory.ListProgramAsync(fixture.Tenant, fixture.Program, 10, null)).Items.Count
-            : (await mappingDirectory.ListProgramAsync(fixture.Tenant, fixture.Program, 10, null)).Items.Count;
+        var checkpoint = applicability ? await applicabilityDirectory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken)
+            : await mappingDirectory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken);
+        var rows = applicability ? (await applicabilityDirectory.ListProgramAsync(fixture.Tenant, fixture.Program, 10, null, TestContext.Current.CancellationToken)).Items.Count
+            : (await mappingDirectory.ListProgramAsync(fixture.Tenant, fixture.Program, 10, null, TestContext.Current.CancellationToken)).Items.Count;
 
         // Assert
         Assert.NotEqual(review.Content, reference);
@@ -203,9 +203,9 @@ public sealed class ControlMappingNativeHistoryTests
         await using var fixture = new NativeFixture();
         var seeded = await fixture.SeedAsync(applicability, "accept");
         var original = (IMappingLineFact)seeded.Facts[1];
-        var body = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, original.Content);
+        var body = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, original.Content, TestContext.Current.CancellationToken);
         var reference = await NativeContent.WriteAsync(fixture.Content, fixture.Tenant, MappingLineContent.Schema,
-            body with { Current = MappingLineContent.Json(new UnitResult()) });
+            body with { Current = MappingLineContent.Json(new UnitResult()) }, TestContext.Current.CancellationToken);
         var modified = seeded.Facts.Select(fact => fact switch
         {
             ControlCriterionMappingReviewed value => value with { Content = reference },
@@ -216,15 +216,15 @@ public sealed class ControlMappingNativeHistoryTests
             if (!ReferenceEquals(modified[index], seeded.Facts[index]))
                 modified[index].AttachMetadata(seeded.Facts[index].Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(seeded.Owner.Stream, 0, modified);
+        await events.AppendAsync(seeded.Owner.Stream, 0, modified, TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
         {
             if (applicability)
-                await new ApplicabilityReader(fixture.Reader, events, fixture.Content).ReadProgramAsync(fixture.Tenant, fixture.Program);
+                await new ApplicabilityReader(fixture.Reader, events, fixture.Content).ReadProgramAsync(fixture.Tenant, fixture.Program, TestContext.Current.CancellationToken);
             else
-                await new ControlMappingReader(fixture.Reader, events, fixture.Content).ReadProgramAsync(fixture.Tenant, fixture.Program);
+                await new ControlMappingReader(fixture.Reader, events, fixture.Content).ReadProgramAsync(fixture.Tenant, fixture.Program, TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -334,9 +334,9 @@ public sealed class ControlMappingNativeHistoryTests
                 second, "reject", "Coverage required.", reviewer, ActorReference.ForMember(reviewer, "Reviewer"), NativeFacts.Now, null).IsSuccess);
             await MappingNativeSeeds.AppendAsync(fixture.Reader, writer, fixture.Content, rules);
             var reader = new ApplicabilityReader(fixture.Reader, fixture.Events, fixture.Content);
-            var owner = await reader.ReadLineAsync(fixture.Tenant, fixture.Program, fixture.Edition, "CC6.1");
-            var history = await reader.ComposeAsync(owner);
-            var current = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, owner.CurrentContent!);
+            var owner = await reader.ReadLineAsync(fixture.Tenant, fixture.Program, fixture.Edition, "CC6.1", TestContext.Current.CancellationToken);
+            var history = await reader.ComposeAsync(owner, TestContext.Current.CancellationToken);
+            var current = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, owner.CurrentContent!, TestContext.Current.CancellationToken);
             var authority = current.Current.Deserialize(ComplianceCoreJsonContext.Default.CriterionApplicabilityView)!;
 
             // Assert
@@ -365,9 +365,9 @@ public sealed class ControlMappingNativeHistoryTests
                 second, "reject", "Coverage required.", reviewer, "Reviewer", NativeFacts.Now, null).IsSuccess);
             await MappingNativeSeeds.AppendAsync(fixture.Reader, writer, fixture.Content, rules);
             var reader = new ControlMappingReader(fixture.Reader, fixture.Events, fixture.Content);
-            var owner = await reader.ReadLineAsync(fixture.Tenant, fixture.Program, fixture.Control, fixture.Edition, "CC6.1");
-            var history = await reader.ComposeAsync(owner);
-            var current = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, owner.CurrentContent!);
+            var owner = await reader.ReadLineAsync(fixture.Tenant, fixture.Program, fixture.Control, fixture.Edition, "CC6.1", TestContext.Current.CancellationToken);
+            var history = await reader.ComposeAsync(owner, TestContext.Current.CancellationToken);
+            var current = await NativeContent.ReadAsync<MappingLineMutation>(fixture.Content, fixture.Tenant, owner.CurrentContent!, TestContext.Current.CancellationToken);
             var authority = current.Current.Deserialize(ComplianceCoreJsonContext.Default.ControlCriterionMappingView)!;
 
             // Assert
@@ -432,7 +432,7 @@ public sealed class ControlMappingNativeHistoryTests
             _ => throw new InvalidOperationException(),
         };
         DomainEventSeed.Attach(repeated, first!.Metadata.AggregateId, 3);
-        await scope.ServiceProvider.GetRequiredService<IEventStore>().AppendAsync(stream!, 2, [repeated]);
+        await scope.ServiceProvider.GetRequiredService<IEventStore>().AppendAsync(stream!, 2, [repeated], TestContext.Current.CancellationToken);
 
         // Act
         RequestError? error;
@@ -472,9 +472,9 @@ public sealed class ControlMappingNativeHistoryTests
         var failure = await Record.ExceptionAsync(async () =>
         {
             if (applicability)
-                await reader.HydrateAsync((CriterionApplicability)MappingLineContent.Owner(first));
+                await reader.HydrateAsync((CriterionApplicability)MappingLineContent.Owner(first), TestContext.Current.CancellationToken);
             else
-                await reader.HydrateAsync((ControlCriterionMapping)MappingLineContent.Owner(first));
+                await reader.HydrateAsync((ControlCriterionMapping)MappingLineContent.Owner(first), TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -498,9 +498,9 @@ public sealed class ControlMappingNativeHistoryTests
         var failure = await Record.ExceptionAsync(async () =>
         {
             if (applicability)
-                await reader.HydrateAsync((CriterionApplicability)MappingLineContent.Owner(seeded.Facts[0]));
+                await reader.HydrateAsync((CriterionApplicability)MappingLineContent.Owner(seeded.Facts[0]), TestContext.Current.CancellationToken);
             else
-                await reader.HydrateAsync((ControlCriterionMapping)MappingLineContent.Owner(seeded.Facts[0]));
+                await reader.HydrateAsync((ControlCriterionMapping)MappingLineContent.Owner(seeded.Facts[0]), TestContext.Current.CancellationToken);
         });
 
         // Assert

@@ -128,7 +128,7 @@ public sealed class ControlOccurrenceFanOutTests
         await fixture.Host.ReactFanOutAsync(fixture.StreamOf(period));
         await fixture.Host.ReactFanOutAsync(fixture.StreamOf(period));
         var record = await fixture.Host.Records.ReadAsync(await fixture.Host.FanOutKeyOf(fixture.TenantId,
-            selected.Operation.RootOperationId));
+            selected.Operation.RootOperationId), TestContext.Current.CancellationToken);
         var opened = await OpenedAsync(fixture, selected);
 
         // Assert
@@ -153,7 +153,7 @@ public sealed class ControlOccurrenceFanOutTests
         var crashed = await Record.ExceptionAsync(() => fixture.Host.RunFanOutAsync(fixture.TenantId,
             fixture.ProgramId, period, selected));
         var partial = await OpenedAsync(fixture, selected);
-        var interrupted = await fixture.Host.Records.ReadAsync(record.Key);
+        var interrupted = await fixture.Host.Records.ReadAsync(record.Key, TestContext.Current.CancellationToken);
         crash.Disarm();
         var resumed = await fixture.Host.RunFanOutAsync(fixture.TenantId, fixture.ProgramId, period, selected);
         var opened = await OpenedAsync(fixture, selected);
@@ -205,10 +205,10 @@ public sealed class ControlOccurrenceFanOutTests
         var record = await fixture.Host.StartFanOutAsync(fixture.TenantId, fixture.ProgramId, period, selected);
         var command = await fixture.Host.FanOutStepAsync(record, record.Targets[0]);
         var frozen = await fixture.Host.Content.ReadJsonAsync<ControlOccurrenceCreationIntent>(
-            fixture.TenantId.ToString(), command.Intent);
+            fixture.TenantId.ToString(), command.Intent, TestContext.Current.CancellationToken);
         var changed = frozen with { Owner = new OperatingHolder("member", Uuid.CreateVersion4()) };
         var changedRef = await fixture.Host.Content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
-            ControlOccurrenceCreationIntent.Schema, changed);
+            ControlOccurrenceCreationIntent.Schema, changed, TestContext.Current.CancellationToken);
 
         // Act
         var forged = await fixture.Host.SendAsync(command with { Intent = changedRef });
@@ -262,14 +262,14 @@ public sealed class ControlOccurrenceFanOutTests
                 fixture.ControlId, Uuid.CreateVersion4(), new ControlCalendarWindow(fixture.FirstStart, fixture.FirstEnd),
                 Uuid.CreateVersion4(), new NativeFactReference(new EventStreamAddress(realm, "a", "b"),
                     Uuid.CreateVersion4(), 1), new OperatingHolder("member", fixture.OwnerMemberId), null,
-                fixture.ReviewerMemberId, "recurring_schedule", DateTimeOffset.UtcNow));
+                fixture.ReviewerMemberId, "recurring_schedule", DateTimeOffset.UtcNow), TestContext.Current.CancellationToken);
         var selections = Enumerable.Range(0, 5000).Select(_ => new ControlOccurrenceSelection(Uuid.CreateVersion4(),
             Uuid.CreateVersion4(), intent)).ToArray();
 
         // Act
         var reference = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(),
-            ControlOccurrenceSelectionManifest.Schema, new ControlOccurrenceSelectionManifest(selections));
-        var read = await content.ReadJsonAsync<ControlOccurrenceSelectionManifest>(realm, reference);
+            ControlOccurrenceSelectionManifest.Schema, new ControlOccurrenceSelectionManifest(selections), TestContext.Current.CancellationToken);
+        var read = await content.ReadJsonAsync<ControlOccurrenceSelectionManifest>(realm, reference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(5000, read.Selections.Count);
@@ -331,20 +331,20 @@ public sealed class ControlOccurrenceFanOutTests
         var target = completed.Targets[0];
         var command = await fixture.Host.FanOutStepAsync(completed, target);
         var plan = await fixture.Host.Reader.HydrateAsync(new ControlOperatingPlan(fixture.TenantId,
-            fixture.ProgramId, fixture.ControlId));
-        var proposed = (await ControlOperatingPlanHistory.ReadAsync(fixture.Host.Events, plan))
+            fixture.ProgramId, fixture.ControlId), TestContext.Current.CancellationToken);
+        var proposed = (await ControlOperatingPlanHistory.ReadAsync(fixture.Host.Events, plan, TestContext.Current.CancellationToken))
             .OfType<ControlOperatingPlanProposed>().Single();
         var failed = new FaultedOperatingContent(fixture.Host.Content, proposed.PlanContent.ContentId, true);
         var handler = new MaterializeControlOccurrenceHandler(fixture.Host.Reader, fixture.Host.Events,
             fixture.Host.Executor, failed, fixture.Clock);
         var before = await fixture.Host.Reader.HydrateAsync(new ControlOccurrence(fixture.TenantId,
-            fixture.ProgramId, fixture.ControlId, command.OccurrenceId));
+            fixture.ProgramId, fixture.ControlId, command.OccurrenceId), TestContext.Current.CancellationToken);
 
         // Act
         var replay = await handler.HandleAsync(new Cntryl.Portia.RequestContext<MaterializeControlOccurrence>(command,
             new RequestDispatchContext(RequestActor.System)), CancellationToken.None);
         var retained = await fixture.Host.Reader.HydrateAsync(new ControlOccurrence(fixture.TenantId,
-            fixture.ProgramId, fixture.ControlId, command.OccurrenceId));
+            fixture.ProgramId, fixture.ControlId, command.OccurrenceId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -369,8 +369,8 @@ public sealed class ControlOccurrenceFanOutTests
         var record = await fixture.Host.StartFanOutAsync(fixture.TenantId, fixture.ProgramId, period, selected);
         var command = await fixture.Host.FanOutStepAsync(record, record.Targets[0]);
         var plan = await fixture.Host.Reader.HydrateAsync(new ControlOperatingPlan(fixture.TenantId,
-            fixture.ProgramId, fixture.ControlId));
-        var proposal = (await ControlOperatingPlanHistory.ReadAsync(fixture.Host.Events, plan))
+            fixture.ProgramId, fixture.ControlId), TestContext.Current.CancellationToken);
+        var proposal = (await ControlOperatingPlanHistory.ReadAsync(fixture.Host.Events, plan, TestContext.Current.CancellationToken))
             .OfType<ControlOperatingPlanProposed>().Single();
         var id = source switch
         {
@@ -386,7 +386,7 @@ public sealed class ControlOccurrenceFanOutTests
         var result = await handler.HandleAsync(new Cntryl.Portia.RequestContext<MaterializeControlOccurrence>(command,
             new RequestDispatchContext(RequestActor.System)), CancellationToken.None);
         var retained = await fixture.Host.Reader.HydrateAsync(new ControlOccurrence(fixture.TenantId,
-            fixture.ProgramId, fixture.ControlId, command.OccurrenceId));
+            fixture.ProgramId, fixture.ControlId, command.OccurrenceId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);

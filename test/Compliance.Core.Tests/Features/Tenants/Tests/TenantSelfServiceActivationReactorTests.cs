@@ -58,7 +58,7 @@ public sealed class TenantSelfServiceActivationReactorTests
 
         // Assert
         Assert.Equal(ProjectionCheckpoint.Start, checkpointWhilePending);
-        Assert.NotEqual(ProjectionCheckpoint.Start, await checkpoints.LoadAsync(identity));
+        Assert.NotEqual(ProjectionCheckpoint.Start, await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken));
         Assert.Equal(2, scenario.SentRequests.Count(request => request is ActivateTenant
         {
             TenantId: var targetTenantId,
@@ -94,14 +94,14 @@ public sealed class TenantSelfServiceActivationReactorTests
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
         cancellation.Cancel();
         var canceled = await Record.ExceptionAsync(() => running);
-        var checkpointAfterCancellation = await checkpoints.LoadAsync(identity);
+        var checkpointAfterCancellation = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<ActivateTenant>(Result.Success);
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsAssignableFrom<OperationCanceledException>(canceled);
         Assert.Equal(ProjectionCheckpoint.Start, checkpointAfterCancellation);
-        Assert.NotEqual(ProjectionCheckpoint.Start, await checkpoints.LoadAsync(identity));
+        Assert.NotEqual(ProjectionCheckpoint.Start, await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken));
         Assert.Equal(2, scenario.SentRequests.Count(request => request is ActivateTenant));
     }
 
@@ -124,12 +124,12 @@ public sealed class TenantSelfServiceActivationReactorTests
             NullLogger<TenantSelfServiceActivationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.DoesNotContain(scenario.SentRequests, request => request is ActivateTenant);
         Assert.NotEqual(ProjectionCheckpoint.Start,
-            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -150,12 +150,12 @@ public sealed class TenantSelfServiceActivationReactorTests
             NullLogger<TenantSelfServiceActivationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.DoesNotContain(scenario.SentRequests, request => request is ActivateTenant);
         Assert.NotEqual(ProjectionCheckpoint.Start,
-            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -178,12 +178,12 @@ public sealed class TenantSelfServiceActivationReactorTests
             NullLogger<TenantSelfServiceActivationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.DoesNotContain(scenario.SentRequests, request => request is ActivateTenant);
         Assert.NotEqual(ProjectionCheckpoint.Start,
-            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class TenantSelfServiceActivationReactorTests
         var tenant = new Tenant(tenantId);
         Assert.True(tenant.Register(creator, "Company", "company", creatorIsAdministrator: true).IsSuccess);
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>()
-            .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System));
+            .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var scenario = new ReactorScenario().Given(new PrimaryOrgAdminDesignated(tenantId, creator,
             Uuid.CreateVersion4(), Uuid.CreateVersion4()));
         var checkpoints = new InMemoryProjectionCheckpointStore();
@@ -206,12 +206,12 @@ public sealed class TenantSelfServiceActivationReactorTests
             NullLogger<TenantSelfServiceActivationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.DoesNotContain(scenario.SentRequests, request => request is ActivateTenant);
         Assert.NotEqual(ProjectionCheckpoint.Start,
-            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
     }
 
     static ServiceProvider CreateProvider()

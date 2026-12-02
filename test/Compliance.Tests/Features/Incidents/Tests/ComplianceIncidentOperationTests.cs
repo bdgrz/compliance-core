@@ -331,9 +331,9 @@ public sealed class ComplianceIncidentOperationTests
                 var audit = new TenantRegistered(host.TenantId, Uuid.CreateVersion4(), "Source audit", "source-audit");
                 audit.AttachMetadata(new(Uuid.CreateVersion4(), record.Event.Metadata.AggregateId,
                     record.Event.Metadata.AggregateVersion - 1, Start, IsAudit: true));
-                await source.AppendAsync(completed.Fact.Stream, next++, [audit]);
+                await source.AppendAsync(completed.Fact.Stream, next++, [audit], TestContext.Current.CancellationToken);
             }
-            await source.AppendAsync(completed.Fact.Stream, next++, [record.Event]);
+            await source.AppendAsync(completed.Fact.Stream, next++, [record.Event], TestContext.Current.CancellationToken);
         }
         var verifier = new FollowUpCompletionVerifier(new EventStoreSourceFactResolver(source), host.Content, source);
         var resolution = new ComplianceIncidentResolutionContent("Verified corrective action completion.", Start,

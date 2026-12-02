@@ -82,7 +82,7 @@ public sealed class ServiceEngagementNativeHistoryTests
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await ServiceEngagementHistory.ReadAsync(new Records(owner.Stream, facts), owner));
+        var failure = await Record.ExceptionAsync(async () => _ = await ServiceEngagementHistory.ReadAsync(new Records(owner.Stream, facts), owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -113,7 +113,7 @@ public sealed class ServiceEngagementNativeHistoryTests
 
         // Act
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, id));
-        var history = await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner);
+        var history = await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken);
         var selected = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, id, selectedRootId: first));
 
         // Assert

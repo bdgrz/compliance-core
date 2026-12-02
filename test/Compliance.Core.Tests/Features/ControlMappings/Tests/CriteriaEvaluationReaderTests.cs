@@ -88,11 +88,11 @@ public sealed class CriteriaEvaluationReaderTests
         var mappings = scope.ServiceProvider.GetRequiredService<ControlMappingReader>();
 
         // Act
-        var before = await mappings.ReadProgramAsync(tenant, program);
-        var again = await mappings.ReadProgramAsync(tenant, program);
+        var before = await mappings.ReadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
+        var again = await mappings.ReadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
         await MappingSeeds.ReviewMappingAsync(provider, tenant, program, control, edition, "CC6.1", first, 1, "accept",
             "Fits.", Uuid.CreateVersion4(), "Reviewer", At.AddMinutes(1));
-        var after = await mappings.ReadProgramAsync(tenant, program);
+        var after = await mappings.ReadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(before.Fence, again.Fence);
@@ -122,9 +122,9 @@ public sealed class CriteriaEvaluationReaderTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await mappings.LocateAsync(tenant, program, shared));
-        var unknown = await mappings.LocateAsync(tenant, program, Uuid.CreateVersion4());
-        var otherProgram = await mappings.LocateAsync(tenant, Uuid.CreateVersion4(), shared);
+            await mappings.LocateAsync(tenant, program, shared, TestContext.Current.CancellationToken));
+        var unknown = await mappings.LocateAsync(tenant, program, Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
+        var otherProgram = await mappings.LocateAsync(tenant, Uuid.CreateVersion4(), shared, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains("more than one", failure.Message, StringComparison.Ordinal);
@@ -150,9 +150,9 @@ public sealed class CriteriaEvaluationReaderTests
         var applicability = scope.ServiceProvider.GetRequiredService<ApplicabilityReader>();
 
         // Act
-        var snapshot = await applicability.ReadProgramAsync(tenant, program);
+        var snapshot = await applicability.ReadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await applicability.LocateAsync(tenant, program, shared));
+            await applicability.LocateAsync(tenant, program, shared, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(2, snapshot.Decisions.Count);
@@ -183,7 +183,7 @@ public sealed class CriteriaEvaluationReaderTests
         var evaluations = scope.ServiceProvider.GetRequiredService<ControlEvaluationReader>();
 
         // Act
-        var snapshot = await evaluations.ReadProgramAsync(tenant, program);
+        var snapshot = await evaluations.ReadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
         var listed = snapshot.ReadControl(control);
 
         // Assert

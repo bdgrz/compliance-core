@@ -100,11 +100,11 @@ public sealed class WorkAssignmentNativeHttpTests
         // Act
         using var first = await fixture.PutAsync(route, json);
         using var replay = await fixture.PutAsync(route + $"?command_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}", json);
-        var firstText = await first.Content.ReadAsStringAsync();
-        var secondText = await replay.Content.ReadAsStringAsync();
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var secondText = await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkItemAssignment(fixture.Source.TenantId, fixture.Source.ProgramId, item.WorkItemId, command));
+            new WorkItemAssignment(fixture.Source.TenantId, fixture.Source.ProgramId, item.WorkItemId, command), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.StatusCode == HttpStatusCode.OK, firstText);
@@ -127,7 +127,7 @@ public sealed class WorkAssignmentNativeHttpTests
         var route = fixture.Route(item.WorkItemId, "assignments", command);
         var json = $$"""{"expected_revision":{{revision}},"assignee_member_id":"{{fixture.Source.BackupMemberId}}"}""";
         using var accepted = await fixture.PutAsync(route, json);
-        Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
+        Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var conflict = await fixture.PutAsync(route, $$"""{"command_id":"{{Uuid.CreateVersion4()}}","expected_revision":{{revision}},"assignee_member_id":"{{fixture.Source.BackupMemberId}}"}""");
@@ -141,7 +141,7 @@ public sealed class WorkAssignmentNativeHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         Assert.Equal(1, (await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkItemAssignment(fixture.Source.TenantId, fixture.Source.ProgramId, item.WorkItemId))).Revision);
+            new WorkItemAssignment(fixture.Source.TenantId, fixture.Source.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken)).Revision);
     }
 
     [Fact]
@@ -153,11 +153,11 @@ public sealed class WorkAssignmentNativeHttpTests
         var route = $"/api/v1/tenants/{fixture.Source.TenantId}/work-digest-preference/changes/{command}";
         const string originalBody = "{\"email_digest_enabled\":false,\"time_zone_id\":\"America/New_York\"}";
         using var first = await fixture.PutAsync(route, originalBody);
-        var original = await first.Content.ReadAsStringAsync();
+        var original = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(first.StatusCode == HttpStatusCode.OK, original);
         using var later = await fixture.PutAsync($"/api/v1/tenants/{fixture.Source.TenantId}/work-digest-preference/changes/{Uuid.CreateVersion4()}",
             "{\"email_digest_enabled\":true,\"time_zone_id\":\"UTC\"}");
-        Assert.True(later.StatusCode == HttpStatusCode.OK, await later.Content.ReadAsStringAsync());
+        Assert.True(later.StatusCode == HttpStatusCode.OK, await later.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var replay = await fixture.PutAsync(route, originalBody);
@@ -165,11 +165,11 @@ public sealed class WorkAssignmentNativeHttpTests
         using var missing = await fixture.PutAsync($"/api/v1/tenants/{fixture.Source.TenantId}/work-digest-preference", originalBody);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkDigestPreference(fixture.Source.TenantId, fixture.MemberId));
+            new WorkDigestPreference(fixture.Source.TenantId, fixture.MemberId), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(replay.StatusCode == HttpStatusCode.OK, await replay.Content.ReadAsStringAsync());
-        Assert.Equal(original, await replay.Content.ReadAsStringAsync());
+        Assert.True(replay.StatusCode == HttpStatusCode.OK, await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(original, await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.True(missing.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotFound);
         Assert.True(current.Read().EmailDigestEnabled);

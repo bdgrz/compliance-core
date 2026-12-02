@@ -27,7 +27,7 @@ public sealed class InviteGuestConsultantHandlerTests
         var result = await host.InviteGuestAsync(invitationId, "guest@example.com", programIds, expiresOn);
         var facts = await host.InvitationFactsAsync(invitationId);
         var scope = await host.Content.ReadJsonAsync<IReadOnlyList<Uuid>>(host.TenantId.ToString(),
-            facts.OfType<TenantMemberInvited>().Single().GuestProgramIdsManifest!);
+            facts.OfType<TenantMemberInvited>().Single().GuestProgramIdsManifest!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

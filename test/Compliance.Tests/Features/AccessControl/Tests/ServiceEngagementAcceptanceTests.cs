@@ -108,7 +108,7 @@ public sealed class ServiceEngagementAcceptanceTests
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
         Assert.Equal("accepted", owner.Status);
         Assert.Equal(2UL, owner.Revision);
-        var operation = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).OperationOf(command.CommandId)!;
+        var operation = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).OperationOf(command.CommandId)!;
         Assert.NotNull(operation.Authorized);
         Assert.NotNull(operation.Completed);
         Assert.Null(operation.Rejected);
@@ -124,7 +124,7 @@ public sealed class ServiceEngagementAcceptanceTests
             var subject = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant, kind,
                 kind == PracticeSubjectKind.Staff ? lead.StaffMemberId : lead.UserId));
             Assert.Equal("attest", subject.Practice);
-            Assert.NotNull((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), subject)).Commitments.SingleOrDefault(value => value.Operation.RootOperationId == command.CommandId));
+            Assert.NotNull((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), subject, TestContext.Current.CancellationToken)).Commitments.SingleOrDefault(value => value.Operation.RootOperationId == command.CommandId));
             Assert.False(subject.Uses.HasActiveUse);
         }
 
@@ -213,7 +213,7 @@ public sealed class ServiceEngagementAcceptanceTests
         Assert.Equal(before, (await host.EventsAsync<DomainEvent>(stream)).Count);
         var requested = Assert.Single(await host.EventsAsync<ServiceEngagementAcceptanceRequested>(stream));
         Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(),
-            requested.FirstResponse!)).HttpStatus);
+            requested.FirstResponse!, TestContext.Current.CancellationToken)).HttpStatus);
     }
 
     [Fact]
@@ -359,11 +359,11 @@ public sealed class ServiceEngagementAcceptanceTests
         var user = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant,
             PracticeSubjectKind.CanonicalUser, lead.UserId).ForSourceUse(candidate => EngagementAcceptanceEffects.UseKey(command.CommandId, stream, candidate.Stream)));
         Assert.Null(user.Practice);
-        Assert.Null((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), user)).Commitments.SingleOrDefault(value => value.Operation.RootOperationId == command.CommandId));
+        Assert.Null((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), user, TestContext.Current.CancellationToken)).Commitments.SingleOrDefault(value => value.Operation.RootOperationId == command.CommandId));
         var staff = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant, PracticeSubjectKind.Staff,
             lead.StaffMemberId).ForSourceUse(candidate => EngagementAcceptanceEffects.UseKey(command.CommandId, stream, candidate.Stream)));
         Assert.Equal("advisory", staff.Practice);
-        Assert.Null((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), staff)).Commitments.SingleOrDefault(value => value.Operation.RootOperationId == command.CommandId));
+        Assert.Null((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), staff, TestContext.Current.CancellationToken)).Commitments.SingleOrDefault(value => value.Operation.RootOperationId == command.CommandId));
         Assert.False((await host.HydrateAsync(new ClientServiceIndependence(host.Tenant))).Uses.HasActiveUse);
         foreach (var subject in new[] { user, staff })
             Assert.True(subject.Uses.Find(EngagementAcceptanceEffects.UseKey(command.CommandId, stream, subject.Stream))
@@ -406,7 +406,7 @@ public sealed class ServiceEngagementAcceptanceTests
             var subject = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant, kind,
                 kind == PracticeSubjectKind.Staff ? lead.StaffMemberId : lead.UserId));
             Assert.Equal("attest", subject.Practice);
-            Assert.Equal(command.CommandId, Assert.Single((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), subject)).Commitments).Operation.RootOperationId);
+            Assert.Equal(command.CommandId, Assert.Single((await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), subject, TestContext.Current.CancellationToken)).Commitments).Operation.RootOperationId);
         }
     }
 

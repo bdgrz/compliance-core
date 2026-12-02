@@ -67,17 +67,17 @@ public sealed class FitzInventoryRegisterDirectoryTests
         Uuid[][] processes = [[Uuid.CreateVersion4(), Uuid.CreateVersion4()], [Uuid.CreateVersion4(), Uuid.CreateVersion4()]];
         foreach (var t in new[] { 0, 1 })
         {
-            await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenants[t]), ProjectionCheckpoint.Start));
+            await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenants[t]), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
             for (var i = 0; i < 2; i++)
             {
                 await directory.ApplyAsync(NamedRecordFacts.LocationFact(tenants[t], locations[t][i], 1, Author, Now),
-                    Loc($"Site {i}"));
+                    Loc($"Site {i}"), TestContext.Current.CancellationToken);
                 await directory.ApplyAsync(NamedRecordFacts.LocationFact(tenants[t], locations[t][i], 2, Author,
-                    Now.AddMinutes(1)), Loc($"Site {i} renamed"));
+                    Now.AddMinutes(1)), Loc($"Site {i} renamed"), TestContext.Current.CancellationToken);
                 await directory.ApplyAsync(NamedRecordFacts.ProcessFact(tenants[t], processes[t][i], 1, Author, Now),
-                    Proc($"Process {i}"));
+                    Proc($"Process {i}"), TestContext.Current.CancellationToken);
             }
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
@@ -86,18 +86,18 @@ public sealed class FitzInventoryRegisterDirectoryTests
         string? cursor = null;
         do
         {
-            var page = await directory.ListLocationsAsync(tenants[0], 1, cursor);
+            var page = await directory.ListLocationsAsync(tenants[0], 1, cursor, TestContext.Current.CancellationToken);
             seenLocations.AddRange(page.Items);
             cursor = page.NextCursor;
         } while (cursor is not null);
         do
         {
-            var page = await directory.ListOperationalProcessesAsync(tenants[0], 1, cursor);
+            var page = await directory.ListOperationalProcessesAsync(tenants[0], 1, cursor, TestContext.Current.CancellationToken);
             seenProcesses.AddRange(page.Items);
             cursor = page.NextCursor;
         } while (cursor is not null);
-        var history = await directory.ListLocationRevisionsAsync(tenants[0], locations[0][0], 10, null);
-        var firstPage = await directory.ListLocationsAsync(tenants[0], 1, null);
+        var history = await directory.ListLocationRevisionsAsync(tenants[0], locations[0][0], 10, null, TestContext.Current.CancellationToken);
+        var firstPage = await directory.ListLocationsAsync(tenants[0], 1, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(locations[0].Order(), seenLocations.Select(static view => view.LocationId).Order());
@@ -106,11 +106,11 @@ public sealed class FitzInventoryRegisterDirectoryTests
         Assert.All(seenProcesses, view => Assert.Equal(tenants[0], view.TenantId));
         Assert.Equal([1L, 2L], history.Items.Select(static view => view.Revision));
         Assert.Equal("manual", history.Items[0].SourceKind);
-        Assert.Null(await directory.GetLocationAsync(tenants[1], locations[0][0]));
-        Assert.Null(await directory.GetOperationalProcessAsync(tenants[1], processes[0][0]));
-        Assert.Empty((await directory.ListLocationRevisionsAsync(tenants[1], locations[0][0], 10, null)).Items);
+        Assert.Null(await directory.GetLocationAsync(tenants[1], locations[0][0], TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetOperationalProcessAsync(tenants[1], processes[0][0], TestContext.Current.CancellationToken));
+        Assert.Empty((await directory.ListLocationRevisionsAsync(tenants[1], locations[0][0], 10, null, TestContext.Current.CancellationToken)).Items);
         await Assert.ThrowsAsync<KvDirectoryQueryException>(async () =>
-            await directory.ListLocationsAsync(tenants[1], 1, firstPage.NextCursor));
+            await directory.ListLocationsAsync(tenants[1], 1, firstPage.NextCursor, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -122,27 +122,27 @@ public sealed class FitzInventoryRegisterDirectoryTests
         var id = Uuid.CreateVersion4();
         var first = NamedRecordFacts.LocationFact(tenantId, id, 1, Author, Now);
         var second = NamedRecordFacts.LocationFact(tenantId, id, 2, Author, Now.AddMinutes(1));
-        await using (var initial = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var initial = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first, Loc("Original"));
-            await directory.ApplyAsync(second, Loc("Revised"));
-            await initial.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(first, Loc("Original"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, Loc("Revised"), TestContext.Current.CancellationToken);
+            await initial.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        await using (var replay = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var replay = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first, Loc("Original"));
-            await directory.ApplyAsync(second, Loc("Revised"));
-            await replay.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(first, Loc("Original"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, Loc("Revised"), TestContext.Current.CancellationToken);
+            await replay.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        await using (var changed = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var changed = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(
-                first, Loc("Replacement")));
+                first, Loc("Replacement"), TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Equal("Revised", (await directory.GetLocationAsync(tenantId, id))!.Content.Name);
-        Assert.Equal(2, (await directory.ListLocationRevisionsAsync(tenantId, id, 10, null)).Items.Count);
+        Assert.Equal("Revised", (await directory.GetLocationAsync(tenantId, id, TestContext.Current.CancellationToken))!.Content.Name);
+        Assert.Equal(2, (await directory.ListLocationRevisionsAsync(tenantId, id, 10, null, TestContext.Current.CancellationToken)).Items.Count);
     }
 
     [Fact]
@@ -151,12 +151,12 @@ public sealed class FitzInventoryRegisterDirectoryTests
         // Arrange
         var directory = new FitzInventoryRegisterDirectory(new InMemoryKvClient());
         var tenantId = Uuid.CreateVersion4();
-        await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start));
+        await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Act
         var gap = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await directory.ApplyAsync(NamedRecordFacts.ProcessFact(tenantId, Uuid.CreateVersion4(), 2, Author, Now),
-                Proc("Orphan")));
+                Proc("Orphan"), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("predecessor", gap.Message, StringComparison.Ordinal);

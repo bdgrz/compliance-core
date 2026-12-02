@@ -47,13 +47,13 @@ public sealed class ApplicationControlDraftReferenceDirectoryTests
             controlId, 2, Content(Entry("system_instance", instanceId,
                 "Payroll production")), actorId, "Author", now.AddMinutes(1))));
         var removedApplication = await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null);
+            applicationId, 20, null, TestContext.Current.CancellationToken);
         var currentInstance = await directory.ListAsync(tenantId, "system_instance",
-            instanceId, 20, null);
+            instanceId, 20, null, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, identity, await _controlFacts.FreezeAsync(new ControlDraftDiscardedContent(tenantId, programId,
             controlId, 2, actorId, "Author", "Duplicate draft", now.AddMinutes(2))));
         var removedInstance = await directory.ListAsync(tenantId, "system_instance",
-            instanceId, 20, null);
+            instanceId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(removedApplication.Items);
@@ -92,9 +92,9 @@ public sealed class ApplicationControlDraftReferenceDirectoryTests
         await ApplyAsync(directory, Identity(tenantId), unresolved);
         await ApplyAsync(directory, Identity(otherTenantId), otherTenant);
         var currentTenant = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         var otherTenantReferences = await directory.ListAsync(otherTenantId, "application",
-            applicationId, 20, null);
+            applicationId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(currentTenant.Items);
@@ -118,22 +118,22 @@ public sealed class ApplicationControlDraftReferenceDirectoryTests
 
         // Act
         await using (var failed = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(outOfOrder));
+                await directory.ApplyAsync(outOfOrder, TestContext.Current.CancellationToken));
         }
         var afterFailure = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, identity, created);
         var afterRetry = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(afterFailure.Items);
         Assert.Single(afterRetry.Items);
-        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -158,14 +158,14 @@ public sealed class ApplicationControlDraftReferenceDirectoryTests
 
         // Act
         await using (var failed = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(foreignRevision));
+                await directory.ApplyAsync(foreignRevision, TestContext.Current.CancellationToken));
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(foreignDiscard));
+                await directory.ApplyAsync(foreignDiscard, TestContext.Current.CancellationToken));
         }
-        var current = await directory.ListAsync(tenantId, "application", applicationId, 20, null);
+        var current = await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(controlId, Assert.Single(current.Items).ControlId);
@@ -190,17 +190,17 @@ public sealed class ApplicationControlDraftReferenceDirectoryTests
 
         // Act
         var noSource = await consistency.EnsureCaughtUpAsync(tenantId, CancellationToken.None);
-        await events.AppendAsync(stream, 0, [created]);
+        await events.AppendAsync(stream, 0, [created], TestContext.Current.CancellationToken);
         var lagged = await consistency.EnsureCaughtUpAsync(tenantId, CancellationToken.None);
         await using var source = events.ReadAsync(EventStreamPattern.ForPattern(
             tenantId.ToString(), "controls"), EventCursor.Start, CancellationToken.None)
             .GetAsyncEnumerator();
         Assert.True(await source.MoveNextAsync());
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
-            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor));
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var caughtUp = await consistency.EnsureCaughtUpAsync(tenantId, CancellationToken.None);
 
@@ -211,7 +211,7 @@ public sealed class ApplicationControlDraftReferenceDirectoryTests
         Assert.True(lagged.Error.IsTransient);
         Assert.True(caughtUp.IsSuccess);
         Assert.Empty((await directory.ListAsync(tenantId, "application", Uuid.CreateVersion4(),
-            20, null)).Items);
+            20, null, TestContext.Current.CancellationToken)).Items);
     }
 
     static ControlDraftContent Content(params ControlApplicabilityReference[] applicability) =>

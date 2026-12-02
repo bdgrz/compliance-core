@@ -90,19 +90,19 @@ public sealed class SystemInstanceReferenceActivityTests
             [
                 new BoundaryScopeEntry(Uuid.CreateVersion4(), "inclusion", "system_instance",
                     "Production", instanceId, "Operations", "In scope", false),
-            ]));
+            ]), TestContext.Current.CancellationToken);
         var control = await controls.ValidateAsync(tenantId, new ControlDraftContent("Title",
             "Objective", "Description", "Narrative", ["Evidence"], Applicability:
             [
                 new ControlApplicabilityReference(Uuid.CreateVersion4(), "system_instance",
                     "Production", instanceId, "Applies", false),
-            ]));
+            ]), TestContext.Current.CancellationToken);
         var absent = await controls.ValidateAsync(tenantId, new ControlDraftContent("Title",
             "Objective", "Description", "Narrative", ["Evidence"], Applicability:
             [
                 new ControlApplicabilityReference(Uuid.CreateVersion4(), "system_instance",
                     "Missing", Uuid.CreateVersion4(), "Applies", false),
-            ]));
+            ]), TestContext.Current.CancellationToken);
 
         // Assert
         foreach (var error in new[] { boundary.Error, control.Error })

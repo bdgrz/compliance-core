@@ -102,7 +102,7 @@ public sealed class SignificantChangeHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(changeId.ToString(), body.RootElement.GetProperty("significant_change_id").GetString());
         Assert.Equal(fixture.Tenant.ToString(), body.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Program.ToString(), body.RootElement.GetProperty("program_id").GetString());
@@ -120,7 +120,7 @@ public sealed class SignificantChangeHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var summary = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(changeId.ToString(), summary.GetProperty("significant_change_id").GetString());
         Assert.Equal("Governed production change", summary.GetProperty("name").GetString());
@@ -203,8 +203,8 @@ public sealed class SignificantChangeHttpTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal("{}", await first.Content.ReadAsStringAsync());
-        Assert.Equal("{}", await replay.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, await fixture.CountAsync(request.ChangeId));
     }
 

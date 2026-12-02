@@ -77,31 +77,31 @@ public sealed class FitzPlatformUserDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(new UserIdentityRegistered(userId, "issuer", "subject", null));
-            await directory.ApplyAsync(Observation(userId, "Ada"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(new UserIdentityRegistered(userId, "issuer", "subject", null), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(Observation(userId, "Ada"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.Equal("Ada", await directory.ReadAsync(userId));
-        Assert.Null(await directory.ReadAsync(otherUser));
+        Assert.Equal("Ada", await directory.ReadAsync(userId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.ReadAsync(otherUser, TestContext.Current.CancellationToken));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(Observation(userId, "Ada King"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(Observation(userId, "Ada King"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        Assert.Equal("Ada King", await directory.ReadAsync(userId));
+        Assert.Equal("Ada King", await directory.ReadAsync(userId, TestContext.Current.CancellationToken));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(Observation(userId, null));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(Observation(userId, null), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        Assert.Null(await directory.ReadAsync(userId));
-        Assert.True(await directory.ExistsAsync(userId));
+        Assert.Null(await directory.ReadAsync(userId, TestContext.Current.CancellationToken));
+        Assert.True(await directory.ExistsAsync(userId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -115,18 +115,18 @@ public sealed class FitzPlatformUserDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new UserIdentityRegistered(userId,
-                "issuer-a", "subject-a", null));
+                "issuer-a", "subject-a", null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new UserIdentityRegistered(userId,
-                "issuer-b", "subject-b", null));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "issuer-b", "subject-b", null), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.True(await directory.ExistsAsync(userId));
-        Assert.False(await directory.ExistsAsync(Uuid.CreateVersion4()));
+        Assert.True(await directory.ExistsAsync(userId, TestContext.Current.CancellationToken));
+        Assert.False(await directory.ExistsAsync(Uuid.CreateVersion4(), TestContext.Current.CancellationToken));
     }
 
     static UserIdentityProfileObserved Observation(Uuid userId, string? displayName)

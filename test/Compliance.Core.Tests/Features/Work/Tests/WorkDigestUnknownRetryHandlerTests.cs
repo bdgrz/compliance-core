@@ -243,7 +243,7 @@ public sealed class WorkDigestUnknownRetryHandlerTests
         var results = await Task.WhenAll(contexts.Select((context, index) => handler.HandleAsync(
             new Cntryl.Portia.RequestContext<AuthorizeWorkDigestUnknownRetry>(requests[index], context),
             CancellationToken.None).AsTask()));
-        var persisted = await innerReader.HydrateAsync(new WorkDigestDispatch(tenantId, memberId));
+        var persisted = await innerReader.HydrateAsync(new WorkDigestDispatch(tenantId, memberId), TestContext.Current.CancellationToken);
         var records = new List<DomainEventRecord>();
         await foreach (var record in services.GetRequiredService<IEventStore>().ReadAsync(
                            new WorkDigestDispatch(tenantId, memberId).Stream, 0,

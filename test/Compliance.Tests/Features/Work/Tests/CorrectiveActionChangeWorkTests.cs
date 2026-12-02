@@ -15,7 +15,7 @@ public sealed class CorrectiveActionChangeWorkTests
     public async Task ShouldRefreshWorkOwnerDescriptionAndDueDateGivenActionChanged()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await CorrectiveActionChangeWorkflowTests.OpenAsync(fixture);
@@ -25,14 +25,14 @@ public sealed class CorrectiveActionChangeWorkTests
             scope.ServiceProvider.GetRequiredService<FindingReader>(), TimeProvider.System);
         var pattern = directory.SourcePattern(fixture.TenantId);
         await ProjectAsync(directory, events, pattern, ProjectionCheckpoint.Start);
-        var before = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId)).Value);
-        var checkpoint = await directory.LoadCheckpointAsync(fixture.TenantId);
+        var before = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken)).Value);
+        var checkpoint = await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
         var command = CorrectiveActionChangeWorkflowTests.Change(fixture, finding);
 
         // Act
         await fixture.AsAsync(fixture.LeadUserId, command);
         await ProjectAsync(directory, events, pattern, checkpoint);
-        var result = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
+        var result = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

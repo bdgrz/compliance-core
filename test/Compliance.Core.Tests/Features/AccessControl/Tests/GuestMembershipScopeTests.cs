@@ -36,9 +36,9 @@ public sealed class GuestMembershipScopeTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
 
         // Act
-        var result = await bus.SendAsync(request, RequestActor.System);
-        var restored = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Member(tenant, user));
-        var retry = await bus.SendAsync(request, RequestActor.System);
+        var result = await bus.SendAsync(request, RequestActor.System, ct: TestContext.Current.CancellationToken);
+        var restored = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
+        var retry = await bus.SendAsync(request, RequestActor.System, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

@@ -93,7 +93,7 @@ public sealed class TenantMembershipPrimaryReadTests
         // Act
         await ProjectAsync(directory, tenant,
             new MemberPrimaryMarkRemoved(tenant, member, user, episode, first));
-        var view = await directory.GetAsync(tenant.ToString(), user);
+        var view = await directory.GetAsync(tenant.ToString(), user, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -121,7 +121,7 @@ public sealed class TenantMembershipPrimaryReadTests
         // Act
         await ProjectAsync(directory, tenant,
             new MemberMarkedPrimary(tenant, member, user, oldEpisode, designation));
-        var view = await directory.GetAsync(tenant.ToString(), user);
+        var view = await directory.GetAsync(tenant.ToString(), user, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -147,7 +147,7 @@ public sealed class TenantMembershipPrimaryReadTests
         // Act
         await ProjectAsync(directory, tenant,
             new MemberPrimaryMarkRemoved(tenant, member, user, episode, designation));
-        var view = await directory.GetAsync(tenant.ToString(), user);
+        var view = await directory.GetAsync(tenant.ToString(), user, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -171,22 +171,22 @@ public sealed class TenantMembershipPrimaryReadTests
         var member = new Member(tenant, user);
         Assert.True(member.Register().IsSuccess);
         Assert.True(member.MarkPrimary(designation, member.MembershipEpisodeId).IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var directory = new FitzTenantMembershipDirectoryReader(new InMemoryKvClient());
         var projector = new TenantMembershipProjector(directory);
-        await new ProjectorScenario(new TenantId(tenant.ToString())).RunAsync(projector);
+        await new ProjectorScenario(new TenantId(tenant.ToString())).RunAsync(projector, TestContext.Current.CancellationToken);
         var runner = new ProjectorRunner(events);
         var checkpoint = ProjectionCheckpoint.Start;
 
         // Act
         while (true)
         {
-            var next = await runner.RunAsync(projector, checkpoint);
+            var next = await runner.RunAsync(projector, checkpoint, TestContext.Current.CancellationToken);
             if (next == checkpoint)
                 break;
             checkpoint = next;
         }
-        var result = await directory.GetAsync(tenant.ToString(), user);
+        var result = await directory.GetAsync(tenant.ToString(), user, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEqual(ProjectionCheckpoint.Start, checkpoint);

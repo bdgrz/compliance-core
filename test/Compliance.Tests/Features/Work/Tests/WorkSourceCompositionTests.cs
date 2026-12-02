@@ -159,7 +159,7 @@ public sealed class WorkSourceCompositionTests
         await AdvisorSeed.FeedbackAsync(fixture.Provider, fixture.TenantId, fixture.ProgramId, handoffId, feedbackId,
             source, "change_request", "Clarify control ownership.", advisor, now.AddMinutes(2));
 
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         RequestScenario Scenario() => RequestScenario.For(provider)
             .GivenActor(ProgramManagementServices.Actor(fixture.LeadUserId));
@@ -218,7 +218,7 @@ public sealed class WorkSourceCompositionTests
             fixture.TenantId, fixture.ProgramId, "Quarterly evidence", "Reviewed export", fixture.OwnerMemberId,
             fixture.Today));
         var (reviewCampaignId, reviewItemId, _) = await SeedReviewCampaignAsync(fixture);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         var actor = ProgramManagementServices.Actor(fixture.ApproverUserId);
         RequestScenario Scenario() => RequestScenario.For(provider).GivenActor(actor);
@@ -312,7 +312,7 @@ public sealed class WorkSourceCompositionTests
         var fixture = await OperationsFixture.CreateAsync();
         await using var ownedSource = fixture.Provider;
         var (campaignId, itemId, _) = await SeedReviewCampaignAsync(fixture);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString,
             accessReviewPermissions: fixture.Permissions);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
@@ -388,7 +388,7 @@ public sealed class WorkSourceCompositionTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         await using var ownedSource = fixture.Provider;
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         var campaignId = Uuid.CreateVersion4();
@@ -447,7 +447,7 @@ public sealed class WorkSourceCompositionTests
         var (campaignId, itemId, systemInstanceId) = await SeedReviewCampaignAsync(fixture,
             applicationRestricted: true);
         var permissions = new RestrictedReadPermissions(fixture.Permissions, fixture.LeadUserId);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString, permissions, permissions);
         var decision = await AccessReviewDispatch.SendHttpAsync(provider,
             fixture.LeadUserId, new RecordAccessDecision(Uuid.CreateVersion4(), fixture.TenantId, campaignId,
@@ -458,7 +458,7 @@ public sealed class WorkSourceCompositionTests
         await using var scope = provider.CreateAsyncScope();
         var source = scope.ServiceProvider.GetServices<IAccountableWorkItemDirectoryReader>()
             .Single(reader => reader.ProjectedKinds.Contains(WorkSource.AccessReviewRemediation));
-        var projected = await source.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
+        var projected = await source.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
         Assert.True(projected.IsSuccess, projected.Error?.Message);
         var candidate = Assert.Single(projected.Value);
         RequestScenario Scenario() => RequestScenario.For(provider)
@@ -905,7 +905,7 @@ public sealed class WorkSourceCompositionTests
         await using var ownedSource = fixture.Provider;
         var permitted = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId, fixture.Today);
         var blocked = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId, fixture.Today);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         RequestScenario Scenario() => RequestScenario.For(provider)
             .GivenActor(ProgramManagementServices.Actor(fixture.OwnerUserId));
@@ -943,7 +943,7 @@ public sealed class WorkSourceCompositionTests
         await using var ownedSource = fixture.Provider;
         fixture.Permissions.Managers.Add(fixture.OwnerMemberId);
         await fixture.ProposeAsync(0);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario(Uuid user) => RequestScenario.For(provider)
@@ -978,7 +978,7 @@ public sealed class WorkSourceCompositionTests
         await using var ownedSource = fixture.Provider;
         fixture.Permissions.Managers.Add(fixture.OwnerMemberId);
         var plan = await fixture.ProposeAsync(0);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario(Uuid user) => RequestScenario.For(provider)
@@ -1036,7 +1036,7 @@ public sealed class WorkSourceCompositionTests
         var fixture = await OperationsFixture.CreateAsync();
         await using var ownedSource = fixture.Provider;
         var finding = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId, fixture.Today);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         await AttestAssignmentHistoryFixture.SeedAsync(provider,
@@ -1071,7 +1071,7 @@ public sealed class WorkSourceCompositionTests
         await fixture.AddToTeamAsync(fixture.OwnerUserId);
         await fixture.AddToTeamAsync(fixture.OutsiderUserId);
         await fixture.PlanAsync(new OperatingHolder(OperatingAuthority.TeamHolder, fixture.TeamId));
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario(Uuid user) => RequestScenario.For(provider)
@@ -1118,7 +1118,7 @@ public sealed class WorkSourceCompositionTests
         await fixture.AddToTeamAsync(fixture.OwnerUserId);
         await fixture.PlanAsync(new OperatingHolder(OperatingAuthority.TeamHolder, fixture.TeamId));
         Assert.DoesNotContain(fixture.OwnerMemberId, fixture.Permissions.Managers);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario() => RequestScenario.For(provider)
@@ -1184,7 +1184,7 @@ public sealed class WorkSourceCompositionTests
         await using var ownedSource = fixture.Provider;
         await fixture.AddToTeamAsync(fixture.OwnerUserId);
         await fixture.PlanAsync(new OperatingHolder(OperatingAuthority.TeamHolder, fixture.TeamId));
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario() => RequestScenario.For(provider)
@@ -1226,7 +1226,7 @@ public sealed class WorkSourceCompositionTests
         await fixture.AddToTeamAsync(fixture.OwnerUserId);
         await fixture.PlanAsync(new OperatingHolder(OperatingAuthority.TeamHolder, fixture.TeamId));
         var permissions = new ReadTogglePermissions(fixture.Permissions);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString, permissions);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario() => RequestScenario.For(provider)
@@ -1257,7 +1257,7 @@ public sealed class WorkSourceCompositionTests
         await using var ownedSource = fixture.Provider;
         await fixture.AddToTeamAsync(fixture.OwnerUserId);
         await fixture.PlanAsync(new OperatingHolder(OperatingAuthority.TeamHolder, fixture.TeamId));
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         RequestScenario Scenario() => RequestScenario.For(provider)
@@ -1299,7 +1299,7 @@ public sealed class WorkSourceCompositionTests
         var fixture = await OperationsFixture.CreateAsync();
         await using var ownedSource = fixture.Provider;
         var finding = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId, fixture.Today);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);
         await AttestAssignmentHistoryFixture.SeedAsync(provider, fixture.TenantId, fixture.OwnerUserId);
@@ -1339,7 +1339,7 @@ public sealed class WorkSourceCompositionTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         await using var ownedSource = fixture.Provider;
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString);
         await using var scope = provider.CreateAsyncScope();
         var projectedKinds = scope.ServiceProvider.GetServices<IAccountableWorkItemDirectoryReader>()
@@ -1373,7 +1373,7 @@ public sealed class WorkSourceCompositionTests
         fixture.Permissions.RiskApprovers.Add((fixture.ApproverMemberId,
             RbacPermissions.RiskAcceptExecutive));
         var clock = new ScenarioClock();
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = CreateProvider(fixture, database.ConnectionString,
             accessReviewPermissions: fixture.Permissions, clock: clock);
         var openEvidence = await SeedOperationsWorkAsync(fixture);

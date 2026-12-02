@@ -83,7 +83,7 @@ public sealed class CassieServiceIdentityDirectoryTests
     public async Task ShouldListOnlyUnownedWorkGivenExpiredReviewAndEndedOwner()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var identities = new CassieServiceIdentityDirectory(database.Database);
         await using var roster = new CassieWorkforceObservationDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
@@ -118,7 +118,7 @@ public sealed class CassieServiceIdentityDirectoryTests
     public async Task ShouldProjectExpiryAndReportExpiredGivenExpiryDatePassed()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var identities = new CassieServiceIdentityDirectory(database.Database);
         await using var roster = new CassieWorkforceObservationDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();

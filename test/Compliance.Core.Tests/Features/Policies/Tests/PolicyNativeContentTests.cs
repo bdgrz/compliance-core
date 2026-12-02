@@ -87,7 +87,7 @@ public sealed class PolicyNativeContentTests
             (rules, actor, at) => PolicyOperations.Outcome(rules.Approve(program, 1, approval.CommandId,
                 review.CommandId, approval.EffectiveFrom, true, approval.Rationale, null, actor.Reference,
                 actor.MemberId, at)), null, CancellationToken.None);
-        var restored = await source.Policies.ReadAsync(tenant, program, id);
+        var restored = await source.Policies.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -147,10 +147,10 @@ public sealed class PolicyNativeContentTests
                 tenant, program, id, revision - 1, Content($"Revision {revision}")), author), CancellationToken.None);
             Assert.True(result.IsSuccess, result.Error?.Message);
         }
-        var owner = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var owner = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
         var facts = await source.FactsAsync(tenant, id);
-        var first = await PolicyFactContent.ReadChangeAsync(source.Content, Assert.IsType<PolicyDraftCreated>(facts[0]));
-        var current = await source.Policies.ReadAsync(tenant, program, id);
+        var first = await PolicyFactContent.ReadChangeAsync(source.Content, Assert.IsType<PolicyDraftCreated>(facts[0]), TestContext.Current.CancellationToken);
+        var current = await source.Policies.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(70, owner.NativeSequence);
@@ -185,7 +185,7 @@ public sealed class PolicyNativeContentTests
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
         Assert.True((await revisions.HandleAsync(PolicySourceFixture.Context(new RevisePolicyDraft(Uuid.CreateVersion4(),
             tenant, program, id, 2, Content("Third")), author), CancellationToken.None)).IsSuccess);
-        var before = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var before = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
         var missing = new UnreadableSchema(source.Content, PolicyFactContent.ChangeSchema, unavailable);
         var handler = new RevisePolicyDraftHandler(source.Operations(missing));
 
@@ -199,7 +199,7 @@ public sealed class PolicyNativeContentTests
         Assert.Equal(0, missing.RejectedReads);
         var fresh = await handler.HandleAsync(PolicySourceFixture.Context(new RevisePolicyDraft(Uuid.CreateVersion4(),
             tenant, program, id, 3, Content("Fourth")), author), CancellationToken.None);
-        var after = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var after = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -237,11 +237,11 @@ public sealed class PolicyNativeContentTests
         Assert.Null(waiver.Record(scope, member, Uuid.CreateVersion4(), "Requester", "Exact independent exception",
             source.Clock.Now.AddMinutes(-2), source.Clock.Now.AddHours(1)));
         Assert.Null(waiver.Approve(Uuid.CreateVersion4(), "Independent approver", source.Clock.Now.AddMinutes(-1)));
-        await source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System));
+        await source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var request = new ReviewPolicyDraft(Uuid.CreateVersion4(), tenant, program, id, 1, "accept", "Exact authorized exception", waiver.Id);
         var accepted = await handler.HandleAsync(PolicySourceFixture.Context(request, author, http: true), CancellationToken.None);
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
-        var before = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var before = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
         source.Clock.Now = source.Clock.Now.AddDays(1);
 
         // Act
@@ -249,9 +249,9 @@ public sealed class PolicyNativeContentTests
         var fresh = await handler.HandleAsync(PolicySourceFixture.Context(request with { CommandId = Uuid.CreateVersion4() },
             author, http: true), CancellationToken.None);
         var fact = Assert.IsType<PolicyReviewed>((await source.FactsAsync(tenant, id))[^1]);
-        var mutation = await PolicyFactContent.ReadChangeAsync(source.Content, fact);
+        var mutation = await PolicyFactContent.ReadChangeAsync(source.Content, fact, TestContext.Current.CancellationToken);
         var proof = Assert.IsType<SeparationOfDutiesWaiverProof>(mutation.Waiver);
-        var after = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var after = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -292,8 +292,8 @@ public sealed class PolicyNativeContentTests
         Assert.True(rules.Create(program, id, "NATIVE-BOUNDARY", Content("Initial"),
             ActorReference.ForMember(actor, "Author"), actor, source.Clock.Now).IsSuccess);
         await source.SeedAsync(rules);
-        var owner = await source.Reader.HydrateAsync(new Policy(tenant, id));
-        rules = await source.Policies.RulesAsync(tenant, program, id);
+        var owner = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
+        rules = await source.Policies.RulesAsync(tenant, program, id, TestContext.Current.CancellationToken);
         var before = rules.Authority(owner.Header!);
         var reviewer = Uuid.CreateVersion4();
         var command = Uuid.CreateVersion4();
@@ -304,7 +304,7 @@ public sealed class PolicyNativeContentTests
             id.ToString(), 1, AuthoredIntentDigest.Compute(new ReviewPolicyDraft(command, tenant, program, id, 1, "accept", "Reviewed")), source.Clock.Now);
         if (defect == "gate")
             operation = operation with { OriginalExpectedRevision = 9 };
-        var fact = Assert.IsType<PolicyReviewed>(await PolicySeeds.FreezeAsync(source.Content, rules, change, operation, 2));
+        var fact = Assert.IsType<PolicyReviewed>(await PolicySeeds.FreezeAsync(source.Content, rules, change, operation, 2, TestContext.Current.CancellationToken));
         var after = rules.Authority(fact.Header);
         if (defect == "actor")
             fact = fact with { ActorMemberId = actor };
@@ -318,7 +318,7 @@ public sealed class PolicyNativeContentTests
             fact = fact with
             {
                 Authority = await source.Content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(),
-                PolicyFactContent.AuthoritySchema, after)
+                PolicyFactContent.AuthoritySchema, after, TestContext.Current.CancellationToken)
             };
         }
 
@@ -345,8 +345,8 @@ public sealed class PolicyNativeContentTests
         Assert.True(rules.Create(program, id, "NATIVE-CUT", Content("Exact cut"), ActorReference.ForMember(author, "Author"),
             author, source.Clock.Now).IsSuccess);
         await source.SeedAsync(rules);
-        var preparedOwner = await source.Reader.HydrateAsync(new Policy(tenant, id));
-        rules = await source.Policies.RulesAsync(tenant, program, id);
+        var preparedOwner = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
+        rules = await source.Policies.RulesAsync(tenant, program, id, TestContext.Current.CancellationToken);
         var before = rules.Authority(preparedOwner.Header!);
         var reviewer = Uuid.CreateVersion4();
         var command = Uuid.CreateVersion4();
@@ -356,14 +356,14 @@ public sealed class PolicyNativeContentTests
         var operation = OwnerProvenance.For(preparedOwner, command, nameof(ReviewPolicyDraft),
             ActorReference.ForMember(reviewer, reviewer.ToString()), id.ToString(), 1,
             AuthoredIntentDigest.Compute(new ReviewPolicyDraft(command, tenant, program, id, 1, "accept", "Prepared")), source.Clock.Now);
-        var fact = await PolicySeeds.FreezeAsync(source.Content, rules, mutation.Change, operation, 2);
+        var fact = await PolicySeeds.FreezeAsync(source.Content, rules, mutation.Change, operation, 2, TestContext.Current.CancellationToken);
         var after = rules.Authority(((IPolicyFact)fact).Header);
-        var concurrent = await source.Policies.RulesAsync(tenant, program, id);
+        var concurrent = await source.Policies.RulesAsync(tenant, program, id, TestContext.Current.CancellationToken);
         var other = Uuid.CreateVersion4();
         Assert.Null(concurrent.Review(program, 1, Uuid.CreateVersion4(), "request_changes", "Concurrent",
             ActorReference.ForMember(other, "Other reviewer"), other, source.Clock.Now));
         await source.SeedAsync(concurrent);
-        var current = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var current = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
         var physical = current.CommittedStreamPosition;
 
         // Act
@@ -392,7 +392,7 @@ public sealed class PolicyNativeContentTests
         // Act
         var result = await new CreatePolicyDraftHandler(source.Operations()).HandleAsync(
             PolicySourceFixture.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
-        var owner = await source.Reader.HydrateAsync(new Policy(tenant, authored));
+        var owner = await source.Reader.HydrateAsync(new Policy(tenant, authored), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -410,16 +410,16 @@ public sealed class PolicyNativeContentTests
         var program = Uuid.CreateVersion4();
         var author = Uuid.CreateVersion4();
         var id = Policy.IdFor(tenant, program, "NATIVE-PREPARE");
-        var unopened = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var unopened = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
         var rules = new PolicyRules(tenant, id);
         Assert.True(rules.Create(program, id, "NATIVE-PREPARE", Content("Prepared"),
             ActorReference.ForMember(author, "Author"), author, source.Clock.Now).IsSuccess);
         await source.SeedAsync(rules);
-        var open = await source.Reader.HydrateAsync(new Policy(tenant, id));
-        rules = await source.Policies.RulesAsync(tenant, program, id);
+        var open = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
+        rules = await source.Policies.RulesAsync(tenant, program, id, TestContext.Current.CancellationToken);
         Assert.Null(rules.Discard(program, 1, "Never used", ActorReference.ForMember(author, "Author"), source.Clock.Now));
         await source.SeedAsync(rules);
-        var discarded = await source.Reader.HydrateAsync(new Policy(tenant, id));
+        var discarded = await source.Reader.HydrateAsync(new Policy(tenant, id), TestContext.Current.CancellationToken);
 
         // Act
         var createOnUnopened = unopened.Prepare(program, true);

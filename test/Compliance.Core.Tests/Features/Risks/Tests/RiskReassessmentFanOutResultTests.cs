@@ -47,7 +47,7 @@ public sealed class RiskReassessmentFanOutResultTests
             ActorReference.ForMember(assessor, "Lead"), fixture.Clock.Now.AddMinutes(1)));
         var published = Assert.IsType<RiskMethodVersionView>(method.Current);
         var methodOwner = await RiskMethodSeeds.OwnerAsync(fixture.Content, method);
-        await fixture.Writer.SaveAsync(methodOwner, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(methodOwner, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         DomainEventRecord? publication = null;
         await foreach (var record in fixture.Events.ReadAsync(methodOwner.Stream, 0, CancellationToken.None))
             if (record.Event is RiskMethodVersionPublished)

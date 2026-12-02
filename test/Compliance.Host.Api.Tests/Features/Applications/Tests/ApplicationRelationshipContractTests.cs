@@ -17,8 +17,8 @@ public sealed class ApplicationRelationshipContractTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);

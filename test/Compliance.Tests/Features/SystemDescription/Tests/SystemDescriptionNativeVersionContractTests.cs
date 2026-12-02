@@ -146,7 +146,7 @@ public sealed class SystemDescriptionNativeVersionContractTests
         // Arrange
         await using var fixture = new SystemDescriptionNativeFixture();
         await fixture.SeedAsync();
-        var snapshot = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var snapshot = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
         var created = Assert.IsType<SystemDescriptionDraftCreated>(Assert.Single(snapshot.Facts));
         ulong? offset = null;
         await foreach (var record in fixture.Events.ReadAsync(snapshot.Stream, 0, CancellationToken.None))
@@ -154,18 +154,19 @@ public sealed class SystemDescriptionNativeVersionContractTests
                 offset = record.ResourceOffset;
         var physical = offset ?? throw new InvalidOperationException("The actual native source record is not present.");
         var resolver = new EventStoreSourceFactResolver(fixture.Events);
-        var source = await resolver.ResolveAsync(snapshot.Stream, physical);
+        var source = await resolver.ResolveAsync(snapshot.Stream, physical, TestContext.Current.CancellationToken);
         var locator = source.Locator;
         var required = await fixture.Content.WriteJsonAsync(fixture.Tenant.ToString(), Uuid.CreateVersion4(),
-            SourceFactProofs.RequiredFactsSchema, locator);
+            SourceFactProofs.RequiredFactsSchema, locator, TestContext.Current.CancellationToken);
         var proof = new SourceFactProof<SystemDescriptionDraftCreated>(locator.Source, locator.EventId,
             locator.ResourcePosition, locator.AggregateVersion, EventKind.Of(created), locator.PayloadSha256,
             required, locator.GlobalPosition, locator.RealmPosition);
 
         // Act
-        var verified = await resolver.VerifyAsync(proof);
+        var verified = await resolver.VerifyAsync(proof, TestContext.Current.CancellationToken);
         var refusal = await Record.ExceptionAsync(() => resolver.VerifyAsync(proof with
-        { EventKind = "bdgrz.systemdescription.system-description-draft-created@1" }));
+        { EventKind = "bdgrz.systemdescription.system-description-draft-created@1" },
+            TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal("bdgrz.systemdescription.system-description-draft-created@2", proof.EventKind);

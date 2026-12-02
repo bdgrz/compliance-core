@@ -62,7 +62,7 @@ public sealed class PolicyCampaignNativeBoundaryTests
         {
             var commandId = Uuid.CreateVersion4();
             var snapshotId = Uuid.CreateVersion4();
-            var current = await reader.HydrateAsync(new PolicyDistributionCampaign(host.Tenant, campaignId, commandId, snapshotId));
+            var current = await reader.HydrateAsync(new PolicyDistributionCampaign(host.Tenant, campaignId, commandId, snapshotId), TestContext.Current.CancellationToken);
             var request = new ReconcileCampaignAudience(commandId, host.Tenant, host.Program, campaignId,
                 snapshotId, current.Revision);
             var reconciliation = PolicyCampaignContent.Provenance(commandId, nameof(ReconcileCampaignAudience),
@@ -76,11 +76,11 @@ public sealed class PolicyCampaignNativeBoundaryTests
             var result = await PolicyCampaignContent.WriteResultAsync(host.Content, host.Tenant,
                 PolicyCampaignContent.ReconciliationSchema, body, CancellationToken.None);
             var first = await FirstResponses.FreezeAsync(host.Content, host.Tenant.ToString(),
-                PolicyCampaignContent.OkResponse(PolicyCampaignContent.ReconciliationSchema, body));
+                PolicyCampaignContent.OkResponse(PolicyCampaignContent.ReconciliationSchema, body), TestContext.Current.CancellationToken);
             var reconciled = await executor.ExecuteAsync(new PolicyDistributionCampaign(host.Tenant, campaignId, commandId,
                 snapshotId), owner => AggregateOutcome.Commit(owner.Reconcile(reconciliation, snapshotId, new string('d', 64),
                     host.Today, amendments, host.ManagerActor, host.Clock.GetUtcNow(), first, result)),
-                new RequestDispatchContext(RequestActor.System));
+                new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
             Assert.True(reconciled.IsSuccess, reconciled.Error?.Message);
             var admittedRoot = Uuid.CreateVersion4();
             if (index == 0)
@@ -90,7 +90,7 @@ public sealed class PolicyCampaignNativeBoundaryTests
                 host.Clock.GetUtcNow(), admittedRoot);
             Assert.True(applied.IsSuccess, applied.Error?.Message);
             var closureId = Uuid.CreateVersion4();
-            current = await reader.HydrateAsync(new PolicyDistributionCampaign(host.Tenant, campaignId, closureId));
+            current = await reader.HydrateAsync(new PolicyDistributionCampaign(host.Tenant, campaignId, closureId), TestContext.Current.CancellationToken);
             var state = await source.StateOfAsync(current, CancellationToken.None);
             Assert.True(state.IsSuccess, state.Error?.Message);
             var decision = new CloseCampaign(closureId, host.Tenant, host.Program, campaignId, "Close this generation.",
@@ -100,18 +100,18 @@ public sealed class PolicyCampaignNativeBoundaryTests
             var intent = await close.FreezeAsync(state.Value, decision, closure, host.Clock.GetUtcNow(), CancellationToken.None);
             var response = await FirstResponses.FreezeAsync(host.Content, host.Tenant.ToString(),
                 await PolicyCampaignContent.AcceptedResponseAsync(host.Content, host.Tenant, closureId,
-                    host.Clock.GetUtcNow(), CancellationToken.None));
+                    host.Clock.GetUtcNow(), CancellationToken.None), TestContext.Current.CancellationToken);
             var accepted = await executor.ExecuteAsync(new PolicyDistributionCampaign(host.Tenant, campaignId, closureId),
-                owner => AggregateOutcome.Commit(owner.AcceptClosure(closure, intent, response)), new RequestDispatchContext(RequestActor.System));
+                owner => AggregateOutcome.Commit(owner.AcceptClosure(closure, intent, response)), new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
             Assert.True(accepted.IsSuccess, accepted.Error?.Message);
-            var saved = await history.ReadAsync(host.Tenant, campaignId, selectedClosureRootId: closureId);
+            var saved = await history.ReadAsync(host.Tenant, campaignId, selectedClosureRootId: closureId, TestContext.Current.CancellationToken);
             var pending = saved.ClosureFor(closureId)!;
             var aborted = await host.DispatchAsync(new AbortPolicyCampaignClosure(Uuid.CreateVersion4(), closureId,
                 saved.Stream, pending.Generation, pending.Revision, intent));
             Assert.True(aborted.IsSuccess, aborted.Error?.Message);
         }
-        var campaign = await history.ReadAsync(host.Tenant, campaignId);
-        var participant = await history.ReadParticipantAsync(host.Tenant, campaignId, host.OfflinePerson);
+        var campaign = await history.ReadAsync(host.Tenant, campaignId, TestContext.Current.CancellationToken);
+        var participant = await history.ReadParticipantAsync(host.Tenant, campaignId, host.OfflinePerson, TestContext.Current.CancellationToken);
         var retained = new Aggregate[] { campaign.Owner, participant.Owner }.SelectMany(owner => owner.GetType()
             .GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(field => field.GetValue(owner) is ICollection { Count: > 2 })).ToArray();

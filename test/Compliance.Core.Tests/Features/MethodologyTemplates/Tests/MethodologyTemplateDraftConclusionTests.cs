@@ -34,12 +34,12 @@ public sealed class MethodologyTemplateDraftConclusionTests
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
 
         // Act
-        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
-        var held = await checkpoints.LoadAsync(identity);
+        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<PublishMethodologyTemplateVersion>(Result.Success);
         scenario.RespondTo<CloseMethodologyTemplateDraft>(Result.Success);
-        await scenario.RunAsync(reactor);
-        var completed = await checkpoints.LoadAsync(identity);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Same(failure, rejected.Error);

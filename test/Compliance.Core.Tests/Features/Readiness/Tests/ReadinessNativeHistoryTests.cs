@@ -102,8 +102,8 @@ public sealed class ReadinessNativeHistoryTests
 
         // Act
         Aggregate owner = gapPlan
-            ? await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap))
-            : await reader.HydrateAsync(new ProgramReadiness(tenant, program));
+            ? await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap), TestContext.Current.CancellationToken)
+            : await reader.HydrateAsync(new ProgramReadiness(tenant, program), TestContext.Current.CancellationToken);
         var retained = owner.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Select(field => field.GetValue(owner)).OfType<IEnumerable>()
             .Where(value => value is not string).Sum(value => value.Cast<object>().Count());
@@ -146,12 +146,12 @@ public sealed class ReadinessNativeHistoryTests
         var admitted = await bus.DispatchAsync(request, new RequestDispatchContext(ProgramManagementServices.Actor(decider),
             new HttpInvocation("PUT", "/synthetic/readiness", "/synthetic/readiness", "readiness-proof")), CancellationToken.None);
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
-        var record = await ReadinessProcesses.StartDecisionAsync(provider, tenant, programId, request.CommandId);
+        var record = await ReadinessProcesses.StartDecisionAsync(provider, tenant, programId, request.CommandId, TestContext.Current.CancellationToken);
         var acquire = await ReadinessProcesses.StepAsync(provider, ReadinessEffects.DecisionProcessName, record,
             "acquire", nameof(AuthorizeReadinessGapPlanReadinessDecisionUse), Assert.Single(record.Targets));
         var acquired = await ReadinessProcesses.SendReceiverAsync(provider, acquire!);
         Assert.IsType<ReceiverOutcome.Applied>(acquired.Value);
-        var program = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId));
+        var program = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId), TestContext.Current.CancellationToken);
         var accepted = program.PendingDecision!;
         var terms = ProgramReadiness.DecisionTerms(accepted)!.Value;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
@@ -162,15 +162,15 @@ public sealed class ReadinessNativeHistoryTests
             gap_id = foreignGap ? Uuid.CreateVersion4().ToString() : null,
         });
         var proof = await content.WriteVerifiedAsync(tenant.ToString(), Uuid.CreateVersion4(),
-            "ReadinessDecisionCanceled.FailureProof.v1", "application/json", bytes);
+            "ReadinessDecisionCanceled.FailureProof.v1", "application/json", bytes, TestContext.Current.CancellationToken);
         var command = new AbortReadinessDecision(Uuid.CreateVersion4(), request.CommandId, program.Stream,
             terms.Generation, 0, proof);
         var before = program.CommittedStreamPosition;
 
         // Act
         var refused = await ReadinessProcesses.SendReceiverAsync(provider, command);
-        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId));
-        var plan = await reader.HydrateAsync(new ReadinessGapPlan(tenant, programId, gap.GapId));
+        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId), TestContext.Current.CancellationToken);
+        var plan = await reader.HydrateAsync(new ReadinessGapPlan(tenant, programId, gap.GapId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);
@@ -217,12 +217,12 @@ public sealed class ReadinessNativeHistoryTests
         var admitted = await bus.DispatchAsync(request, new RequestDispatchContext(ProgramManagementServices.Actor(decider),
             new HttpInvocation("PUT", "/synthetic/readiness", "/synthetic/readiness", "readiness-proof")), CancellationToken.None);
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
-        var record = await ReadinessProcesses.StartDecisionAsync(provider, tenant, programId, request.CommandId);
+        var record = await ReadinessProcesses.StartDecisionAsync(provider, tenant, programId, request.CommandId, TestContext.Current.CancellationToken);
         var acquire = await ReadinessProcesses.StepAsync(provider, ReadinessEffects.DecisionProcessName, record,
             "acquire", nameof(AuthorizeReadinessGapPlanReadinessDecisionUse), Assert.Single(record.Targets));
         var acquired = await ReadinessProcesses.SendReceiverAsync(provider, acquire!);
         Assert.IsType<ReceiverOutcome.Applied>(acquired.Value);
-        var program = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId));
+        var program = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId), TestContext.Current.CancellationToken);
         var accepted = program.PendingDecision!;
         var terms = ProgramReadiness.DecisionTerms(accepted)!.Value;
         var failureProof = new ReadinessDecisionFailureProof(programId, assessment,
@@ -238,7 +238,7 @@ public sealed class ReadinessNativeHistoryTests
             _ => failureProof,
         };
         var proof = await content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(),
-            ReadinessContent.FailureSchema, failureProof);
+            ReadinessContent.FailureSchema, failureProof, TestContext.Current.CancellationToken);
         var command = new AbortReadinessDecision(Uuid.CreateVersion4(), request.CommandId, program.Stream,
             terms.Generation, 0, proof);
         var before = program.CommittedStreamPosition;
@@ -247,15 +247,15 @@ public sealed class ReadinessNativeHistoryTests
             var original = await ReadinessProcesses.SendReceiverAsync(provider, command);
             Assert.IsType<ReceiverOutcome.Applied>(original.Value);
             var changedProof = await content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(),
-                ReadinessContent.FailureSchema, failureProof with { Reason = "Different authoritative failure." });
+                ReadinessContent.FailureSchema, failureProof with { Reason = "Different authoritative failure." }, TestContext.Current.CancellationToken);
             command = command with { FailureProof = changedProof };
-            before = (await reader.HydrateAsync(new ProgramReadiness(tenant, programId))).CommittedStreamPosition;
+            before = (await reader.HydrateAsync(new ProgramReadiness(tenant, programId), TestContext.Current.CancellationToken)).CommittedStreamPosition;
         }
 
         // Act
         var refused = await ReadinessProcesses.SendReceiverAsync(provider, command);
-        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId));
-        var plan = await reader.HydrateAsync(new ReadinessGapPlan(tenant, programId, gap.GapId));
+        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, programId, request.CommandId), TestContext.Current.CancellationToken);
+        var plan = await reader.HydrateAsync(new ReadinessGapPlan(tenant, programId, gap.GapId), TestContext.Current.CancellationToken);
 
         // Assert
         if (mismatch == "valid")
@@ -308,7 +308,7 @@ public sealed class ReadinessNativeHistoryTests
         // Act
         var recovered = await bus.DispatchAsync(request, dispatch, CancellationToken.None);
         var owner = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId));
+            .HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recovered.IsSuccess, recovered.Error?.Message);
@@ -351,16 +351,16 @@ public sealed class ReadinessNativeHistoryTests
         var failed = await bus.DispatchAsync(command, dispatch, CancellationToken.None);
         Assert.Equal(RequestErrorKind.Conflict, failed.Error?.Kind);
         Assert.True(failed.Error!.IsTransient);
-        Assert.Null((await reader.HydrateAsync(new ProgramReadiness(tenant, program))).PendingDecision);
+        Assert.Null((await reader.HydrateAsync(new ProgramReadiness(tenant, program), TestContext.Current.CancellationToken)).PendingDecision);
         await ReadinessSeed.PlanAsync(reader, executor, store, tenant, program, gap.GapId, runner,
             new DateOnly(2027, 1, 1), "New current plan after losing candidate.", runner, Now.AddMinutes(1));
 
         // Act
         var admitted = await bus.DispatchAsync(command, dispatch, CancellationToken.None);
-        var owner = await reader.HydrateAsync(new ProgramReadiness(tenant, program, command.CommandId));
+        var owner = await reader.HydrateAsync(new ProgramReadiness(tenant, program, command.CommandId), TestContext.Current.CancellationToken);
         var intent = await store.ReadJsonAsync<ReadinessDecisionIntent>(tenant.ToString(),
-            ProgramReadiness.DecisionTerms(owner.PendingDecision)!.Value.Intent);
-        var gaps = await ImmutableSelectionManifests.ReadAsync<ReadinessGapView>(store, tenant.ToString(), intent.GapSelection);
+            ProgramReadiness.DecisionTerms(owner.PendingDecision)!.Value.Intent, TestContext.Current.CancellationToken);
+        var gaps = await ImmutableSelectionManifests.ReadAsync<ReadinessGapView>(store, tenant.ToString(), intent.GapSelection, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);

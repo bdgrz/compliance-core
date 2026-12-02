@@ -391,7 +391,7 @@ public sealed class PolicyLifecycleTests
 
         // Act
         var owner = new AggregateScenario<Policy>(new Policy(TenantId, source.Id)).Given(seeded).Aggregate;
-        var replayed = await fixture.Policies.ReadAsync(TenantId, ProgramId, source.Id);
+        var replayed = await fixture.Policies.ReadAsync(TenantId, ProgramId, source.Id, TestContext.Current.CancellationToken);
         Assert.Equal(owner.Header, replayed.Owner.Header);
         Assert.Equal(events.Count, owner.NativeSequence);
 

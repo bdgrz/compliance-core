@@ -18,7 +18,7 @@ public sealed class CassieTeamRoleDirectoryReaderTests
     public async Task ShouldReturnEveryRoleGivenTeamQuery()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await ApplyAsync(database.Database, RbacTeamRoleFacts.Assigned(TenantId, TeamId, Uuid.CreateVersion4()));
         await ApplyAsync(database.Database, RbacTeamRoleFacts.Assigned(TenantId, TeamId, Uuid.CreateVersion4()));
         await using var reader = new CassieTeamRoleDirectoryReader(database.Database);
@@ -37,7 +37,7 @@ public sealed class CassieTeamRoleDirectoryReaderTests
     public async Task ShouldReturnRolesOnlyGivenRequestedTeam()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var role = Uuid.CreateVersion4();
         await ApplyAsync(database.Database, RbacTeamRoleFacts.Assigned(TenantId, TeamId, role));
         await ApplyAsync(database.Database, RbacTeamRoleFacts.Assigned(TenantId, Uuid.CreateVersion4(), Uuid.CreateVersion4()));
@@ -56,7 +56,7 @@ public sealed class CassieTeamRoleDirectoryReaderTests
     public async Task ShouldDropRoleGivenTeamRoleRemoved()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var kept = Uuid.CreateVersion4();
         var removed = Uuid.CreateVersion4();
         await ApplyAsync(database.Database, RbacTeamRoleFacts.Assigned(TenantId, TeamId, kept));

@@ -93,7 +93,7 @@ public sealed class OccurrencePopulationPaginationTests
         var firstStart = today.AddDays(-28);
         await source.PlanAsync(cadence: new ControlCadence("recurring", "weekly", firstStart, 0),
             effectiveFrom: firstStart);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(source, now, database.ConnectionString);
         var before = await ListAsync(provider, source, 200);
         Assert.Null(before.NextCursor);
@@ -124,7 +124,7 @@ public sealed class OccurrencePopulationPaginationTests
         var fresh = await TraverseAsync(provider, source);
         await ProjectAsync(provider, source.TenantId);
         var review = await ReviewWorkAsync(provider, source, source.ReviewerUserId);
-        await using var replayDatabase = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var replayDatabase = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var replayProvider = Compose(source, now, replayDatabase.ConnectionString);
         await ProjectAsync(replayProvider, source.TenantId);
         await ProjectAsync(replayProvider, source.TenantId);

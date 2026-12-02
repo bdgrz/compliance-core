@@ -588,11 +588,11 @@ public sealed class IdentityRecoveryProcessTests
         record = (await host.ProcessAsync(challenge))!;
         var accept = (AcceptProtectedIdentityRecovery)await host.CommandAsync(record,
             IdentityRecoveryReceivers.AcceptProtectedIdentityRecovery);
-        var swapped = await host.Content.ReadJsonAsync<IdentityRecoveryProtectionProofs>("bdgrz", accept.ProtectionProofs);
+        var swapped = await host.Content.ReadJsonAsync<IdentityRecoveryProtectionProofs>("bdgrz", accept.ProtectionProofs, TestContext.Current.CancellationToken);
 
         // Act
         var wrongContent = await host.Content.WriteJsonAsync("bdgrz", Uuid.CreateVersion4(),
-            IdentityRecoveryProtectionProofs.Schema, new IdentityRecoveryProtectionProofs(swapped.Replacement, swapped.Old));
+            IdentityRecoveryProtectionProofs.Schema, new IdentityRecoveryProtectionProofs(swapped.Replacement, swapped.Old), TestContext.Current.CancellationToken);
         var refused = await host.SendAsync(accept with { ProtectionProofs = wrongContent });
 
         // Assert
@@ -612,7 +612,7 @@ public sealed class IdentityRecoveryProcessTests
         await RunUntilAsync(host, challenge, IdentityRecoveryReceivers.RegisterRecoveredIdentity);
         var record = (await host.ProcessAsync(challenge))!;
         var conflict = await host.Content.WriteJsonAsync("bdgrz", Uuid.CreateVersion4(), IdentityRecoveryConflictProof.Schema,
-            new IdentityRecoveryConflictProof(NewIdentity, RecoveryIdentityRole.Replacement, "forged"));
+            new IdentityRecoveryConflictProof(NewIdentity, RecoveryIdentityRole.Replacement, "forged"), TestContext.Current.CancellationToken);
 
         // Act
         var refused = await host.SendAsync(new RejectIdentityRecoveryPreparation(Uuid.CreateVersion4(), challenge,

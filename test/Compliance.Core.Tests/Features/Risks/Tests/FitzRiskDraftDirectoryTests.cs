@@ -74,19 +74,19 @@ public sealed class FitzRiskDraftDirectoryTests
         var programId = Uuid.CreateVersion4();
         var otherProgramId = Uuid.CreateVersion4();
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var index in Enumerable.Range(1, 201))
-                await directory.ApplyAsync(await CreatedAsync(native, tenantId, programId, $"R-{index:D3}"));
-            await directory.ApplyAsync(await CreatedAsync(native, tenantId, otherProgramId, "OTHER"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(await CreatedAsync(native, tenantId, programId, $"R-{index:D3}"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(await CreatedAsync(native, tenantId, otherProgramId, "OTHER"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var first = await directory.ListProgramAsync(tenantId, programId, 200, null);
+        var first = await directory.ListProgramAsync(tenantId, programId, 200, null, TestContext.Current.CancellationToken);
         var second = await directory.ListProgramAsync(tenantId, programId, 200,
-            first.NextCursor);
-        var alien = await directory.ListProgramAsync(otherTenantId, programId, 200, null);
+            first.NextCursor, TestContext.Current.CancellationToken);
+        var alien = await directory.ListProgramAsync(otherTenantId, programId, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(200, first.Items.Count);
@@ -105,7 +105,7 @@ public sealed class FitzRiskDraftDirectoryTests
         var tenantId = Uuid.CreateVersion4();
         var programId = Uuid.CreateVersion4();
         var created = await CreatedAsync(native, tenantId, programId, "R-01");
-        var rules = (await native.Drafts.ReadAsync(tenantId, programId, created.RiskId)).Rules;
+        var rules = (await native.Drafts.ReadAsync(tenantId, programId, created.RiskId, TestContext.Current.CancellationToken)).Rules;
         var change = new RiskDraftRevisedContent(tenantId, programId, created.RiskId, 3,
             new RiskDraftContent("Provider outage", "Changed", "Service outage", "Management observation"),
             created.ActorMemberId, "Editor", created.ChangedAt.AddMinutes(1));
@@ -114,27 +114,27 @@ public sealed class FitzRiskDraftDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(invalid));
+                await directory.ApplyAsync(invalid, TestContext.Current.CancellationToken));
         }
-        var current = await directory.GetAsync(tenantId, created.RiskId);
-        var history = await directory.GetRevisionAsync(tenantId, created.RiskId, 1);
-        var checkpoint = await directory.LoadCheckpointAsync(Identity(tenantId));
+        var current = await directory.GetAsync(tenantId, created.RiskId, TestContext.Current.CancellationToken);
+        var history = await directory.GetRevisionAsync(tenantId, created.RiskId, 1, TestContext.Current.CancellationToken);
+        var checkpoint = await directory.LoadCheckpointAsync(Identity(tenantId), TestContext.Current.CancellationToken);
         await using (var retry = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
-            await retry.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
+            await retry.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.Null(current);
         Assert.Null(history);
         Assert.Equal(ProjectionCheckpoint.Start, checkpoint);
-        Assert.Equal(1, (await directory.GetAsync(tenantId, created.RiskId))?.Revision);
+        Assert.Equal(1, (await directory.GetAsync(tenantId, created.RiskId, TestContext.Current.CancellationToken))?.Revision);
     }
 
     static CheckpointIdentity Identity(Uuid tenantId) => new(FitzRiskDraftDirectory.ProjectorName,

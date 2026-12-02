@@ -97,7 +97,7 @@ public sealed class SystemDescriptionCommandHandlerTests
             new GenerateSystemDescriptionExport(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 descriptionId, 1, "pdf", "type-i-description-v1")), CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, descriptionId);
+            fixture.ProgramId, descriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(review.IsSuccess, review.Error?.Message);
@@ -108,7 +108,8 @@ public sealed class SystemDescriptionCommandHandlerTests
         Assert.Equal("type_i_baseline", Assert.Single(saved.Read().Bindings).Purpose);
         Assert.Equal(4, saved.Revision);
         var state = await fixture.ExportProcesses.ReadAsync(fixture.TenantId, SystemDescriptionExportProcess.IdFor(descriptionId, 1, "type-i-description-v1"), Uuid.Empty, CancellationToken.None);
-        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.TenantId.ToString(), state!.Output!);
+        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.TenantId.ToString(),
+            state!.Output!, TestContext.Current.CancellationToken);
         Assert.Equal("pdf", output.Format);
         Assert.True(output.Artifact.Length > 0);
     }
@@ -129,7 +130,7 @@ public sealed class SystemDescriptionCommandHandlerTests
             new ApproveSystemDescription(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, descriptionId,
                 1, "Author cannot approve their own description.", 2)), CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, descriptionId);
+            fixture.ProgramId, descriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -151,7 +152,7 @@ public sealed class SystemDescriptionCommandHandlerTests
                 descriptionId, 1, changeId, "The reviewed change does not alter the described system.", 1)),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, descriptionId);
+            fixture.ProgramId, descriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -172,7 +173,7 @@ public sealed class SystemDescriptionCommandHandlerTests
                 fixture.ProgramId, descriptionId, 3, "Reflect the approved service expansion.")),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(
-            fixture.TenantId, fixture.ProgramId, descriptionId);
+            fixture.TenantId, fixture.ProgramId, descriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

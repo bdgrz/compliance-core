@@ -97,7 +97,7 @@ public sealed class EventPersistenceFrameTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await store.AppendAsync(Stream, 0, [Event("Acme", 1)]));
+            await store.AppendAsync(Stream, 0, [Event("Acme", 1)], TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("canonical envelope", failure.Message, StringComparison.Ordinal);
@@ -124,7 +124,7 @@ public sealed class EventPersistenceFrameTests
         var checkedBytes = serializer.Serialize(ev).ToArray();
 
         // Act
-        await store.AppendAsync(Stream, 0, [ev]);
+        await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2001, ids.Count);
@@ -145,7 +145,7 @@ public sealed class EventPersistenceFrameTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await store.AppendAsync(Stream, 0, [first, second]));
+            await store.AppendAsync(Stream, 0, [first, second], TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventFrameSizeException>(failure);
@@ -166,7 +166,7 @@ public sealed class EventPersistenceFrameTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await store.AppendAsync(Stream, 0, [ev]));
+            await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventFrameSizeException>(failure);
@@ -186,7 +186,7 @@ public sealed class EventPersistenceFrameTests
         ev.AttachMetadata(Event("metadata", 1, new string('a', 20_000)).Metadata);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev]));
+        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken));
 
         // Assert
         var size = Assert.IsType<EventFrameSizeException>(failure);
@@ -209,7 +209,7 @@ public sealed class EventPersistenceFrameTests
         ev.AttachMetadata(Event("metadata", 1, new string('a', 20_000)).Metadata);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev]));
+        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken));
 
         // Assert
         var size = Assert.IsType<EventFrameSizeException>(failure);
@@ -233,7 +233,7 @@ public sealed class EventPersistenceFrameTests
         ev.AttachMetadata(Event("metadata", 1, new string('a', 20_000)).Metadata);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev]));
+        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken));
 
         // Assert
         var size = Assert.IsType<EventFrameSizeException>(failure);
@@ -257,7 +257,7 @@ public sealed class EventPersistenceFrameTests
         ev.AttachMetadata(Event("metadata", 1, new string('a', 20_000)).Metadata);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev]));
+        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken));
 
         // Assert
         var size = Assert.IsType<EventFrameSizeException>(failure);
@@ -279,7 +279,7 @@ public sealed class EventPersistenceFrameTests
         ev.AttachMetadata(Event("metadata", 1).Metadata);
 
         // Act
-        await store.AppendAsync(Stream, 0, [ev]);
+        await store.AppendAsync(Stream, 0, [ev], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, streams.Begins);
@@ -303,7 +303,7 @@ public sealed class EventPersistenceFrameTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await store.AppendAsync(Stream, 7, [ev]));
+            await store.AppendAsync(Stream, 7, [ev], TestContext.Current.CancellationToken));
 
         // Assert
         if (excess == 0)
@@ -336,7 +336,7 @@ public sealed class EventPersistenceFrameTests
 
         // Act
         var failure = await Assert.ThrowsAsync<JsonException>(async () =>
-            await store.AppendAsync(Stream, 0, [Event("Acme", 1), Event("fail", 2)]));
+            await store.AppendAsync(Stream, 0, [Event("Acme", 1), Event("fail", 2)], TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal("Serializer failure", failure.Message);
@@ -356,7 +356,7 @@ public sealed class EventPersistenceFrameTests
         canceled.Cancel();
 
         // Act
-        await store.AppendAsync(Stream, 0, []);
+        await store.AppendAsync(Stream, 0, [], TestContext.Current.CancellationToken);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await store.AppendAsync(Stream, 0, [Event("Acme", 1)], canceled.Token));
 

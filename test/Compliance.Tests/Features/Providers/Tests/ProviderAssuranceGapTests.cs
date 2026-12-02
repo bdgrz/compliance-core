@@ -108,11 +108,13 @@ public sealed class ProviderAssuranceGapTests
         Assert.Same(linked, link.Linked);
         Assert.Equal(admission.Value, retry.Value);
         Assert.Equal(linkId, retry.Value.OperationId);
-        var result = await host.Content.ReadJsonAsync<ProviderCoverageGapRegistration>(host.Tenant.ToString(), linked.OperationResult!);
+        var result = await host.Content.ReadJsonAsync<ProviderCoverageGapRegistration>(host.Tenant.ToString(),
+            linked.OperationResult!, TestContext.Current.CancellationToken);
         Assert.Equal(new ProviderCoverageGapRegistration(gap.GapId, 7), result);
         Assert.False(afterChild.IsOpen);
         Assert.Equal(gapFactsBeforeChild, (await host.FactsAsync(ProviderAssuranceStreams.Gap(host.Tenant, host.ProviderId, gap.GapId))).Count);
-        var view = await host.Content.ReadJsonAsync<ProviderCoverageGapRiskAcceptanceView>(host.Tenant.ToString(), linked.AcceptanceContent);
+        var view = await host.Content.ReadJsonAsync<ProviderCoverageGapRiskAcceptanceView>(host.Tenant.ToString(),
+            linked.AcceptanceContent, TestContext.Current.CancellationToken);
         Assert.Equal(accepted.AcceptanceId, view.AcceptanceId);
         Assert.Equal(accepted.ExpiresAt, view.ExpiresAt);
         Assert.Equal(7, view.Revision);
@@ -226,7 +228,7 @@ public sealed class ProviderAssuranceGapTests
         var gap = await host.RecordGapAsync();
         var accepted = await host.AcceptRiskAsync();
         var expired = await host.AcceptRiskAsync(TimeSpan.FromMilliseconds(1));
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.True((await host.LinkRequestAsync(gap.GapId, 1, accepted.RiskId, accepted.AcceptanceId)).IsSuccess);
 
         // Act
@@ -319,7 +321,7 @@ public sealed class ProviderAssuranceGapTests
         await host.CatchUpAsync();
         await using var scope = host.Services.CreateAsyncScope();
         var view = await scope.ServiceProvider.GetRequiredService<IAssuranceReader>()
-            .GetCoverageGapAsync(host.Tenant, host.ProviderId, gap.GapId);
+            .GetCoverageGapAsync(host.Tenant, host.ProviderId, gap.GapId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("open", view!.Status);

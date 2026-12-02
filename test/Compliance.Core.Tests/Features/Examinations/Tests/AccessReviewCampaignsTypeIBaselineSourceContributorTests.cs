@@ -198,7 +198,7 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         var batch = await fixture.BatchAsync(campaignId, request.DecisionBatchId);
         var publication = batch.Published!;
         var admitted = (await fixture.CampaignHistoryAsync(campaign)).AdmittedFor(request.DecisionBatchId)!;
-        var proofs = await content.ReadJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(), publication.SourceProofs!);
+        var proofs = await content.ReadJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(), publication.SourceProofs!, TestContext.Current.CancellationToken);
         var sibling = proofs.Single(proof => proof.ItemId == selected[1]);
         var records = new List<DomainEventRecord>();
         await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(fixture.TenantId.ToString()),

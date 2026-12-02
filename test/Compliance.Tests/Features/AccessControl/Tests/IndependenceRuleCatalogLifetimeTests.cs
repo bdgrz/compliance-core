@@ -38,7 +38,7 @@ public sealed class IndependenceRuleCatalogLifetimeTests
         var results = Enumerable.Range(1, 105).Select(index => rules.ReviseRules(Uuid.CreateVersion4(),
             rules.Sequence, Rules($"Synthetic source {index}"), Operator, Now.AddMinutes(index))).ToArray();
         await fixture.SeedAsync(rules);
-        var owner = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog());
+        var owner = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog(), TestContext.Current.CancellationToken);
         var versions = await fixture.Rules.ReadVersionsAsync();
         var current = await fixture.Rules.ReadAsync();
 
@@ -62,7 +62,7 @@ public sealed class IndependenceRuleCatalogLifetimeTests
             Uuid.CreateVersion4(), version, version, rules.Sequence, new string('a', 64), $"Synthetic source {version}",
             staff, duty, actor, Now.AddMinutes(version))).ToArray();
         await fixture.SeedAsync(rules);
-        var owner = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog());
+        var owner = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog(), TestContext.Current.CancellationToken);
         var history = await fixture.Ratifications.ReadHistoryAsync();
         var current = await fixture.Ratifications.ReadAsync();
 
@@ -83,18 +83,18 @@ public sealed class IndependenceRuleCatalogLifetimeTests
         await fixture.SeedAsync(pure);
         var root = Uuid.CreateVersion4();
         var catalog = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog().ForSourceUse(candidate =>
-            new ReservationKey(root, candidate.Stream, 1, candidate.Stream, "engagement_personal_decision")));
+            new ReservationKey(root, candidate.Stream, 1, candidate.Stream, "engagement_personal_decision")), TestContext.Current.CancellationToken);
 
         // Act
         var granted = catalog.AuthorizeEngagementUse(Provenance(catalog.Stream, Uuid.CreateVersion4(), root), Intent, 1);
-        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var refused = catalog.PrepareRevision(catalog.Sequence);
-        catalog = await fixture.Reader.HydrateAsync(catalog);
+        catalog = await fixture.Reader.HydrateAsync(catalog, TestContext.Current.CancellationToken);
         var settled = catalog.SettleEngagementUse(Provenance(catalog.Stream, Uuid.CreateVersion4(), root), Intent, 1);
-        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var request = new ReviseIndependenceRules(Uuid.CreateVersion4(), catalog.Sequence, Rules("Another"));
         var accepted = await fixture.Operations().ReviseAsync(IndependenceCatalogSourceFixture.Context(request, Uuid.Parse(Operator.Id, System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None);
-        var persisted = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog());
+        var persisted = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(granted.IsSuccess, granted.Error?.Message);
@@ -120,21 +120,21 @@ public sealed class IndependenceRuleCatalogLifetimeTests
         await fixture.SeedAsync(pure);
         var root = Uuid.CreateVersion4();
         var catalog = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog().ForSourceUse(candidate =>
-            new ReservationKey(root, candidate.Stream, 1, candidate.Stream, "engagement_personal_decision")));
+            new ReservationKey(root, candidate.Stream, 1, candidate.Stream, "engagement_personal_decision")), TestContext.Current.CancellationToken);
 
         // Act
         var granted = catalog.AuthorizeEngagementUse(Provenance(catalog.Stream, Uuid.CreateVersion4(), root), Intent, 1);
-        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var refused = catalog.PrepareRatification(1, 2);
-        catalog = await fixture.Reader.HydrateAsync(catalog);
+        catalog = await fixture.Reader.HydrateAsync(catalog, TestContext.Current.CancellationToken);
         var settled = catalog.SettleEngagementUse(Provenance(catalog.Stream, Uuid.CreateVersion4(), root), Intent, 1);
-        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var accepted = catalog.PrepareRatification(1, 2);
         var next = (await fixture.Ratifications.ReadAsync()).Rules;
         Assert.True(next.Ratify(Uuid.CreateVersion4(), Uuid.CreateVersion4(), 2, 2, 1, new string('b', 64),
             "Synthetic next", staff, duty, actor, Now).IsSuccess);
         await fixture.SeedAsync(next);
-        var persisted = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog());
+        var persisted = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(granted.IsSuccess, granted.Error?.Message);
@@ -157,12 +157,12 @@ public sealed class IndependenceRuleCatalogLifetimeTests
         await fixture.SeedAsync(pure);
         var root = Uuid.CreateVersion4();
         var catalog = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog().ForSourceUse(candidate =>
-            new ReservationKey(root, candidate.Stream, 1, candidate.Stream, "engagement_personal_decision")));
+            new ReservationKey(root, candidate.Stream, 1, candidate.Stream, "engagement_personal_decision")), TestContext.Current.CancellationToken);
         var settle = Provenance(catalog.Stream, Uuid.CreateVersion4(), root);
 
         // Act
         var settled = catalog.SettleEngagementUse(settle, Intent, 1);
-        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(catalog, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(settled.IsSuccess, settled.Error?.Message);

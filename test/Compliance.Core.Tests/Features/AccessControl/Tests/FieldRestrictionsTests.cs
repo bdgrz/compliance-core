@@ -31,8 +31,7 @@ public sealed class FieldRestrictionsTests
         var permissions = new FixedPermissions();
 
         // Act
-        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId,
-            FieldClasses.EvidenceQuarantinedContent);
+        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId, FieldClasses.EvidenceQuarantinedContent, TestContext.Current.CancellationToken);
         var field = redactor.Apply("raw quarantined bytes");
 
         // Assert
@@ -47,8 +46,7 @@ public sealed class FieldRestrictionsTests
         var permissions = new FixedPermissions(FieldClasses.EvidenceQuarantinedContent.ReadPermission);
 
         // Act
-        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId,
-            FieldClasses.EvidenceQuarantinedContent);
+        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId, FieldClasses.EvidenceQuarantinedContent, TestContext.Current.CancellationToken);
         var field = redactor.Apply("raw quarantined bytes");
 
         // Assert
@@ -63,8 +61,7 @@ public sealed class FieldRestrictionsTests
         var permissions = new FixedPermissions(FieldClasses.EvidenceQuarantinedContent.ReadPermission);
 
         // Act
-        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId,
-            FieldClasses.EvidenceQuarantinedContent);
+        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId, FieldClasses.EvidenceQuarantinedContent, TestContext.Current.CancellationToken);
         var fields = Enumerable.Range(0, 100).Select(value => redactor.Apply(value)).ToArray();
 
         // Assert
@@ -79,8 +76,7 @@ public sealed class FieldRestrictionsTests
         var permissions = new FixedPermissions();
 
         // Act
-        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId,
-            FieldClasses.EvidenceQuarantinedContent);
+        var redactor = await FieldRestrictions.ForActorAsync(permissions, TenantId, UserId, FieldClasses.EvidenceQuarantinedContent, TestContext.Current.CancellationToken);
         var field = redactor.Apply(125_000m);
 
         // Assert

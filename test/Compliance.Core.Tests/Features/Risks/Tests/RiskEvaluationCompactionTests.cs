@@ -50,14 +50,14 @@ public sealed class RiskEvaluationCompactionTests
             Assert.Null(rules.RecordAssessment(program, index, Uuid.CreateVersion4(), method.Current!, "inherent", 2, 2,
                 new string('界', 4000), actor, "Assessor", now.AddMinutes(index)));
         await source.SeedAsync(rules);
-        var evaluation = await source.Reader.HydrateAsync(new RiskEvaluation(tenant, risk));
+        var evaluation = await source.Reader.HydrateAsync(new RiskEvaluation(tenant, risk), TestContext.Current.CancellationToken);
         var facts = await source.FactsAsync(tenant, risk);
 
         // Act
         var collections = typeof(RiskEvaluation).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(field => field.GetValue(evaluation) is System.Collections.ICollection).ToArray();
         var maximum = facts.Max(value => JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), ComplianceCoreJsonMetadata.Default).Length);
-        var read = await source.Evaluations.ReadAsync(tenant, program, risk);
+        var read = await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(collections);

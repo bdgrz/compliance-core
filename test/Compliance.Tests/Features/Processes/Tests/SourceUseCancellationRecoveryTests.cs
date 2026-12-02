@@ -127,7 +127,7 @@ public sealed class SourceUseCancellationRecoveryTests
         var reader = services.GetRequiredService<IAggregateReader>();
         var content = services.GetRequiredService<IImmutableContentStore>();
         var action = await reader.HydrateAsync(new RiskTreatmentAction(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, request.ActionId, selectedReviewRoot: request.CommandId));
+            fixture.RiskId, request.ActionId, selectedReviewRoot: request.CommandId), TestContext.Current.CancellationToken);
         var accepted = action.AcceptedReview(request.CommandId)!;
         var source = NativeFactReference.Of(action.Stream, accepted);
         var key = ProcessKey.ForRoot(RiskActionReviewEffects.ProcessName, request.CommandId, source);
@@ -166,10 +166,10 @@ public sealed class SourceUseCancellationRecoveryTests
         // Assert
         Assert.Equal(ProcessState.Aborted, recovered.State);
         foreach (var id in evidenceIds)
-            Assert.False((await reader.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId, id)))
+            Assert.False((await reader.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId, id), TestContext.Current.CancellationToken))
                 .Uses.HasActiveUse);
         var retained = await reader.HydrateAsync(new RiskTreatmentAction(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, request.ActionId, selectedReviewRoot: request.CommandId));
+            fixture.RiskId, request.ActionId, selectedReviewRoot: request.CommandId), TestContext.Current.CancellationToken);
         Assert.Null(retained.PendingReview);
         Assert.IsType<RiskTreatmentActionCompletionReviewCanceled>(retained.TerminalReview(request.CommandId));
         Assert.Empty((await RiskTreatmentActionHistory.ReadAsync(
@@ -225,7 +225,7 @@ public sealed class SourceUseCancellationRecoveryTests
         var delayedComplete = (await StepAsync(provider, record, "complete", nameof(CompleteReadinessDecision), null))!;
         var records = services.GetRequiredService<IProcessRecordStore>();
         record = await records.ReplaceAsync(record with { StageIndex = stageIndex }, record.Version);
-        var program = await reader.HydrateAsync(new ProgramReadiness(tenant, programId));
+        var program = await reader.HydrateAsync(new ProgramReadiness(tenant, programId), TestContext.Current.CancellationToken);
         var generation = ProgramReadiness.DecisionTerms(program.AcceptedDecision(request.CommandId))!.Value.Generation;
         var proof = await content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(), ReadinessContent.FailureSchema,
             new ReadinessDecisionFailureProof(programId, assessmentId, "The decision can no longer proceed.", null,
@@ -250,8 +250,8 @@ public sealed class SourceUseCancellationRecoveryTests
         // Assert
         Assert.Equal(ProcessState.Aborted, recovered.State);
         foreach (var gap in gaps)
-            Assert.False((await reader.HydrateAsync(new ReadinessGapPlan(tenant, programId, gap.GapId))).Uses.HasActiveUse);
-        var retained = await reader.HydrateAsync(new ProgramReadiness(tenant, programId));
+            Assert.False((await reader.HydrateAsync(new ReadinessGapPlan(tenant, programId, gap.GapId), TestContext.Current.CancellationToken)).Uses.HasActiveUse);
+        var retained = await reader.HydrateAsync(new ProgramReadiness(tenant, programId), TestContext.Current.CancellationToken);
         Assert.Null(retained.PendingDecision);
         Assert.Null(retained.DecisionOf(assessmentId));
         Assert.IsType<ReadinessDecisionCanceled>(retained.TerminalDecision(request.CommandId));

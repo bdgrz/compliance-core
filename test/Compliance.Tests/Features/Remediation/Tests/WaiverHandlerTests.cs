@@ -40,7 +40,7 @@ public sealed class WaiverHandlerTests
         var foreign = await get.HandleAsync(new Cntryl.Portia.RequestContext<GetWaiver>(new GetWaiver(Uuid.CreateVersion4(), request.WaiverId)),
             CancellationToken.None);
         fixture.Clock.Now = request.ExpiresAt;
-        var expired = await reader.ReadAsync(tenant, request.WaiverId);
+        var expired = await reader.ReadAsync(tenant, request.WaiverId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(approved.IsSuccess, approved.Error?.Message);
@@ -79,7 +79,7 @@ public sealed class WaiverHandlerTests
             new Cntryl.Portia.RequestContext<ReviewWaiver>(review, new RequestDispatchContext(actor, invocation)), CancellationToken.None);
         var revoked = await new RevokeWaiverHandler(fixture.Executor, fixture.Clock).HandleAsync(
             new Cntryl.Portia.RequestContext<RevokeWaiver>(revoke, new RequestDispatchContext(actor, invocation)), CancellationToken.None);
-        var owner = await fixture.Reader.HydrateAsync(new Waiver(tenant, id));
+        var owner = await fixture.Reader.HydrateAsync(new Waiver(tenant, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, reviewed.Error?.Kind);
@@ -109,7 +109,7 @@ public sealed class WaiverHandlerTests
         var revoked = await handler.HandleAsync(Context(command, reviewer), CancellationToken.None);
         fixture.Clock.Now = request.ExpiresAt.AddDays(1);
         var replay = await handler.HandleAsync(Context(command, reviewer), CancellationToken.None);
-        var view = await new WaiverReader(fixture.Reader, fixture.Clock).ReadAsync(request.TenantId, request.WaiverId);
+        var view = await new WaiverReader(fixture.Reader, fixture.Clock).ReadAsync(request.TenantId, request.WaiverId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(revoked.IsSuccess, revoked.Error?.Message);

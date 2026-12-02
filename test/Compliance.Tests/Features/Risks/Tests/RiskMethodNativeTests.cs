@@ -76,8 +76,8 @@ public sealed class RiskMethodNativeTests
         var reader = new RiskMethodReader(fixture.Reader, fixture.Events, fixture.Content);
 
         // Act
-        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program));
-        var history = await reader.ReadAsync(fixture.Tenant, fixture.Program);
+        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken);
+        var history = await reader.ReadAsync(fixture.Tenant, fixture.Program, TestContext.Current.CancellationToken);
         var replay = await fixture.Handler.HandleAsync(fixture.Context(fixture.Request(0, 12)), CancellationToken.None);
 
         // Assert
@@ -118,20 +118,20 @@ public sealed class RiskMethodNativeTests
         // Arrange
         await using var fixture = await RiskMethodPublicationTests.Fixture.CreateAsync();
         Assert.True((await fixture.Handler.HandleAsync(fixture.Context(fixture.Request(0, 12)), CancellationToken.None)).IsSuccess);
-        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program));
+        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken);
         var fact = owner.Latest!;
-        var body = await NativeContent.ReadAsync<RiskMethodPublicationContent>(fixture.Content, fixture.Tenant, fact.Content);
+        var body = await NativeContent.ReadAsync<RiskMethodPublicationContent>(fixture.Content, fixture.Tenant, fact.Content, TestContext.Current.CancellationToken);
         var forged = wrongIntent ? body with { Request = body.Request with { AppetiteThreshold = 13 } }
             : body with { Version = body.Version with { ProgramId = Uuid.CreateVersion4() } };
-        var reference = await NativeContent.WriteAsync(fixture.Content, fixture.Tenant, RiskMethodContent.Schema, forged);
+        var reference = await NativeContent.WriteAsync(fixture.Content, fixture.Tenant, RiskMethodContent.Schema, forged, TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Assert.ThrowsAsync<ImmutableContentIntegrityException>(() =>
-            RiskMethodContent.ReadAsync(fixture.Content, fact with { Content = reference }));
+            RiskMethodContent.ReadAsync(fixture.Content, fact with { Content = reference }, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotEmpty(failure.Message);
-        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program))).PublishedVersion);
+        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken)).PublishedVersion);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public sealed class RiskMethodNativeTests
         fixture.Clock.Now = fixture.Clock.Now.AddYears(1);
 
         // Act
-        var read = await new RiskMethodReader(fixture.Reader, fixture.Events, fixture.Content).ReadAsync(fixture.Tenant, fixture.Program);
+        var read = await new RiskMethodReader(fixture.Reader, fixture.Events, fixture.Content).ReadAsync(fixture.Tenant, fixture.Program, TestContext.Current.CancellationToken);
         var replay = await fixture.Handler.HandleAsync(fixture.Context(request), CancellationToken.None);
 
         // Assert

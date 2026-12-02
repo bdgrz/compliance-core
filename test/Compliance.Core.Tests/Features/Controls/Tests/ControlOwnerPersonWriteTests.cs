@@ -105,7 +105,7 @@ public sealed class ControlOwnerPersonWriteTests
         await RequestScenario.For(fixture.Provider)
             .GivenActor(ProgramManagementServices.Actor(fixture.UserId))
             .GivenMetadata(new RequestMetadata(requestId, correlationId, null))
-            .When(request)
+            .When(request, TestContext.Current.CancellationToken)
             .ExpectAuthorized().ExpectHandled().ExpectSuccess();
 
         // Assert
@@ -119,7 +119,7 @@ public sealed class ControlOwnerPersonWriteTests
         var expectedActor = ActorReference.ForMember(fixture.MemberId, "author@example.com");
         await using var scope = fixture.Provider.CreateAsyncScope();
         var mutation = await ControlFactContent.ReadChangeAsync(
-            scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), designation);
+            scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), designation, TestContext.Current.CancellationToken);
         Assert.Equal(new ControlOwnerPersonDesignatedContent(fixture.TenantId, fixture.ProgramId,
             fixture.ControlId, before.DraftVersionId, before.Revision, requestId,
             fixture.CandidatePersonId, null, "The workforce owner is accountable.",
@@ -168,7 +168,7 @@ public sealed class ControlOwnerPersonWriteTests
         };
 
         // Act
-        await RequestScenario.For(fixture.Provider).GivenActor(actor).When(request)
+        await RequestScenario.For(fixture.Provider).GivenActor(actor).When(request, TestContext.Current.CancellationToken)
             .ExpectDenied(error).ExpectNotHandled();
 
         // Assert
@@ -196,7 +196,7 @@ public sealed class ControlOwnerPersonWriteTests
         // Act
         await RequestScenario.For(fixture.Provider)
             .GivenActor(ProgramManagementServices.Actor(fixture.UserId))
-            .When(fixture.Request(fixture.ForeignPersonId))
+            .When(fixture.Request(fixture.ForeignPersonId), TestContext.Current.CancellationToken)
             .ExpectAuthorized().ExpectHandled().ExpectFailure(RequestErrorKind.Validation);
 
         // Assert

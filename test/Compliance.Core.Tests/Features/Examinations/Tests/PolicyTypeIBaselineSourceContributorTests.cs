@@ -261,11 +261,11 @@ public sealed class PolicyTypeIBaselineSourceContributorTests
         var reads = new PolicyReader(source.Reader, source.Events, store);
         var contributor = new PolicyTypeIBaselineSourceContributor(directory, reads,
             new PolicyDirectoryReadConsistency(directory, source.Events));
-        var before = await source.Reader.HydrateAsync(new Policy(TenantId, policy.Id));
+        var before = await source.Reader.HydrateAsync(new Policy(TenantId, policy.Id), TestContext.Current.CancellationToken);
 
         // Act
         var result = await contributor.ReadAsync(Engagement(TypeIDate), CancellationToken.None);
-        var after = await source.Reader.HydrateAsync(new Policy(TenantId, policy.Id));
+        var after = await source.Reader.HydrateAsync(new Policy(TenantId, policy.Id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

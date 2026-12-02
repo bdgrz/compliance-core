@@ -105,22 +105,22 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         var replay = await ReadAsync(replayResponse);
         var batchPath = $"{path}/{first.GetProperty("batch_id").GetString()}";
         var projected = await WaitForBatchAsync(owner, batchPath);
-        using var futureRevision = await owner.GetAsync($"{batchPath}?minimum_revision=2");
-        using var rowsResponse = await owner.GetAsync($"{batchPath}/rows?limit=137");
+        using var futureRevision = await owner.GetAsync($"{batchPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var rowsResponse = await owner.GetAsync($"{batchPath}/rows?limit=137", Xunit.TestContext.Current.CancellationToken);
         var firstPage = await ReadAsync(rowsResponse);
         var cursor = firstPage.GetProperty("next_cursor").GetString();
         using var nextResponse = await owner.GetAsync(
-            $"{batchPath}/rows?limit=137&cursor={Uri.EscapeDataString(cursor!)}");
+            $"{batchPath}/rows?limit=137&cursor={Uri.EscapeDataString(cursor!)}", Xunit.TestContext.Current.CancellationToken);
         var nextPage = await ReadAsync(nextResponse);
-        using var invalidCursor = await owner.GetAsync($"{batchPath}/rows?cursor=not-a-cursor");
-        using var invalidLimit = await owner.GetAsync($"{batchPath}/preview?limit=201");
+        using var invalidCursor = await owner.GetAsync($"{batchPath}/rows?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.GetAsync($"{batchPath}/preview?limit=201", Xunit.TestContext.Current.CancellationToken);
         using var secondStageResponse = await PutStageAsync(owner, path, Body(Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.OK, secondStageResponse.StatusCode);
         var secondStage = await ReadAsync(secondStageResponse);
         var secondBatchPath = $"{path}/{secondStage.GetProperty("batch_id").GetString()}";
         _ = await WaitForBatchAsync(owner, secondBatchPath);
         using var crossBatchCursor = await owner.GetAsync(
-            $"{secondBatchPath}/rows?cursor={Uri.EscapeDataString(cursor!)}");
+            $"{secondBatchPath}/rows?cursor={Uri.EscapeDataString(cursor!)}", Xunit.TestContext.Current.CancellationToken);
         using var oversized = await PutStageAsync(owner, path, new
         {
             submission_id = Guid.NewGuid(),
@@ -135,23 +135,23 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
                 owner_reference = (string?)null,
             }).ToArray(),
         });
-        using var previewResponse = await owner.GetAsync($"{batchPath}/preview?limit=3");
+        using var previewResponse = await owner.GetAsync($"{batchPath}/preview?limit=3", Xunit.TestContext.Current.CancellationToken);
         var preview = await ReadAsync(previewResponse);
-        using var deniedBatch = await outsider.GetAsync(batchPath);
-        using var deniedRows = await outsider.GetAsync($"{batchPath}/rows");
-        using var deniedPreview = await outsider.GetAsync($"{batchPath}/preview");
+        using var deniedBatch = await outsider.GetAsync(batchPath, Xunit.TestContext.Current.CancellationToken);
+        using var deniedRows = await outsider.GetAsync($"{batchPath}/rows", Xunit.TestContext.Current.CancellationToken);
+        using var deniedPreview = await outsider.GetAsync($"{batchPath}/preview", Xunit.TestContext.Current.CancellationToken);
         using var deniedStage = await PutStageAsync(outsider, path, Body(Guid.NewGuid()));
         using var alienBatch = await owner.GetAsync(
-            $"/api/v1/tenants/{Guid.NewGuid()}/application-imports/{first.GetProperty("batch_id").GetString()}");
+            $"/api/v1/tenants/{Guid.NewGuid()}/application-imports/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
         var secondTenantId = await CreateTenantAsync(owner);
         var secondTenantPath = $"/api/v1/tenants/{secondTenantId}/application-imports";
         _ = await StageWhenAuthorizedAsync(owner, secondTenantPath, Body(Guid.NewGuid()));
         using var crossTenantBatch = await owner.GetAsync(
-            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}");
+            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantRows = await owner.GetAsync(
-            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}/rows");
+            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}/rows", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantPreview = await owner.GetAsync(
-            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}/preview");
+            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}/preview", Xunit.TestContext.Current.CancellationToken);
         using var cancellation = await owner.PutAsJsonAsync(
             $"{batchPath}/cancellations/{Guid.NewGuid()}", new
             {
@@ -171,7 +171,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
                 expected_revision = 3,
                 reason = "Unauthorized",
             });
-        using var applications = await owner.GetAsync($"/api/v1/tenants/{tenantId}/applications");
+        using var applications = await owner.GetAsync($"/api/v1/tenants/{tenantId}/applications", Xunit.TestContext.Current.CancellationToken);
         var applicationsBody = await ReadAsync(applications);
         var applicationEvents = new List<DomainEvent>();
         var store = factory.Services.GetRequiredService<IEventStore>();
@@ -223,7 +223,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         Assert.Empty(applicationEvents);
         Assert.Equal(5, importEvents.Count);
         await using (var mcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             var stagedByMcp = new Dictionary<string, object?>
             {
@@ -243,18 +243,18 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
                     },
                 },
             };
-            _ = await mcp.When("bdgrz.application_import.stage", stagedByMcp).ExpectSuccess();
+            _ = await mcp.When("bdgrz.application_import.stage", stagedByMcp, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var arguments = new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["batch_id"] = first.GetProperty("batch_id").GetString(),
             };
-            _ = await mcp.When("bdgrz.application_import.get", arguments).ExpectSuccess();
-            _ = await mcp.When("bdgrz.application_import.rows.list", arguments).ExpectSuccess();
-            _ = await mcp.When("bdgrz.application_import.preview", arguments).ExpectSuccess();
+            _ = await mcp.When("bdgrz.application_import.get", arguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
+            _ = await mcp.When("bdgrz.application_import.rows.list", arguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
+            _ = await mcp.When("bdgrz.application_import.preview", arguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
         await using (var mcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.application_import.stage", new Dictionary<string, object?>
             {
@@ -273,22 +273,22 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
                         ["owner_reference"] = null,
                     },
                 },
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application_import.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["batch_id"] = first.GetProperty("batch_id").GetString(),
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application_import.rows.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["batch_id"] = first.GetProperty("batch_id").GetString(),
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application_import.preview", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["batch_id"] = first.GetProperty("batch_id").GetString(),
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
     }
 
@@ -298,7 +298,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-split-import-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var previousMode = TestHostMode.Current;
         HttpClient client;
@@ -319,20 +319,20 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         var first = await StageWhenAuthorizedAsync(owner, path, Body(Guid.NewGuid()));
         _ = await WaitForBatchAsync(owner,
             $"{path}/{first.GetProperty("batch_id").GetString()}");
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var stageResponse = await PutStageAsync(owner, path, Body(Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.OK, stageResponse.StatusCode);
         var staged = await ReadAsync(stageResponse);
         var batchPath = $"{path}/{staged.GetProperty("batch_id").GetString()}";
-        using var lagged = await owner.GetAsync($"{batchPath}/preview?minimum_revision=1");
+        using var lagged = await owner.GetAsync($"{batchPath}/preview?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var projected = await WaitForBatchAsync(owner, batchPath);
-            using var previewResponse = await owner.GetAsync($"{batchPath}/preview");
+            using var previewResponse = await owner.GetAsync($"{batchPath}/preview", Xunit.TestContext.Current.CancellationToken);
             var preview = await ReadAsync(previewResponse);
 
             // Assert
@@ -351,7 +351,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

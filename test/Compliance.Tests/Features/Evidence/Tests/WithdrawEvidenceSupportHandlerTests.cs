@@ -28,13 +28,16 @@ public sealed class WithdrawEvidenceSupportHandlerTests
         await fixture.SeedMemberAsync();
         var link = await fixture.SeedLinkAsync();
         var reads = new EvidenceSupportReader(fixture.Reader);
-        var before = await reads.ReadOriginalAsync(fixture.TenantId, fixture.ProgramId, link.CommandId);
+        var before = await reads.ReadOriginalAsync(fixture.TenantId, fixture.ProgramId, link.CommandId,
+            TestContext.Current.CancellationToken);
         var request = fixture.Request(link.CommandId);
 
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
-        var active = await reads.RequireActiveAsync(fixture.TenantId, fixture.ProgramId, link.CommandId);
-        var historical = await reads.ReadOriginalAsync(fixture.TenantId, fixture.ProgramId, link.CommandId);
+        var active = await reads.RequireActiveAsync(fixture.TenantId, fixture.ProgramId, link.CommandId,
+            TestContext.Current.CancellationToken);
+        var historical = await reads.ReadOriginalAsync(fixture.TenantId, fixture.ProgramId, link.CommandId,
+            TestContext.Current.CancellationToken);
         var restored = await fixture.ReadAsync(link.CommandId);
 
         // Assert
@@ -59,8 +62,10 @@ public sealed class WithdrawEvidenceSupportHandlerTests
         var reads = new EvidenceSupportReader(fixture.Reader);
 
         // Act
-        var active = await reads.RequireActiveAsync(fixture.TenantId, fixture.ProgramId, link.CommandId);
-        var historical = await reads.ReadOriginalAsync(fixture.TenantId, fixture.ProgramId, link.CommandId);
+        var active = await reads.RequireActiveAsync(fixture.TenantId, fixture.ProgramId, link.CommandId,
+            TestContext.Current.CancellationToken);
+        var historical = await reads.ReadOriginalAsync(fixture.TenantId, fixture.ProgramId, link.CommandId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(active.IsSuccess, active.Error?.Message);
@@ -198,7 +203,8 @@ public sealed class WithdrawEvidenceSupportHandlerTests
 
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
-        var historical = await reads.ReadOriginalAsync(request.TenantId, request.ProgramId, request.SupportId);
+        var historical = await reads.ReadOriginalAsync(request.TenantId, request.ProgramId, request.SupportId,
+            TestContext.Current.CancellationToken);
         var owner = await fixture.ReadAsync(link.CommandId);
 
         // Assert
@@ -241,11 +247,11 @@ public sealed class WithdrawEvidenceSupportHandlerTests
         var actor = ActorReference.ForMember(RbacIds.Member(fixture.TenantId, fixture.UserId), "Lead");
         Assert.Null(first.Withdraw(fixture.Request(link.CommandId), actor, Now));
         Assert.Null(competing.Withdraw(fixture.Request(link.CommandId) with { Reason = "Other" }, actor, Now));
-        await fixture.Writer.SaveAsync(first, new RequestDispatchContext(fixture.Actor));
+        await fixture.Writer.SaveAsync(first, new RequestDispatchContext(fixture.Actor), TestContext.Current.CancellationToken);
 
         // Act
         await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () =>
-            await fixture.Writer.SaveAsync(competing, new RequestDispatchContext(fixture.Actor)));
+            await fixture.Writer.SaveAsync(competing, new RequestDispatchContext(fixture.Actor), TestContext.Current.CancellationToken));
         var committed = await fixture.ReadAsync(link.CommandId);
 
         // Assert

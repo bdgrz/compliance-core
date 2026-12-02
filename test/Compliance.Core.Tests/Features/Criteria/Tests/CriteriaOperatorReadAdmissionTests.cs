@@ -92,9 +92,9 @@ public sealed class CriteriaOperatorReadAdmissionTests
         var authority = new Authority(user);
 
         // Act
-        var first = await CriteriaOperatorReadAdmission.AuthorizeAsync(authority, new RequestDispatchContext(actor), edition, operation, target, "operation");
+        var first = await CriteriaOperatorReadAdmission.AuthorizeAsync(authority, new RequestDispatchContext(actor), edition, operation, target, "operation", TestContext.Current.CancellationToken);
         var firstDigest = authority.LastDigest;
-        var second = await CriteriaOperatorReadAdmission.AuthorizeAsync(authority, new RequestDispatchContext(actor), edition, operation, target, "edition-value-operation");
+        var second = await CriteriaOperatorReadAdmission.AuthorizeAsync(authority, new RequestDispatchContext(actor), edition, operation, target, "edition-value-operation", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess);

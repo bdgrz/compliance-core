@@ -62,14 +62,14 @@ public sealed class FitzControlEvaluationWorkItemDirectoryTests
         var identity = new CheckpointIdentity(FitzControlEvaluationWorkItemDirectory.ProjectorName,
             EventStreamPattern.ForPattern(tenantId.ToString(), "control-evaluations"));
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         await directory.ApplyAsync(await StartedAsync(tenantId, programId, controlId, evaluationId,
-            Uuid.CreateVersion4(), Uuid.CreateVersion4(), evaluatorId, actor, procedures, startedAt));
+            Uuid.CreateVersion4(), Uuid.CreateVersion4(), evaluatorId, actor, procedures, startedAt), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await directory.ApplyAsync(await StepAsync(tenantId, programId, controlId, evaluationId, 3, 0,
-                procedures, actor, 1, startedAt.AddMinutes(1))));
+                procedures, actor, 1, startedAt.AddMinutes(1)), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("advance its existing source revision", failure.Message,
@@ -101,38 +101,38 @@ public sealed class FitzControlEvaluationWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await StartedAsync(tenantId, programId, controlId, evaluationId,
-                controlVersionId, planVersionId, evaluatorId, actor, procedures, startedAt));
+                controlVersionId, planVersionId, evaluatorId, actor, procedures, startedAt), TestContext.Current.CancellationToken);
             await ApplyStepResultsAsync(directory, tenantId, programId, controlId, evaluationId,
                 procedures, actor, 2, 1, startedAt.AddMinutes(1));
             await directory.ApplyAsync(await SubmittedAsync(tenantId, programId, controlId, evaluationId,
-                procedures, actor, 5, 1, startedAt.AddMinutes(2)));
-            await batch.CommitAsync(firstCheckpoint);
+                procedures, actor, 5, 1, startedAt.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(firstCheckpoint, TestContext.Current.CancellationToken);
         }
         var firstRound = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         firstCheckpoint)))
+                         firstCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ReviewedAsync(tenantId, programId, controlId, evaluationId,
-                reviewerId, reviewer, 6, 1, "changes_requested", startedAt.AddMinutes(3)));
+                reviewerId, reviewer, 6, 1, "changes_requested", startedAt.AddMinutes(3)), TestContext.Current.CancellationToken);
             await ApplyStepResultsAsync(directory, tenantId, programId, controlId, evaluationId,
                 procedures, actor, 7, 2, startedAt.AddMinutes(4));
             await directory.ApplyAsync(await SubmittedAsync(tenantId, programId, controlId, evaluationId,
-                procedures, actor, 10, 2, startedAt.AddMinutes(5)));
-            await batch.CommitAsync(secondCheckpoint);
+                procedures, actor, 10, 2, startedAt.AddMinutes(5)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(secondCheckpoint, TestContext.Current.CancellationToken);
         }
         var secondRound = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         secondCheckpoint)))
+                         secondCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ReviewedAsync(tenantId, programId, controlId, evaluationId,
                 reviewerId, reviewer, 11, 2, ControlEvaluationStates.Accepted,
-                startedAt.AddMinutes(6)));
-            await batch.CommitAsync(finalCheckpoint);
+                startedAt.AddMinutes(6)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(finalCheckpoint, TestContext.Current.CancellationToken);
         }
         var accepted = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
@@ -161,8 +161,8 @@ public sealed class FitzControlEvaluationWorkItemDirectoryTests
         Assert.NotEqual(first.WorkItemId, second.WorkItemId);
         Assert.Contains(evaluatorId, second.Excluded);
         Assert.Empty(accepted.Value);
-        Assert.Equal(11, await directory.LoadRevisionAsync(tenantId));
-        Assert.Equal(finalCheckpoint, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(11, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
+        Assert.Equal(finalCheckpoint, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     static OperationProvenance Root(Uuid tenantId, Uuid evaluationId, Uuid logicalId, long? expected, Uuid actorId,

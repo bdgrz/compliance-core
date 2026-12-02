@@ -26,17 +26,17 @@ public sealed class FitzApplicationImportDirectoryTests
         var batchId = Uuid.CreateVersion4();
         var identity = Checkpoint(tenantId);
         await using (var projection = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await Stage(directory, tenantId, batchId, 200);
-            await projection.CommitAsync(ProjectionCheckpoint.Start);
+            await projection.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var first = await directory.ListRowsAsync(tenantId, batchId, 137, null);
-        var second = await directory.ListRowsAsync(tenantId, batchId, 137, first.NextCursor);
-        var alienBatch = await directory.GetAsync(otherTenantId, batchId);
-        var alienRows = await directory.ListRowsAsync(otherTenantId, batchId, 200, null);
+        var first = await directory.ListRowsAsync(tenantId, batchId, 137, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListRowsAsync(tenantId, batchId, 137, first.NextCursor, TestContext.Current.CancellationToken);
+        var alienBatch = await directory.GetAsync(otherTenantId, batchId, TestContext.Current.CancellationToken);
+        var alienRows = await directory.ListRowsAsync(otherTenantId, batchId, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(137, first.Items.Count);
@@ -45,7 +45,7 @@ public sealed class FitzApplicationImportDirectoryTests
             .Select(row => row.RowNumber));
         Assert.Null(alienBatch);
         Assert.Empty(alienRows.Items);
-        Assert.Equal(200, (await directory.GetAsync(tenantId, batchId))?.RowCount);
+        Assert.Equal(200, (await directory.GetAsync(tenantId, batchId, TestContext.Current.CancellationToken))?.RowCount);
     }
 
     [Fact]
@@ -58,24 +58,24 @@ public sealed class FitzApplicationImportDirectoryTests
 
         // Act
         await using (var projection = await directory.BeginAsync(
-                         new ProjectionBatchContext(Checkpoint(tenantId), ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(Checkpoint(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await Stage(directory, tenantId, batchId, 3);
         }
-        var missing = await directory.GetAsync(tenantId, batchId);
-        var missingRows = await directory.ListRowsAsync(tenantId, batchId, 200, null);
+        var missing = await directory.GetAsync(tenantId, batchId, TestContext.Current.CancellationToken);
+        var missingRows = await directory.ListRowsAsync(tenantId, batchId, 200, null, TestContext.Current.CancellationToken);
         await using (var retry = await directory.BeginAsync(
-                         new ProjectionBatchContext(Checkpoint(tenantId), ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(Checkpoint(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await Stage(directory, tenantId, batchId, 3);
-            await retry.CommitAsync(ProjectionCheckpoint.Start);
+            await retry.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.Null(missing);
         Assert.Empty(missingRows.Items);
-        Assert.Equal(3, (await directory.GetAsync(tenantId, batchId))?.RowCount);
-        Assert.Equal(3, (await directory.ListRowsAsync(tenantId, batchId, 200, null)).Items.Count);
+        Assert.Equal(3, (await directory.GetAsync(tenantId, batchId, TestContext.Current.CancellationToken))?.RowCount);
+        Assert.Equal(3, (await directory.ListRowsAsync(tenantId, batchId, 200, null, TestContext.Current.CancellationToken)).Items.Count);
     }
 
     static CheckpointIdentity Checkpoint(Uuid tenantId) => new(

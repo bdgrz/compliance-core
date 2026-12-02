@@ -85,7 +85,7 @@ public sealed class TenantInvitationDeliveryProcessTests
 
         // Act
         var process = await host.DriveDeliveryAsync(invitationId);
-        var record = await host.Deliveries.ReadAsync(host.TenantId, invitationId);
+        var record = await host.Deliveries.ReadAsync(host.TenantId, invitationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, process.State);
@@ -220,7 +220,7 @@ public sealed class TenantInvitationDeliveryProcessTests
 
         // Act
         var crash = await Record.ExceptionAsync(() => host.DriveDeliveryAsync(invitationId));
-        var pending = await host.Deliveries.ReadAsync(host.TenantId, invitationId);
+        var pending = await host.Deliveries.ReadAsync(host.TenantId, invitationId, TestContext.Current.CancellationToken);
         crashing.CrashOnResult = false;
         host.Clock.Advance(ProcessDriver.LeaseDuration + TimeSpan.FromSeconds(1));
         var resumed = await host.ResumeDeliveryAsync(invitationId);

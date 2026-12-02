@@ -70,7 +70,7 @@ public sealed class RecordedSourceReceiptCutTests
         var fixture = await FixtureAsync(Cut.AddHours(-2), Cut.AddHours(-1), Cut.AddMilliseconds(-1), Cut.AddMilliseconds(1));
 
         // Act
-        var selected = await fixture.Cut.ReadAsync(Stream);
+        var selected = await fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(selected.Includes(fixture.Facts[0]));
@@ -85,7 +85,7 @@ public sealed class RecordedSourceReceiptCutTests
         var fixture = await FixtureAsync(Cut.AddMinutes(-1), Cut.AddDays(-1), Cut.AddMilliseconds(-2), Cut.AddMilliseconds(-1));
 
         // Act
-        var selected = await fixture.Cut.ReadAsync(Stream);
+        var selected = await fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, selected.Included.Count());
@@ -100,7 +100,7 @@ public sealed class RecordedSourceReceiptCutTests
         var fixture = await FixtureAsync(Cut.AddDays(-2), Cut.AddDays(-1), Cut.AddMilliseconds(1), Cut.AddMilliseconds(-1));
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await fixture.Cut.ReadAsync(Stream));
+        var failure = await Record.ExceptionAsync(async () => await fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -113,7 +113,7 @@ public sealed class RecordedSourceReceiptCutTests
         var fixture = await FixtureAsync(Cut.AddDays(-2), Cut.AddDays(-1), Cut.AddTicks(100), Cut.AddTicks(9000));
 
         // Act
-        var selected = await fixture.Cut.ReadAsync(Stream);
+        var selected = await fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, selected.Included.Count());
@@ -127,7 +127,7 @@ public sealed class RecordedSourceReceiptCutTests
         var fixture = await FixtureAsync(Cut.AddDays(-2), Cut.AddDays(-1), Cut.AddMilliseconds(-2), Cut.AddMilliseconds(-1));
 
         // Act
-        var reads = await Task.WhenAll(fixture.Cut.ReadAsync(Stream), fixture.Cut.ReadAsync(Stream), fixture.Cut.ReadAsync(Stream));
+        var reads = await Task.WhenAll(fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken), fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken), fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Same(reads[0], reads[1]);
@@ -143,7 +143,7 @@ public sealed class RecordedSourceReceiptCutTests
     {
         // Arrange
         var fixture = await FixtureAsync(Cut.AddDays(-2), Cut.AddDays(-1), Cut.AddMilliseconds(-2), Cut.AddMilliseconds(-1));
-        var selected = await fixture.Cut.ReadAsync(Stream);
+        var selected = await fixture.Cut.ReadAsync(Stream, TestContext.Current.CancellationToken);
         var original = (TenantRegistered)fixture.Facts[0];
         var altered = original with { Name = changed == "payload" ? "Altered" : original.Name };
         altered.AttachMetadata(original.Metadata with
@@ -165,11 +165,11 @@ public sealed class RecordedSourceReceiptCutTests
         // Arrange
         var source = new InMemoryEventStore();
         var fact = Fact(1, Cut.AddDays(-1));
-        await source.AppendAsync(Stream, 0, [fact]);
+        await source.AppendAsync(Stream, 0, [fact], TestContext.Current.CancellationToken);
         var cut = new RecordedSourceReceiptCutFactory(source, new ScriptedNativeEventReceipts()).Create(Tenant, Cut);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await cut.ReadAsync(Stream));
+        var failure = await Record.ExceptionAsync(async () => await cut.ReadAsync(Stream, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);
@@ -182,7 +182,7 @@ public sealed class RecordedSourceReceiptCutTests
         var fixture = await FixtureAsync(Cut.AddDays(-2), Cut.AddDays(-1), Cut.AddMilliseconds(-2), Cut.AddMilliseconds(-1));
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await fixture.Cut.ReadAsync(new(Uuid.CreateVersion4().ToString(), Stream.Area, Stream.Resource)));
+        var failure = await Record.ExceptionAsync(async () => await fixture.Cut.ReadAsync(new(Uuid.CreateVersion4().ToString(), Stream.Area, Stream.Resource), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);

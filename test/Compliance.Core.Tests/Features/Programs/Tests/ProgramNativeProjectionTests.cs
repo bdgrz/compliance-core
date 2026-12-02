@@ -52,23 +52,23 @@ public sealed class ProgramNativeProjectionTests
         var second = Assert.IsType<ProgramCreated>(await ProgramSeeds.CreatedAsync(content, tenant, secondId, "Second",
             Plan(), Uuid.CreateVersion4(), "Author", DateTimeOffset.UtcNow));
         var wrong = missing ? second.Content with { ContentId = Uuid.CreateVersion4() } :
-            await content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(), ProgramContent.Schema, new ProgramContent("Another value", Plan()));
+            await content.WriteJsonAsync(tenant.ToString(), Uuid.CreateVersion4(), ProgramContent.Schema, new ProgramContent("Another value", Plan()), TestContext.Current.CancellationToken);
         var invalid = second with { Content = wrong };
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieProgramDirectory(database.Database, content);
         var identity = new CheckpointIdentity("ProgramDirectory", EventStreamPattern.ForPattern(tenant.ToString()));
         Exception? failure;
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first);
-            failure = await Record.ExceptionAsync(() => directory.ApplyAsync(invalid).AsTask());
+            await directory.ApplyAsync(first, TestContext.Current.CancellationToken);
+            failure = await Record.ExceptionAsync(() => directory.ApplyAsync(invalid, TestContext.Current.CancellationToken).AsTask());
         }
-        var firstRow = await directory.GetAsync(tenant, firstId);
-        var secondRow = await directory.GetAsync(tenant, secondId);
-        var revisions = await directory.ListRevisionsAsync(tenant, firstId, 200, null);
-        var checkpoint = await directory.LoadCheckpointAsync(tenant);
+        var firstRow = await directory.GetAsync(tenant, firstId, TestContext.Current.CancellationToken);
+        var secondRow = await directory.GetAsync(tenant, secondId, TestContext.Current.CancellationToken);
+        var revisions = await directory.ListRevisionsAsync(tenant, firstId, 200, null, TestContext.Current.CancellationToken);
+        var checkpoint = await directory.LoadCheckpointAsync(tenant, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);

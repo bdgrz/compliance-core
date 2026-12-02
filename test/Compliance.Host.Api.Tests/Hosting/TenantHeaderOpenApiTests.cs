@@ -63,7 +63,7 @@ public sealed class TenantHeaderOpenApiTests
         ];
 
         // Act
-        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
 
         // Assert
         var paths = document.RootElement.GetProperty("paths");

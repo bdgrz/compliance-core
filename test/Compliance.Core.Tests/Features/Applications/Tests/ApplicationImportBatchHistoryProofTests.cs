@@ -99,7 +99,7 @@ public sealed class ApplicationImportBatchHistoryProofTests
 
         // Act
         var error = await Record.ExceptionAsync(async () => _ = await ApplicationImportBatchHistory.ReadAsync(
-            new Records(owner.Stream, facts.ToArray()), owner));
+            new Records(owner.Stream, facts.ToArray()), owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);

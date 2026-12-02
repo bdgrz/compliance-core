@@ -244,10 +244,10 @@ public sealed class TrainingRequirementTests
         Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
         await using var scope = host.Provider.CreateAsyncScope();
         var requirement = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TrainingRequirement(host.Tenant, id));
+            .HydrateAsync(new TrainingRequirement(host.Tenant, id), TestContext.Current.CancellationToken);
         Assert.Equal(2, requirement.CurrentVersion);
         Assert.Equal(2, (await TrainingRequirementHistory.FactsAsync(
-            scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), requirement)).Count);
+            scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), requirement, TestContext.Current.CancellationToken)).Count);
         Assert.Equal("TR-SEC", requirement.Identifier);
     }
 
@@ -276,7 +276,7 @@ public sealed class TrainingRequirementTests
             Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
         await using var scope = host.Provider.CreateAsyncScope();
         var requirement = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TrainingRequirement(host.Tenant, id));
+            .HydrateAsync(new TrainingRequirement(host.Tenant, id), TestContext.Current.CancellationToken);
         Assert.False(requirement.IsDefined);
     }
 
@@ -382,7 +382,7 @@ public sealed class TrainingRequirementTests
         var state = await harness.StateAsync(campaignId);
         await using var scope = harness.Provider.CreateAsyncScope();
         var requirement = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TrainingRequirement(harness.TenantId, id));
+            .HydrateAsync(new TrainingRequirement(harness.TenantId, id), TestContext.Current.CancellationToken);
         var pinned = await TrainingRequirementRules.ViewAsync(
             scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(),
             scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), requirement, 1, CancellationToken.None);
@@ -413,20 +413,20 @@ public sealed class TrainingRequirementTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             var cursor = EventCursor.Start;
             await foreach (var record in harness.Events.ReadAsync(pattern, cursor, CancellationToken.None))
             {
-                await directory.ApplyAsync(record.Event);
+                await directory.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
                 cursor = record.NextCursor;
             }
 
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
 
-        var page = await directory.ListProgramAsync(harness.TenantId, harness.ProgramId, 50, null);
-        var otherProgram = await directory.ListProgramAsync(harness.TenantId, Uuid.CreateVersion4(), 50, null);
+        var page = await directory.ListProgramAsync(harness.TenantId, harness.ProgramId, 50, null, TestContext.Current.CancellationToken);
+        var otherProgram = await directory.ListProgramAsync(harness.TenantId, Uuid.CreateVersion4(), 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["TR-A", "TR-B", "TR-C"], page.Items.Select(static item => item.Identifier));

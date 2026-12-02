@@ -53,7 +53,7 @@ public sealed class FitzNativeEventReceiptReaderTests
         var reader = new FitzNativeEventReceiptReader(client, serializer);
 
         // Act
-        var actual = await reader.RecordedAtAsync(new(Stream, value, 1, EventCursor.Start));
+        var actual = await reader.RecordedAtAsync(new(Stream, value, 1, EventCursor.Start), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(Receipt, actual);
@@ -95,7 +95,7 @@ public sealed class FitzNativeEventReceiptReaderTests
         var reader = new FitzNativeEventReceiptReader(new ResolverStreamClient((_, _) => [Page(raw)]), serializer);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await reader.RecordedAtAsync(new(Stream, value, 1, EventCursor.Start)));
+        var failure = await Record.ExceptionAsync(async () => await reader.RecordedAtAsync(new(Stream, value, 1, EventCursor.Start), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -109,7 +109,7 @@ public sealed class FitzNativeEventReceiptReaderTests
         var reader = new FitzNativeEventReceiptReader(client, provider.GetRequiredService<IDomainEventSerializer>());
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await reader.RecordedAtAsync(new(Stream, Source(), 1, EventCursor.Start)));
+        var failure = await Record.ExceptionAsync(async () => await reader.RecordedAtAsync(new(Stream, Source(), 1, EventCursor.Start), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);

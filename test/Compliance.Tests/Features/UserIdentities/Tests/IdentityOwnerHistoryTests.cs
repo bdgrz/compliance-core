@@ -98,9 +98,9 @@ public sealed class IdentityOwnerHistoryTests
 
         // Act
         var selected = await host.AddressAsync(selectedChallengeId: challenges[0]);
-        var addressHistory = await EmailAddressHistory.ReadAsync(host.Events, selected);
+        var addressHistory = await EmailAddressHistory.ReadAsync(host.Events, selected, TestContext.Current.CancellationToken);
         var identity = await host.IdentityAsync(original, challenges[0]);
-        var identityHistory = await UserIdentityHistory.ReadAsync(host.Events, identity);
+        var identityHistory = await UserIdentityHistory.ReadAsync(host.Events, identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(challenges, addressHistory.Claims.Keys);
@@ -132,7 +132,7 @@ public sealed class IdentityOwnerHistoryTests
 
         // Act
         var rejected = await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () =>
-            await reader.HydrateAsync(owner));
+            await reader.HydrateAsync(owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotNull(rejected);
@@ -152,7 +152,7 @@ public sealed class IdentityOwnerHistoryTests
 
         // Act
         var error = await Assert.ThrowsAnyAsync<ImmutableContentIntegrityException>(async () =>
-            await reader.HydrateAsync(owner));
+            await reader.HydrateAsync(owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(missing, error is ImmutableContentUnavailableException);

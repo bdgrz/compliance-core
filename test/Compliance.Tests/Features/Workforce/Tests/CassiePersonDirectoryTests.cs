@@ -74,7 +74,7 @@ public sealed class CassiePersonDirectoryTests
     public async Task ShouldUseOnlyUniqueTenantCorrelationGivenNameChangesAndUnlinking()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassiePersonDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
@@ -84,58 +84,58 @@ public sealed class CassiePersonDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first);
-            await directory.ApplyAsync(second);
+            await directory.ApplyAsync(first, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, first.PersonId,
-                2, userId, actor, Now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                2, userId, actor, Now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.Equal("Ada", await directory.ReadAsync(tenantId, userId));
-        Assert.Null(await directory.ReadAsync(Uuid.CreateVersion4(), userId));
+        Assert.Equal("Ada", await directory.ReadAsync(tenantId, userId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.ReadAsync(Uuid.CreateVersion4(), userId, TestContext.Current.CancellationToken));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new PersonRevised(tenantId, first.PersonId, 3,
-                "Ada King", null, actor, Now));
+                "Ada King", null, actor, Now), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, second.PersonId,
-                2, userId, actor, Now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                2, userId, actor, Now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        Assert.Null(await directory.ReadAsync(tenantId, userId));
+        Assert.Null(await directory.ReadAsync(tenantId, userId, TestContext.Current.CancellationToken));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, second.PersonId,
-                3, null, actor, Now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                3, null, actor, Now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        Assert.Equal("Ada King", await directory.ReadAsync(tenantId, userId));
+        Assert.Equal("Ada King", await directory.ReadAsync(tenantId, userId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task ShouldPageByNameAndKeepTenantsSeparateGivenSharedProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassiePersonDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var otherTenantId = Uuid.CreateVersion4();
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var index in Enumerable.Range(1, 201))
-                await directory.ApplyAsync(Recorded(tenantId, $"Person {index:D3}"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(Recorded(tenantId, $"Person {index:D3}"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var first = await directory.ListAsync(tenantId, 200, null);
-        var second = await directory.ListAsync(tenantId, 200, first.NextCursor);
-        var alien = await directory.ListAsync(otherTenantId, 200, null);
+        var first = await directory.ListAsync(tenantId, 200, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListAsync(tenantId, 200, first.NextCursor, TestContext.Current.CancellationToken);
+        var alien = await directory.ListAsync(otherTenantId, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(200, first.Items.Count);
@@ -149,7 +149,7 @@ public sealed class CassiePersonDirectoryTests
     public async Task ShouldApplyRevisionAndRejectOutOfOrderRevisionGivenRecordedPerson()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassiePersonDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var recorded = Recorded(tenantId, "Ada Lovelace");
@@ -160,16 +160,16 @@ public sealed class CassiePersonDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(recorded);
-            await directory.ApplyAsync(revised);
+            await directory.ApplyAsync(recorded, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revised, TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(skipped));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(skipped, TestContext.Current.CancellationToken));
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, recorded.PersonId);
-        var alien = await directory.GetAsync(Uuid.CreateVersion4(), recorded.PersonId);
+        var current = await directory.GetAsync(tenantId, recorded.PersonId, TestContext.Current.CancellationToken);
+        var alien = await directory.GetAsync(Uuid.CreateVersion4(), recorded.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);
@@ -184,7 +184,7 @@ public sealed class CassiePersonDirectoryTests
     public async Task ShouldProjectMembershipCorrelationAndKeepItAcrossRevisionGivenRecordedPerson()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassiePersonDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var recorded = Recorded(tenantId, "Ada Lovelace");
@@ -193,16 +193,16 @@ public sealed class CassiePersonDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(recorded);
+            await directory.ApplyAsync(recorded, TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, recorded.PersonId, 2,
-                userId, editor, Now.AddMinutes(1)));
+                userId, editor, Now.AddMinutes(1)), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new PersonRevised(tenantId, recorded.PersonId, 3, "Ada King",
-                null, editor, Now.AddMinutes(2)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                null, editor, Now.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, recorded.PersonId);
+        var current = await directory.GetAsync(tenantId, recorded.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);
@@ -215,7 +215,7 @@ public sealed class CassiePersonDirectoryTests
     public async Task ShouldRefuseNativeReplacementWithoutMutationGivenPreviousPersonIdentityDiffers()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var fixture = await AttestWorkforceManagementWallTests.Fixture.CreateAsync();
         await using var scope = fixture.Provider.CreateAsyncScope();
         var events = scope.ServiceProvider.GetRequiredService<IDomainEventReader>();
@@ -224,26 +224,26 @@ public sealed class CassiePersonDirectoryTests
             scope.ServiceProvider.GetRequiredService<PersonReader>());
         var checkpoint = ProjectionCheckpoint.Start;
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(fixture.TenantId), checkpoint)))
+                         Identity(fixture.TenantId), checkpoint), TestContext.Current.CancellationToken))
         {
             await foreach (var record in events.ReadAsync(source, 0))
             {
-                await directory.ApplyAsync(record.Event);
+                await directory.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
                 checkpoint = new ProjectionCheckpoint(record.NextCursor);
             }
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
-        var previous = Assert.IsType<PersonView>(await directory.GetAsync(fixture.TenantId, fixture.PersonId));
+        var previous = Assert.IsType<PersonView>(await directory.GetAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken));
         var foreignPersonId = Uuid.CreateVersion4();
         var poisoned = JsonSerializer.Serialize(previous with { PersonId = foreignPersonId },
             ComplianceCoreJsonContext.Default.PersonView);
-        await using (var connection = await database.DataSource.OpenConnectionAsync())
+        await using (var connection = await database.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken))
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = "UPDATE workforce_people SET row_json = @json WHERE model_id = @person";
             _ = command.Parameters.Add(new CassieParameter { ParameterName = "json", Value = poisoned });
             _ = command.Parameters.Add(new CassieParameter { ParameterName = "person", Value = fixture.PersonId.ToString() });
-            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
         var changed = await fixture.ExecuteAsync("person_details");
         Assert.True(changed.IsSuccess, changed.Error?.Message);
@@ -256,21 +256,21 @@ public sealed class CassiePersonDirectoryTests
         Assert.Equal(previous.Revision + 1, next.Header.Revision);
         Assert.Equal(fixture.PersonId, next.Header.PersonId);
         Assert.Equal(fixture.TenantId, next.Header.TenantId);
-        var verified = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadFactAsync(next);
+        var verified = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadFactAsync(next, TestContext.Current.CancellationToken);
         Assert.Equal("Ada King", verified.DisplayName);
 
         // Act
-        await using (await directory.BeginAsync(new ProjectionBatchContext(Identity(fixture.TenantId), checkpoint)))
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(next));
+        await using (await directory.BeginAsync(new ProjectionBatchContext(Identity(fixture.TenantId), checkpoint), TestContext.Current.CancellationToken))
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(next, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(fixture.TenantId));
-        await using var afterConnection = await database.DataSource.OpenConnectionAsync();
+        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
+        await using var afterConnection = await database.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var afterCommand = afterConnection.CreateCommand();
         afterCommand.CommandText = "SELECT row_json FROM workforce_people WHERE model_id = @person";
         _ = afterCommand.Parameters.Add(new CassieParameter { ParameterName = "person", Value = fixture.PersonId.ToString() });
-        Assert.Equal(poisoned, Assert.IsType<string>(await afterCommand.ExecuteScalarAsync()));
-        var retained = Assert.IsType<PersonView>(await directory.GetAsync(fixture.TenantId, fixture.PersonId));
+        Assert.Equal(poisoned, Assert.IsType<string>(await afterCommand.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken)));
+        var retained = Assert.IsType<PersonView>(await directory.GetAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken));
         Assert.Equal(foreignPersonId, retained.PersonId);
         Assert.Equal(previous.Revision, retained.Revision);
         Assert.Equal(previous.DisplayName, retained.DisplayName);

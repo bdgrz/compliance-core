@@ -73,18 +73,18 @@ public sealed class FitzTenantMembershipDirectoryReaderTests
         var identity = new CheckpointIdentity("TenantMembership",
             EventStreamPattern.ForPattern(TenantId.ToString()));
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await reader.ApplyAsync(MemberFacts.Registered(TenantId, Uuid.CreateVersion4(), UserId,
-                "guest", Uuid.CreateVersion4(), expiresOn));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "guest", Uuid.CreateVersion4(), expiresOn), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var activeOnEndDate = await reader.IsMemberAsync(TenantId.ToString(), UserId);
+        var activeOnEndDate = await reader.IsMemberAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
         clock.UtcNow = new DateTimeOffset(2026, 10, 19, 0, 0, 0, TimeSpan.Zero);
-        var activeAfterEndDate = await reader.IsMemberAsync(TenantId.ToString(), UserId);
-        var membership = await reader.GetAsync(TenantId.ToString(), UserId);
+        var activeAfterEndDate = await reader.IsMemberAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
+        var membership = await reader.GetAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(activeOnEndDate);
@@ -104,17 +104,17 @@ public sealed class FitzTenantMembershipDirectoryReaderTests
         var identity = new CheckpointIdentity("TenantMembership",
             EventStreamPattern.ForPattern(TenantId.ToString()));
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reader.ApplyAsync(MemberFacts.Registered(TenantId, memberId, UserId));
+            await reader.ApplyAsync(MemberFacts.Registered(TenantId, memberId, UserId), TestContext.Current.CancellationToken);
             await reader.ApplyAsync(MemberFacts.Suspended(TenantId, memberId, UserId, actorMemberId,
-                "Alex Admin", suspendedAt, "Employment ended."));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Alex Admin", suspendedAt, "Employment ended."), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var isMember = await reader.IsMemberAsync(TenantId.ToString(), UserId);
-        var membership = await reader.GetAsync(TenantId.ToString(), UserId);
+        var isMember = await reader.IsMemberAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
+        var membership = await reader.GetAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(isMember);
@@ -139,18 +139,18 @@ public sealed class FitzTenantMembershipDirectoryReaderTests
         var identity = new CheckpointIdentity("TenantMembership",
             EventStreamPattern.ForPattern(TenantId.ToString()));
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await reader.ApplyAsync(MemberFacts.Registered(TenantId, memberId, UserId,
-                membershipEpisodeId: membershipEpisodeId));
+                membershipEpisodeId: membershipEpisodeId), TestContext.Current.CancellationToken);
             await reader.ApplyAsync(MemberFacts.Deprovisioned(TenantId, memberId, UserId, actorMemberId,
-                "Alex Admin", deprovisionedAt, "Access is no longer required.", membershipEpisodeId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Alex Admin", deprovisionedAt, "Access is no longer required.", membershipEpisodeId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var isMember = await reader.IsMemberAsync(TenantId.ToString(), UserId);
-        var membership = await reader.GetAsync(TenantId.ToString(), UserId);
+        var isMember = await reader.IsMemberAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
+        var membership = await reader.GetAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(isMember);
@@ -175,19 +175,19 @@ public sealed class FitzTenantMembershipDirectoryReaderTests
         var identity = new CheckpointIdentity("TenantMembership",
             EventStreamPattern.ForPattern(TenantId.ToString()));
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await reader.ApplyAsync(MemberFacts.Registered(TenantId, memberId, UserId,
-                membershipEpisodeId: membershipEpisodeId));
+                membershipEpisodeId: membershipEpisodeId), TestContext.Current.CancellationToken);
             await reader.ApplyAsync(MemberFacts.Deprovisioned(TenantId, memberId, UserId, actorMemberId,
-                "Alex Admin", deprovisionedAt, "Access is no longer required.", membershipEpisodeId));
-            await reader.ApplyAsync(MemberFacts.Registered(TenantId, memberId, UserId, "firm_staff"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Alex Admin", deprovisionedAt, "Access is no longer required.", membershipEpisodeId), TestContext.Current.CancellationToken);
+            await reader.ApplyAsync(MemberFacts.Registered(TenantId, memberId, UserId, "firm_staff"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var isMember = await reader.IsMemberAsync(TenantId.ToString(), UserId);
-        var membership = await reader.GetAsync(TenantId.ToString(), UserId);
+        var isMember = await reader.IsMemberAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
+        var membership = await reader.GetAsync(TenantId.ToString(), UserId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(isMember);
@@ -226,18 +226,18 @@ public sealed class FitzTenantMembershipDirectoryReaderTests
             "tenant-memberships", Bdgrz.Compliance.ComplianceCoreJsonContext.Default.TenantMembershipView,
             static view => view.UserId, static id => [id.ToString()], []);
         var route = await new TenantMembershipRouteReader(client).GetRouteAsync(tenantId);
-        await using (var tx = await client.BeginAsync(route, KvMode.ReadWrite))
+        await using (var tx = await client.BeginAsync(route, KvMode.ReadWrite, TestContext.Current.CancellationToken))
         {
-            await legacy.InsertAsync(tx, new TenantMembershipView(userId, tenantId));
-            await tx.CommitAsync(KvDurability.Sync);
+            await legacy.InsertAsync(tx, new TenantMembershipView(userId, tenantId), TestContext.Current.CancellationToken);
+            await tx.CommitAsync(KvDurability.Sync, TestContext.Current.CancellationToken);
         }
 
         // Act
         var reader = new FitzTenantMembershipDirectoryReader(client);
 
         // Assert
-        Assert.True(await reader.IsMemberAsync(tenantId.ToString(), userId));
-        var page = await reader.ListAsync(tenantId, 50, null);
+        Assert.True(await reader.IsMemberAsync(tenantId.ToString(), userId, TestContext.Current.CancellationToken));
+        var page = await reader.ListAsync(tenantId, 50, null, TestContext.Current.CancellationToken);
 
         var member = Assert.Single(page.Items);
         Assert.Equal(userId, member.UserId);

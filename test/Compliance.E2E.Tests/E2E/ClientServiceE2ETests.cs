@@ -48,7 +48,7 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
-        var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>();
+        var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
         var programsPath = $"/api/v1/tenants/{tenant.TenantId}/programs";
         await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenant.TenantId);
@@ -71,12 +71,12 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             });
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                program = await response.Content.ReadFromJsonAsync<ProgramRegistrationDocument>();
+                program = await response.Content.ReadFromJsonAsync<ProgramRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 break;
             }
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
-                await response.Content.ReadAsStringAsync());
-            await Task.Delay(250);
+                await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(program);
         var path = $"/api/v1/tenants/{tenant.TenantId}/client-services";
@@ -101,12 +101,12 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             });
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                service = await response.Content.ReadFromJsonAsync<ServiceRegistrationDocument>();
+                service = await response.Content.ReadFromJsonAsync<ServiceRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 break;
             }
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
-                await response.Content.ReadAsStringAsync());
-            await Task.Delay(250);
+                await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(service);
         var servicePath = $"{path}/{service.ServiceId}";
@@ -116,27 +116,27 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(servicePath);
+            using var response = await owner.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                projected = await response.Content.ReadFromJsonAsync<ServiceDocument>();
+                projected = await response.Content.ReadFromJsonAsync<ServiceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 if (projected?.Revision == 1)
                     break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("active", projected?.Status);
         Assert.Equal(program.ProgramId, projected?.ProgramId);
-        using var futureServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=2");
-        using var invalidServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=0");
+        using var futureServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var invalidServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=0", Xunit.TestContext.Current.CancellationToken);
         using var missingServiceRevision = await owner.GetAsync(
-            $"{path}/{Guid.NewGuid()}?minimum_revision=1");
+            $"{path}/{Guid.NewGuid()}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, futureServiceRevision.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalidServiceRevision.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missingServiceRevision.StatusCode);
-        using var programList = await owner.GetAsync(createPath);
+        using var programList = await owner.GetAsync(createPath, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, programList.StatusCode);
-        Assert.Contains(service.ServiceId.ToString(), await programList.Content.ReadAsStringAsync(),
+        Assert.Contains(service.ServiceId.ToString(), await programList.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             StringComparison.OrdinalIgnoreCase);
         var toolInput = new Dictionary<string, object?>
         {
@@ -144,20 +144,20 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             ["service_id"] = service.ServiceId,
         };
         await using (var ownerMcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
-            _ = await ownerMcp.When("bdgrz.client-service.get", toolInput).ExpectSuccess();
+            _ = await ownerMcp.When("bdgrz.client-service.get", toolInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
         await using (var outsiderMcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
-            _ = await outsiderMcp.When("bdgrz.client-service.get", toolInput).ExpectFailure();
+            _ = await outsiderMcp.When("bdgrz.client-service.get", toolInput, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
-        using var denied = await outsider.GetAsync(servicePath);
-        using var deniedFresh = await outsider.GetAsync($"{servicePath}?minimum_revision=1");
-        using var hidden = await outsider.GetAsync($"{path}/{Guid.NewGuid()}");
-        using var deniedList = await outsider.GetAsync(path);
-        using var deniedProgramList = await outsider.GetAsync(createPath);
+        using var denied = await outsider.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
+        using var deniedFresh = await outsider.GetAsync($"{servicePath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var hidden = await outsider.GetAsync($"{path}/{Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var deniedProgramList = await outsider.GetAsync(createPath, Xunit.TestContext.Current.CancellationToken);
         using var deniedCreate = await outsider.PutAsJsonAsync(createPath + $"/{Uuid.CreateVersion4()}", new
         {
             name = "Hidden",
@@ -173,8 +173,8 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         });
         using var deniedRetire = await outsider.PutAsJsonAsync($"{servicePath}/retirements" + $"/{Uuid.CreateVersion4()}",
             new { expected_revision = 1, rationale = "Outsider" });
-        using var deniedHistory = await outsider.GetAsync($"{servicePath}/revisions");
-        using var deniedExactHistory = await outsider.GetAsync(exactRevisionPath);
+        using var deniedHistory = await outsider.GetAsync($"{servicePath}/revisions", Xunit.TestContext.Current.CancellationToken);
+        using var deniedExactHistory = await outsider.GetAsync(exactRevisionPath, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         Assert.Equal(denied.StatusCode, deniedFresh.StatusCode);
         Assert.Equal(hidden.StatusCode, denied.StatusCode);
@@ -205,14 +205,14 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(servicePath);
-            projected = await response.Content.ReadFromJsonAsync<ServiceDocument>();
+            using var response = await owner.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
+            projected = await response.Content.ReadFromJsonAsync<ServiceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (projected?.Revision == 2)
                 break;
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("Monthly payroll", projected?.Purpose);
-        using var currentServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=2");
+        using var currentServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, currentServiceRevision.StatusCode);
         using var retired = await owner.PutAsJsonAsync($"{servicePath}/retirements" + $"/{Uuid.CreateVersion4()}",
             new { expected_revision = 2, rationale = "Service ended" });
@@ -220,33 +220,33 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(servicePath);
-            projected = await response.Content.ReadFromJsonAsync<ServiceDocument>();
+            using var response = await owner.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
+            projected = await response.Content.ReadFromJsonAsync<ServiceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (projected?.Revision == 3)
                 break;
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("retired", projected?.Status);
-        using var history = await owner.GetAsync($"{servicePath}/revisions");
+        using var history = await owner.GetAsync($"{servicePath}/revisions", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, history.StatusCode);
-        var revisions = await history.Content.ReadFromJsonAsync<ServiceRevisionPageDocument>();
+        var revisions = await history.Content.ReadFromJsonAsync<ServiceRevisionPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal([1L, 2L, 3L], revisions?.Items.Select(item => item.Revision));
         Assert.Equal("Service ended", revisions?.Items[2].RetirementRationale);
-        using var exact = await owner.GetAsync(exactRevisionPath);
+        using var exact = await owner.GetAsync(exactRevisionPath, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, exact.StatusCode);
-        var original = await exact.Content.ReadFromJsonAsync<ServiceRevisionDocument>();
+        var original = await exact.Content.ReadFromJsonAsync<ServiceRevisionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(1, original?.Revision);
         Assert.Null(original?.RetirementRationale);
         using var anchoredHistory = await owner.GetAsync(
-            $"{servicePath}/revisions?minimum_service_revision=3");
+            $"{servicePath}/revisions?minimum_service_revision=3", Xunit.TestContext.Current.CancellationToken);
         using var futureHistory = await owner.GetAsync(
-            $"{servicePath}/revisions?minimum_service_revision=4");
+            $"{servicePath}/revisions?minimum_service_revision=4", Xunit.TestContext.Current.CancellationToken);
         using var invalidHistory = await owner.GetAsync(
-            $"{servicePath}/revisions?minimum_service_revision=0");
+            $"{servicePath}/revisions?minimum_service_revision=0", Xunit.TestContext.Current.CancellationToken);
         using var futureExact = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/4");
+            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/4", Xunit.TestContext.Current.CancellationToken);
         using var invalidExact = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/0");
+            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/0", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, anchoredHistory.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, futureHistory.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalidHistory.StatusCode);
@@ -259,15 +259,15 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             ["revision"] = 1,
         };
         await using (var ownerMcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
-            _ = await ownerMcp.When("bdgrz.client-service.revision.get", exactToolInput)
+            _ = await ownerMcp.When("bdgrz.client-service.revision.get", exactToolInput, Xunit.TestContext.Current.CancellationToken)
                 .ExpectSuccess();
         }
         await using (var outsiderMcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
-            _ = await outsiderMcp.When("bdgrz.client-service.revision.get", exactToolInput)
+            _ = await outsiderMcp.When("bdgrz.client-service.revision.get", exactToolInput, Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure();
         }
     }

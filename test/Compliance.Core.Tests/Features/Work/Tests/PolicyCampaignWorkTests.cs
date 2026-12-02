@@ -220,7 +220,7 @@ public sealed class PolicyCampaignWorkTests
         var person = new PersonRules(TenantId, Ada);
         Assert.True(person.Record("Ada", null, Owner, Now).IsSuccess);
         Assert.Null(person.CorrelateMembership(1, userId, Owner, Now));
-        await PersonSeeds.AppendAsync(scope.ServiceProvider, person);
+        await PersonSeeds.AppendAsync(scope.ServiceProvider, person, TestContext.Current.CancellationToken);
         var open = await harness.LaunchAsync(Ada, Bob);
         var closed = await harness.LaunchAsync(Ada);
         await CampaignSeed.CloseAsync(harness.Provider, TenantId, closed.Id, "Done", Owner, Now.AddDays(1));

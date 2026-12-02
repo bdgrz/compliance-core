@@ -93,7 +93,7 @@ public sealed class RiskDraftActorSnapshotTests
         rules.Apply(created);
         rules.Apply(revised);
         await RiskDraftSeeds.WriteAsync(native.Writer, native.Content, rules);
-        var replayed = await native.Reader.HydrateAsync(new RiskDraft(TenantId, riskId));
+        var replayed = await native.Reader.HydrateAsync(new RiskDraft(TenantId, riskId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replayed.IsCreated);

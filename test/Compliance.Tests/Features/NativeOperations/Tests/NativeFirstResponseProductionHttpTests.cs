@@ -62,25 +62,27 @@ public sealed class NativeFirstResponseProductionHttpTests
         var body = Body(1, Content("Second"));
 
         // Act
-        using var first = await client.PutAsJsonAsync(route, body);
+        using var first = await client.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        using var later = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/programs/{program}/controls/{id}/draft/revisions/{Uuid.CreateVersion4()}", Body(2, Content("Third")));
-        using var retry = await client.PutAsJsonAsync(route, body);
+        using var later = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/programs/{program}/controls/{id}/draft/revisions/{Uuid.CreateVersion4()}", Body(2, Content("Third")), cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await client.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         var fact = Assert.IsType<ControlDraftRevised>((await source.FactsAsync(tenant, id))[1]);
-        var frozen = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!);
-        var bytes = await source.Content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(frozen.Body).Content);
+        var frozen = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!,
+            TestContext.Current.CancellationToken);
+        var bytes = await source.Content.ReadVerifiedAsync(tenant.ToString(),
+            Assert.IsType<StandardResponseBody>(frozen.Body).Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.Equal(frozen.HttpStatus, (int)first.StatusCode);
-        Assert.Equal(bytes.ToArray(), await first.Content.ReadAsByteArrayAsync());
-        Assert.Equal(bytes.ToArray(), await retry.Content.ReadAsByteArrayAsync());
-        Assert.Equal("{}", await retry.Content.ReadAsStringAsync());
+        Assert.Equal(bytes.ToArray(), await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(bytes.ToArray(), await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(frozen.ContentType, retry.Content.Headers.ContentType?.ToString());
-        Assert.Equal(3, (await source.Controls.ReadAsync(tenant, program, id)).Revision);
+        Assert.Equal(3, (await source.Controls.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken)).Revision);
         using var anonymous = factory.CreateClient();
-        using var denied = await anonymous.PutAsJsonAsync(route, body);
+        using var denied = await anonymous.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
     static Dictionary<string, object> Body(long revision, ControlDraftContent content) => new()

@@ -130,7 +130,7 @@ public sealed class TenantIdentityProviderCommandHandlerTests
             ComplianceCoreJsonContext.Default.TenantIdentityProviderConfigured), JsonSerializer.Serialize(rotated,
             ComplianceCoreJsonContext.Default.TenantIdentityProviderCredentialsRotated));
         var protectedContent = await host.Content.ReadJsonAsync<TenantIdentityProviderCredentialContent>(
-            host.TenantId.ToString(), configured.CredentialReference);
+            host.TenantId.ToString(), configured.CredentialReference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.DoesNotContain("vault://", serialized, StringComparison.Ordinal);

@@ -58,16 +58,16 @@ public sealed class FitzControlMappingWorkItemDirectoryTests
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(
             new CheckpointIdentity(FitzControlMappingWorkItemDirectory.ProjectorName,
                 EventStreamPattern.ForPattern(tenantId.ToString(), "control-criterion-mappings")),
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         await directory.ApplyAsync(Proposed(tenantId, programId, controlId, mappingId,
             controlVersionId, editionId, proposerId, 1, 1,
-            new DateTimeOffset(2026, 10, 5, 12, 0, 0, TimeSpan.Zero)));
+            new DateTimeOffset(2026, 10, 5, 12, 0, 0, TimeSpan.Zero)), TestContext.Current.CancellationToken);
 
         // Assert
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await directory.ApplyAsync(Proposed(tenantId, programId, controlId, mappingId,
                 controlVersionId, editionId, proposerId, 3, 2,
-                new DateTimeOffset(2026, 10, 5, 12, 2, 0, TimeSpan.Zero))));
+                new DateTimeOffset(2026, 10, 5, 12, 2, 0, TimeSpan.Zero)), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -88,14 +88,14 @@ public sealed class FitzControlMappingWorkItemDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         var proposal = Proposed(tenantId, programId, controlId, mappingId, controlVersionId,
             editionId, proposerId, 1, 1, proposedAt);
         proposal = proposal with { Operation = proposal.Operation with { LogicalId = Uuid.CreateVersion4() } };
 
         // Assert
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(proposal));
+            await directory.ApplyAsync(proposal, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -122,40 +122,40 @@ public sealed class FitzControlMappingWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Proposed(tenantId, programId, controlId, mappingId,
-                controlVersionId, editionId, proposerId, 1, 1, proposedAt));
-            await batch.CommitAsync(firstCheckpoint);
+                controlVersionId, editionId, proposerId, 1, 1, proposedAt), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(firstCheckpoint, TestContext.Current.CancellationToken);
         }
         var firstProposal = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         firstCheckpoint)))
+                         firstCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Reviewed(tenantId, programId, controlId, editionId, mappingId, reviewerId,
-                2, 1, "accept", proposedAt.AddMinutes(1)));
+                2, 1, "accept", proposedAt.AddMinutes(1)), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(Proposed(tenantId, programId, controlId, secondId,
-                controlVersionId, editionId, proposerId, 3, 2, proposedAt.AddMinutes(2)));
-            await batch.CommitAsync(secondCheckpoint);
+                controlVersionId, editionId, proposerId, 3, 2, proposedAt.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(secondCheckpoint, TestContext.Current.CancellationToken);
         }
         var secondProposal = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         secondCheckpoint)))
+                         secondCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Reviewed(tenantId, programId, controlId, editionId, secondId, reviewerId,
-                4, 2, "reject", proposedAt.AddMinutes(3)));
-            await batch.CommitAsync(reviewedCheckpoint);
+                4, 2, "reject", proposedAt.AddMinutes(3)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(reviewedCheckpoint, TestContext.Current.CancellationToken);
         }
         var resolved = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         reviewedCheckpoint)))
+                         reviewedCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ControlCriterionMappingRetired(tenantId, programId, mappingId, 5, 1, reviewerId, "Reviewer", proposedAt.AddMinutes(4), controlId, editionId, "AC-2.4", NativeFacts.Ref(MappingLineContent.Schema), new MappingLineHeader(5, 1, mappingId, null, null, true), NativeFacts.Root(new ControlCriterionMapping(tenantId, programId, controlId, editionId, "AC-2.4"),
-                    Uuid.CreateVersion4(), "RetireControlCriterionMapping", 4, reviewerId, proposedAt.AddMinutes(4)), NativeFacts.Ref(), NativeFacts.Ref()));
-            await batch.CommitAsync(retiredCheckpoint);
+                    Uuid.CreateVersion4(), "RetireControlCriterionMapping", 4, reviewerId, proposedAt.AddMinutes(4)), NativeFacts.Ref(), NativeFacts.Ref()), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(retiredCheckpoint, TestContext.Current.CancellationToken);
         }
         var retired = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
@@ -187,8 +187,8 @@ public sealed class FitzControlMappingWorkItemDirectoryTests
         Assert.Contains(proposerId, second.Excluded);
         Assert.Empty(resolved.Value);
         Assert.Empty(retired.Value);
-        Assert.Equal(5, await directory.LoadRevisionAsync(tenantId));
-        Assert.Equal(retiredCheckpoint, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(5, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
+        Assert.Equal(retiredCheckpoint, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -212,11 +212,11 @@ public sealed class FitzControlMappingWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(Proposed(tenantId, programId, controlId, mappingId,
-                controlVersionId, editionId, proposerId, 1, 1, proposedAt));
-            await batch.CommitAsync(checkpoint);
+                controlVersionId, editionId, proposerId, 1, 1, proposedAt), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
         var correctScope = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);

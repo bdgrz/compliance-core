@@ -92,8 +92,8 @@ public sealed class CriteriaTextOverlayProjectionTests
         await ProjectAsync(directory, tenantId, first, second);
 
         // Act
-        var current = await directory.GetManyAsync(tenantId, editionId, [identifier]);
-        var other = await directory.GetManyAsync(otherTenantId, editionId, [identifier]);
+        var current = await directory.GetManyAsync(tenantId, editionId, [identifier], TestContext.Current.CancellationToken);
+        var other = await directory.GetManyAsync(otherTenantId, editionId, [identifier], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(current.IsSuccess);
@@ -117,11 +117,11 @@ public sealed class CriteriaTextOverlayProjectionTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(
-            Identity(tenantId), ProjectionCheckpoint.Start));
+            Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(revised));
+            await directory.ApplyAsync(revised, TestContext.Current.CancellationToken));
     }
 
     [Fact]

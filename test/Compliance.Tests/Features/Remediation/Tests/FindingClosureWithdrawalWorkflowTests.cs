@@ -100,7 +100,7 @@ public sealed class FindingClosureWithdrawalWorkflowTests
         Assert.True(withdrawn.IsSuccess, withdrawn.Error?.Message);
         var source = await WithdrawalSourceAsync(fixture, current.FindingId, scope.ServiceProvider);
         var reactor = ActivatorUtilities.CreateInstance<FindingClosureWithdrawalReactor>(scope.ServiceProvider, new InMemoryProjectionCheckpointStore());
-        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor);
+        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Act
         Assert.True((await reactor.HandleAsync(AdministratorTransitionHost.ReactionOf<FindingClosureWithdrawn>(source), CancellationToken.None)).IsSuccess);
@@ -198,7 +198,7 @@ public sealed class FindingClosureWithdrawalWorkflowTests
         changed.AttachMetadata(actual.Metadata);
         var altered = new DomainEventRecord(source.Stream, changed, source.ResourceOffset, source.NextCursor);
         var reactor = ActivatorUtilities.CreateInstance<FindingClosureWithdrawalReactor>(scope.ServiceProvider, new InMemoryProjectionCheckpointStore());
-        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor);
+        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
         var before = await fixture.ActionAsync(current.FindingId, Assert.Single(current.CorrectiveActions).ActionId);
 
         // Act

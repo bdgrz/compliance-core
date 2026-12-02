@@ -125,7 +125,7 @@ public sealed class WorkDigestAttemptBindingTests
 
         // Act
         await processor.ProcessMemberAsync(tenant, user, tenantActive: true, memberActive: true, CancellationToken.None);
-        var current = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member));
+        var current = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
         var status = current.Read(week);
 
         // Assert
@@ -168,7 +168,7 @@ public sealed class WorkDigestAttemptBindingTests
         Assert.True(scheduled.Schedule(new WorkDigestScheduleWindow(week, "UTC", at), Uuid.CreateVersion4(),
             TimeSpan.FromDays(1), at));
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(scheduled,
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var lostResponse = new CommitThenFailOnceExecutor(scope.ServiceProvider.GetRequiredService<IAggregateExecutor>());
         var delivery = new DelayedDelivery(() => Task.CompletedTask);
 
@@ -178,10 +178,10 @@ public sealed class WorkDigestAttemptBindingTests
         // Act
         await processor.ProcessMemberAsync(tenant, user, true, true, CancellationToken.None);
         await processor.ProcessMemberAsync(tenant, user, true, true, CancellationToken.None);
-        var claimed = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member));
+        var claimed = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
         clock.Set(at.AddMinutes(4));
         await processor.ProcessMemberAsync(tenant, user, true, true, CancellationToken.None);
-        var recovered = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member));
+        var recovered = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0, delivery.Calls);
@@ -232,10 +232,10 @@ public sealed class WorkDigestAttemptBindingTests
         // Act
         var failure = await Record.ExceptionAsync(async () => await processor.ProcessMemberAsync(tenant, user, true, true,
             canceled.Token));
-        var first = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member));
+        var first = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
         clock.Set(at.AddMinutes(4));
         await processor.ProcessMemberAsync(tenant, user, true, true, CancellationToken.None);
-        var recovered = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member));
+        var recovered = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
 
         // Assert
         if (cancellation)

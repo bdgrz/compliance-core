@@ -82,16 +82,16 @@ public sealed class IndependenceCatalogNativeReadTests
 
         // Act
         var result = await handler.HandleAsync(IndependenceCatalogSourceFixture.Context(new GetIndependenceRuleVersions(), Uuid.CreateVersion4()), CancellationToken.None);
-        var currentRules = await fixture.Rules.ReadAsync();
-        var currentDecision = await fixture.Ratifications.ReadAsync();
+        var currentRules = await fixture.Rules.ReadAsync(TestContext.Current.CancellationToken);
+        var currentDecision = await fixture.Ratifications.ReadAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Equal(unavailable, result.Error!.IsTransient);
         Assert.Equal(2, currentRules.Sequence);
         Assert.Equal(2, currentDecision.Sequence);
-        Assert.Equal(2, (await fixture.Rules.ReadVersionsAsync()).Count);
-        Assert.Equal(2, (await fixture.Ratifications.ReadHistoryAsync()).Count);
+        Assert.Equal(2, (await fixture.Rules.ReadVersionsAsync(TestContext.Current.CancellationToken)).Count);
+        Assert.Equal(2, (await fixture.Ratifications.ReadHistoryAsync(TestContext.Current.CancellationToken)).Count);
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public sealed class IndependenceCatalogNativeReadTests
         Assert.True(original.IsSuccess, original.Error?.Message);
         Assert.True((await handler.HandleAsync(IndependenceCatalogSourceFixture.Context(new ReviseIndependenceRules(Uuid.CreateVersion4(), 1,
             value with { SourceReference = "Later source" }), user), CancellationToken.None)).IsSuccess);
-        var current = await fixture.Rules.ReadAsync();
+        var current = await fixture.Rules.ReadAsync(TestContext.Current.CancellationToken);
         var failing = new ReviseIndependenceRulesHandler(fixture.Operations(new FaultingContent(fixture.Content, current.Owner.CurrentContent!, unavailable)));
 
         // Act
@@ -171,7 +171,8 @@ public sealed class IndependenceCatalogNativeReadTests
         var partner = await PersonalDecisionFacts.SeedPartnerAsync(host);
         var (engagement, _) = await PersonalDecisionFacts.SeedEngagementAsync(host);
         var request = await PersonalDecisionFacts.EvaluationAsync(host, engagement, partner);
-        var source = await host.Scope.ServiceProvider.GetRequiredService<IndependenceRuleRatificationReader>().ReadAsync();
+        var source = await host.Scope.ServiceProvider.GetRequiredService<IndependenceRuleRatificationReader>()
+            .ReadAsync(TestContext.Current.CancellationToken);
         await DamageAsync(host.Scope.ServiceProvider.GetRequiredService<IKvClient>(), source.Owner.CurrentContent!, unavailable);
 
         // Act
@@ -185,7 +186,7 @@ public sealed class IndependenceCatalogNativeReadTests
         Assert.Equal(unavailable, admission.Error!.IsTransient);
         Assert.Equal(RequestErrorKind.Conflict, evidence.Error?.Kind);
         Assert.Equal(unavailable, evidence.Error!.IsTransient);
-        Assert.Null((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(request.EvaluationId));
+        Assert.Null((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(request.EvaluationId));
     }
 
     static async Task DamageAsync(IKvClient client, ImmutableContentRef reference, bool unavailable)

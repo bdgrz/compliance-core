@@ -50,8 +50,8 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var bytes = "evidence"u8.ToArray();
 
         // Act
-        var first = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
-        var second = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
+        var first = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
+        var second = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(first.AlreadyPresent);
@@ -70,12 +70,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var tenantA = Uuid.CreateVersion4();
         var tenantB = Uuid.CreateVersion4();
         var bytes = "shared evidence"u8.ToArray();
-        var written = await store.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes));
+        var written = await store.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes), TestContext.Current.CancellationToken);
         var crossTenant = written.Content with { TenantId = tenantB };
 
         // Act
-        await using var beforeWrite = await store.OpenVerifiedAsync(crossTenant);
-        var tenantBWrite = await store.StoreIfAbsentAsync(tenantB, new MemoryStream(bytes));
+        await using var beforeWrite = await store.OpenVerifiedAsync(crossTenant, TestContext.Current.CancellationToken);
+        var tenantBWrite = await store.StoreIfAbsentAsync(tenantB, new MemoryStream(bytes), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(beforeWrite);
@@ -90,10 +90,10 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var store = Store();
         var tenantId = Uuid.CreateVersion4();
         var bytes = "policy file"u8.ToArray();
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
 
         // Act
-        await using var read = await store.OpenVerifiedAsync(written.Content);
+        await using var read = await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(read);
@@ -106,13 +106,13 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         // Arrange
         var store = Store();
         var tenantId = Uuid.CreateVersion4();
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream("original"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream("original"u8.ToArray()), TestContext.Current.CancellationToken);
         var file = Directory.EnumerateFiles(_root, written.Content.Sha256, SearchOption.AllDirectories).Single();
-        await File.WriteAllBytesAsync(file, "tampered"u8.ToArray());
+        await File.WriteAllBytesAsync(file, "tampered"u8.ToArray(), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidDataException>(async () =>
-            await store.OpenVerifiedAsync(written.Content));
+            await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("verification", failure.Message, StringComparison.OrdinalIgnoreCase);
@@ -124,11 +124,11 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         // Arrange
         var store = Store();
         var tenantId = Uuid.CreateVersion4();
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream("sized"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream("sized"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidDataException>(async () =>
-            await store.OpenVerifiedAsync(written.Content with { Length = written.Content.Length + 1 }));
+            await store.OpenVerifiedAsync(written.Content with { Length = written.Content.Length + 1 }, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("verification", failure.Message, StringComparison.OrdinalIgnoreCase);
@@ -142,7 +142,7 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var tenantId = Uuid.CreateVersion4();
 
         // Act
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream("layout"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream("layout"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Assert
         var digest = written.Content.Sha256;
@@ -158,7 +158,7 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
 
         // Act
         var failure = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await store.StoreIfAbsentAsync(tenantId, new MemoryStream("too long"u8.ToArray())));
+            await store.StoreIfAbsentAsync(tenantId, new MemoryStream("too long"u8.ToArray()), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal("content", failure.ParamName);
@@ -177,7 +177,7 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
 
         // Act
         var failure = await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await store.OpenVerifiedAsync(reference));
+            await store.OpenVerifiedAsync(reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal("content", failure.ParamName);
@@ -190,12 +190,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var store = Store();
         var tenantId = Uuid.CreateVersion4();
         var bytes = "delivered"u8.ToArray();
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
-        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
+        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromSeconds(59));
 
         // Act
-        await using var opened = await store.OpenDeliveryAsync(delivery!.Location);
+        await using var opened = await store.OpenDeliveryAsync(delivery!.Location, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(_time.Start.AddMinutes(1), delivery.ExpiresAt);
@@ -208,12 +208,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("late"u8.ToArray()));
-        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("late"u8.ToArray()), TestContext.Current.CancellationToken);
+        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromMinutes(1));
 
         // Act
-        await using var opened = await store.OpenDeliveryAsync(delivery!.Location);
+        await using var opened = await store.OpenDeliveryAsync(delivery!.Location, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(opened);
@@ -224,12 +224,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var issuer = Store();
-        var written = await issuer.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("forged"u8.ToArray()));
-        var delivery = await issuer.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
+        var written = await issuer.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("forged"u8.ToArray()), TestContext.Current.CancellationToken);
+        var delivery = await issuer.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
         var otherKey = Store(deliveryKey: RandomNumberGenerator.GetBytes(32));
 
         // Act
-        await using var opened = await otherKey.OpenDeliveryAsync(delivery!.Location);
+        await using var opened = await otherKey.OpenDeliveryAsync(delivery!.Location, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(opened);
@@ -240,12 +240,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("long"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("long"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
             await store.IssueDeliveryAsync(written.Content,
-                ArtifactContentLimits.MaxDeliveryLifetime + TimeSpan.FromSeconds(1)));
+                ArtifactContentLimits.MaxDeliveryLifetime + TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal("lifetime", failure.ParamName);
@@ -256,11 +256,11 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("absent"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("absent"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Act
         var delivery = await store.IssueDeliveryAsync(written.Content with { TenantId = Uuid.CreateVersion4() },
-            TimeSpan.FromMinutes(1));
+            TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(delivery);
@@ -274,18 +274,18 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var tenantA = Uuid.CreateVersion4();
         var tenantB = Uuid.CreateVersion4();
         var bytes = "dispose"u8.ToArray();
-        var a = await store.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes));
-        var b = await store.StoreIfAbsentAsync(tenantB, new MemoryStream(bytes));
+        var a = await store.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes), TestContext.Current.CancellationToken);
+        var b = await store.StoreIfAbsentAsync(tenantB, new MemoryStream(bytes), TestContext.Current.CancellationToken);
 
         // Act
-        var deleted = await store.DeleteAsync(a.Content);
-        var repeated = await store.DeleteAsync(a.Content);
+        var deleted = await store.DeleteAsync(a.Content, TestContext.Current.CancellationToken);
+        var repeated = await store.DeleteAsync(a.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ArtifactDeletionResult.Deleted, deleted);
         Assert.Equal(ArtifactDeletionResult.NotFound, repeated);
-        await using var goneA = await store.OpenVerifiedAsync(a.Content);
-        await using var keptB = await store.OpenVerifiedAsync(b.Content);
+        await using var goneA = await store.OpenVerifiedAsync(a.Content, TestContext.Current.CancellationToken);
+        await using var keptB = await store.OpenVerifiedAsync(b.Content, TestContext.Current.CancellationToken);
         Assert.Null(goneA);
         Assert.NotNull(keptB);
     }
@@ -297,16 +297,16 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var store = Store();
         var tenantId = Uuid.CreateVersion4();
         var bytes = "repairable"u8.ToArray();
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
         var file = Directory.EnumerateFiles(_root, written.Content.Sha256, SearchOption.AllDirectories).Single();
-        await File.WriteAllBytesAsync(file, "truncated"u8.ToArray());
+        await File.WriteAllBytesAsync(file, "truncated"u8.ToArray(), TestContext.Current.CancellationToken);
 
         // Act
-        var repaired = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
+        var repaired = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(repaired.AlreadyPresent);
-        await using var read = await store.OpenVerifiedAsync(written.Content);
+        await using var read = await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
         Assert.Equal(bytes, await ReadAllAsync(read!));
     }
 
@@ -315,11 +315,11 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("length"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("length"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Act
         var delivery = await store.IssueDeliveryAsync(written.Content with { Length = written.Content.Length + 1 },
-            TimeSpan.FromMinutes(1));
+            TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(delivery);
@@ -330,14 +330,14 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("keep"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("keep"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Act
-        var deleted = await store.DeleteAsync(written.Content with { Length = written.Content.Length + 1 });
+        var deleted = await store.DeleteAsync(written.Content with { Length = written.Content.Length + 1 }, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ArtifactDeletionResult.NotFound, deleted);
-        await using var kept = await store.OpenVerifiedAsync(written.Content);
+        await using var kept = await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(kept);
     }
 
@@ -348,12 +348,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var time = new MutableTimeProvider(new DateTimeOffset(2026, 9, 22, 12, 0, 0, TimeSpan.Zero).AddTicks(7_000));
         var store = new LocalArtifactContentStore(
             new ArtifactContentStoreOptions(_root, Key, ArtifactContentLimits.MaxContentLength), time);
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("precise"u8.ToArray()));
-        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("precise"u8.ToArray()), TestContext.Current.CancellationToken);
+        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
         time.Advance(delivery!.ExpiresAt - time.GetUtcNow() - TimeSpan.FromTicks(1));
 
         // Act
-        await using var opened = await store.OpenDeliveryAsync(delivery.Location);
+        await using var opened = await store.OpenDeliveryAsync(delivery.Location, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(opened);
@@ -364,18 +364,18 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("held"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("held"u8.ToArray()), TestContext.Current.CancellationToken);
         var engagementHold = Uuid.CreateVersion4();
         var legalHold = Uuid.CreateVersion4();
-        Assert.True(await store.PlaceHoldAsync(written.Content, engagementHold));
-        Assert.True(await store.PlaceHoldAsync(written.Content, legalHold));
+        Assert.True(await store.PlaceHoldAsync(written.Content, engagementHold, TestContext.Current.CancellationToken));
+        Assert.True(await store.PlaceHoldAsync(written.Content, legalHold, TestContext.Current.CancellationToken));
 
         // Act
-        var whileBothHeld = await store.DeleteAsync(written.Content);
-        Assert.True(await store.RemoveHoldAsync(written.Content, engagementHold));
-        var whileLegalHeld = await store.DeleteAsync(written.Content);
-        Assert.True(await store.RemoveHoldAsync(written.Content, legalHold));
-        var released = await store.DeleteAsync(written.Content);
+        var whileBothHeld = await store.DeleteAsync(written.Content, TestContext.Current.CancellationToken);
+        Assert.True(await store.RemoveHoldAsync(written.Content, engagementHold, TestContext.Current.CancellationToken));
+        var whileLegalHeld = await store.DeleteAsync(written.Content, TestContext.Current.CancellationToken);
+        Assert.True(await store.RemoveHoldAsync(written.Content, legalHold, TestContext.Current.CancellationToken));
+        var released = await store.DeleteAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ArtifactDeletionResult.Held, whileBothHeld);
@@ -388,11 +388,11 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("absent"u8.ToArray()));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("absent"u8.ToArray()), TestContext.Current.CancellationToken);
 
         // Act
         var placed = await store.PlaceHoldAsync(written.Content with { TenantId = Uuid.CreateVersion4() },
-            Uuid.CreateVersion4());
+            Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(placed);
@@ -404,13 +404,13 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         // Arrange
         var store = Store();
         var bytes = "flagged"u8.ToArray();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream(bytes));
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream(bytes), TestContext.Current.CancellationToken);
 
         // Act
-        var quarantined = await store.QuarantineAsync(written.Content);
-        await using var ordinary = await store.OpenVerifiedAsync(written.Content);
-        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
-        await using var review = await store.OpenQuarantinedAsync(written.Content);
+        var quarantined = await store.QuarantineAsync(written.Content, TestContext.Current.CancellationToken);
+        await using var ordinary = await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
+        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        await using var review = await store.OpenQuarantinedAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(quarantined);
@@ -427,12 +427,12 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var store = Store();
         var tenantId = Uuid.CreateVersion4();
         var bytes = "flagged again"u8.ToArray();
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
-        await store.QuarantineAsync(written.Content);
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
+        await store.QuarantineAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Act
-        var repeated = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
-        await using var ordinary = await store.OpenVerifiedAsync(written.Content);
+        var repeated = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), TestContext.Current.CancellationToken);
+        await using var ordinary = await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(repeated.AlreadyPresent);
@@ -444,13 +444,13 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("released"u8.ToArray()));
-        await store.QuarantineAsync(written.Content);
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("released"u8.ToArray()), TestContext.Current.CancellationToken);
+        await store.QuarantineAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Act
-        var released = await store.ReleaseQuarantineAsync(written.Content);
-        await using var ordinary = await store.OpenVerifiedAsync(written.Content);
-        await using var review = await store.OpenQuarantinedAsync(written.Content);
+        var released = await store.ReleaseQuarantineAsync(written.Content, TestContext.Current.CancellationToken);
+        await using var ordinary = await store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
+        await using var review = await store.OpenQuarantinedAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(released);
@@ -463,15 +463,15 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
     {
         // Arrange
         var store = Store();
-        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("disposed"u8.ToArray()));
-        await store.QuarantineAsync(written.Content);
+        var written = await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("disposed"u8.ToArray()), TestContext.Current.CancellationToken);
+        await store.QuarantineAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Act
-        var deleted = await store.DeleteAsync(written.Content);
+        var deleted = await store.DeleteAsync(written.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ArtifactDeletionResult.Deleted, deleted);
-        await using var review = await store.OpenQuarantinedAsync(written.Content);
+        await using var review = await store.OpenQuarantinedAsync(written.Content, TestContext.Current.CancellationToken);
         Assert.Null(review);
     }
 
@@ -522,7 +522,7 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("x"u8.ToArray())));
+            await store.StoreIfAbsentAsync(Uuid.CreateVersion4(), new MemoryStream("x"u8.ToArray()), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("Artifacts:LocalContentRoot", failure.Message, StringComparison.Ordinal);
@@ -576,7 +576,7 @@ public sealed class LocalArtifactContentStoreTests : IDisposable
         var reference = new ArtifactContentReference(Uuid.CreateVersion4(), new string('a', 64), 1);
 
         // Act
-        var result = await inspector.InspectAsync(reference);
+        var result = await inspector.InspectAsync(reference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ArtifactInspectionState.NotInspected, result.State);

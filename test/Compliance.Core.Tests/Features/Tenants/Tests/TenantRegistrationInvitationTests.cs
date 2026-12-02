@@ -30,9 +30,9 @@ public sealed class TenantRegistrationInvitationTests
 
         // Act
         await scenario.RunAsync(new TenantRegistrationReactor(new InMemoryProjectionCheckpointStore(),
-            TypedReactionBus.For(scenario)));
+            TypedReactionBus.For(scenario)), TestContext.Current.CancellationToken);
         await scenario.RunAsync(new TenantRegistrationReactor(new InMemoryProjectionCheckpointStore(),
-            TypedReactionBus.For(scenario)));
+            TypedReactionBus.For(scenario)), TestContext.Current.CancellationToken);
 
         // Assert
         var invitations = TypedReactionBus.Sent(scenario).OfType<InviteTenantMember>().ToArray();

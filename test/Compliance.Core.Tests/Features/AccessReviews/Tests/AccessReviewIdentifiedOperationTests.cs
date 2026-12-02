@@ -108,7 +108,7 @@ public sealed class AccessReviewIdentifiedOperationTests
             currentFacts.GroupMembers.Where(static membership => membership.GroupProviderSubjectId != "deployer" ||
                                                                  membership.MemberProviderSubjectId != "ada").ToArray(),
             currentFacts.Assignments);
-        await Task.Delay(20);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         var (laterId, _) = await fixture.AcceptAsync(laterFacts, DateTimeOffset.UtcNow);
         var verification = fixture.Verification(campaignId, itemId, 4, laterId);
         var firstVerification = await fixture.SendAsync(fixture.ManagerUserId, verification);

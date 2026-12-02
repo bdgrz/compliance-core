@@ -182,16 +182,16 @@ public sealed class ArtifactHandlingClassChangeTests
         var owner = Registered();
         var request = Request(owner);
         var dispatch = new RequestDispatchContext(RequestActor.System);
-        await writer.SaveAsync(owner, dispatch);
-        var first = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId, owner.Id));
-        var competing = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId, owner.Id));
+        await writer.SaveAsync(owner, dispatch, TestContext.Current.CancellationToken);
+        var first = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId, owner.Id), TestContext.Current.CancellationToken);
+        var competing = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId, owner.Id), TestContext.Current.CancellationToken);
         Assert.Null(first.ChangeHandlingClass(request, Actor, Now));
         Assert.Null(competing.ChangeHandlingClass(request with { CommandId = Uuid.CreateVersion4(), HandlingClass = "public" }, Actor, Now));
-        await writer.SaveAsync(first, dispatch);
+        await writer.SaveAsync(first, dispatch, TestContext.Current.CancellationToken);
 
         // Act
-        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(competing, dispatch));
-        var committed = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId, owner.Id));
+        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(competing, dispatch, TestContext.Current.CancellationToken));
+        var committed = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId, owner.Id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("restricted", committed.Content!.HandlingClass);

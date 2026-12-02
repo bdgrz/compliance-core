@@ -59,12 +59,12 @@ public sealed class AesProtectedResponseContentStoreTests
         var kv = new InMemoryKvClient();
         var scope = Scope();
         var first = new AesProtectedResponseContentStore(new FitzKvImmutableContentStore(new PersistenceKvClient(kv)), Keys());
-        var reference = await first.WriteVerifiedAsync(scope, Schema, Plaintext);
+        var reference = await first.WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
 
         // Act
         var restarted = new AesProtectedResponseContentStore(new FitzKvImmutableContentStore(new PersistenceKvClient(kv)), Keys("v2"));
-        var original = await restarted.ReadVerifiedAsync(scope, reference);
-        var next = await restarted.WriteVerifiedAsync(scope, Schema, Plaintext);
+        var original = await restarted.ReadVerifiedAsync(scope, reference, TestContext.Current.CancellationToken);
+        var next = await restarted.WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(Plaintext, original.ToArray());
@@ -87,7 +87,7 @@ public sealed class AesProtectedResponseContentStoreTests
         var scope = Scope();
         var memory = new MemoryContentStore();
         var store = new AesProtectedResponseContentStore(memory, Keys());
-        var reference = await store.WriteVerifiedAsync(scope, Schema, Plaintext);
+        var reference = await store.WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
         var changedScope = variant switch
         {
             "realm" => scope with { Realm = "tenant-b", AffectedOwner = new EventStreamAddress("tenant-b", "artifacts", "one") },
@@ -104,7 +104,7 @@ public sealed class AesProtectedResponseContentStoreTests
         };
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(changedScope, changedReference));
+        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(changedScope, changedReference, TestContext.Current.CancellationToken));
 
         // Assert
         var error = Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);
@@ -120,15 +120,15 @@ public sealed class AesProtectedResponseContentStoreTests
         var scope = Scope();
 
         // Act
-        var one = await store.WriteVerifiedAsync(scope, Schema, Plaintext);
-        var two = await store.WriteVerifiedAsync(scope, Schema, Plaintext);
+        var one = await store.WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
+        var two = await store.WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEqual(one.ContentId, two.ContentId);
         Assert.NotEqual(one.CiphertextSha256, two.CiphertextSha256);
         Assert.All(memory.Values.Values, bytes => Assert.DoesNotContain("secret-ticket", Encoding.UTF8.GetString(bytes), StringComparison.Ordinal));
-        Assert.Equal(Plaintext, (await store.ReadVerifiedAsync(scope, one)).ToArray());
-        Assert.Equal(Plaintext, (await store.ReadVerifiedAsync(scope, two)).ToArray());
+        Assert.Equal(Plaintext, (await store.ReadVerifiedAsync(scope, one, TestContext.Current.CancellationToken)).ToArray());
+        Assert.Equal(Plaintext, (await store.ReadVerifiedAsync(scope, two, TestContext.Current.CancellationToken)).ToArray());
     }
 
     [Fact]
@@ -138,13 +138,13 @@ public sealed class AesProtectedResponseContentStoreTests
         var memory = new MemoryContentStore();
         var store = new AesProtectedResponseContentStore(memory, Keys());
         var scope = Scope();
-        var reference = await store.WriteVerifiedAsync(scope, Schema, Plaintext);
+        var reference = await store.WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
         var tampered = memory.Values[reference.ContentId];
         tampered[^17] ^= 1;
         var forged = reference with { CiphertextSha256 = Convert.ToHexStringLower(SHA256.HashData(tampered)) };
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(scope, forged));
+        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(scope, forged, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -156,11 +156,11 @@ public sealed class AesProtectedResponseContentStoreTests
         // Arrange
         var memory = new MemoryContentStore();
         var scope = Scope();
-        var reference = await new AesProtectedResponseContentStore(memory, Keys()).WriteVerifiedAsync(scope, Schema, Plaintext);
+        var reference = await new AesProtectedResponseContentStore(memory, Keys()).WriteVerifiedAsync(scope, Schema, Plaintext, TestContext.Current.CancellationToken);
         var rotated = new AesProtectedResponseContentStore(memory, Keys("v2", old: false));
 
         // Act
-        var failure = await Record.ExceptionAsync(() => rotated.ReadVerifiedAsync(scope, reference));
+        var failure = await Record.ExceptionAsync(() => rotated.ReadVerifiedAsync(scope, reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);
@@ -175,7 +175,7 @@ public sealed class AesProtectedResponseContentStoreTests
             new Dictionary<string, byte[]>()));
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Scope(), Schema, Plaintext));
+        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Scope(), Schema, Plaintext, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);
@@ -190,7 +190,7 @@ public sealed class AesProtectedResponseContentStoreTests
         var store = new AesProtectedResponseContentStore(memory, Keys());
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Scope(), Schema, Plaintext));
+        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Scope(), Schema, Plaintext, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);

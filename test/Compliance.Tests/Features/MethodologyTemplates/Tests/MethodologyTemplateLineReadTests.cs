@@ -23,8 +23,8 @@ public sealed class MethodologyTemplateLineReadTests
         await using var fixture = await Fixture.CreateAsync();
 
         // Act
-        var view = await fixture.Views.ReadAsync(fixture.Template);
-        var publication = await fixture.Views.PublicationAsync(fixture.Template);
+        var view = await fixture.Views.ReadAsync(fixture.Template, TestContext.Current.CancellationToken);
+        var publication = await fixture.Views.PublicationAsync(fixture.Template, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -47,7 +47,7 @@ public sealed class MethodologyTemplateLineReadTests
         var fact = await fixture.PublishAsync("First entries");
 
         // Act
-        var view = await fixture.Views.VersionAsync(fixture.Template, 1);
+        var view = await fixture.Views.VersionAsync(fixture.Template, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -73,9 +73,9 @@ public sealed class MethodologyTemplateLineReadTests
         var second = await fixture.PublishAsync("Second entries");
 
         // Act
-        var prior = await fixture.Views.VersionAsync(fixture.Template, 1);
-        var latest = await fixture.Views.PublicationAsync(fixture.Template);
-        var future = await fixture.Views.VersionAsync(fixture.Template, 3);
+        var prior = await fixture.Views.VersionAsync(fixture.Template, 1, TestContext.Current.CancellationToken);
+        var latest = await fixture.Views.PublicationAsync(fixture.Template, TestContext.Current.CancellationToken);
+        var future = await fixture.Views.VersionAsync(fixture.Template, 3, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(prior);
@@ -103,7 +103,7 @@ public sealed class MethodologyTemplateLineReadTests
         await fixture.SaveAsync(owner);
 
         // Act
-        var view = await fixture.Views.PublicationAsync(fixture.Template);
+        var view = await fixture.Views.PublicationAsync(fixture.Template, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -126,8 +126,8 @@ public sealed class MethodologyTemplateLineReadTests
         var views = new MethodologyTemplateLineReader(snapshots, fixture.Source.Content);
 
         // Act
-        var view = await views.PublicationAsync(fixture.Template);
-        var later = await views.VersionAsync(fixture.Template, 2);
+        var view = await views.PublicationAsync(fixture.Template, TestContext.Current.CancellationToken);
+        var later = await views.VersionAsync(fixture.Template, 2, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -150,7 +150,8 @@ public sealed class MethodologyTemplateLineReadTests
             fixture.Source.Content);
 
         // Act
-        var error = await Assert.ThrowsAsync<SourceFactVerificationException>(() => views.PublicationAsync(fixture.Template).AsTask());
+        var error = await Assert.ThrowsAsync<SourceFactVerificationException>(() =>
+            views.PublicationAsync(fixture.Template, TestContext.Current.CancellationToken).AsTask());
 
         // Assert
         Assert.NotNull(error);
@@ -166,7 +167,7 @@ public sealed class MethodologyTemplateLineReadTests
             fixture.Source.Content);
 
         // Act
-        var view = await views.VersionAsync(fixture.Template, 1);
+        var view = await views.VersionAsync(fixture.Template, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -184,7 +185,8 @@ public sealed class MethodologyTemplateLineReadTests
         var views = new MethodologyTemplateLineReader(new EventStoreSnapshotReader(fixture.Source.Events), new UnavailableContent(fixture.Source.Content));
 
         // Act
-        var error = await Assert.ThrowsAsync<ImmutableContentUnavailableException>(() => views.VersionAsync(fixture.Template, 1).AsTask());
+        var error = await Assert.ThrowsAsync<ImmutableContentUnavailableException>(() =>
+            views.VersionAsync(fixture.Template, 1, TestContext.Current.CancellationToken).AsTask());
 
         // Assert
         Assert.Contains("Unavailable", error.Message, StringComparison.Ordinal);

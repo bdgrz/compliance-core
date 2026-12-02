@@ -320,7 +320,8 @@ public sealed class ControlEvaluationProtocolTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await reader.ReadViewAsync(fixture.TenantId, fixture.ProgramId, fixture.ControlId, accepted.EvaluationId));
+            await reader.ReadViewAsync(fixture.TenantId, fixture.ProgramId, fixture.ControlId, accepted.EvaluationId,
+                TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("exact accepting review", failure.Message, StringComparison.Ordinal);

@@ -94,14 +94,14 @@ public sealed class NativeOwnerHistoryTests
         var stream = new EventStreamAddress(host.Tenant.ToString(), "audit-sessions", auditId.ToString());
         DomainEvent audit = new HistoryAudit();
         audit.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), auditId, 0, host.Clock.GetUtcNow(), IsAudit: true));
-        await host.Provider.GetRequiredService<IEventStore>().AppendAsync(stream, 0, [audit]);
+        await host.Provider.GetRequiredService<IEventStore>().AppendAsync(stream, 0, [audit], TestContext.Current.CancellationToken);
         var result = await host.SendAsync(new DefineTrainingRequirement(id, host.Tenant, host.Program, "TR-SEC", Content),
             host.Manager);
         Assert.True(result.IsSuccess, result.Error?.Message);
         var owner = await ProgramManagementServices.HydrateAsync(host.Provider, new TrainingRequirement(host.Tenant, id));
 
         // Act
-        var facts = await TrainingRequirementHistory.FactsAsync(host.Events, owner);
+        var facts = await TrainingRequirementHistory.FactsAsync(host.Events, owner, TestContext.Current.CancellationToken);
         var view = await TrainingRequirementRules.ViewAsync(host.Content, host.Events, owner, 1, CancellationToken.None);
 
         // Assert
@@ -124,7 +124,7 @@ public sealed class NativeOwnerHistoryTests
             Content with { CourseName = "Successor" }, host.ManagerActor, host.Clock.GetUtcNow());
 
         // Act
-        var facts = await TrainingRequirementHistory.FactsAsync(host.Events, captured);
+        var facts = await TrainingRequirementHistory.FactsAsync(host.Events, captured, TestContext.Current.CancellationToken);
         var view = await TrainingRequirementRules.ViewAsync(host.Content, host.Events, captured, null, CancellationToken.None);
         var current = await host.SendAsync(new GetTrainingRequirement(host.Tenant, host.Program, id), host.Manager);
 
@@ -162,7 +162,7 @@ public sealed class NativeOwnerHistoryTests
         });
 
         // Act
-        var error = await Record.ExceptionAsync(async () => await TrainingRequirementHistory.FactsAsync(reader, owner));
+        var error = await Record.ExceptionAsync(async () => await TrainingRequirementHistory.FactsAsync(reader, owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(error);

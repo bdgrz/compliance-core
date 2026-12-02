@@ -90,11 +90,11 @@ public sealed class WorkAssignmentNativeTests
         await fixture.AsAsync(fixture.LeadUserId, new AssignWorkItem(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             item.WorkItemId, 1, next, "Later accountability."));
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var before = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+        var before = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken);
 
         // Act
         var replay = await fixture.AsAsync(actor, command);
-        var after = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+        var after = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(original.Item, replay.Item);
@@ -117,12 +117,12 @@ public sealed class WorkAssignmentNativeTests
         await using var scope = fixture.Provider.CreateAsyncScope();
 
         // Act
-        var refused = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, ProgramManagementServices.Actor(fixture.LeadUserId));
+        var refused = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, ProgramManagementServices.Actor(fixture.LeadUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(refused.IsSuccess);
         Assert.Equal(RequestErrorKind.Forbidden, refused.Error?.Kind);
-        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken);
         Assert.Equal(1, owner.Revision);
     }
 
@@ -143,13 +143,13 @@ public sealed class WorkAssignmentNativeTests
 
         // Act
         var refused = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(changed,
-            ProgramManagementServices.Actor(mutation == "actor" ? fixture.ApproverUserId : fixture.LeadUserId));
+            ProgramManagementServices.Actor(mutation == "actor" ? fixture.ApproverUserId : fixture.LeadUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(refused.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);
         Assert.Equal(1, (await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId))).Revision);
+            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken)).Revision);
     }
     [Fact]
     public async Task ShouldRecoverActualEqualWinnerGivenLosingChangeWriteUnavailable()
@@ -175,7 +175,7 @@ public sealed class WorkAssignmentNativeTests
         Assert.Equal(original.History, actual.History);
         await using var scope = fixture.Provider.CreateAsyncScope();
         Assert.Equal(1, (await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId))).Revision);
+            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken)).Revision);
     }
 
     [Theory]
@@ -193,7 +193,7 @@ public sealed class WorkAssignmentNativeTests
         await fixture.AsAsync(fixture.LeadUserId, new AssignWorkItem(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             item.WorkItemId, 1, fixture.OwnerMemberId));
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken);
         content.Blocked = owner.Latest!.Change;
         content.Corrupt = corrupt;
 
@@ -206,7 +206,7 @@ public sealed class WorkAssignmentNativeTests
         Assert.Equal(0, content.BlockedReads);
         await using var queryScope = fixture.Provider.CreateAsyncScope();
         var unreadable = await queryScope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new GetWorkItem(fixture.TenantId, fixture.ProgramId, item.WorkItemId), ProgramManagementServices.Actor(fixture.LeadUserId));
+            new GetWorkItem(fixture.TenantId, fixture.ProgramId, item.WorkItemId), ProgramManagementServices.Actor(fixture.LeadUserId), TestContext.Current.CancellationToken);
         Assert.False(unreadable.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, unreadable.Error?.Kind);
         Assert.Equal(!corrupt, unreadable.Error!.IsTransient);

@@ -123,9 +123,9 @@ public sealed class ControlNativeContentTests
                 CancellationToken.None);
             Assert.True(result.IsSuccess, $"Revision {revision}: {result.Error?.Message}");
         }
-        var owner = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
-        var first = await source.Controls.RevisionAsync(tenant, program, id, 1);
-        var current = await source.Controls.ReadAsync(tenant, program, id);
+        var owner = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
+        var first = await source.Controls.RevisionAsync(tenant, program, id, 1, TestContext.Current.CancellationToken);
+        var current = await source.Controls.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
         var facts = await source.FactsAsync(tenant, id);
 
         // Assert
@@ -160,7 +160,7 @@ public sealed class ControlNativeContentTests
         Assert.True((await revisions.HandleAsync(ControlSourceFixture.Context(revision, author), CancellationToken.None)).IsSuccess);
         Assert.True((await revisions.HandleAsync(ControlSourceFixture.Context(new ReviseControlDraft(Uuid.CreateVersion4(),
             tenant, program, id, 2, Content("Third")), author), CancellationToken.None)).IsSuccess);
-        var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
+        var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
         var missing = new UnreadableSchema(source.Content, ControlFactContent.ChangeSchema, unavailable);
         var handler = new ReviseControlDraftHandler(source.Operations(missing), new FailingApplicability());
 
@@ -175,7 +175,7 @@ public sealed class ControlNativeContentTests
             author), CancellationToken.None);
         var fresh = await handler.HandleAsync(ControlSourceFixture.Context(new ReviseControlDraft(Uuid.CreateVersion4(),
             tenant, program, id, 3, Content("Fresh")), author), CancellationToken.None);
-        var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
+        var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -212,14 +212,14 @@ public sealed class ControlNativeContentTests
         var review = new ReviewControl(Uuid.CreateVersion4(), tenant, program, id, 2, "accept", "Reviewed exact content");
         Assert.True((await new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(true))
             .HandleAsync(ControlSourceFixture.Context(review, reviewer, http: true), CancellationToken.None)).IsSuccess);
-        var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
+        var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
 
         // Act
         var replay = await new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(false))
             .HandleAsync(ControlSourceFixture.Context(review, reviewer, http: true), CancellationToken.None);
         var facts = await source.FactsAsync(tenant, id);
-        var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
-        var view = await source.Controls.ReadAsync(tenant, program, id);
+        var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
+        var view = await source.Controls.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -232,7 +232,8 @@ public sealed class ControlNativeContentTests
         {
             var native = Assert.IsAssignableFrom<IControlFact>(fact);
             Assert.Equal("mutation-result-content.v1", native.OperationResult!.Schema);
-            var original = await source.Content.ReadJsonAsync<MutationResultContent>(tenant.ToString(), native.OperationResult);
+            var original = await source.Content.ReadJsonAsync<MutationResultContent>(tenant.ToString(), native.OperationResult,
+                TestContext.Current.CancellationToken);
             var expectedSchema = fact is ControlDraftCreated ? ControlResponses.Registration : UnitResult.Schema;
             Assert.Equal(expectedSchema, original.Schema);
             var response = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), native.FirstResponse!);
@@ -302,12 +303,12 @@ public sealed class ControlNativeContentTests
         Assert.Null(waiver.Record(scope, member, Uuid.CreateVersion4(), "Requester", "Exact independent exception",
             source.Clock.Now.AddMinutes(-2), source.Clock.Now.AddHours(1)));
         Assert.Null(waiver.Approve(Uuid.CreateVersion4(), "Independent waiver approver", source.Clock.Now.AddMinutes(-1)));
-        await source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System));
+        await source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var request = new ReviewControl(Uuid.CreateVersion4(), tenant, program, id, 1, "accept",
             "Self review under exact independently approved exception", waiver.Id);
         var handler = new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(true));
         Assert.True((await handler.HandleAsync(ControlSourceFixture.Context(request, author, http: true), CancellationToken.None)).IsSuccess);
-        var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
+        var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
         source.Clock.Now = source.Clock.Now.AddDays(1);
 
         // Act
@@ -317,7 +318,7 @@ public sealed class ControlNativeContentTests
         var fact = Assert.IsType<ControlReviewed>((await source.FactsAsync(tenant, id))[^1]);
         var mutation = await ControlFactContent.ReadChangeAsync(source.Content, fact);
         var proof = Assert.Single(mutation.Waivers!);
-        var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id));
+        var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

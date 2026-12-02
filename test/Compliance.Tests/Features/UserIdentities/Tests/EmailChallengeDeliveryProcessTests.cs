@@ -102,7 +102,7 @@ public sealed class EmailChallengeDeliveryProcessTests
 
         // Act
         var process = await host.DriveAsync(record);
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, process.State);
@@ -133,7 +133,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         Assert.True(message.Recovery);
         Assert.Equal(host.Keys.DeriveRecovery(issued.TokenKeyId, challengeId, owner, EmailChallengeDeliveryHost.Email,
             issued.ExpiresAt), message.Token);
-        Assert.Equal("delivered", (await host.Ledger.ReadAsync(challengeId))!.Status);
+        Assert.Equal("delivered", (await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken))!.Status);
     }
 
     [Fact]
@@ -146,10 +146,10 @@ public sealed class EmailChallengeDeliveryProcessTests
 
         // Act
         var first = await host.DriveAsync(record);
-        var afterFirst = await host.Ledger.ReadAsync(challengeId);
+        var afterFirst = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
         var sendsAfterFirst = host.Relay.Sends.Count;
         var resumed = await host.ResumeAsync(challengeId);
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Pending, first.State);
@@ -179,9 +179,9 @@ public sealed class EmailChallengeDeliveryProcessTests
         // Act
         var lost = await Assert.ThrowsAsync<InvalidOperationException>(() => host.DriveAsync(record));
         crash.Disarm();
-        var afterCrash = await host.Ledger.ReadAsync(challengeId);
+        var afterCrash = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
         var resumed = await host.ResumeAsync(challengeId);
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("simulated crash", lost.Message);
@@ -209,7 +209,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         var process = await host.DriveAsync(record);
         for (var count = 1; count < EmailChallengeDeliveryRecord.MaximumAttempts; count++)
             process = await host.ResumeAsync(challengeId);
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, process.State);
@@ -230,7 +230,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         // Act
         var process = await host.DriveAsync(record);
         var resumed = await host.ResumeAsync(challengeId);
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, process.State);
@@ -246,16 +246,16 @@ public sealed class EmailChallengeDeliveryProcessTests
         await using var host = new EmailChallengeDeliveryHost();
         var challengeId = Uuid.CreateVersion4();
         var now = host.Clock.GetUtcNow();
-        var first = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now)).Latest!;
+        var first = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now, TestContext.Current.CancellationToken)).Latest!;
         Assert.True((await host.SendAsync(new RecordEmailChallengeDeliveryFailed(Uuid.CreateVersion4(), challengeId,
             first.AttemptId, EmailChallengeFailureCertainty.Unknown, "transport_ambiguous", now))).IsSuccess);
-        var second = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now)).Latest!;
-        var before = await host.Ledger.ReadAsync(challengeId);
+        var second = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now, TestContext.Current.CancellationToken)).Latest!;
+        var before = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Act
         var late = await host.SendAsync(new RecordEmailChallengeDeliverySent(Uuid.CreateVersion4(), challengeId,
             first.AttemptId, now));
-        var after = await host.Ledger.ReadAsync(challengeId);
+        var after = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(late.IsSuccess);
@@ -273,14 +273,14 @@ public sealed class EmailChallengeDeliveryProcessTests
         await using var host = new EmailChallengeDeliveryHost();
         var challengeId = Uuid.CreateVersion4();
         var now = host.Clock.GetUtcNow();
-        var attempt = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now)).Latest!;
+        var attempt = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now, TestContext.Current.CancellationToken)).Latest!;
         Assert.True((await host.SendAsync(new RecordEmailChallengeDeliveryFailed(Uuid.CreateVersion4(), challengeId,
             attempt.AttemptId, EmailChallengeFailureCertainty.Unknown, "transport_ambiguous", now))).IsSuccess);
 
         // Act
         var evidence = await host.SendAsync(new RecordEmailChallengeDeliverySent(Uuid.CreateVersion4(), challengeId,
             attempt.AttemptId, now));
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(evidence.IsSuccess);
@@ -294,7 +294,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         await using var host = new EmailChallengeDeliveryHost();
         var challengeId = Uuid.CreateVersion4();
         var now = host.Clock.GetUtcNow();
-        var attempt = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now)).Latest!;
+        var attempt = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, now, TestContext.Current.CancellationToken)).Latest!;
         var failed = new RecordEmailChallengeDeliveryFailed(Uuid.CreateVersion4(), challengeId, attempt.AttemptId,
             EmailChallengeFailureCertainty.DefinitePermanent, "smtp_permanent_rejection", now);
 
@@ -303,7 +303,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         var retry = await host.SendAsync(failed);
         var contradiction = await host.SendAsync(new RecordEmailChallengeDeliverySent(Uuid.CreateVersion4(), challengeId,
             attempt.AttemptId, now));
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess);
@@ -319,7 +319,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         // Arrange
         await using var host = new EmailChallengeDeliveryHost();
         var challengeId = Uuid.CreateVersion4();
-        await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, host.Clock.GetUtcNow());
+        await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification, host.Clock.GetUtcNow(), TestContext.Current.CancellationToken);
 
         // Act
         var result = await host.SendAsync(new RecordEmailChallengeDeliverySent(Uuid.CreateVersion4(), challengeId,
@@ -337,7 +337,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         await using var host = new EmailChallengeDeliveryHost();
         var challengeId = Uuid.CreateVersion4();
         var attempt = (await host.Ledger.OpenAttemptAsync(challengeId, EmailChallengeDeliveryIntent.Verification,
-            host.Clock.GetUtcNow())).Latest!;
+            host.Clock.GetUtcNow(), TestContext.Current.CancellationToken)).Latest!;
         var user = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("iss", "bdgrz"), new Claim("sub", Uuid.CreateVersion4().ToString())], "BdgrzSession"));
 
@@ -348,7 +348,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         // Assert
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Forbidden, result.Error.Kind);
-        Assert.True((await host.Ledger.ReadAsync(challengeId))!.Latest!.IsOpen);
+        Assert.True((await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken))!.Latest!.IsOpen);
     }
 
     [Fact]
@@ -368,7 +368,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         Assert.Equal(ProcessState.Completed, process.State);
         Assert.Contains("superseded", process.Note, StringComparison.Ordinal);
         Assert.Empty(host.Relay.Sends);
-        Assert.Null(await host.Ledger.ReadAsync(challengeId));
+        Assert.Null(await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -388,7 +388,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         // Assert
         Assert.Equal(ProcessState.Completed, process.State);
         Assert.Empty(host.Relay.Sends);
-        Assert.Null(await host.Ledger.ReadAsync(challengeId));
+        Assert.Null(await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -411,7 +411,7 @@ public sealed class EmailChallengeDeliveryProcessTests
 
         // Act
         var process = await host.DriveAsync(record);
-        var ledger = await host.Ledger.ReadAsync(challengeId);
+        var ledger = await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, process.State);
@@ -432,7 +432,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         var token = await host.VerificationTokenAsync(owner, challengeId);
 
         // Act
-        var ledger = JsonSerializer.Serialize((await host.Ledger.ReadAsync(challengeId))!,
+        var ledger = JsonSerializer.Serialize((await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken))!,
             ComplianceCoreJsonContext.Default.EmailChallengeDeliveryRecord);
         var process = JsonSerializer.Serialize((await host.ProcessAsync(challengeId))!,
             ComplianceCoreJsonContext.Default.ProcessRecord);
@@ -512,7 +512,7 @@ public sealed class EmailChallengeDeliveryProcessTests
         // Assert
         Assert.Equal("pending", pending.Value!.DeliveryStatus);
         Assert.Equal("delivered", delivered.Value!.DeliveryStatus);
-        Assert.NotNull(await host.Ledger.ReadAsync(challengeId));
+        Assert.NotNull(await host.Ledger.ReadAsync(challengeId, TestContext.Current.CancellationToken));
     }
 
     sealed class Context<TFact>(DomainEventRecord record) : IReactorContext<TFact> where TFact : DomainEvent

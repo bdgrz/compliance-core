@@ -21,9 +21,9 @@ public sealed class CriteriaSourceAdaptersTests
 
         // Act
         // Assert
-        Assert.True(await coverage.CoversAsync(Target, 1, 2));
-        Assert.False(await coverage.CoversAsync(Target, 0, 2));
-        Assert.False(await coverage.CoversAsync(Target, 2, 3));
+        Assert.True(await coverage.CoversAsync(Target, 1, 2, TestContext.Current.CancellationToken));
+        Assert.False(await coverage.CoversAsync(Target, 0, 2, TestContext.Current.CancellationToken));
+        Assert.False(await coverage.CoversAsync(Target, 2, 3, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -34,7 +34,7 @@ public sealed class CriteriaSourceAdaptersTests
 
         // Act
         // Assert
-        Assert.False(await coverage.CoversAsync(Target, 1, 2));
+        Assert.False(await coverage.CoversAsync(Target, 1, 2, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -48,10 +48,10 @@ public sealed class CriteriaSourceAdaptersTests
 
         // Act
         // Assert
-        Assert.True(await order.PrecedesAsync(first, second));
-        Assert.False(await order.PrecedesAsync(second, first));
-        Assert.False(await order.PrecedesAsync(first, second with { RealmOffset = 6 }));
-        Assert.False(await order.PrecedesAsync(first, second with { RealmOffset = null }));
+        Assert.True(await order.PrecedesAsync(first, second, TestContext.Current.CancellationToken));
+        Assert.False(await order.PrecedesAsync(second, first, TestContext.Current.CancellationToken));
+        Assert.False(await order.PrecedesAsync(first, second with { RealmOffset = 6 }, TestContext.Current.CancellationToken));
+        Assert.False(await order.PrecedesAsync(first, second with { RealmOffset = null }, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -64,9 +64,9 @@ public sealed class CriteriaSourceAdaptersTests
 
         // Act
         // Assert
-        Assert.True(await heads.IsCurrentAsync(Target, fact.Event.Metadata.AggregateId, 1));
-        Assert.False(await heads.IsCurrentAsync(Target, fact.Event.Metadata.AggregateId, 0));
-        Assert.False(await heads.IsCurrentAsync(Target, Uuid.CreateVersion4(), 1));
+        Assert.True(await heads.IsCurrentAsync(Target, fact.Event.Metadata.AggregateId, 1, TestContext.Current.CancellationToken));
+        Assert.False(await heads.IsCurrentAsync(Target, fact.Event.Metadata.AggregateId, 0, TestContext.Current.CancellationToken));
+        Assert.False(await heads.IsCurrentAsync(Target, Uuid.CreateVersion4(), 1, TestContext.Current.CancellationToken));
     }
 
     static ResolverStreamClient Pages(params StreamRecord[] records) => new((_, start) =>

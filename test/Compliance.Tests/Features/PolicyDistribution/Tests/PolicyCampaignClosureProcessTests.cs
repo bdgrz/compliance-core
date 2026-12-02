@@ -111,7 +111,8 @@ public sealed class PolicyCampaignClosureProcessTests
         var key = await host.ClosureKey(closeId);
         var record = (await host.RecordAsync(key))!;
         Assert.True((await host.ParticipantAsync(campaign, host.LearnerPerson)).Uses.HasActiveUse);
-        record = await host.Records.ReplaceAsync(record with { StageIndex = stageIndex, Lease = null }, record.Version);
+        record = await host.Records.ReplaceAsync(record with { StageIndex = stageIndex, Lease = null }, record.Version,
+            TestContext.Current.CancellationToken);
         var abort = (await host.StepAsync(record, "abort", nameof(AbortPolicyCampaignClosure)))!;
         Assert.IsType<ReceiverOutcome.Applied>((await host.DispatchAsync(abort)).Value);
 

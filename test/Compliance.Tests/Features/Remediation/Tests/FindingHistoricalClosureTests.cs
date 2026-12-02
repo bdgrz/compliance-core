@@ -53,11 +53,11 @@ public sealed class FindingHistoricalClosureTests
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var owner = await reader.HydrateAsync(new FindingAggregate(fixture.TenantId, fixture.ProgramId,
-            finding.FindingId, selectedClosureRoot: first.CommandId));
+            finding.FindingId, selectedClosureRoot: first.CommandId), TestContext.Current.CancellationToken);
         var before = owner.CommittedStreamPosition;
 
         // Act
-        var historical = await FindingHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner);
+        var historical = await FindingHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken);
         var refused = await fixture.SendReceiverAsync(lateAcquire with { CommandId = Uuid.CreateVersion4() });
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 

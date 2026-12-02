@@ -102,7 +102,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.CreateHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -131,7 +131,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.CreateHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -151,7 +151,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.CreateHandler().HandleAsync(Fixture.SystemContext(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -176,7 +176,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.ReviseHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -202,7 +202,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.ReviseHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -224,7 +224,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.BindSourcesHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -248,7 +248,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.BindSourcesHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -269,7 +269,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.BindSourcesHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -292,7 +292,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.BindSourcesHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -319,7 +319,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var result = await fixture.BindSourcesHandler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Descriptions.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.DescriptionId);
+            fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);

@@ -105,7 +105,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var foreignBefore = await fixture.ForeignEventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, fixture.Actor);
+        var result = await fixture.Bus.SendAsync(request, fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -122,7 +122,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var before = await fixture.EventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor);
+        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor, TestContext.Current.CancellationToken);
         var after = await fixture.EventsAsync();
 
         // Assert
@@ -140,9 +140,9 @@ public sealed class ApplicationRevisionGovernanceTests
         var before = await fixture.EventsAsync();
 
         // Act
-        var first = await fixture.Bus.SendAsync(fixture.CompleteRequest(), fixture.Actor);
+        var first = await fixture.Bus.SendAsync(fixture.CompleteRequest(), fixture.Actor, TestContext.Current.CancellationToken);
         var completed = await fixture.EventsAsync();
-        var second = await fixture.Bus.SendAsync(fixture.Request() with { ExpectedRevision = 2 }, fixture.Actor);
+        var second = await fixture.Bus.SendAsync(fixture.Request() with { ExpectedRevision = 2 }, fixture.Actor, TestContext.Current.CancellationToken);
         var after = await fixture.EventsAsync();
 
         // Assert
@@ -175,16 +175,16 @@ public sealed class ApplicationRevisionGovernanceTests
         var directory = new FitzApplicationDirectory(new InMemoryKvClient());
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity("ApplicationDirectoryV2", EventStreamPattern.ForPattern(
-                             fixture.Tenant.ToString())), ProjectionCheckpoint.Start)))
+                             fixture.Tenant.ToString())), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var record in after)
-                await directory.ApplyAsync(record.Event);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(fixture.Tenant, fixture.Application);
-        var original = await directory.GetRevisionAsync(fixture.Tenant, fixture.Application, 1);
-        var exact = await directory.GetRevisionAsync(fixture.Tenant, fixture.Application, 2);
-        var history = await directory.ListRevisionsAsync(fixture.Tenant, fixture.Application, 10, null);
+        var current = await directory.GetAsync(fixture.Tenant, fixture.Application, TestContext.Current.CancellationToken);
+        var original = await directory.GetRevisionAsync(fixture.Tenant, fixture.Application, 1, TestContext.Current.CancellationToken);
+        var exact = await directory.GetRevisionAsync(fixture.Tenant, fixture.Application, 2, TestContext.Current.CancellationToken);
+        var history = await directory.ListRevisionsAsync(fixture.Tenant, fixture.Application, 10, null, TestContext.Current.CancellationToken);
         Assert.Equal("service", current?.ApplicationKind);
         Assert.Equal("critical", current?.Criticality);
         Assert.Equal("manual", current?.SourceKind);
@@ -267,7 +267,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var foreignBefore = await fixture.ForeignEventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, fixture.Actor);
+        var result = await fixture.Bus.SendAsync(request, fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -303,7 +303,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var foreignBefore = await fixture.ForeignEventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, fixture.Actor);
+        var result = await fixture.Bus.SendAsync(request, fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -338,7 +338,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var foreignBefore = await fixture.ForeignEventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, fixture.Actor);
+        var result = await fixture.Bus.SendAsync(request, fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, result.Error?.Kind);
@@ -365,7 +365,7 @@ public sealed class ApplicationRevisionGovernanceTests
         };
 
         // Act
-        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor);
+        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor, TestContext.Current.CancellationToken);
         var after = await fixture.EventsAsync();
 
         // Assert
@@ -398,8 +398,8 @@ public sealed class ApplicationRevisionGovernanceTests
         {
             ApplicationKind = "  " + value + "  ",
             Criticality = "  " + value + "  ",
-        }, fixture.Actor);
-        var retained = await fixture.Bus.SendAsync(fixture.Request() with { ExpectedRevision = 2 }, fixture.Actor);
+        }, fixture.Actor, TestContext.Current.CancellationToken);
+        var retained = await fixture.Bus.SendAsync(fixture.Request() with { ExpectedRevision = 2 }, fixture.Actor, TestContext.Current.CancellationToken);
         var events = await fixture.EventsAsync();
 
         // Assert
@@ -421,7 +421,7 @@ public sealed class ApplicationRevisionGovernanceTests
         await fixture.SeedAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor);
+        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor, TestContext.Current.CancellationToken);
         var events = await fixture.EventsAsync();
 
         // Assert
@@ -458,7 +458,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var foreignBefore = await fixture.ForeignEventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, fixture.Actor);
+        var result = await fixture.Bus.SendAsync(request, fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -480,7 +480,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var result = await fixture.Bus.SendAsync(fixture.CompleteRequest() with
         {
             Classification = " \t ",
-        }, fixture.Actor);
+        }, fixture.Actor, TestContext.Current.CancellationToken);
         var after = await fixture.EventsAsync();
 
         // Assert
@@ -513,7 +513,7 @@ public sealed class ApplicationRevisionGovernanceTests
         var result = await fixture.Bus.SendAsync(fixture.CompleteRequest() with
         {
             Classification = " \t ",
-        }, fixture.Actor);
+        }, fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);

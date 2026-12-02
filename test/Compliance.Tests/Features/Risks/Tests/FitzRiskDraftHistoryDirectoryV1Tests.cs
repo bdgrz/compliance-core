@@ -93,10 +93,10 @@ public sealed class FitzRiskDraftHistoryDirectoryV1Tests
         await ProjectAsync(directory, tenantId, firstFacts.Concat(otherFacts).ToArray());
 
         // Act
-        var first = await directory.ListRevisionsAsync(tenantId, riskId, 2, null);
+        var first = await directory.ListRevisionsAsync(tenantId, riskId, 2, null, TestContext.Current.CancellationToken);
         var secondPage = await directory.ListRevisionsAsync(tenantId, riskId, 2,
-            first.NextCursor);
-        var otherPage = await directory.ListRevisionsAsync(tenantId, otherRiskId, 2, null);
+            first.NextCursor, TestContext.Current.CancellationToken);
+        var otherPage = await directory.ListRevisionsAsync(tenantId, otherRiskId, 2, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([1L, 2L], first.Items.Select(item => item.Revision));
@@ -121,13 +121,13 @@ public sealed class FitzRiskDraftHistoryDirectoryV1Tests
         var secondRules = CreateSource(tenantId, programId, "R-02");
         Assert.Null(firstRules.Revise(programId, 1, Content("Second"), Uuid.CreateVersion4(), "Editor", DateTimeOffset.UtcNow));
         var facts = (await native.PublishAsync(firstRules)).Concat(await native.PublishAsync(secondRules)).ToArray();
-        var firstSource = await native.Reader.HydrateAsync(new RiskDraft(tenantId, firstRules.Id));
-        var secondSource = await native.Reader.HydrateAsync(new RiskDraft(tenantId, secondRules.Id));
+        var firstSource = await native.Reader.HydrateAsync(new RiskDraft(tenantId, firstRules.Id), TestContext.Current.CancellationToken);
+        var secondSource = await native.Reader.HydrateAsync(new RiskDraft(tenantId, secondRules.Id), TestContext.Current.CancellationToken);
         var directory = new FitzRiskDraftHistoryDirectoryV1(new InMemoryKvClient(), native.Content, native.Drafts);
         await ProjectAsync(directory, tenantId, facts);
         var consistency = new RiskDraftHistoryReadConsistency(directory, new SourceReader(firstSource, secondSource));
         var handler = new ListRiskDraftRevisionsHandler(directory, consistency);
-        var firstPage = await directory.ListRevisionsAsync(tenantId, firstSource.Id, 1, null);
+        var firstPage = await directory.ListRevisionsAsync(tenantId, firstSource.Id, 1, null, TestContext.Current.CancellationToken);
 
         // Act
         var malformed = await handler.HandleAsync(Context(new ListRiskDraftRevisions(
@@ -154,7 +154,7 @@ public sealed class FitzRiskDraftHistoryDirectoryV1Tests
         var rules = CreateSource(tenantId, programId, "R-01");
         Assert.Null(rules.Revise(programId, 1, Content("Revised"), Uuid.CreateVersion4(), "Editor", DateTimeOffset.UtcNow));
         var facts = await native.PublishAsync(rules);
-        var risk = await native.Reader.HydrateAsync(new RiskDraft(tenantId, rules.Id));
+        var risk = await native.Reader.HydrateAsync(new RiskDraft(tenantId, rules.Id), TestContext.Current.CancellationToken);
         var projected = new FitzRiskDraftHistoryDirectoryV1(new InMemoryKvClient(), native.Content, native.Drafts);
         var directory = new TrackingDirectory(projected);
         var consistency = new RiskDraftHistoryReadConsistency(directory,

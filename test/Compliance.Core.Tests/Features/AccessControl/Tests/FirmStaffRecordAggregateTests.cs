@@ -160,7 +160,7 @@ public sealed class FirmStaffRecordAggregateTests
         var facts = NativeFacts.Raised(seed);
         var owner = NativeFacts.Replay(new FirmStaffRecord(staffId, logicalId), facts);
         var scenario = new AggregateScenario<FirmStaffRecord>(owner);
-        await FirmStaffHistory.ReadAsync(new Records(owner.Stream, facts), owner);
+        await FirmStaffHistory.ReadAsync(new Records(owner.Stream, facts), owner, TestContext.Current.CancellationToken);
         var provenance = Provenance(owner) with { LogicalId = logicalId };
         var wrongRoot = provenance with { RootOperationId = Uuid.CreateVersion4() };
         var foreignOwner = provenance with { Owner = new FirmStaffRecord(Uuid.CreateVersion4()).Stream };

@@ -56,7 +56,7 @@ public sealed class WorkAssignmentNativeBoundaryTests
 
         // Act
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken);
         var retained = typeof(WorkItemAssignment).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(field => field.GetValue(owner) is global::System.Collections.ICollection { Count: > 1 }).ToArray();
         var history = await scope.ServiceProvider.GetRequiredService<WorkAssignmentReader>().ReadAsync(owner);
@@ -87,7 +87,7 @@ public sealed class WorkAssignmentNativeBoundaryTests
 
         // Act
         var replay = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request,
-            ProgramManagementServices.Actor(fixture.LeadUserId));
+            ProgramManagementServices.Actor(fixture.LeadUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

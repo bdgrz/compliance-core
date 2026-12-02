@@ -49,7 +49,7 @@ public sealed class ProgramNativeBoundaryTests
         }
 
         await fixture.PublishAsync(rules);
-        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var owner = history.Owner;
 
         // Act
@@ -79,11 +79,11 @@ public sealed class ProgramNativeBoundaryTests
             .Replace("__tenant__", tenant.ToString(), StringComparison.Ordinal);
         var request = JsonSerializer.Deserialize(json, ComplianceCoreJsonContext.Default.CreateProgram)!;
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
-        var first = await bus.SendAsync(request, actor);
+        var first = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
 
         // Act
-        var replay = await bus.SendAsync(request, actor);
+        var replay = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

@@ -81,7 +81,7 @@ public sealed class RiskTreatmentAssertionNativeTests
                 accepted.CommandId, 49, "accept", "The exact historical proposal is independently supported."));
         var retire = new RetireRiskControlTreatment(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             fixture.RiskId, accepted.CommandId, 50, "Withdraw the previous assertion.");
-        await fixture.Scenario(fixture.AssessorUserId).When(retire).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(retire, TestContext.Current.CancellationToken).ExpectSuccess();
         var successor = Proposal(fixture, 51);
         await fixture.Scenario(fixture.AssessorUserId).When(successor).ExpectSuccess();
         await PersonalRiskSignoffTransportTests.HttpAsync(provider, fixture.ApproverUserId,
@@ -94,11 +94,11 @@ public sealed class RiskTreatmentAssertionNativeTests
 
         // Act
         var replay = await fixture.Scenario(fixture.AssessorUserId).When(first!).ExpectSuccess();
-        await fixture.Scenario(fixture.AssessorUserId).When(retire).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(retire, TestContext.Current.CancellationToken).ExpectSuccess();
         var owner = await reader.HydrateAsync(new RiskTreatmentAssertion(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, fixture.ControlId));
-        var facts = await RiskTreatmentAssertionHistory.ReadAsync(events, owner);
-        var views = await history.ComposeTreatmentsAsync(fixture.TenantId, owner);
+            fixture.RiskId, fixture.ControlId), TestContext.Current.CancellationToken);
+        var facts = await RiskTreatmentAssertionHistory.ReadAsync(events, owner, TestContext.Current.CancellationToken);
+        var views = await history.ComposeTreatmentsAsync(fixture.TenantId, owner, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(first!.CommandId, replay.Value.TreatmentId);
@@ -142,7 +142,7 @@ public sealed class RiskTreatmentAssertionNativeTests
         Assert.True(replay.IsSuccess, replay.Error?.Message);
         Assert.Equal(0, content.ProposalReads);
         Assert.Equal(2, (await reader.HydrateAsync(new RiskTreatmentAssertion(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, fixture.ControlId))).Revision);
+            fixture.RiskId, fixture.ControlId), TestContext.Current.CancellationToken)).Revision);
     }
 
     static ProposeRiskControlTreatment Proposal(RiskGovernanceHandlerTests.Fixture fixture, long revision) => new(Uuid.CreateVersion4(),

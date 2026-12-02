@@ -70,7 +70,7 @@ public sealed class ApplicabilityNativeActorBindingTests
             _ => actor,
         };
         var operation = original.Operation with { Actor = claimedActor };
-        var body = await NativeContent.ReadAsync<MappingLineMutation>(content, tenant, original.Content);
+        var body = await NativeContent.ReadAsync<MappingLineMutation>(content, tenant, original.Content, TestContext.Current.CancellationToken);
         var decoded = await MappingLineContent.ReadAsync(content, original, CancellationToken.None);
         var change = Assert.IsType<CriterionNotApplicableProposedChange>(decoded.Change) with
         { ProposerMemberId = claimedMember, Actor = claimedActor, Operation = operation };
@@ -78,7 +78,7 @@ public sealed class ApplicabilityNativeActorBindingTests
         var alteredCurrent = current with
         { Versions = [current.Versions[0] with { ProposedBy = claimedActor }] };
         var qualifiedBody = await NativeContent.WriteAsync(content, tenant, MappingLineContent.Schema,
-            body with { Change = MappingLineContent.Json(change), Current = MappingLineContent.Json(alteredCurrent) });
+            body with { Change = MappingLineContent.Json(change), Current = MappingLineContent.Json(alteredCurrent) }, TestContext.Current.CancellationToken);
         var forged = original with
         {
             ProposerMemberId = claimedMember,
@@ -90,7 +90,7 @@ public sealed class ApplicabilityNativeActorBindingTests
         };
         forged.AttachMetadata(original.Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(owner.Stream, 0, [forged]);
+        await events.AppendAsync(owner.Stream, 0, [forged], TestContext.Current.CancellationToken);
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(events);
         services.AddSingleton<IDomainEventReader>(events);
@@ -106,9 +106,9 @@ public sealed class ApplicabilityNativeActorBindingTests
             var fresh = new CriterionApplicability(tenant, program, edition, "CC6.1");
             if (execute)
                 await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(fresh, _ =>
-                { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
             else
-                await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(fresh);
+                await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(fresh, TestContext.Current.CancellationToken);
         });
 
         // Assert

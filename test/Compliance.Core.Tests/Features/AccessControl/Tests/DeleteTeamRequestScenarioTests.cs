@@ -28,7 +28,7 @@ public sealed class DeleteTeamRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new DeleteTeam(TenantId, TeamId))
+            .When(new DeleteTeam(TenantId, TeamId), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()
@@ -46,7 +46,7 @@ public sealed class DeleteTeamRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new DeleteTeam(TenantId, TeamId))
+            .When(new DeleteTeam(TenantId, TeamId), TestContext.Current.CancellationToken)
             // Assert
             .ExpectDenied(RequestErrorKind.Forbidden)
             .ExpectNotHandled();

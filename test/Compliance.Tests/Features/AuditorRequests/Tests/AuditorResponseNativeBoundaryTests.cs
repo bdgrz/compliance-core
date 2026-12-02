@@ -120,7 +120,7 @@ public sealed class AuditorResponseNativeBoundaryTests
 
         // Act
         var saved = await fixture.Reader.HydrateAsync(new AuditorResponse(fixture.TenantId, fixture.ProgramId,
-            requestId, responseId).ForSourceUses(selected!));
+            requestId, responseId).ForSourceUses(selected!), TestContext.Current.CancellationToken);
         var retained = typeof(AuditorResponse).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(field => field.GetValue(saved) is ICollection { Count: > 1 }).ToArray();
         var fenced = saved.PrepareRevise(saved.Revision);

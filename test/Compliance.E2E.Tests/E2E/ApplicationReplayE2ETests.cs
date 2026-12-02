@@ -53,7 +53,7 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
         // Arrange: create separate application streams and let their initial projections catch up.
         var applicationName = $"application-replay-{Guid.NewGuid():N}";
         var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -79,7 +79,7 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                     _ = await WaitForHttpAsync(owner, scope.Path + "?minimum_revision=1",
                         document => document.GetProperty("revision").GetInt64() == 1);
 
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Act: revise each application and register a system instance while its projector is stopped.
                 foreach (var scope in new[] { first, second })
@@ -94,7 +94,7 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                         });
                     Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
 
-                    using var stale = await owner.GetAsync(scope.Path + "?minimum_revision=2");
+                    using var stale = await owner.GetAsync(scope.Path + "?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
                     using var registered = await owner.PutAsJsonAsync(
@@ -114,11 +114,11 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                 var stoppedWorker = worker;
                 worker = BuildWorker(applicationName);
                 stoppedWorker.Dispose();
-                await worker.StartAsync();
+                await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Assert: HTTP and MCP expose revision history, actor snapshots, and both instances.
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in new[] { first, second })
                 {
                     var current = await WaitForHttpAsync(owner,
@@ -183,7 +183,7 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await worker.StopAsync();
+            await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             worker.Dispose();
         }
     }

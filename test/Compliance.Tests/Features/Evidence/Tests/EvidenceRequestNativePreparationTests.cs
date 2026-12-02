@@ -64,7 +64,7 @@ public sealed class EvidenceRequestNativePreparationTests
         Assert.NotNull(winner);
         Assert.Equal(winner, result.Value);
         Assert.Equal(1, (await inner.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId,
-            request.EvidenceRequestId))).Revision);
+            request.EvidenceRequestId), TestContext.Current.CancellationToken)).Revision);
         Assert.Equal(1, reader.CompetingAdmissions);
     }
 

@@ -99,9 +99,9 @@ public sealed class AdvisoryReadinessNoteIndependenceTests
             scope.ServiceProvider.GetRequiredService<IProgramResourceScopeResolver>());
 
         // Act
-        var current = await resolver.IsTenantProgramAsync(fixture.Tenant, fixture.Program);
-        var wrongTenant = await resolver.IsTenantProgramAsync(Uuid.CreateVersion4(), fixture.Program);
-        var missing = await resolver.IsTenantProgramAsync(fixture.Tenant, Uuid.CreateVersion4());
+        var current = await resolver.IsTenantProgramAsync(fixture.Tenant, fixture.Program, TestContext.Current.CancellationToken);
+        var wrongTenant = await resolver.IsTenantProgramAsync(Uuid.CreateVersion4(), fixture.Program, TestContext.Current.CancellationToken);
+        var missing = await resolver.IsTenantProgramAsync(fixture.Tenant, Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(current);
@@ -602,7 +602,7 @@ public sealed class AdvisoryReadinessNoteIndependenceTests
 
         // Act
         var isAssignedAndCurrent = await professionalAccess.CanReadAsync(advisorFixture.Tenant,
-            advisorFixture.Program, advisorFixture.User);
+            advisorFixture.Program, advisorFixture.User, TestContext.Current.CancellationToken);
         var result = await authorizer.AuthorizeAsync(new RequestContext<ListReadinessAnnotations>(request,
             ProgramManagementServices.Actor(advisorFixture.User)), CancellationToken.None);
 
@@ -723,7 +723,7 @@ public sealed class AdvisoryReadinessNoteIndependenceTests
         var allowed = await scope.ServiceProvider.GetRequiredService<ClientCompartmentIndependenceGuard>().CanReadAsync(
             invalid == "tenant" ? Uuid.Empty : fixture.Tenant,
             invalid == "user" ? Uuid.Empty : fixture.User,
-            invalid == "compartment" ? (RecordCompartment)999 : RecordCompartment.AdvisoryWorkingNotes);
+            invalid == "compartment" ? (RecordCompartment)999 : RecordCompartment.AdvisoryWorkingNotes, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);

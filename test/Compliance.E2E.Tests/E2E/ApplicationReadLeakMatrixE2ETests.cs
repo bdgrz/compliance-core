@@ -87,7 +87,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-application-leak-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         try
         {
@@ -148,10 +148,10 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         await AssertHttpPagesAsync(owner, spec);
                     using (var revision = await owner.GetAsync(
                                $"/api/v1/tenants/{tenant.TenantId}/applications/" +
-                               $"{tenant.ApplicationId}/revisions/3"))
+                               $"{tenant.ApplicationId}/revisions/3", Xunit.TestContext.Current.CancellationToken))
                     using (var instance = await owner.GetAsync(
                                $"/api/v1/tenants/{tenant.TenantId}/applications/" +
-                               $"{tenant.ApplicationId}/system-instances/{tenant.Instances[0]}"))
+                               $"{tenant.ApplicationId}/system-instances/{tenant.Instances[0]}", Xunit.TestContext.Current.CancellationToken))
                     {
                         Assert.Equal(HttpStatusCode.OK, revision.StatusCode);
                         Assert.Equal(HttpStatusCode.OK, instance.StatusCode);
@@ -165,18 +165,18 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
                 foreach (var spec in ReadSpecs(first))
                 {
-                    using var firstPage = await owner.GetAsync(spec.Path + "?limit=1");
+                    using var firstPage = await owner.GetAsync(spec.Path + "?limit=1", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, firstPage.StatusCode);
                     var cursor = (await ReadAsync(firstPage)).GetProperty("next_cursor").GetString();
                     Assert.False(string.IsNullOrWhiteSpace(cursor));
                     var foreignSpec = ReadSpecs(second).Single(other => other.Tool == spec.Tool);
                     using var foreignPage = await owner.GetAsync(foreignSpec.Path +
-                        "?limit=1&cursor=" + Uri.EscapeDataString(cursor));
+                        "?limit=1&cursor=" + Uri.EscapeDataString(cursor), Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.BadRequest, foreignPage.StatusCode);
                 }
 
                 await using (var mcp = await McpScenario.ConnectAsync(owner,
-                                 new Uri(owner.BaseAddress!, "/mcp")))
+                                 new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
                 {
                     foreach (var tenant in new[] { first, second })
                     {
@@ -204,7 +204,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                                 };
                                 if (cursor is not null)
                                     args["cursor"] = cursor;
-                                var call = await mcp.When(spec.Tool, args).ExpectSuccess();
+                                var call = await mcp.When(spec.Tool, args, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                                 var page = Assert.IsType<JsonElement>(call.StructuredJson)
                                     .GetProperty("result");
                                 AssertPageBelongsTo(page, spec);
@@ -218,7 +218,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         }
 
                         var previewCall = await mcp.When("bdgrz.application.change.preview",
-                            PreviewArgs(tenant)).ExpectSuccess();
+                            PreviewArgs(tenant), Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                         AssertPreviewBelongsTo(Assert.IsType<JsonElement>(previewCall.StructuredJson)
                             .GetProperty("result"), tenant, first, second);
                         var revisionCall = await mcp.When("bdgrz.application.revision.get",
@@ -227,7 +227,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                                 ["tenant_id"] = tenant.TenantId,
                                 ["application_id"] = tenant.ApplicationId,
                                 ["revision"] = 3,
-                            }).ExpectSuccess();
+                            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                         AssertExactBelongsTo(Assert.IsType<JsonElement>(revisionCall.StructuredJson)
                             .GetProperty("result"), tenant, "application_id",
                             tenant.ApplicationId);
@@ -237,7 +237,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                                 ["tenant_id"] = tenant.TenantId,
                                 ["application_id"] = tenant.ApplicationId,
                                 ["system_instance_id"] = tenant.Instances[0],
-                            }).ExpectSuccess();
+                            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                         AssertExactBelongsTo(Assert.IsType<JsonElement>(instanceCall.StructuredJson)
                             .GetProperty("result"), tenant, "system_instance_id",
                             tenant.Instances[0]);
@@ -249,7 +249,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         {
                             ["limit"] = 1,
                         };
-                        var firstPage = await mcp.When(spec.Tool, firstArgs).ExpectSuccess();
+                        var firstPage = await mcp.When(spec.Tool, firstArgs, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                         var cursor = Assert.IsType<JsonElement>(firstPage.StructuredJson)
                             .GetProperty("result").GetProperty("next_cursor").GetString();
                         Assert.False(string.IsNullOrWhiteSpace(cursor));
@@ -259,7 +259,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                             ["limit"] = 1,
                             ["cursor"] = cursor,
                         };
-                        _ = await mcp.When(foreignSpec.Tool, foreignArgs)
+                        _ = await mcp.When(foreignSpec.Tool, foreignArgs, Xunit.TestContext.Current.CancellationToken)
                             .ExpectFailure("Validation");
                     }
 
@@ -269,55 +269,55 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         {
                             ["tenant_id"] = second.TenantId,
                         };
-                        _ = await mcp.When(spec.Tool, foreignArgs).ExpectFailure("NotFound");
+                        _ = await mcp.When(spec.Tool, foreignArgs, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     }
                     _ = await mcp.When("bdgrz.application.change.preview",
-                        PreviewArgs(first, second.TenantId)).ExpectFailure("NotFound");
+                        PreviewArgs(first, second.TenantId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     _ = await mcp.When("bdgrz.application.revision.get",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = second.TenantId,
                             ["application_id"] = first.ApplicationId,
                             ["revision"] = 1,
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     _ = await mcp.When("bdgrz.system_instance.get",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = second.TenantId,
                             ["application_id"] = second.ApplicationId,
                             ["system_instance_id"] = first.Instances[0],
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     _ = await mcp.When("bdgrz.system_instance.boundary_references.list",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = second.TenantId,
                             ["application_id"] = second.ApplicationId,
                             ["system_instance_id"] = first.Instances[0],
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                 }
 
                 await using (var outsiderMcp = await McpScenario.ConnectAsync(outsider,
-                                 new Uri(outsider.BaseAddress!, "/mcp")))
+                                 new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
                 {
                     foreach (var spec in ReadSpecs(first))
-                        _ = await outsiderMcp.When(spec.Tool, spec.Args)
+                        _ = await outsiderMcp.When(spec.Tool, spec.Args, Xunit.TestContext.Current.CancellationToken)
                             .ExpectFailure("NotFound");
                     _ = await outsiderMcp.When("bdgrz.application.change.preview",
-                        PreviewArgs(first)).ExpectFailure("NotFound");
+                        PreviewArgs(first), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     _ = await outsiderMcp.When("bdgrz.application.revision.get",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = first.TenantId,
                             ["application_id"] = first.ApplicationId,
                             ["revision"] = 3,
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                     _ = await outsiderMcp.When("bdgrz.system_instance.get",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = first.TenantId,
                             ["application_id"] = first.ApplicationId,
                             ["system_instance_id"] = first.Instances[0],
-                        }).ExpectFailure("NotFound");
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
                 }
 
                 await AssertHttpDenialsAsync(owner, outsider, first, second);
@@ -326,7 +326,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         finally
         {
             if (worker is not null)
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

@@ -32,7 +32,7 @@ public sealed class KvPersistenceFrameTests
     {
         // Arrange
         var inner = new InMemoryKvClient();
-        await using var transaction = await Guard(inner).BeginAsync(Route);
+        await using var transaction = await Guard(inner).BeginAsync(Route, ct: TestContext.Current.CancellationToken);
         var recorded = inner.Operations.Count;
         var key = new byte[70_000];
 
@@ -42,16 +42,16 @@ public sealed class KvPersistenceFrameTests
             switch (operation)
             {
                 case "get":
-                    _ = await transaction.GetAsync(key);
+                    _ = await transaction.GetAsync(key, TestContext.Current.CancellationToken);
                     break;
                 case "delete":
-                    await transaction.DeleteAsync(key);
+                    await transaction.DeleteAsync(key, TestContext.Current.CancellationToken);
                     break;
                 case "delete_range":
-                    await transaction.DeleteRangeAsync(key, key);
+                    await transaction.DeleteRangeAsync(key, key, TestContext.Current.CancellationToken);
                     break;
                 default:
-                    _ = await transaction.ScanAsync(new KvScanQuery(StartKey: key, EndKey: key, Limit: 1));
+                    _ = await transaction.ScanAsync(new KvScanQuery(StartKey: key, EndKey: key, Limit: 1), TestContext.Current.CancellationToken);
                     break;
             }
         });
@@ -69,13 +69,13 @@ public sealed class KvPersistenceFrameTests
         // Arrange
         var inner = new InMemoryKvClient();
         var client = Guard(inner);
-        await using var transaction = await client.BeginAsync(Route);
+        await using var transaction = await client.BeginAsync(Route, ct: TestContext.Current.CancellationToken);
         var key = Encoding.UTF8.GetBytes("clé");
         var value = new byte[ushort.MaxValue - Encoding.UTF8.GetByteCount(Route) - key.Length - 20 + 1];
 
         // Act
         var failure = await Record.ExceptionAsync(() => insert
-            ? transaction.InsertAsync(key, value) : transaction.PutAsync(key, value));
+            ? transaction.InsertAsync(key, value, TestContext.Current.CancellationToken) : transaction.PutAsync(key, value, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<KvFrameSizeException>(failure);
@@ -95,17 +95,17 @@ public sealed class KvPersistenceFrameTests
         var value = new byte[ushort.MaxValue - Encoding.UTF8.GetByteCount(Route) - key.Length - 20];
 
         // Act
-        await using (var transaction = await client.BeginAsync(Route))
+        await using (var transaction = await client.BeginAsync(Route, ct: TestContext.Current.CancellationToken))
         {
             Assert.Equal(Route, transaction.Route);
             if (insert)
-                await transaction.InsertAsync(key, value);
+                await transaction.InsertAsync(key, value, TestContext.Current.CancellationToken);
             else
-                await transaction.PutAsync(key, value);
-            await transaction.CommitAsync(KvDurability.Sync);
+                await transaction.PutAsync(key, value, TestContext.Current.CancellationToken);
+            await transaction.CommitAsync(KvDurability.Sync, TestContext.Current.CancellationToken);
         }
-        await using var read = await client.BeginAsync(Route, KvMode.ReadOnly);
-        var result = await read.GetAsync(key);
+        await using var read = await client.BeginAsync(Route, KvMode.ReadOnly, TestContext.Current.CancellationToken);
+        var result = await read.GetAsync(key, TestContext.Current.CancellationToken);
 
         // Assert
         var storedValue = result switch
@@ -125,7 +125,7 @@ public sealed class KvPersistenceFrameTests
         // Arrange
         var inner = new InMemoryKvClient();
         var client = Guard(inner);
-        await using var transaction = await client.BeginAsync(Route);
+        await using var transaction = await client.BeginAsync(Route, ct: TestContext.Current.CancellationToken);
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
 
@@ -146,12 +146,12 @@ public sealed class KvPersistenceFrameTests
     {
         // Arrange
         var inner = new InMemoryKvClient();
-        await using var transaction = await Guard(inner).BeginAsync(Route);
+        await using var transaction = await Guard(inner).BeginAsync(Route, ct: TestContext.Current.CancellationToken);
         var key = new byte[ushort.MaxValue - Encoding.UTF8.GetByteCount(Route) - 20 + excess];
         var query = new KvScanQuery(StartKey: key, StartExclusive: exclusive);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await transaction.ScanAsync(query));
+        var failure = await Record.ExceptionAsync(async () => await transaction.ScanAsync(query, TestContext.Current.CancellationToken));
 
         // Assert
         if (excess == 0)

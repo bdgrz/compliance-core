@@ -64,7 +64,7 @@ public sealed class RiskDraftCreationIdentityTests
         var original = await create.HandleAsync(RiskDraftSourceFixture.Context(request, user, "Updated profile"), CancellationToken.None);
         var changedActor = await create.HandleAsync(RiskDraftSourceFixture.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
         var changedIntent = await create.HandleAsync(RiskDraftSourceFixture.Context(request with { Title = "Different creation" }, user), CancellationToken.None);
-        var reloaded = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id, id));
+        var reloaded = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(original.IsSuccess, original.Error?.Message);
@@ -89,7 +89,7 @@ public sealed class RiskDraftCreationIdentityTests
 
         // Act
         var result = await handler.HandleAsync(RiskDraftSourceFixture.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
-        var risk = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, wrong));
+        var risk = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, wrong), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -119,7 +119,7 @@ public sealed class RiskDraftCreationIdentityTests
         {
             TemplateOrigin = request.TemplateOrigin with { TemplateId = Uuid.CreateVersion4() },
         }, user), CancellationToken.None);
-        var read = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id));
+        var read = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

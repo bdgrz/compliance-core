@@ -104,7 +104,7 @@ public sealed class ApplicationTypeIBaselineSourceContributorTests
         var fixture = Fixture([Revision(1, "Payroll", DayOne), Revision(2, "Payroll successor",
             lateBrokerReceipt ? DayOne.AddDays(1) : cutoff.AddDays(1))]);
         var sourceEvents = new InMemoryEventStore();
-        await sourceEvents.AppendAsync(fixture.Source.Stream, 0, NativeFacts.Raised(fixture.Source));
+        await sourceEvents.AppendAsync(fixture.Source.Stream, 0, NativeFacts.Raised(fixture.Source), TestContext.Current.CancellationToken);
         var receipts = new ScriptedNativeEventReceipts();
         await foreach (var record in sourceEvents.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString(),
             DeclaredApplication.Area), EventCursor.Start, CancellationToken.None))

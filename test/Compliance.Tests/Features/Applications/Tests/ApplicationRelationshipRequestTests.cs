@@ -141,7 +141,7 @@ public sealed class ApplicationRelationshipRequestTests
             new RemoveApplicationRelationship(scenario.TenantId, scenario.SourceId,
                 relationshipId, 1), actor), CancellationToken.None);
         var persisted = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         var events = await scenario.ReadSourceEventsAsync();
 
         // Assert
@@ -223,7 +223,7 @@ public sealed class ApplicationRelationshipRequestTests
         var targetId = Uuid.CreateVersion4();
         await scenario.SaveApplicationAsync(targetId);
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         Assert.Null(source.Retire(1, DateTimeOffset.UtcNow, "No longer active", null,
             scenario.UserId, "Inventory manager", DateTimeOffset.UtcNow));
         await scenario.Writer.SaveAsync(source, new RequestDispatchContext(RequestActor.System),
@@ -237,7 +237,7 @@ public sealed class ApplicationRelationshipRequestTests
             CancellationToken.None);
         var after = await scenario.ReadSourceEventsAsync();
         var persisted = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict,
@@ -260,7 +260,7 @@ public sealed class ApplicationRelationshipRequestTests
         await scenario.SaveApplicationAsync(visibleTargetB);
         await scenario.SaveApplicationAsync(hiddenTarget, isRestricted: true);
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         Assert.True(source.AddApplicationRelationship(0, ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", visibleTargetA),
             visibleTargetA, "depends_on", scenario.UserId, "Inventory manager",
             DateTimeOffset.UtcNow).IsSuccess);
@@ -350,7 +350,7 @@ public sealed class ApplicationRelationshipRequestTests
         await scenario.SaveApplicationAsync(visibleTargetB);
         await scenario.SaveApplicationAsync(hiddenTarget, isRestricted: true);
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         var now = DateTimeOffset.UtcNow;
         var hiddenRelationshipId = ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", hiddenTarget);
         Assert.True(source.AddApplicationRelationship(0, ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", visibleTargetA), visibleTargetA,
@@ -390,7 +390,7 @@ public sealed class ApplicationRelationshipRequestTests
         await scenario.SaveApplicationAsync(visibleTargetA);
         await scenario.SaveApplicationAsync(visibleTargetB);
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         var now = DateTimeOffset.UtcNow;
         var hiddenRelationshipId = ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", hiddenTarget);
         Assert.True(source.AddApplicationRelationship(0, hiddenRelationshipId, hiddenTarget,
@@ -441,7 +441,7 @@ public sealed class ApplicationRelationshipRequestTests
         await scenario.SaveApplicationAsync(visibleTarget);
         await scenario.SaveApplicationAsync(newTarget);
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         var now = DateTimeOffset.UtcNow;
         var hiddenRelationshipId = ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", hiddenTarget);
         Assert.True(source.AddApplicationRelationship(0, hiddenRelationshipId, hiddenTarget,
@@ -506,7 +506,7 @@ public sealed class ApplicationRelationshipRequestTests
         await scenario.SaveApplicationAsync(newHiddenTarget, isRestricted: true);
         await scenario.SaveApplicationAsync(visibleTargetC);
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         var now = DateTimeOffset.UtcNow;
         Assert.True(source.AddApplicationRelationship(0, ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", visibleTargetA), visibleTargetA,
             "depends_on", scenario.UserId, "Inventory manager", now).IsSuccess);
@@ -533,7 +533,7 @@ public sealed class ApplicationRelationshipRequestTests
                 Limit: 1, Cursor: first.Value.NextCursor),
             Scenario.Actor(Uuid.CreateVersion4())), CancellationToken.None);
         var latest = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         Assert.True(latest.AddApplicationRelationship(latest.SourceRelationshipRevision,
             ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", newHiddenTarget), newHiddenTarget, "depends_on", scenario.UserId,
             "Inventory manager", now.AddMinutes(1)).IsSuccess);
@@ -543,7 +543,7 @@ public sealed class ApplicationRelationshipRequestTests
             new ListApplicationRelationships(scenario.TenantId, scenario.SourceId,
                 Limit: 1, Cursor: first.Value.NextCursor), actor), CancellationToken.None);
         var tombstone = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         var tombstoneId = ApplicationRelationshipIdentity.Id(scenario.SourceId, "replaces", visibleTargetC);
         Assert.True(tombstone.AddApplicationRelationship(tombstone.SourceRelationshipRevision,
             tombstoneId, visibleTargetC, "replaces", scenario.UserId,
@@ -551,7 +551,7 @@ public sealed class ApplicationRelationshipRequestTests
         await scenario.Writer.SaveAsync(tombstone, new RequestDispatchContext(RequestActor.System),
             CancellationToken.None);
         tombstone = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         Assert.True(tombstone.RemoveApplicationRelationship(tombstone.SourceRelationshipRevision,
             tombstoneId, scenario.UserId, "Inventory manager", now.AddMinutes(3)).IsSuccess);
         await scenario.Writer.SaveAsync(tombstone, new RequestDispatchContext(RequestActor.System),
@@ -560,7 +560,7 @@ public sealed class ApplicationRelationshipRequestTests
             new ListApplicationRelationships(scenario.TenantId, scenario.SourceId,
                 Limit: 1, Cursor: first.Value.NextCursor), actor), CancellationToken.None);
         var changed = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         Assert.True(changed.AddApplicationRelationship(changed.SourceRelationshipRevision,
             ApplicationRelationshipIdentity.Id(scenario.SourceId, "depends_on", visibleTargetC), visibleTargetC, "depends_on", scenario.UserId,
             "Inventory manager", now.AddMinutes(4)).IsSuccess);
@@ -598,7 +598,7 @@ public sealed class ApplicationRelationshipRequestTests
         // Arrange
         await using var scenario = await Scenario.CreateAsync();
         var source = await scenario.Reader.HydrateAsync(new DeclaredApplication(
-            scenario.TenantId, scenario.SourceId));
+            scenario.TenantId, scenario.SourceId), TestContext.Current.CancellationToken);
         for (var index = 0; index < 51; index++)
         {
             var targetId = Uuid.CreateVersion5(scenario.SourceId, $"target:{index}");

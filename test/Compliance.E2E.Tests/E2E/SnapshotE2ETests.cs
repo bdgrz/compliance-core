@@ -63,7 +63,7 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
         if (splitWorker)
         {
             worker = BuildWorker(applicationName);
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         try
@@ -152,16 +152,16 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                     boundary_id = boundaryId,
                     approved_boundary_version_id = versionId,
                 };
-                using var incomplete = await owner.PostAsJsonAsync(freezePath, freezeBody);
+                using var incomplete = await owner.PostAsJsonAsync(freezePath, freezeBody, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, incomplete.StatusCode);
                 using var beforeFreeze = await owner.GetAsync(
-                    $"{programPath}/scope-snapshots");
+                    $"{programPath}/scope-snapshots", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, beforeFreeze.StatusCode);
                 var emptyHistory = await ReadAsync(beforeFreeze);
                 Assert.Empty(emptyHistory.GetProperty("items").EnumerateArray());
 
                 using var previewResponse = await owner.GetAsync(
-                    $"{draftPath}/impact-preview?expected_revision=1");
+                    $"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
                 var preview = await ReadAsync(previewResponse);
                 Assert.True(preview.GetProperty("complete").GetBoolean());
@@ -181,7 +181,7 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                 while (DateTimeOffset.UtcNow < deadline &&
                        !delivery.TryGetLatest(Uuid.Parse(tenantId, CultureInfo.InvariantCulture),
                            reviewerEmail, out token))
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 Assert.NotNull(token);
                 using var reviewer = factory.CreateClient();
                 var reviewerId = await TenantInvitationTestSupport.LoginAsync(reviewer,
@@ -199,7 +199,7 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                 using var assigned = await owner.PostAsync(
                     $"/api/v1/tenants/{tenantId}/teams/" +
                     $"{BuiltInRbac.PowerUsersTeamId(parsedTenantId)}/members/{reviewerMemberId}",
-                    null);
+                    null, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
                 await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(owner,
                     parsedTenantId);
@@ -235,7 +235,7 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                     worker.Dispose();
                     worker = null;
                 }
-                using var frozenResponse = await owner.PostAsJsonAsync(freezePath, freezeBody);
+                using var frozenResponse = await owner.PostAsJsonAsync(freezePath, freezeBody, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, frozenResponse.StatusCode);
                 var frozen = await ReadAsync(frozenResponse);
                 var snapshotId = frozen.GetProperty("snapshot_id").GetString()!;
@@ -245,23 +245,23 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                     $"{snapshotId}/manifest-regeneration";
                 if (splitWorker)
                 {
-                    using var lagged = await owner.GetAsync($"{snapshotPath}?minimum_revision=1");
+                    using var lagged = await owner.GetAsync($"{snapshotPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, lagged.StatusCode);
-                    using var sourceOnly = await owner.GetAsync(regenerationPath);
+                    using var sourceOnly = await owner.GetAsync(regenerationPath, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, sourceOnly.StatusCode);
                     Assert.Equal(originalDigest,
                         (await ReadAsync(sourceOnly)).GetProperty("content_sha256").GetString());
                     await using var sourceOnlyMcp = await McpScenario.ConnectAsync(owner,
-                        new Uri(owner.BaseAddress!, "/mcp"));
+                        new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                     _ = await sourceOnlyMcp.When(
                         "bdgrz.snapshot.program_scope.manifest_regenerate",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantId,
                             ["snapshot_id"] = snapshotId,
-                        }).ExpectSuccess();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                     replayWorker = BuildWorker(applicationName);
-                    await replayWorker.StartAsync();
+                    await replayWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 }
                 var original = await WaitForAsync(owner,
                     $"{snapshotPath}?minimum_revision=1",
@@ -269,7 +269,7 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                 var verificationPath = $"{snapshotPath}/verification";
                 var verification = await WaitForAsync(owner, verificationPath,
                     static view => view.GetProperty("verified").GetBoolean());
-                using var regeneratedResponse = await owner.GetAsync(regenerationPath);
+                using var regeneratedResponse = await owner.GetAsync(regenerationPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, regeneratedResponse.StatusCode);
                 var regenerated = await ReadAsync(regeneratedResponse);
 
@@ -290,17 +290,17 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                 Assert.Equal("verified", verification.GetProperty("approved_boundary_version")
                     .GetProperty("status").GetString());
                 using var listedResponse = await owner.GetAsync(
-                    $"{programPath}/scope-snapshots");
+                    $"{programPath}/scope-snapshots", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, listedResponse.StatusCode);
                 var listed = await ReadAsync(listedResponse);
                 Assert.Contains(listed.GetProperty("items").EnumerateArray(), item =>
                     item.GetProperty("snapshot_id").GetString() == snapshotId);
-                using var deniedRead = await outsider.GetAsync(snapshotPath);
-                using var deniedVerification = await outsider.GetAsync(verificationPath);
-                using var deniedRegeneration = await outsider.GetAsync(regenerationPath);
+                using var deniedRead = await outsider.GetAsync(snapshotPath, Xunit.TestContext.Current.CancellationToken);
+                using var deniedVerification = await outsider.GetAsync(verificationPath, Xunit.TestContext.Current.CancellationToken);
+                using var deniedRegeneration = await outsider.GetAsync(regenerationPath, Xunit.TestContext.Current.CancellationToken);
                 using var deniedList = await outsider.GetAsync(
-                    $"{programPath}/scope-snapshots");
-                using var deniedFreeze = await outsider.PostAsJsonAsync(freezePath, freezeBody);
+                    $"{programPath}/scope-snapshots", Xunit.TestContext.Current.CancellationToken);
+                using var deniedFreeze = await outsider.PostAsJsonAsync(freezePath, freezeBody, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, deniedRead.StatusCode);
                 Assert.Equal(deniedRead.StatusCode, deniedVerification.StatusCode);
                 Assert.Equal(deniedRead.StatusCode, deniedRegeneration.StatusCode);
@@ -316,14 +316,14 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                 var secondTenant = await ReadAsync(secondTenantResponse);
                 var secondTenantId = secondTenant.GetProperty("tenant_id").GetString()!;
                 using var foreignRealm = await owner.GetAsync(
-                    $"/api/v1/tenants/{secondTenantId}/scope-snapshots/{snapshotId}/verification");
+                    $"/api/v1/tenants/{secondTenantId}/scope-snapshots/{snapshotId}/verification", Xunit.TestContext.Current.CancellationToken);
                 using var foreignRegeneration = await owner.GetAsync(
-                    $"/api/v1/tenants/{secondTenantId}/scope-snapshots/{snapshotId}/manifest-regeneration");
+                    $"/api/v1/tenants/{secondTenantId}/scope-snapshots/{snapshotId}/manifest-regeneration", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, foreignRealm.StatusCode);
                 Assert.Equal(foreignRealm.StatusCode, foreignRegeneration.StatusCode);
-                using var future = await owner.GetAsync($"{snapshotPath}?minimum_revision=2");
+                using var future = await owner.GetAsync($"{snapshotPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.Conflict, future.StatusCode);
-                using var invalid = await owner.GetAsync($"{snapshotPath}?minimum_revision=0");
+                using var invalid = await owner.GetAsync($"{snapshotPath}?minimum_revision=0", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
 
                 var input = new Dictionary<string, object?>
@@ -333,29 +333,29 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                     ["minimum_revision"] = 1,
                 };
                 await using (var ownerMcp = await McpScenario.ConnectAsync(owner,
-                                 new Uri(owner.BaseAddress!, "/mcp")))
+                                 new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
                 {
-                    _ = await ownerMcp.When("bdgrz.snapshot.get", input).ExpectSuccess();
+                    _ = await ownerMcp.When("bdgrz.snapshot.get", input, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                     _ = await ownerMcp.When("bdgrz.snapshot.program_scope.verify",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantId,
                             ["snapshot_id"] = snapshotId,
-                        }).ExpectSuccess();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                     _ = await ownerMcp.When(
                         "bdgrz.snapshot.program_scope.manifest_regenerate",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantId,
                             ["snapshot_id"] = snapshotId,
-                        }).ExpectSuccess();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                     _ = await ownerMcp.When(
                         "bdgrz.snapshot.program_scope.manifest_regenerate",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = secondTenantId,
                             ["snapshot_id"] = snapshotId,
-                        }).ExpectFailure();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
                     _ = await ownerMcp.When("bdgrz.snapshot.program_scope.freeze",
                         new Dictionary<string, object?>
                         {
@@ -364,25 +364,25 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                             ["expected_program_revision"] = 1,
                             ["boundary_id"] = boundaryId,
                             ["approved_boundary_version_id"] = versionId,
-                        }).ExpectSuccess();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 }
                 await using (var outsiderMcp = await McpScenario.ConnectAsync(outsider,
-                                 new Uri(outsider.BaseAddress!, "/mcp")))
+                                 new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
                 {
-                    _ = await outsiderMcp.When("bdgrz.snapshot.get", input).ExpectFailure();
+                    _ = await outsiderMcp.When("bdgrz.snapshot.get", input, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
                     _ = await outsiderMcp.When("bdgrz.snapshot.program_scope.verify",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantId,
                             ["snapshot_id"] = snapshotId,
-                        }).ExpectFailure();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
                     _ = await outsiderMcp.When(
                         "bdgrz.snapshot.program_scope.manifest_regenerate",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = tenantId,
                             ["snapshot_id"] = snapshotId,
-                        }).ExpectFailure();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
                     _ = await outsiderMcp.When("bdgrz.snapshot.program_scope.freeze",
                         new Dictionary<string, object?>
                         {
@@ -391,7 +391,7 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                             ["expected_program_revision"] = 1,
                             ["boundary_id"] = boundaryId,
                             ["approved_boundary_version_id"] = versionId,
-                        }).ExpectFailure();
+                        }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
                 }
 
                 using var revised = await owner.PutAsJsonAsync(programPath + $"/revisions/{Uuid.CreateVersion4()}", new
@@ -433,20 +433,20 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                 for (var amendmentNumber = 2; amendmentNumber <= 8; amendmentNumber++)
                 {
                     using var boundedAmendment = await owner.PostAsJsonAsync(
-                        $"{freezePath}/{boundedPredecessorId}/amendments", amendmentBody);
+                        $"{freezePath}/{boundedPredecessorId}/amendments", amendmentBody, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, boundedAmendment.StatusCode);
                     boundedPredecessorId = (await ReadAsync(boundedAmendment))
                         .GetProperty("snapshot_id").GetString()!;
                 }
                 using var overLimit = await owner.PostAsJsonAsync(
-                    $"{freezePath}/{boundedPredecessorId}/amendments", amendmentBody);
+                    $"{freezePath}/{boundedPredecessorId}/amendments", amendmentBody, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.Conflict, overLimit.StatusCode);
                 var boundedRegenerationPath =
                     $"/api/v1/tenants/{tenantId}/scope-snapshots/{boundedPredecessorId}/" +
                     "manifest-regeneration";
                 await using var boundedMcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
-                var concurrentHttp = owner.GetAsync(boundedRegenerationPath);
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
+                var concurrentHttp = owner.GetAsync(boundedRegenerationPath, Xunit.TestContext.Current.CancellationToken);
                 var concurrentMcp = Task.Run(async () =>
                 {
                     _ = await boundedMcp.When(
@@ -456,20 +456,20 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
                             ["tenant_id"] = tenantId,
                             ["snapshot_id"] = boundedPredecessorId,
                         }).ExpectSuccess();
-                });
+                }, Xunit.TestContext.Current.CancellationToken);
                 await Task.WhenAll(concurrentHttp, concurrentMcp);
                 using var boundedRegeneration = await concurrentHttp;
                 Assert.Equal(HttpStatusCode.OK, boundedRegeneration.StatusCode);
-                using var originalAgain = await owner.GetAsync(snapshotPath);
+                using var originalAgain = await owner.GetAsync(snapshotPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, originalAgain.StatusCode);
                 var unchanged = await ReadAsync(originalAgain);
                 Assert.Equal(originalDigest, unchanged.GetProperty("content_sha256").GetString());
-                using var regeneratedOriginal = await owner.GetAsync(regenerationPath);
+                using var regeneratedOriginal = await owner.GetAsync(regenerationPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, regeneratedOriginal.StatusCode);
                 Assert.Equal(original.GetProperty("canonical_manifest").GetString(),
                     (await ReadAsync(regeneratedOriginal)).GetProperty("canonical_manifest")
                     .GetString());
-                using var verifiedAfterAmendment = await owner.GetAsync(verificationPath);
+                using var verifiedAfterAmendment = await owner.GetAsync(verificationPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, verifiedAfterAmendment.StatusCode);
                 Assert.True((await ReadAsync(verifiedAfterAmendment))
                     .GetProperty("verified").GetBoolean());
@@ -479,12 +479,12 @@ public sealed class SnapshotE2ETests(BrokerStackFixture broker)
         {
             if (replayWorker is not null)
             {
-                await replayWorker.StopAsync();
+                await replayWorker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 replayWorker.Dispose();
             }
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }

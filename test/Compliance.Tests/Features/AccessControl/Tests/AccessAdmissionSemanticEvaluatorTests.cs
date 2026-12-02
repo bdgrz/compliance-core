@@ -19,7 +19,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
         var fixture = new Fixture();
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Allowed, decision.Status);
@@ -55,7 +55,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
         };
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(candidate);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(candidate, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(allowed ? AccessAdmissionSemanticEvaluator.Status.Allowed : AccessAdmissionSemanticEvaluator.Status.Denied,
@@ -70,7 +70,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
         var request = fixture.Candidate with { Credential = fixture.Candidate.Credential with { ExpiresAt = At } };
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(request);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Denied, decision.Status);
@@ -86,7 +86,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
             new AccessAdmissionSemanticEvaluator.Session(fixture.UserId, Uuid.CreateVersion4(), fixture.SessionId, true));
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Denied, decision.Status);
@@ -100,7 +100,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
         fixture.Set(AccessAdmissionStableRead.Slot.GlobalVeto, new AccessAdmissionSemanticEvaluator.ActorVeto(fixture.UserId, true));
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Denied, decision.Status);
@@ -114,7 +114,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
         fixture.Set(AccessAdmissionStableRead.Slot.Policy, new AccessAdmissionSemanticEvaluator.Policy("new-policy", Hash, true, true, true, true));
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Unavailable, decision.Status);
@@ -129,7 +129,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
         fixture.Source.Qualified = false;
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate);
+        var decision = await fixture.Evaluator.EvaluateOperatorAsync(fixture.Candidate, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Unavailable, decision.Status);
@@ -154,7 +154,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
             tenantId, Uuid.Empty, Uuid.Empty, true);
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateProgramCreationAsync(request);
+        var decision = await fixture.Evaluator.EvaluateProgramCreationAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Denied, decision.Status);
@@ -170,7 +170,7 @@ public sealed class AccessAdmissionSemanticEvaluatorTests
             Uuid.CreateVersion4(), Uuid.Empty, Uuid.Empty, true);
 
         // Act
-        var decision = await fixture.Evaluator.EvaluateProgramCreationAsync(request);
+        var decision = await fixture.Evaluator.EvaluateProgramCreationAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessAdmissionSemanticEvaluator.Status.Unavailable, decision.Status);

@@ -101,7 +101,7 @@ public sealed class FirmStaffNativeHistoryTests
         }
 
         // Act
-        var error = await Record.ExceptionAsync(async () => _ = await FirmStaffHistory.ReadAsync(new Records(owner.Stream, facts), owner));
+        var error = await Record.ExceptionAsync(async () => _ = await FirmStaffHistory.ReadAsync(new Records(owner.Stream, facts), owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -152,7 +152,7 @@ public sealed class FirmStaffNativeHistoryTests
         await FirmStaffFacts.SetStatusAsync(host.Provider, staff.StaffMemberId, false);
 
         // Act
-        var history = await FirmStaffHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), captured);
+        var history = await FirmStaffHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), captured, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(history.Changes);

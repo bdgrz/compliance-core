@@ -72,7 +72,7 @@ public sealed class PersonalTypeIEntryTransportTests
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
         Assert.Contains("personal HTTP", result.Error!.Message, StringComparison.Ordinal);
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<ReadinessReader>()
-            .ReadEntryDecisionsAsync(source.TenantId, after));
+            .ReadEntryDecisionsAsync(source.TenantId, after, TestContext.Current.CancellationToken));
         Assert.Equal(before.CommittedStreamPosition, after.CommittedStreamPosition);
     }
 
@@ -94,7 +94,8 @@ public sealed class PersonalTypeIEntryTransportTests
         // Assert
         await using var scope = provider.CreateAsyncScope();
         var stored = await scope.ServiceProvider.GetRequiredService<ReadinessReader>()
-            .ReadEntryDecisionAsync(source.TenantId, retained, assessment.AssessmentId);
+            .ReadEntryDecisionAsync(source.TenantId, retained, assessment.AssessmentId,
+                TestContext.Current.CancellationToken);
         Assert.NotNull(stored);
         Assert.Equal(result.Value.UnresolvedItems, stored.UnresolvedItems);
         Assert.Equal(result.Value, stored with { UnresolvedItems = result.Value.UnresolvedItems });

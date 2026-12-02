@@ -28,8 +28,8 @@ public sealed class ApiHostTests
         using var client = factory.CreateClient();
 
         // Act
-        using var health = await client.GetAsync("/health/live");
-        using var mcp = await client.GetAsync("/mcp");
+        using var health = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
+        using var mcp = await client.GetAsync("/mcp", TestContext.Current.CancellationToken);
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
 
@@ -49,8 +49,8 @@ public sealed class ApiHostTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        var content = await response.Content.ReadAsStringAsync();
+        using var response = await client.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(response.StatusCode == HttpStatusCode.OK, content);
@@ -108,8 +108,8 @@ public sealed class ApiHostTests
         var path = $"/v1/application-import-rows?batch_id={Uuid.CreateVersion4()}&state=unknown";
 
         // Act
-        using var denied = await anonymous.GetAsync(path);
-        using var invalid = await authenticated.GetAsync(path);
+        using var denied = await anonymous.GetAsync(path, TestContext.Current.CancellationToken);
+        using var invalid = await authenticated.GetAsync(path, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
@@ -130,7 +130,8 @@ public sealed class ApiHostTests
         using var payload = new StringContent(body, Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/v1/applications/{application}/details?command_id={command}", payload);
+        using var response = await client.PutAsync($"/v1/applications/{application}/details?command_id={command}",
+            payload, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

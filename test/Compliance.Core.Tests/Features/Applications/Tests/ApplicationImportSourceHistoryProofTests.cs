@@ -108,7 +108,7 @@ public sealed class ApplicationImportSourceHistoryProofTests
 
         // Act
         var error = await Record.ExceptionAsync(async () => _ = await ApplicationImportSourceHistory.ReadAsync(
-            new Records(owner.Stream, facts.ToArray()), owner));
+            new Records(owner.Stream, facts.ToArray()), owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);
@@ -159,7 +159,7 @@ public sealed class ApplicationImportSourceHistoryProofTests
 
         // Act
         var read = await ApplicationImportSourceView.LoadAsync(host.Reader, store, host.Events, host.TenantId,
-            "published", "applications");
+            "published", "applications", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(read.IsSuccess);
@@ -184,7 +184,7 @@ public sealed class ApplicationImportSourceHistoryProofTests
         var forged = original with { TargetGroupCount = original.TargetGroupCount + 1 };
         forged.AttachMetadata(original.Metadata);
         var reactor = host.Services.GetRequiredService<ImportSourceAdmissionReactor>();
-        await new ReactorScenario(new TenantId(host.TenantId.ToString())).RunAsync(reactor);
+        await new ReactorScenario(new TenantId(host.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
         var source = new DomainEventRecord(committed.Stream, forged, committed.ResourceOffset, committed.NextCursor);
 
         // Act

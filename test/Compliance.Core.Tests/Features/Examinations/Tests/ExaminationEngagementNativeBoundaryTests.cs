@@ -64,8 +64,9 @@ public sealed class ExaminationEngagementNativeBoundaryTests
             actor, "Engagement lead", at.AddMinutes(1));
 
         Assert.Null(failure);
-        await ExaminationSeeds.WriteAsync(reader, writer, events, content, owner);
-        var snapshot = await new ExaminationEngagementReader(reader, events, content).ReadAsync(tenant, program, examination);
+        await ExaminationSeeds.WriteAsync(reader, writer, events, content, owner, TestContext.Current.CancellationToken);
+        var snapshot = await new ExaminationEngagementReader(reader, events, content).ReadAsync(tenant, program, examination,
+            TestContext.Current.CancellationToken);
         var frozen = Assert.IsType<TypeIBaselineFrozen>(snapshot.History.Facts[^1]);
         var frame = JsonSerializer.SerializeToUtf8Bytes(frozen, ComplianceCoreJsonContext.Default.TypeIBaselineFrozen);
 

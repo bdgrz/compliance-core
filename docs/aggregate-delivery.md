@@ -24,7 +24,7 @@ node tools/check-implementation-coverage.mjs
 dotnet restore Compliance.slnx
 dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
 dotnet build Compliance.slnx -c Release --no-restore
-dotnet test Compliance.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration'
+dotnet test --solution Compliance.slnx -c Release --no-build --no-restore --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
 ```
 
 Use the selected SDK and configured registry credentials. Never print, commit

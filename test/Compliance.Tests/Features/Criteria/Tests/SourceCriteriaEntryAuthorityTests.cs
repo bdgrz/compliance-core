@@ -22,7 +22,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         var fixture = new Fixture(false);
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, new string('x', 129));
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, new string('x', 129), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -36,7 +36,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.AddCreate("criterion-1", 20, 30);
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.Pending, result.Value!.Status);
@@ -51,7 +51,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.AddCreate("criterion-1", 20, 200);
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.Accepted, result.Value!.Status);
@@ -68,7 +68,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.RemoveClaim("criterion-1");
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.Pending, result.Value!.Status);
@@ -83,7 +83,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.WithholdEditionCoverage();
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.Pending, result.Value!.Status);
@@ -120,7 +120,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.AddCreate("criterion-1", 20, null);
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "criterion-1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.Pending, result.Value!.Status);
@@ -149,7 +149,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.AddPoint("focus", "parent", 50, 60);
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "focus");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "focus", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.Accepted, result.Value!.Status);
@@ -167,7 +167,7 @@ public sealed class SourceCriteriaEntryAuthorityTests
         fixture.Remove("parent", 80, 90);
 
         // Act
-        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "focus");
+        var result = await fixture.Authority.ReadAsync(fixture.EditionId, "focus", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(CriteriaEntryAuthorityStatus.NotMember, result.Value!.Status);

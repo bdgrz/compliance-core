@@ -91,9 +91,9 @@ public sealed class DirectoryIndependenceReevaluationTests
         await fixture.RunReactorAsync("FirmStaffStatusReevaluationV1");
         var receipt = Assert.Single(await fixture.ReceiptsAsync());
         var view = await fixture.Services.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<DirectoryIndependenceReevaluationView>(fixture.Tenant.ToString(), receipt.ReevaluationContent);
+            .ReadJsonAsync<DirectoryIndependenceReevaluationView>(fixture.Tenant.ToString(), receipt.ReevaluationContent, ct: TestContext.Current.CancellationToken);
         var accepted = Assert.Single(await fixture.Services.GetRequiredService<ServiceEngagementViews>()
-            .AcceptedAsync(fixture.Tenant));
+            .AcceptedAsync(fixture.Tenant, TestContext.Current.CancellationToken));
         var other = fixture.Staff[1];
 
         // Assert
@@ -134,7 +134,7 @@ public sealed class DirectoryIndependenceReevaluationTests
         await fixture.RunReactorAsync("FirmStaffStatusReevaluationV1");
         var receipt = Assert.Single(await fixture.ReceiptsAsync());
         var view = await fixture.Services.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<DirectoryIndependenceReevaluationView>(fixture.Tenant.ToString(), receipt.ReevaluationContent);
+            .ReadJsonAsync<DirectoryIndependenceReevaluationView>(fixture.Tenant.ToString(), receipt.ReevaluationContent, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(failure.InnerException);
@@ -259,7 +259,7 @@ public sealed class DirectoryIndependenceReevaluationTests
         var before = (await fixture.SourceRecordsAsync()).Count;
 
         // Act
-        var result = await fixture.Services.GetRequiredService<IRequestBus>().DispatchAsync(altered, context);
+        var result = await fixture.Services.GetRequiredService<IRequestBus>().DispatchAsync(altered, context, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -292,7 +292,7 @@ public sealed class DirectoryIndependenceReevaluationTests
         var accepted = Assert.Single(await fixture.AcceptanceRecordsAsync());
         var engagement = Uuid.Parse(accepted.Stream.Resource, CultureInfo.InvariantCulture);
         var view = Assert.Single(await fixture.Services.GetRequiredService<ServiceEngagementViews>()
-            .AcceptedAsync(fixture.Tenant)).Acceptance;
+            .AcceptedAsync(fixture.Tenant, TestContext.Current.CancellationToken)).Acceptance;
         await ServiceEngagementFacts.CloseAcceptedAsync(fixture.Provider, fixture.Tenant, engagement, view,
             ActorReference.ForMember(RbacIds.Member(fixture.Tenant, Uuid.CreateVersion4()), "Synthetic client"),
             AcceptedStaffFixture.Now.AddMinutes(30));
@@ -302,7 +302,7 @@ public sealed class DirectoryIndependenceReevaluationTests
             new RequestMetadata(command.CommandId, Uuid.CreateVersion4(), command.DirectoryEventId));
 
         // Act
-        var redelivered = await fixture.Services.GetRequiredService<IRequestBus>().DispatchAsync(command, context);
+        var redelivered = await fixture.Services.GetRequiredService<IRequestBus>().DispatchAsync(command, context, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(redelivered.IsSuccess, redelivered.Error?.Message);

@@ -116,11 +116,11 @@ public sealed class ApplicationImportProcessTests
         // Act: step 1, the full ImportFrozenPlanIntent and its source claim are sealed.
         var sealedBatch = await host.SealPlanAsync(batch.Id, rows);
         var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(host.Content, host.TenantId,
-            sealedBatch.Plan!.FrozenPlan);
+            sealedBatch.Plan!.FrozenPlan, TestContext.Current.CancellationToken);
         var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(host.Content,
-            host.TenantId, plan.TargetGroups);
+            host.TenantId, plan.TargetGroups, TestContext.Current.CancellationToken);
         var plannedRows = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportPlannedRow>(host.Content,
-            host.TenantId, plan.Rows);
+            host.TenantId, plan.Rows, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3, sealedBatch.Plan.RowCount);
@@ -168,8 +168,8 @@ public sealed class ApplicationImportProcessTests
         Assert.All(holdA.Effects, effect => Assert.Equal(sealedBatch.Plan.FrozenPlan, effect.FrozenPlan));
 
         // Act: step 3, B is paused; the composed read must expose no new candidate without the whole-batch commit.
-        var composedA = await host.Reader.HydrateApplicationAsync(host.TenantId, a);
-        var composedB = await host.Reader.HydrateApplicationAsync(host.TenantId, b);
+        var composedA = await host.Reader.HydrateApplicationAsync(host.TenantId, a, TestContext.Current.CancellationToken);
+        var composedB = await host.Reader.HydrateApplicationAsync(host.TenantId, b, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(composedA.IsCreated);
@@ -184,10 +184,10 @@ public sealed class ApplicationImportProcessTests
         var run = await host.RunProcessAsync(batch.Id);
         var committed = (await host.BatchAsync(batch.Id)).Committed!;
         var effects = await ApplicationImportContent.ReadAsync<IReadOnlyList<ApplicationImportEffectProof>>(host.Content,
-            host.TenantId, committed.EffectsManifest);
+            host.TenantId, committed.EffectsManifest, TestContext.Current.CancellationToken);
         var afterCommit = await host.ApplicationAsync(a);
-        var publishedA = await host.Reader.HydrateApplicationAsync(host.TenantId, a);
-        var publishedB = await host.Reader.HydrateApplicationAsync(host.TenantId, b);
+        var publishedA = await host.Reader.HydrateApplicationAsync(host.TenantId, a, TestContext.Current.CancellationToken);
+        var publishedB = await host.Reader.HydrateApplicationAsync(host.TenantId, b, TestContext.Current.CancellationToken);
 
         // Assert: one commit publishes every row, and the late settlement does not increment content again.
         Assert.Equal(ProcessState.Completed, run.State);
@@ -413,7 +413,7 @@ public sealed class ApplicationImportProcessTests
         foreach (var id in new[] { a, b })
         {
             var application = await host.ApplicationAsync(id);
-            var composed = await host.Reader.HydrateApplicationAsync(host.TenantId, id);
+        var composed = await host.Reader.HydrateApplicationAsync(host.TenantId, id, TestContext.Current.CancellationToken);
             var hold = application.FindImportHold(batch.Id)!;
             Assert.Single(hold.Effects);
             Assert.Equal(ApplicationImportDisposition.Canceled, hold.Settled!.Disposition);
@@ -536,11 +536,11 @@ public sealed class ApplicationImportProcessTests
         // Act
         var sealedBatch = await host.SealPlanAsync(batch.Id, rows);
         var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(host.Content, host.TenantId,
-            sealedBatch.Plan!.FrozenPlan);
+            sealedBatch.Plan!.FrozenPlan, TestContext.Current.CancellationToken);
         var frozen = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportPlannedRow>(host.Content,
-            host.TenantId, plan.Rows);
+            host.TenantId, plan.Rows, TestContext.Current.CancellationToken);
         var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(host.Content,
-            host.TenantId, plan.TargetGroups);
+            host.TenantId, plan.TargetGroups, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(plan.Rows.Content.Bytes > 64 * 1024);

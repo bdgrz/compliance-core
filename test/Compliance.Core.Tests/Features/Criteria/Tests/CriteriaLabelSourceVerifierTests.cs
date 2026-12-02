@@ -15,7 +15,7 @@ public sealed class CriteriaLabelSourceVerifierTests
         // Arrange
         var store = new InMemoryEventStore();
         var fact = Fact("label");
-        await store.AppendAsync(Stream, 0, [fact]);
+        await store.AppendAsync(Stream, 0, [fact], TestContext.Current.CancellationToken);
         var verifier = new CriteriaLabelSourceVerifier(store);
 
         // Act
@@ -43,7 +43,7 @@ public sealed class CriteriaLabelSourceVerifierTests
     {
         // Arrange
         var store = new InMemoryEventStore();
-        await store.AppendAsync(Stream, 0, [Fact("label")]);
+        await store.AppendAsync(Stream, 0, [Fact("label")], TestContext.Current.CancellationToken);
         var verifier = new CriteriaLabelSourceVerifier(store);
 
         // Act
@@ -60,7 +60,7 @@ public sealed class CriteriaLabelSourceVerifierTests
         // Arrange
         var store = new InMemoryEventStore();
         var fact = Fact("label");
-        await store.AppendAsync(Stream, 0, [fact]);
+        await store.AppendAsync(Stream, 0, [fact], TestContext.Current.CancellationToken);
         var verifier = new CriteriaLabelSourceVerifier(store);
 
         // Act
@@ -78,7 +78,7 @@ public sealed class CriteriaLabelSourceVerifierTests
         var store = new InMemoryEventStore();
         var first = Fact("first");
         var later = Fact("later", version: 2);
-        await store.AppendAsync(Stream, 0, [first, later]);
+        await store.AppendAsync(Stream, 0, [first, later], TestContext.Current.CancellationToken);
         var verifier = new CriteriaLabelSourceVerifier(store);
 
         // Act
@@ -93,7 +93,7 @@ public sealed class CriteriaLabelSourceVerifierTests
     {
         // Arrange
         var store = new InMemoryEventStore();
-        await store.AppendAsync(Stream, 0, [Fact("label")]);
+        await store.AppendAsync(Stream, 0, [Fact("label")], TestContext.Current.CancellationToken);
         var verifier = new CriteriaLabelSourceVerifier(store);
 
         // Act

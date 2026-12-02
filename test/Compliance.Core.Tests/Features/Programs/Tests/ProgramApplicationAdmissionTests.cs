@@ -21,7 +21,7 @@ public sealed class ProgramApplicationAdmissionTests
         var admission = new ProgramApplicationAdmission(new SourceReader(program), new TenantActivity(tenant));
 
         // Act
-        var result = await admission.CheckAsync(tenant, program.Id);
+        var result = await admission.CheckAsync(tenant, program.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -35,7 +35,7 @@ public sealed class ProgramApplicationAdmissionTests
         var admission = new ProgramApplicationAdmission(new SourceReader(), new TenantActivity(tenant));
 
         // Act
-        var result = await admission.CheckAsync(tenant, Uuid.CreateVersion4());
+        var result = await admission.CheckAsync(tenant, Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -51,7 +51,7 @@ public sealed class ProgramApplicationAdmissionTests
         var admission = new ProgramApplicationAdmission(new SourceReader(program), new TenantActivity(tenant));
 
         // Act
-        var result = await admission.CheckAsync(tenant, program.Id);
+        var result = await admission.CheckAsync(tenant, program.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -66,11 +66,11 @@ public sealed class ProgramApplicationAdmissionTests
         var program = await CreatedAsync(tenant);
         var activity = new TenantActivity(tenant);
         var admission = new ProgramApplicationAdmission(new SourceReader(program), activity);
-        Assert.True((await admission.CheckAsync(tenant, program.Id)).IsSuccess);
+        Assert.True((await admission.CheckAsync(tenant, program.Id, TestContext.Current.CancellationToken)).IsSuccess);
         activity.Active = false;
 
         // Act
-        var result = await admission.CheckAsync(tenant, program.Id);
+        var result = await admission.CheckAsync(tenant, program.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -88,7 +88,7 @@ public sealed class ProgramApplicationAdmissionTests
 
         // Act
         var result = await admission.CheckAsync(missingTenant ? Uuid.Empty : tenant,
-            missingTenant ? Uuid.CreateVersion4() : Uuid.Empty);
+            missingTenant ? Uuid.CreateVersion4() : Uuid.Empty, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

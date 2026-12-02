@@ -32,9 +32,9 @@ public sealed class MethodologyTemplateDraftCommandTests
         var approve = new ApproveMethodologyTemplateDraft(Uuid.CreateVersion4(), fixture.Template, fixture.Draft, 1);
 
         // Act
-        var authored = await fixture.Bus.DispatchAsync(revise, Context(Author, true));
-        var reviewed = await fixture.Bus.DispatchAsync(review, Context(Reviewer));
-        var approved = await fixture.Bus.DispatchAsync(approve, Context(Approver));
+        var authored = await fixture.Bus.DispatchAsync(revise, Context(Author, true), TestContext.Current.CancellationToken);
+        var reviewed = await fixture.Bus.DispatchAsync(review, Context(Reviewer), TestContext.Current.CancellationToken);
+        var approved = await fixture.Bus.DispatchAsync(approve, Context(Approver), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
         var facts = await fixture.FactsAsync();
 
@@ -56,12 +56,12 @@ public sealed class MethodologyTemplateDraftCommandTests
     {
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
-        var authored = await fixture.Bus.DispatchAsync(fixture.Revision([Entry()]), Context(Author, true));
+        var authored = await fixture.Bus.DispatchAsync(fixture.Revision([Entry()]), Context(Author, true), TestContext.Current.CancellationToken);
         Assert.True(authored.IsSuccess, authored.Error?.Message);
         if (approval)
         {
             var reviewed = await fixture.Bus.DispatchAsync(new ReviewMethodologyTemplateDraft(Uuid.CreateVersion4(),
-                fixture.Template, fixture.Draft, 1, true, "Reviewed"), Context(Reviewer));
+                fixture.Template, fixture.Draft, 1, true, "Reviewed"), Context(Reviewer), TestContext.Current.CancellationToken);
             Assert.True(reviewed.IsSuccess, reviewed.Error?.Message);
         }
         var before = (await fixture.OwnerAsync()).Version;
@@ -70,7 +70,7 @@ public sealed class MethodologyTemplateDraftCommandTests
             : new ReviewMethodologyTemplateDraft(Uuid.CreateVersion4(), fixture.Template, fixture.Draft, 1, true, "Reviewed");
 
         // Act
-        var result = await fixture.Bus.DispatchAsync(request, Context(approval ? Approver : Reviewer, true));
+        var result = await fixture.Bus.DispatchAsync(request, Context(approval ? Approver : Reviewer, true), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
 
         // Assert
@@ -98,7 +98,7 @@ public sealed class MethodologyTemplateDraftCommandTests
         var before = (await fixture.OwnerAsync()).Version;
 
         // Act
-        var result = await fixture.Bus.DispatchAsync(request, context);
+        var result = await fixture.Bus.DispatchAsync(request, context, TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
 
         // Assert
@@ -116,7 +116,7 @@ public sealed class MethodologyTemplateDraftCommandTests
         var before = (await fixture.OwnerAsync()).Version;
 
         // Act
-        var result = await fixture.Bus.DispatchAsync(request, Context(Author, true));
+        var result = await fixture.Bus.DispatchAsync(request, Context(Author, true), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
 
         // Assert
@@ -134,10 +134,10 @@ public sealed class MethodologyTemplateDraftCommandTests
         var request = fixture.Revision([Entry()]);
 
         // Act
-        var revised = await fixture.Bus.DispatchAsync(request, Context(Author, true));
-        var repeated = await fixture.Bus.DispatchAsync(request, Context(Author, true));
+        var revised = await fixture.Bus.DispatchAsync(request, Context(Author, true), TestContext.Current.CancellationToken);
+        var repeated = await fixture.Bus.DispatchAsync(request, Context(Author, true), TestContext.Current.CancellationToken);
         var changed = await fixture.Bus.DispatchAsync(request with { Entries = [Entry() with { Title = "Changed intent" }] },
-            Context(Author, true));
+            Context(Author, true), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
         var facts = await fixture.FactsAsync();
 
@@ -161,9 +161,9 @@ public sealed class MethodologyTemplateDraftCommandTests
         var request = new DiscardMethodologyTemplateDraft(Uuid.CreateVersion4(), fixture.Template, fixture.Draft, "Superseded plan");
 
         // Act
-        var discarded = await fixture.Bus.DispatchAsync(request, Context(Author, true));
-        var repeated = await fixture.Bus.DispatchAsync(request, Context(Author, true));
-        var changed = await fixture.Bus.DispatchAsync(request with { Reason = "Another reason" }, Context(Author, true));
+        var discarded = await fixture.Bus.DispatchAsync(request, Context(Author, true), TestContext.Current.CancellationToken);
+        var repeated = await fixture.Bus.DispatchAsync(request, Context(Author, true), TestContext.Current.CancellationToken);
+        var changed = await fixture.Bus.DispatchAsync(request with { Reason = "Another reason" }, Context(Author, true), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
         var facts = await fixture.FactsAsync();
 

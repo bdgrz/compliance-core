@@ -69,7 +69,7 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-provider-impact-{Guid.NewGuid():N}";
         using var worker = split ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var previousMode = TestHostMode.Current;
         HttpClient ownerClient;
@@ -161,10 +161,10 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         var previewDocument = preview.RootElement;
         if (worker is not null)
         {
-            await worker.StopAsync();
+            await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             var recoveredFlowId = await RecordFlowAsync(owner, tenantPath, systemInstanceId,
                 informationAssetId, personId, "Payroll processing after region change");
-            using var lagging = await owner.PostAsJsonAsync(previewPath, previewRequest);
+            using var lagging = await owner.PostAsJsonAsync(previewPath, previewRequest, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, lagging.StatusCode);
             Assert.Equal("true", lagging.Headers.GetValues("Portia-Transient").Single());
             await restartedWorker!.StartAsync();
@@ -172,9 +172,9 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
                 previewRequest);
             AssertImpact(recovered.RootElement, applicationId, systemInstanceId,
                 componentId, informationAssetId, recoveredFlowId, controlId);
-            using var replay = await owner.PostAsJsonAsync(previewPath, previewRequest);
+            using var replay = await owner.PostAsJsonAsync(previewPath, previewRequest, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-            using var replayBody = JsonDocument.Parse(await replay.Content.ReadAsStringAsync());
+            using var replayBody = JsonDocument.Parse(await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             Assert.Equal(recovered.RootElement.GetProperty("digest").GetString(),
                 replayBody.RootElement.GetProperty("digest").GetString());
         }
@@ -190,8 +190,8 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, otherTenantId);
         using var foreign = await owner.PostAsJsonAsync(
             $"/api/v1/tenants/{otherTenantId}/providers/{providerId}/change-impact-previews",
-            previewRequest);
-        using var unauthorized = await outsider.PostAsJsonAsync(previewPath, previewRequest);
+            previewRequest, Xunit.TestContext.Current.CancellationToken);
+        using var unauthorized = await outsider.PostAsJsonAsync(previewPath, previewRequest, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         AssertImpact(previewDocument, applicationId, systemInstanceId,
@@ -201,12 +201,12 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
                      staleTransient.Contains("true", StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         Assert.True(unauthorized.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
-        using var provider = await owner.GetAsync($"{tenantPath}/providers/{providerId}");
+        using var provider = await owner.GetAsync($"{tenantPath}/providers/{providerId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, provider.StatusCode);
-        using var providerBody = JsonDocument.Parse(await provider.Content.ReadAsStringAsync());
+        using var providerBody = JsonDocument.Parse(await provider.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, providerBody.RootElement.GetProperty("revision").GetInt64());
         if (restartedWorker is not null)
-            await restartedWorker.StopAsync();
+            await restartedWorker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
     }
 
     IHost BuildWorker(string applicationName)

@@ -107,7 +107,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
             scope.ServiceProvider.GetRequiredService<PolicyReader>(), TimeProvider.System);
 
         // Act
-        var work = await directory.LoadProgramAsync(tenantId, programId);
+        var work = await directory.LoadProgramAsync(tenantId, programId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(work.IsSuccess);
@@ -137,7 +137,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
             scope.ServiceProvider.GetRequiredService<PolicyReader>(), TimeProvider.System);
 
         // Act
-        var work = await directory.LoadProgramAsync(tenantId, programId);
+        var work = await directory.LoadProgramAsync(tenantId, programId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(work.IsSuccess);
@@ -215,17 +215,17 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         Assert.False(before.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, before.Error.Kind);
         Assert.True(before.Error.IsTransient);
-        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(fixture.TenantId));
-        Assert.Equal(0, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
 
         // Act: rebuild only the new generation from retained source events.
         var identity = new CheckpointIdentity(FitzPolicyDecisionWorkItemDirectory.ProjectorName,
             directory.SourcePattern(fixture.TenantId));
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await foreach (var record in events.ReadAsync(directory.SourcePattern(fixture.TenantId), EventCursor.Start, CancellationToken.None))
                 await directory.ApplyAsync(record.Event);
-            await batch.CommitAsync(sourceCheckpoint);
+            await batch.CommitAsync(sourceCheckpoint, TestContext.Current.CancellationToken);
         }
         var restarted = new FitzPolicyDecisionWorkItemDirectory(client, services.GetRequiredService<PolicyReader>(), TimeProvider.System);
         var after = await Queue(restarted).ReadAsync(fixture.TenantId, fixture.ProgramId, actor, 30,
@@ -237,12 +237,12 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         var item = Assert.Single(after.Value.Entries).Item;
         Assert.Equal(sourceCandidate.WorkItemId, item.WorkItemId);
         Assert.Equal(OperatingAuthority.ProgramManagerHolder, item.Responsible.Kind);
-        Assert.Equal(sourceCheckpoint, await restarted.LoadCheckpointAsync(fixture.TenantId));
-        Assert.Equal(1, await restarted.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(sourceCheckpoint, await restarted.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
+        Assert.Equal(1, await restarted.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equivalent(legacyState, oldState.State, strict: true);
         Assert.Equal(17, oldState.Revision);
         Assert.Equal(sourceCheckpoint, await legacy.LoadCheckpointAsync(new CheckpointIdentity(
-            LegacyPolicyStore.Name, directory.SourcePattern(fixture.TenantId))));
+            LegacyPolicyStore.Name, directory.SourcePattern(fixture.TenantId)), TestContext.Current.CancellationToken));
     }
 
     sealed class LegacyPolicyStore(InMemoryKvClient client)
@@ -287,7 +287,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         // Act
         await ProjectAsync(directory, events, fixture.TenantId, created);
         var work = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
         var policy = await sourceScope.ServiceProvider.GetRequiredService<PolicyReader>().ReadAsync(
             fixture.TenantId, fixture.ProgramId, policyId);
         var expected = PolicyDecisionWork.Candidates(policy, policy.ToView(fixture.Today)!,
@@ -301,13 +301,13 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         Assert.Equal("policy_draft_review", item.Kind);
         Assert.Equal(expectedItem.ActionPath, item.ActionPath);
         Assert.Equal(fixture.LeadMemberId, Assert.Single(item.Excluded));
-        Assert.Equal(1, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(1, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(await ReadPolicyCheckpointAsync(events, fixture.TenantId),
-            await directory.LoadCheckpointAsync(fixture.TenantId));
+            await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
         Assert.Empty((await directory.LoadProgramAsync(fixture.TenantId, Uuid.CreateVersion4(),
-            fixture.Today, fixture.Today.AddDays(30), null)).Value);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken)).Value);
         Assert.Empty((await directory.LoadProgramAsync(Uuid.CreateVersion4(), fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null)).Value);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken)).Value);
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 "accept", "The policy draft is ready.", Actor(fixture.ReviewerMemberId),
                 fixture.ReviewerMemberId, reviewAt, null));
         var approval = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null)).Value);
+            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken)).Value);
         var approvalId = Uuid.CreateVersion4();
         var approvedOn = fixture.Today.AddMonths(-1);
         var approvedAt = At(approvedOn).AddMinutes(2);
@@ -365,16 +365,16 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         await ProjectAsync(directory, events, fixture.TenantId, approved);
         var dueOn = approvedOn.AddMonths(1);
         var beforeHorizon = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, dueOn.AddDays(-1), null);
+            fixture.Today, dueOn.AddDays(-1), null, ct: TestContext.Current.CancellationToken);
         var withinHorizon = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, dueOn, null);
+            fixture.Today, dueOn, null, ct: TestContext.Current.CancellationToken);
         var periodic = Assert.Single(withinHorizon.Value);
         Assert.True(beforeHorizon.IsSuccess);
         Assert.Empty(beforeHorizon.Value);
         Assert.Equal("policy_periodic_review", periodic.Kind);
         Assert.Equal(dueOn, periodic.DueOn);
         Assert.NotEqual(approval.WorkItemId, periodic.WorkItemId);
-        Assert.Equal(3, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(3, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
 
         var periodicReviewId = Uuid.CreateVersion4();
         var periodicReviewedAt = At(dueOn);
@@ -392,15 +392,15 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 Actor(fixture.ApproverMemberId), fixture.ApproverMemberId, periodicReviewedAt));
         var nextDueOn = dueOn.AddMonths(1);
         var oldCycle = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, dueOn, null);
+            fixture.Today, dueOn, null, ct: TestContext.Current.CancellationToken);
         var nextCycle = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, nextDueOn, null);
+            fixture.Today, nextDueOn, null, ct: TestContext.Current.CancellationToken);
         Assert.True(oldCycle.IsSuccess);
         Assert.Empty(oldCycle.Value);
         var next = Assert.Single(nextCycle.Value);
         Assert.Equal(nextDueOn, next.DueOn);
         Assert.NotEqual(periodic.WorkItemId, next.WorkItemId);
-        Assert.Equal(4, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(4, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -458,7 +458,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 effectiveUntil, "The policy is replaced.", Actor(fixture.LeadMemberId),
                 fixture.LeadMemberId, proposedAt));
         var retirementReview = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null)).Value);
+            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken)).Value);
         var retirementReviewedAt = At(fixture.Today).AddMinutes(1);
         await ProgramManagementServices.SeedAsync(fixture.Provider, new PolicyRules(fixture.TenantId,
             policyId), policy =>
@@ -474,7 +474,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 Actor(fixture.ReviewerMemberId), fixture.ReviewerMemberId,
                 retirementReviewedAt, null));
         var retirementApproval = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null)).Value);
+            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken)).Value);
         var retirementId = Uuid.CreateVersion4();
         var retiredAt = At(fixture.Today).AddMinutes(2);
         await ProgramManagementServices.SeedAsync(fixture.Provider, new PolicyRules(fixture.TenantId,
@@ -491,7 +491,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 "The replacement is active.", Actor(fixture.ApproverMemberId),
                 fixture.ApproverMemberId, retiredAt, null));
         var retired = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("policy_retirement_review", retirementReview.Kind);
@@ -499,7 +499,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         Assert.NotEqual(retirementReview.WorkItemId, retirementApproval.WorkItemId);
         Assert.True(retired.IsSuccess);
         Assert.Empty(retired.Value);
-        Assert.Equal(5, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(5, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -518,7 +518,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 Uuid.CreateVersion4(), "POL-WORK", Content(12), "content-hash",
                 Actor(fixture.LeadMemberId), fixture.LeadMemberId, At(fixture.Today)));
         var original = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null)).Value);
+            fixture.ProgramId, fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken)).Value);
 
         var reviewId = Uuid.CreateVersion4();
         var reviewedAt = At(fixture.Today).AddMinutes(1);
@@ -535,7 +535,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 "request_changes", "Clarify the owner responsibilities.",
                 Actor(fixture.ReviewerMemberId), fixture.ReviewerMemberId, reviewedAt, null));
         var returned = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
 
         var revisedAt = At(fixture.Today).AddMinutes(2);
         var revisedContent = Content(12, "Revised Access Control Policy");
@@ -553,7 +553,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 revisedContent, "revised-content-hash", null,
                 Actor(fixture.LeadMemberId), fixture.LeadMemberId, revisedAt));
         var revised = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(returned.IsSuccess);
@@ -617,7 +617,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
                 revisedContent, "successor-content-hash", 1,
                 Actor(fixture.LeadMemberId), fixture.LeadMemberId, revisedAt));
         var work = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(work.IsSuccess);
@@ -655,12 +655,12 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
             new PolicyDraftDiscardedContent(fixture.TenantId, fixture.ProgramId, policyId, 1,
                 "No longer required.", Actor(fixture.LeadMemberId), At(fixture.Today).AddMinutes(1)));
         var work = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.Today, fixture.Today.AddDays(30), null);
+            fixture.Today, fixture.Today.AddDays(30), null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(work.IsSuccess);
         Assert.Empty(work.Value);
-        Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]

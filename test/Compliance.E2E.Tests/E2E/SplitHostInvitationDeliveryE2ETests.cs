@@ -54,7 +54,7 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
             slug = $"invite-restart-{Guid.NewGuid():N}"[..24],
         });
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
-        var registration = await registered.Content.ReadFromJsonAsync<Registration>();
+        var registration = await registered.Content.ReadFromJsonAsync<Registration>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(registration);
         var tenantId = Uuid.Parse(registration.TenantId, CultureInfo.InvariantCulture);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -62,11 +62,11 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
         while (DateTimeOffset.UtcNow < deadline)
         {
             using var response = await administrator.GetAsync(
-                $"/api/v1/tenants/{tenantId}/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}");
+                $"/api/v1/tenants/{tenantId}/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}", Xunit.TestContext.Current.CancellationToken);
             adminAccess = response.StatusCode;
             if (adminAccess == HttpStatusCode.OK)
                 break;
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal(HttpStatusCode.OK, adminAccess);
 
@@ -94,7 +94,7 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
             deadline = DateTimeOffset.UtcNow.AddSeconds(120);
             while (DateTimeOffset.UtcNow < deadline &&
                    !delivery.TryGetLatest(tenantId, invitee, out token))
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             Assert.False(string.IsNullOrEmpty(token));
 
             InvitationPage? page = null;
@@ -102,14 +102,14 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
             {
                 using var response = await administrator.GetAsync(
                     $"/api/v1/tenants/{tenantId}/member-invitations?email_address=" +
-                    Uri.EscapeDataString(invitee));
+                    Uri.EscapeDataString(invitee), Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
-                    page = await response.Content.ReadFromJsonAsync<InvitationPage>();
+                    page = await response.Content.ReadFromJsonAsync<InvitationPage>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     if (page?.Items.SingleOrDefault()?.DeliveryStatus == "delivered")
                         break;
                 }
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
             Assert.Equal("delivered", Assert.Single(page!.Items).DeliveryStatus);
             var process = await restartedWorker.Services.GetRequiredService<IProcessRecordStore>().ReadAsync(

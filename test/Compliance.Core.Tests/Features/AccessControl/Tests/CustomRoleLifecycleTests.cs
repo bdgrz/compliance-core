@@ -32,14 +32,14 @@ public sealed class CustomRoleLifecycleTests
         var rename = new RenameRole(tenant, role, "Evidence reviewers", 1);
 
         // Act
-        var created = await bus.SendAsync(define, actor);
-        var renamed = await bus.SendAsync(rename, actor);
-        var renamedRetry = await bus.SendAsync(rename, actor);
-        var changed = await bus.SendAsync(rename with { Name = "Changed intent" }, actor);
-        var deleted = await bus.SendAsync(new DeleteRole(tenant, role), actor);
-        var defineRetry = await bus.SendAsync(define, actor);
+        var created = await bus.SendAsync(define, actor, ct: TestContext.Current.CancellationToken);
+        var renamed = await bus.SendAsync(rename, actor, ct: TestContext.Current.CancellationToken);
+        var renamedRetry = await bus.SendAsync(rename, actor, ct: TestContext.Current.CancellationToken);
+        var changed = await bus.SendAsync(rename with { Name = "Changed intent" }, actor, ct: TestContext.Current.CancellationToken);
+        var deleted = await bus.SendAsync(new DeleteRole(tenant, role), actor, ct: TestContext.Current.CancellationToken);
+        var defineRetry = await bus.SendAsync(define, actor, ct: TestContext.Current.CancellationToken);
         var retained = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new Role(tenant, role));
+            .HydrateAsync(new Role(tenant, role), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(created.IsSuccess, created.Error?.Message);
@@ -64,13 +64,12 @@ public sealed class CustomRoleLifecycleTests
         var tenant = Uuid.CreateVersion4();
         var role = BuiltInRbac.ViewerRoleId(tenant);
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
-        Assert.True((await bus.SendAsync(new DefineRole(tenant, role, "Viewer"), RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(new DefineRole(tenant, role, "Viewer"), RequestActor.System, ct: TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.SendAsync(new RenameRole(tenant, role, "Modified", 1),
-            system ? RequestActor.System : RbacManagementServices.Actor());
+        var result = await bus.SendAsync(new RenameRole(tenant, role, "Modified", 1), system ? RequestActor.System : RbacManagementServices.Actor(), ct: TestContext.Current.CancellationToken);
         var retained = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new Role(tenant, role));
+            .HydrateAsync(new Role(tenant, role), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

@@ -27,7 +27,7 @@ public sealed class CodePolicyAdmissionAuthorityTests
 
         // Act
         var result = await fixture.Authority.AdmitProgramSelectionAsync(fixture.Context, fixture.TenantId,
-            fixture.ProgramId, operation, target, Digest);
+            fixture.ProgramId, operation, target, Digest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(result);
@@ -50,7 +50,8 @@ public sealed class CodePolicyAdmissionAuthorityTests
         var target = "stream://bdgrz/criteria-test/edition";
 
         // Act
-        var result = await fixture.Authority.AdmitCriteriaOperatorAsync(fixture.Context, operation, target, Digest);
+        var result = await fixture.Authority.AdmitCriteriaOperatorAsync(fixture.Context, operation, target, Digest,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(result);
@@ -73,7 +74,7 @@ public sealed class CodePolicyAdmissionAuthorityTests
         // Assert
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
             await fixture.Authority.AdmitCriteriaOperatorAsync(fixture.Context, Uuid.CreateVersion4(),
-                "stream://bdgrz/criteria-test/edition", Digest));
+                "stream://bdgrz/criteria-test/edition", Digest, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -86,9 +87,9 @@ public sealed class CodePolicyAdmissionAuthorityTests
 
         // Act
         var selected = await fixture.Authority.AdmitProgramSelectionAsync(fixture.Context, fixture.TenantId,
-            fixture.ProgramId, operation, target, Digest);
+            fixture.ProgramId, operation, target, Digest, TestContext.Current.CancellationToken);
         var creation = await Record.ExceptionAsync(async () => await fixture.Authority.AdmitProgramCreationAsync(
-            fixture.Context, fixture.TenantId, fixture.ProgramId, target, Digest));
+            fixture.Context, fixture.TenantId, fixture.ProgramId, target, Digest, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotNull(selected);

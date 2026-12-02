@@ -79,7 +79,7 @@ public sealed class RecordArtifactDispositionResultHandlerTests
         var retry = await fixture.DispatchAsync(request,
             RequestActor.CreateSystem(Worker, "bdgrz.system"), attempt.EventId);
         var saved = await fixture.Reader.HydrateAsync(new ArtifactDisposition(fixture.TenantId,
-            fixture.DispositionId));
+            fixture.DispositionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -100,7 +100,7 @@ public sealed class RecordArtifactDispositionResultHandlerTests
                 fixture.DispositionId), disposition => AggregateOutcome.CommitOnSuccess(
                 disposition.RecordExecutionResult(first.Revision, "failed", "storage_timeout",
                     fixture.WorkerActor, Now.AddHours(2))),
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         Assert.True(failed.IsSuccess, failed.Error?.Message);
         var second = await fixture.StartExecutionAsync();
         var late = new RecordArtifactDispositionResult(fixture.TenantId,
@@ -110,7 +110,7 @@ public sealed class RecordArtifactDispositionResultHandlerTests
         var result = await fixture.DispatchAsync(late,
             RequestActor.CreateSystem(Worker, "bdgrz.system"), first.EventId);
         var saved = await fixture.Reader.HydrateAsync(new ArtifactDisposition(fixture.TenantId,
-            fixture.DispositionId));
+            fixture.DispositionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -139,7 +139,7 @@ public sealed class RecordArtifactDispositionResultHandlerTests
         var missingEvent = await fixture.DispatchAsync(fabricatedSource,
             RequestActor.CreateSystem(Worker, "bdgrz.system"), fabricatedEventId);
         var saved = await fixture.Reader.HydrateAsync(new ArtifactDisposition(fixture.TenantId,
-            fixture.DispositionId));
+            fixture.DispositionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, nonWorker.Error?.Kind);

@@ -95,25 +95,25 @@ public sealed class FitzPolicyDirectoryTests
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity(FitzCampaignDirectory.ProjectorName,
                              EventStreamPattern.ForPattern(TenantId.ToString(),
-                                 "policy-distribution-campaigns")), ProjectionCheckpoint.Start)))
+                                 "policy-distribution-campaigns")), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var campaign in matches)
-                await directory.ApplyAsync(campaign);
+                await directory.ApplyAsync(campaign, TestContext.Current.CancellationToken);
             for (var i = 0; i < 405; i++)
-                await directory.ApplyAsync(Launched(Uuid.CreateVersion4(), 1, Now.AddMinutes(i)));
-            await directory.ApplyAsync(Launched(policyId, 2, Now));
-            await directory.ApplyAsync(Launched(policyId, 1, Now) with { ProgramId = Uuid.CreateVersion4() });
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(Launched(Uuid.CreateVersion4(), 1, Now.AddMinutes(i)), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(Launched(policyId, 2, Now), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(Launched(policyId, 1, Now) with { ProgramId = Uuid.CreateVersion4() }, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         client.ScannedRows = 0;
 
         // Act
-        var found = await directory.ListForSubjectAsync(TenantId, ProgramId, policyId, 1);
+        var found = await directory.ListForSubjectAsync(TenantId, ProgramId, policyId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(matches.Select(static campaign => campaign.CampaignId).Order(), found.Order());
         Assert.Equal(matches.Length, client.ScannedRows);
-        Assert.Empty(await directory.ListForSubjectAsync(Uuid.CreateVersion4(), ProgramId, policyId, 1));
+        Assert.Empty(await directory.ListForSubjectAsync(Uuid.CreateVersion4(), ProgramId, policyId, 1, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -148,16 +148,16 @@ public sealed class FitzPolicyDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(TenantId), ProjectionCheckpoint.Start)))
+                         Identity(TenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var ev in policyFacts.Concat(discardedFacts))
-                await directory.ApplyAsync(ev);
+                await directory.ApplyAsync(ev, TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(malformed));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(malformed, TestContext.Current.CancellationToken));
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await directory.ListProgramAsync(TenantId, ProgramId, 50, null);
-        var alien = await directory.ListProgramAsync(Uuid.CreateVersion4(), ProgramId, 50, null);
+        var page = await directory.ListProgramAsync(TenantId, ProgramId, 50, null, TestContext.Current.CancellationToken);
+        var alien = await directory.ListProgramAsync(Uuid.CreateVersion4(), ProgramId, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         var row = Assert.Single(page.Items);
@@ -207,13 +207,13 @@ public sealed class FitzPolicyDirectoryTests
         await source.SeedAsync(policy);
         var events = await source.FactsAsync(TenantId, policy.Id);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(TenantId), ProjectionCheckpoint.Start)))
+                         Identity(TenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var ev in events)
-                await directory.ApplyAsync(ev);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(ev, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await directory.ListProgramAsync(TenantId, ProgramId, 50, null);
+        var page = await directory.ListProgramAsync(TenantId, ProgramId, 50, null, TestContext.Current.CancellationToken);
         var replayedPolicy = new AggregateScenario<Policy>(new Policy(TenantId, policy.Id))
             .Given(events.Select((ev, index) => DomainEventSeed.Attach(RoundTrip(ev), policy.Id,
                 (ulong)index + 1)).ToArray()).Aggregate;
@@ -263,16 +263,16 @@ public sealed class FitzPolicyDirectoryTests
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity(FitzCampaignDirectory.ProjectorName,
                              EventStreamPattern.ForPattern(TenantId.ToString(),
-                                 "policy-distribution-campaigns")), ProjectionCheckpoint.Start)))
+                                 "policy-distribution-campaigns")), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first);
-            await directory.ApplyAsync(second);
+            await directory.ApplyAsync(first, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, TestContext.Current.CancellationToken);
             await directory.ApplyAsync(CampaignFacts.Closed(TenantId, first.CampaignId,
-                new DateOnly(2026, 11, 1), "Done", Actor(AuthorId), Now.AddDays(30)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                new DateOnly(2026, 11, 1), "Done", Actor(AuthorId), Now.AddDays(30)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await directory.ListProgramAsync(TenantId, ProgramId, 50, null);
-        var boundToFirst = await directory.ListForSubjectAsync(TenantId, ProgramId, policyId, 1);
+        var page = await directory.ListProgramAsync(TenantId, ProgramId, 50, null, TestContext.Current.CancellationToken);
+        var boundToFirst = await directory.ListForSubjectAsync(TenantId, ProgramId, policyId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([first.CampaignId, second.CampaignId],

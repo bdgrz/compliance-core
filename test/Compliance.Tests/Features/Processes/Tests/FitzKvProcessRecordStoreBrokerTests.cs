@@ -41,13 +41,13 @@ public sealed class FitzKvProcessRecordStoreBrokerTests(BrokerStackFixture broke
         var key = ProcessTestHost.Key with { ProcessKind = $"BrokerProbe{Guid.NewGuid():N}" };
         var targets = Enumerable.Range(0, 2000).Select(index => $"target-{index:D4}-{new string('x', 64)}").ToArray();
         var pending = await store.CreateIfAbsentAsync(ProcessRecord.Start(key, ProcessTestHost.Source, "initial",
-            ProcessTestHost.Intent, targets, now));
+            ProcessTestHost.Intent, targets, now), TestContext.Current.CancellationToken);
 
         // Act
-        var read = await store.ReadAsync(key);
-        var due = await store.ScanPendingAsync(key.ProcessKind, now, 100);
-        await store.ReplaceAsync(pending with { State = ProcessState.Completed }, pending.Version);
-        var after = await store.ScanPendingAsync(key.ProcessKind, now, 100);
+        var read = await store.ReadAsync(key, TestContext.Current.CancellationToken);
+        var due = await store.ScanPendingAsync(key.ProcessKind, now, 100, TestContext.Current.CancellationToken);
+        await store.ReplaceAsync(pending with { State = ProcessState.Completed }, pending.Version, TestContext.Current.CancellationToken);
+        var after = await store.ScanPendingAsync(key.ProcessKind, now, 100, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(pending, read);

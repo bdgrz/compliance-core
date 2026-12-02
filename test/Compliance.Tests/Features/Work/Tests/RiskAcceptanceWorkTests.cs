@@ -292,7 +292,7 @@ public sealed class RiskAcceptanceWorkTests
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var workItems = new RiskAcceptanceWorkItemDirectory(reader, scope.ServiceProvider.GetRequiredService<Bdgrz.Compliance.Features.Risks.Readers.RiskGovernanceReader>(), fixture.Risks, null, evaluations, scope.ServiceProvider.GetRequiredService<RiskEvaluationReader>(), scope.ServiceProvider.GetRequiredService<RiskMethodReader>());
         Assert.Equal(await ReadRiskEvaluationCheckpointAsync(events, fixture.TenantId),
-            await workItems.LoadCheckpointAsync(fixture.TenantId));
+            await workItems.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
 
         // Act
         var result = await workItems.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, now,

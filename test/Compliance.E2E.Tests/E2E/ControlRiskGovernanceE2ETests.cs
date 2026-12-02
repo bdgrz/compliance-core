@@ -81,7 +81,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-governance-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var baseFactory = E2EAppFactory.Create(broker, applicationName);
         await using var factory = baseFactory.WithWebHostBuilder(builder =>
             builder.UseSetting("Compliance:Controls:LifecycleEnabled", "true"));
@@ -110,7 +110,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
         var (tenantId, programId) = await CreateProgramAsync(owner);
         var tenantPath = $"/api/v1/tenants/{tenantId}";
         var programPath = $"{tenantPath}/programs/{programId}";
-        var editions = await ReadAsync(await owner.GetAsync($"{tenantPath}/criteria-editions"));
+        var editions = await ReadAsync(await owner.GetAsync($"{tenantPath}/criteria-editions", Xunit.TestContext.Current.CancellationToken));
         var editionId = editions.EnumerateArray().First().GetProperty("edition_id").GetString()!;
         using (var selected = await RetryUntilAuthorizedAsync(() => owner.PutAsJsonAsync(
                    $"{programPath}/criteria-edition" + $"/selections/{Uuid.CreateVersion4()}",
@@ -151,7 +151,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
                    $"{controlPath}/draft/reviews",
                    new { expected_revision = 1, outcome = "accept", rationale = "Complete." })))
             Assert.Equal(HttpStatusCode.NoContent, reviewed.StatusCode);
-        var reviewId = (await ReadAsync(await owner.GetAsync($"{controlPath}/decisions")))
+        var reviewId = (await ReadAsync(await owner.GetAsync($"{controlPath}/decisions", Xunit.TestContext.Current.CancellationToken)))
             .GetProperty("items")[0].GetProperty("decision_id").GetString()!;
         using (var approved = await reviewer.PostAsJsonAsync($"{controlPath}/draft/approvals",
                    new
@@ -162,7 +162,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
                        rationale = "Ready to operate.",
                    }))
             Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
-        var version = await ReadAsync(await owner.GetAsync($"{controlPath}/current-version"));
+        var version = await ReadAsync(await owner.GetAsync($"{controlPath}/current-version", Xunit.TestContext.Current.CancellationToken));
         var versionId = version.GetProperty("version_id").GetString()!;
 
         // Act: map one criterion and record another as not applicable, each reviewed.
@@ -218,7 +218,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
         var riskPath = $"{programPath}/risks/{riskId}";
         await PublishMethodAsync(owner, programPath, 0);
         using (var inherent = await owner.PostAsJsonAsync($"{riskPath}/assessments", Assessment(
-                   0, "inherent", 4)))
+                   0, "inherent", 4), Xunit.TestContext.Current.CancellationToken))
             Assert.Equal(HttpStatusCode.OK, inherent.StatusCode);
         using (var treatment = await owner.PutAsJsonAsync($"{riskPath}/treatment", new
         {
@@ -228,7 +228,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
         }))
             Assert.Equal(HttpStatusCode.NoContent, treatment.StatusCode);
         using var earlyResidual = await owner.PostAsJsonAsync($"{riskPath}/assessments",
-            Assessment(2, "residual", 2));
+            Assessment(2, "residual", 2), Xunit.TestContext.Current.CancellationToken);
         using var treatmentResponse = await owner.PostAsJsonAsync($"{riskPath}/control-treatments",
             new
             {
@@ -248,7 +248,7 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
                    new { expected_revision = 1, outcome = "accept", rationale = "Supported." }))
             Assert.Equal(HttpStatusCode.NoContent, treatmentReview.StatusCode);
         using var residual = await owner.PostAsJsonAsync($"{riskPath}/assessments",
-            Assessment(2, "residual", 2));
+            Assessment(2, "residual", 2), Xunit.TestContext.Current.CancellationToken);
 
         // Act: a later method version raises a durable reassessment trigger through the reactor.
         await PublishMethodAsync(owner, programPath, 1);
@@ -266,14 +266,14 @@ public sealed class ControlRiskGovernanceE2ETests(BrokerStackFixture broker)
         var successorRevision = (await ReadAsync(successorResponse)).GetProperty("revision")
             .GetInt64();
         var preview = await ReadAsync(await owner.GetAsync(
-            $"{controlPath}/impact-preview?expected_revision={successorRevision}"));
+            $"{controlPath}/impact-preview?expected_revision={successorRevision}", Xunit.TestContext.Current.CancellationToken));
         using var withdrawn = await owner.PostAsJsonAsync($"{controlPath}/proposal-withdrawals",
             new { expected_revision = successorRevision, rationale = "Deferred to next year." });
         var restored = await WaitForDraftRevisionAsync(owner, $"{controlPath}/draft",
             successorRevision + 1);
-        var controlDecisions = await ReadAsync(await owner.GetAsync($"{controlPath}/decisions"));
-        using var outsiderGovernance = await outsider.GetAsync($"{riskPath}/governance");
-        using var outsiderCoverage = await outsider.GetAsync($"{programPath}/criteria-coverage");
+        var controlDecisions = await ReadAsync(await owner.GetAsync($"{controlPath}/decisions", Xunit.TestContext.Current.CancellationToken));
+        using var outsiderGovernance = await outsider.GetAsync($"{riskPath}/governance", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderCoverage = await outsider.GetAsync($"{programPath}/criteria-coverage", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("verified_person", version.GetProperty("owner_resolution").GetString());

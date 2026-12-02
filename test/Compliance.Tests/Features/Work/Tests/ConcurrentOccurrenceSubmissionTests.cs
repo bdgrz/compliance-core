@@ -101,7 +101,7 @@ public sealed class ConcurrentOccurrenceSubmissionTests
             occurrence.OccurrenceId);
         var before = await ProgramManagementServices.HydrateAsync(source.Provider, target);
         var barrier = new CompetingAppendStore(events, target.Stream, before.CommittedStreamPosition);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(source, barrier, database.ConnectionString);
         var owner = source.Attest(occurrence) with { Notes = "Owner submission" };
         var backup = source.Attest(occurrence) with { Notes = "Backup submission" };
@@ -117,7 +117,7 @@ public sealed class ConcurrentOccurrenceSubmissionTests
             records.Add(record);
         await ProjectAsync(provider, source.TenantId);
         var queue = await ReviewWorkAsync(provider, source, source.ReviewerUserId);
-        await using var replayDatabase = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var replayDatabase = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var replayProvider = Compose(source, events, replayDatabase.ConnectionString);
         await ProjectAsync(replayProvider, source.TenantId);
         await ProjectAsync(replayProvider, source.TenantId);

@@ -102,7 +102,7 @@ public sealed class MethodologyTemplateReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Empty(body.RootElement.GetProperty("items").EnumerateArray());
     }
 

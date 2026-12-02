@@ -187,7 +187,8 @@ public sealed class CommitmentDraftOwnerTests
         await using var scenario = await Scenario.CreateAsync();
         Assert.True((await scenario.CreateDraftAsync()).IsSuccess);
         var owner = await scenario.OwnerAsync();
-        var rules = await scenario.Source.Commitments.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var rules = await scenario.Source.Commitments.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id,
+            TestContext.Current.CancellationToken);
         var before = rules.Authority(owner.Header!);
         var member = RbacIds.Member(scenario.Tenant, Uuid.CreateVersion4());
         var command = Uuid.CreateVersion4();
@@ -198,7 +199,8 @@ public sealed class CommitmentDraftOwnerTests
             scenario.Id.ToString(), 1, AuthoredIntentDigest.Compute(new ReviewCommitmentDraft(command, scenario.Tenant, scenario.Program,
                 scenario.Id, 1, "accept", "Reviewed", "Owner", "applicable", "supported", SourceVerifiedReference: "MSA", SourceEvidence: "Signed MSA checked")),
             scenario.Source.Clock.Now);
-        var fact = Assert.IsType<CommitmentReviewed>(await CommitmentSeeds.FreezeAsync(scenario.Source.Content, rules, mutation, operation, 2));
+        var fact = Assert.IsType<CommitmentReviewed>(await CommitmentSeeds.FreezeAsync(scenario.Source.Content, rules,
+            mutation, operation, 2, TestContext.Current.CancellationToken));
         var after = rules.Authority(fact.Header);
         var preparedSequence = owner.NativeSequence;
         var preparedPosition = owner.CommittedStreamPosition;

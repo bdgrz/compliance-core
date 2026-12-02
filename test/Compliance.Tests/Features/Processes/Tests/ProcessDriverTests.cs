@@ -126,7 +126,8 @@ public sealed class ProcessDriverTests
         {
             Assert.Equal(first, resumed);
             Assert.Empty(host.Recorder.Calls);
-            Assert.Empty(await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow(), 10));
+            Assert.Empty(await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow(), 10,
+                TestContext.Current.CancellationToken));
         }
     }
 
@@ -178,7 +179,7 @@ public sealed class ProcessDriverTests
         await host.Store.ReplaceAsync(started with
         {
             Lease = new ProcessLease("other", host.Clock.GetUtcNow() + ProcessDriver.LeaseDuration),
-        }, started.Version);
+        }, started.Version, TestContext.Current.CancellationToken);
 
         // Act
         var held = await host.RunAsync("w1");
@@ -204,9 +205,11 @@ public sealed class ProcessDriverTests
 
         // Act
         var waiting = await host.RunAsync();
-        var early = await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow(), 10);
+        var early = await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow(), 10,
+            TestContext.Current.CancellationToken);
         host.Clock.Advance(ProcessDriver.RetryDelay);
-        var due = await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow(), 10);
+        var due = await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow(), 10,
+            TestContext.Current.CancellationToken);
         var done = await host.RunAsync();
 
         // Assert
@@ -236,7 +239,8 @@ public sealed class ProcessDriverTests
         Assert.Contains("different intent", record.Note, StringComparison.Ordinal);
         Assert.Equal(record, again);
         Assert.Equal(3, host.Recorder.Calls.Count);
-        Assert.Empty(await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow().AddDays(1), 10));
+        Assert.Empty(await host.Store.ScanPendingAsync(ProcessTestHost.Process, host.Clock.GetUtcNow().AddDays(1), 10,
+            TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -285,7 +289,8 @@ public sealed class ProcessDriverTests
             Result<ReceiverOutcome>.Failure(new RequestError(RequestErrorKind.Conflict, "wait", true)));
         await host.RunAsync();
         await using var scope = host.Provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ProcessDriver>().AbortAsync(ProcessTestHost.Key);
+        await scope.ServiceProvider.GetRequiredService<ProcessDriver>().AbortAsync(ProcessTestHost.Key,
+            TestContext.Current.CancellationToken);
         host.Recorder.Script("RejectX", _ => Result<ReceiverOutcome>.Success(
             new ReceiverOutcome.Superseded("already fenced", ProcessTestHost.Source)));
 
@@ -311,7 +316,7 @@ public sealed class ProcessDriverTests
         var driver = scope.ServiceProvider.GetRequiredService<ProcessDriver>();
 
         // Act
-        var aborting = await driver.AbortAsync(ProcessTestHost.Key);
+        var aborting = await driver.AbortAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken);
         var record = await host.RunAsync();
 
         // Assert
@@ -397,7 +402,7 @@ public sealed class ProcessDriverTests
 
         // Act
         var record = await host.RunAsync();
-        var stored = await host.Store.ReadAsync(ProcessTestHost.Key);
+        var stored = await host.Store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["AcquireX:t1", "ApplyA", "ApplyB", "SettleX:t1"], record.Facts.Keys.Order(StringComparer.Ordinal));

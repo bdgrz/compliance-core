@@ -121,7 +121,7 @@ public sealed class TenantCreatorBootstrapTests
         Assert.True(tenant.Register(creator, "Company", "company", creatorIsAdministrator: true).IsSuccess);
         Assert.True(tenant.RejectSlug("company").IsSuccess);
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>()
-            .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System));
+            .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var authorizer = new PlatformOperatorOrTenantAdminAuthorizer(new FixedOperatorAccess(),
             new UnavailableMemberships(), new UnavailableActivity(), new UnavailablePermissions(),
             scope.ServiceProvider.GetRequiredService<IAggregateReader>());
@@ -134,7 +134,7 @@ public sealed class TenantCreatorBootstrapTests
             new RequestContext<IPlatformOperatorOrTenantAdminRequest>(request, Actor(Uuid.CreateVersion4())), CancellationToken.None);
         Assert.True(tenant.RequestSlugChange("company-next").IsSuccess);
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>()
-            .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System));
+            .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var pendingRetry = await authorizer.AuthorizeAsync(
             new RequestContext<IPlatformOperatorOrTenantAdminRequest>(request, Actor(creator)), CancellationToken.None);
 

@@ -12,7 +12,7 @@ public sealed class CriteriaPublicationAuthorityAvailabilityTests
         var authority = new SourceCriteriaPublicationAuthority(new UnavailableAggregateReader(), new UnusedSource());
 
         // Act
-        var result = await authority.ReadPublishedAsync(Uuid.CreateVersion4());
+        var result = await authority.ReadPublishedAsync(Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

@@ -65,7 +65,7 @@ public sealed class BoundaryConsumerAuthorityTests
         var facts = await native.PublishAsync(rules);
         var fault = new FaultingContent(native.Content, unavailable);
         var sources = new BoundaryReader(native.Reader, native.Events, fault);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, sources);
         await native.ProjectAsync(directory, directory.ApplyAsync, CassieBoundaryDirectory.ProjectorName, tenant, facts);
         var handler = new GetBoundaryHandler(directory, sources);
@@ -91,7 +91,7 @@ public sealed class BoundaryConsumerAuthorityTests
         Assert.True(rules.Create(Uuid.CreateVersion4(), Uuid.CreateVersion5(id, "draft-1"),
             new BoundaryContent("Verified source", "readiness", ["security"], []), Uuid.CreateVersion4(), "Author", DateTimeOffset.UtcNow).IsSuccess);
         await native.PublishAsync(rules);
-        var exact = (await native.Boundaries.ReadAsync(tenant, id)).ToView()!;
+        var exact = (await native.Boundaries.ReadAsync(tenant, id, TestContext.Current.CancellationToken)).ToView()!;
         var discovered = exact with { Draft = exact.Draft! with { Content = exact.Draft.Content with { Statement = "Forged discovery body" } } };
         var service = new BoundaryImpactService(new Discovery(discovered), native.Boundaries, [new ProgramBoundaryImpactContributor()]);
 
@@ -119,7 +119,7 @@ public sealed class BoundaryConsumerAuthorityTests
         Assert.Null(rules.AssignResponsibility(new ResponsibilityScope("boundary", id, version, 1), Uuid.CreateVersion4(), author,
             ResponsibilityType.AssignedReviewer, Uuid.CreateVersion4(), "Administrator", now, now, null, []));
         await native.PublishAsync(rules);
-        var exact = (await native.Boundaries.ReadAsync(tenant, id)).ToView()!;
+        var exact = (await native.Boundaries.ReadAsync(tenant, id, TestContext.Current.CancellationToken)).ToView()!;
         var discovered = exact with { Draft = exact.Draft! with { AuthorMemberId = Uuid.CreateVersion4() } };
 
         // Act

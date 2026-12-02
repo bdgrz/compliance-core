@@ -235,7 +235,7 @@ public sealed class RiskTypeIBaselineSourceContributorTests
                 ArtifactContentLimits.MaxContentLength), TimeProvider.System);
             var publisher = new PublishedTypeIBaselinePreviewReader(
                 new TypeIBaselinePreviewReader([fixture.Contributor]), artifacts, content);
-            var preview = await publisher.ReadAsync(Engagement());
+            var preview = await publisher.ReadAsync(Engagement(), TestContext.Current.CancellationToken);
             Assert.True(preview.IsSuccess, preview.Error?.Message);
             var source = Assert.Single(preview.Value.Sources);
             Assert.NotNull(source.Content);
@@ -253,11 +253,11 @@ public sealed class RiskTypeIBaselineSourceContributorTests
                 CancellationToken.None);
             Assert.True(built.IsSuccess, built.Error?.Message);
             await using var stored = await artifacts.OpenVerifiedAsync(new ArtifactContentReference(TenantId,
-                built.Value!.ArchiveSha256!, built.Value.ArchiveBytes!.Value));
+                built.Value!.ArchiveSha256!, built.Value.ArchiveBytes!.Value), TestContext.Current.CancellationToken);
             using var zip = new ZipArchive(stored!, ZipArchiveMode.Read);
             var entry = Assert.Single(zip.Entries);
             await using var payload = entry.Open();
-            using var envelope = await JsonDocument.ParseAsync(payload);
+            using var envelope = await JsonDocument.ParseAsync(payload, TestContext.Current.CancellationToken);
             var proof = Convert.FromBase64String(envelope.RootElement.GetProperty("source_base64").GetString()!);
             var blobs = envelope.RootElement.GetProperty("content_blobs").EnumerateArray().ToArray();
             var recovered = new List<string>();
@@ -267,7 +267,7 @@ public sealed class RiskTypeIBaselineSourceContributorTests
                 var bytes = Convert.FromBase64String(blob.GetProperty("base64").GetString()!);
                 Assert.Equal(reference.Bytes, bytes.LongLength);
                 Assert.Equal(reference.Sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-                Assert.Equal((await content.ReadVerifiedAsync(TenantId.ToString(), reference)).ToArray(), bytes);
+                Assert.Equal((await content.ReadVerifiedAsync(TenantId.ToString(), reference, TestContext.Current.CancellationToken)).ToArray(), bytes);
                 recovered.Add(Encoding.UTF8.GetString(bytes));
             }
 
@@ -305,7 +305,7 @@ public sealed class RiskTypeIBaselineSourceContributorTests
                 artifacts, fixture.Provider.GetRequiredService<IImmutableContentStore>());
 
             // Act
-            var result = await publisher.ReadAsync(Engagement());
+            var result = await publisher.ReadAsync(Engagement(), TestContext.Current.CancellationToken);
 
             // Assert
             Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);

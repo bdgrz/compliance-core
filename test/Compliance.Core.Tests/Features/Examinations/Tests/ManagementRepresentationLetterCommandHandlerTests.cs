@@ -67,7 +67,7 @@ public sealed class ManagementRepresentationLetterCommandHandlerTests
                 letterId, fixture.SignerMemberId, signedArtifactId, Now.AddMinutes(2))),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new LetterAggregate(fixture.TenantId,
-            fixture.ProgramId, letterId));
+            fixture.ProgramId, letterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -91,7 +91,7 @@ public sealed class ManagementRepresentationLetterCommandHandlerTests
                 letterId, fixture.SignerMemberId, signedArtifactId, Now.AddMinutes(2))),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new LetterAggregate(fixture.TenantId,
-            fixture.ProgramId, letterId));
+            fixture.ProgramId, letterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -113,7 +113,7 @@ public sealed class ManagementRepresentationLetterCommandHandlerTests
                 letterId, fixture.SignerMemberId, signedArtifactId, Now.AddMinutes(2))),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new LetterAggregate(fixture.TenantId,
-            fixture.ProgramId, letterId));
+            fixture.ProgramId, letterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

@@ -238,7 +238,8 @@ public sealed class PolicyAcknowledgementIndependenceTests
         await AttestAssignmentHistoryFixture.SeedAsync(fixture.Provider, fixture.Source.TenantId, fixture.Source.MemberUserId);
         await using var scope = fixture.Provider.CreateAsyncScope();
         var guard = scope.ServiceProvider.GetRequiredService<PolicyAcknowledgementRecorderGuard>();
-        var captured = await guard.CaptureAsync(fixture.Source.TenantId, fixture.Source.MemberPersonId);
+        var captured = await guard.CaptureAsync(fixture.Source.TenantId, fixture.Source.MemberPersonId,
+            TestContext.Current.CancellationToken);
         await ProgramManagementServices.SeedAsync(fixture.Provider,
             new PersonRules(fixture.Source.TenantId, fixture.Source.MemberPersonId), person =>
             {
@@ -248,8 +249,10 @@ public sealed class PolicyAcknowledgementIndependenceTests
             });
 
         // Act
-        var original = await guard.EvaluateCapturedAsync(fixture.Source.TenantId, fixture.Source.MemberUserId, captured);
-        var current = await guard.EvaluateAsync(fixture.Source.TenantId, fixture.Source.MemberUserId, fixture.Source.MemberPersonId);
+        var original = await guard.EvaluateCapturedAsync(fixture.Source.TenantId, fixture.Source.MemberUserId, captured,
+            TestContext.Current.CancellationToken);
+        var current = await guard.EvaluateAsync(fixture.Source.TenantId, fixture.Source.MemberUserId,
+            fixture.Source.MemberPersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(original.IsSelf);
@@ -267,10 +270,12 @@ public sealed class PolicyAcknowledgementIndependenceTests
         await using var fixture = await Fixture.CreateAsync();
         await using var scope = fixture.Provider.CreateAsyncScope();
         var guard = scope.ServiceProvider.GetRequiredService<PolicyAcknowledgementRecorderGuard>();
-        var snapshot = await guard.CaptureAsync(fixture.Source.TenantId, fixture.Source.MemberPersonId);
+        var snapshot = await guard.CaptureAsync(fixture.Source.TenantId, fixture.Source.MemberPersonId,
+            TestContext.Current.CancellationToken);
 
         // Act
-        var result = await guard.EvaluateCapturedAsync(Uuid.CreateVersion4(), fixture.Source.MemberUserId, snapshot);
+        var result = await guard.EvaluateCapturedAsync(Uuid.CreateVersion4(), fixture.Source.MemberUserId, snapshot,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSelf);

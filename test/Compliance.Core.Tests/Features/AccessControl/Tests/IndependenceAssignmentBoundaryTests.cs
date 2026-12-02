@@ -104,7 +104,7 @@ public sealed class IndependenceAssignmentBoundaryTests
         var retained = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new ServiceEngagementIndependence(Tenant, engagementId), CancellationToken.None);
         var draft = await scope.ServiceProvider.GetRequiredService<ServiceEngagementViews>()
-            .GetAsync(Tenant, engagementId);
+            .GetAsync(Tenant, engagementId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);

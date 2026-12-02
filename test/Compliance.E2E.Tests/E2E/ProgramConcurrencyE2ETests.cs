@@ -72,7 +72,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
         if (splitHosts)
         {
             worker = BuildWorker(applicationName);
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         try
@@ -85,11 +85,12 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             await WaitForRevisionAsync(client, path, 1);
             await using var blockingClient = await CreateFitzClientAsync(broker.WebSocketEndpoint);
             await using var blocker = await blockingClient.Stream.BeginAsync(
-                new EventStreamAddress(tenantId, "programs", programId).ToString());
+                new EventStreamAddress(tenantId, "programs", programId).ToString(),
+                ct: Xunit.TestContext.Current.CancellationToken);
 
             // Act
-            using var conflict = await client.PutAsJsonAsync(path + $"/revisions/{Uuid.CreateVersion4()}", RevisionRequest("Held-session revision"));
-            var conflictBody = await conflict.Content.ReadAsStringAsync();
+            using var conflict = await client.PutAsJsonAsync(path + $"/revisions/{Uuid.CreateVersion4()}", RevisionRequest("Held-session revision"), Xunit.TestContext.Current.CancellationToken);
+            var conflictBody = await conflict.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             using var problem = JsonDocument.Parse(conflictBody);
             var detail = Assert.IsType<string>(problem.RootElement.GetProperty("detail").GetString());
 
@@ -106,20 +107,21 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             Assert.DoesNotContain(tenantId, detail, StringComparison.Ordinal);
             Assert.DoesNotContain(programId, detail, StringComparison.Ordinal);
 
-            await blocker.RollbackAsync();
-            using var accepted = await client.PutAsJsonAsync(path + $"/revisions/{Uuid.CreateVersion4()}", RevisionRequest("Released-session revision"));
+            await blocker.RollbackAsync(Xunit.TestContext.Current.CancellationToken);
+            using var accepted = await client.PutAsJsonAsync(path + $"/revisions/{Uuid.CreateVersion4()}", RevisionRequest("Released-session revision"), Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
             await WaitForRevisionAsync(client, path, 2);
             var revisedEvents = await ReadRevisionsAsync(factory, tenantId, programId);
             var revised = Assert.Single(revisedEvents);
             Assert.Equal(2, revised.Revision);
-            Assert.Equal("Released-session revision", (await ProgramReader.ReadContentAsync(factory.Services.GetRequiredService<IImmutableContentStore>(), revised)).Name);
+            Assert.Equal("Released-session revision", (await ProgramReader.ReadContentAsync(factory.Services.GetRequiredService<IImmutableContentStore>(), revised,
+                ct: Xunit.TestContext.Current.CancellationToken)).Name);
         }
         finally
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }
@@ -138,7 +140,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
         if (splitHosts)
         {
             worker = BuildWorker(applicationName);
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         try
@@ -150,7 +152,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             var (tenantId, programId, path) = await CreateProgramAsync(client);
             await WaitForRevisionAsync(client, path, 1);
             await using var mcp = await McpScenario.ConnectAsync(client,
-                new Uri(client.BaseAddress!, "/mcp"));
+                new Uri(client.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             await using var blockingClient = await CreateFitzClientAsync(broker.WebSocketEndpoint);
             await using var blocker = await blockingClient.Stream.BeginAsync(
                 new EventStreamAddress(tenantId, "programs", programId).ToString());
@@ -177,7 +179,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             Assert.DoesNotContain(tenantId, conflictBody, StringComparison.Ordinal);
             Assert.DoesNotContain(programId, conflictBody, StringComparison.Ordinal);
 
-            await blocker.RollbackAsync();
+            await blocker.RollbackAsync(Xunit.TestContext.Current.CancellationToken);
             var accepted = await InvokeRevisionAsync(mcp, tenantId, programId,
                 "Released-session MCP revision");
             Assert.False(accepted.IsError);
@@ -185,13 +187,14 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             var revisedEvents = await ReadRevisionsAsync(factory, tenantId, programId);
             var revised = Assert.Single(revisedEvents);
             Assert.Equal(2, revised.Revision);
-            Assert.Equal("Released-session MCP revision", (await ProgramReader.ReadContentAsync(factory.Services.GetRequiredService<IImmutableContentStore>(), revised)).Name);
+            Assert.Equal("Released-session MCP revision", (await ProgramReader.ReadContentAsync(factory.Services.GetRequiredService<IImmutableContentStore>(), revised,
+                ct: Xunit.TestContext.Current.CancellationToken)).Name);
         }
         finally
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }

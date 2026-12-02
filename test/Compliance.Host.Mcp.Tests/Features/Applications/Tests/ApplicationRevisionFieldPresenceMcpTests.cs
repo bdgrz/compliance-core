@@ -59,13 +59,13 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
         var arguments = fixture.McpArguments(preview, 1);
 
         // Act
-        await scenario.When(toolName, arguments).ExpectSuccess();
+        await scenario.When(toolName, arguments, TestContext.Current.CancellationToken).ExpectSuccess();
         var retained = await fixture.EventsAsync();
         arguments[preview ? "expected_application_revision" : "expected_revision"] = preview ? 1 : 2;
         if (!preview)
             arguments["command_id"] = Uuid.CreateVersion4().ToString();
         arguments[field] = null;
-        var cleared = await scenario.When(toolName, arguments);
+        var cleared = await scenario.When(toolName, arguments, TestContext.Current.CancellationToken);
 
         // Assert
         if (preview)
@@ -119,7 +119,7 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
         }
 
         // Act
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
         var tool = Assert.Single(tools, item => item.Name == McpToolName(preview));
 
         // Assert: default:null is a constructor annotation; setters still default to null.
@@ -153,7 +153,7 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
         arguments[field] = null;
 
         // Act
-        var result = await scenario.When(McpToolName(preview), arguments).ExpectSuccess();
+        var result = await scenario.When(McpToolName(preview), arguments, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         var after = await fixture.EventsAsync();
@@ -195,7 +195,7 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
             arguments["system_owner_person_id"] = Uuid.CreateVersion4().ToString();
 
         // Act
-        await scenario.When(McpToolName(preview), arguments).ExpectFailure(kind);
+        await scenario.When(McpToolName(preview), arguments, TestContext.Current.CancellationToken).ExpectFailure(kind);
 
         // Assert
         Assert.Equal(before, await fixture.EventsAsync());
@@ -215,7 +215,8 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
         var before = await fixture.EventsAsync();
 
         // Act
-        await scenario.When(McpToolName(preview), fixture.McpArguments(preview, 1)).ExpectFailure("Forbidden");
+        await scenario.When(McpToolName(preview), fixture.McpArguments(preview, 1), TestContext.Current.CancellationToken)
+            .ExpectFailure("Forbidden");
 
         // Assert
         Assert.Equal(before, await fixture.EventsAsync());
@@ -235,7 +236,8 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
         fixture.Calls.Clear();
 
         // Act
-        await scenario.When(McpToolName(preview), fixture.McpArguments(preview, 1)).ExpectSuccess();
+        await scenario.When(McpToolName(preview), fixture.McpArguments(preview, 1), TestContext.Current.CancellationToken)
+            .ExpectSuccess();
 
         // Assert
         var outer = Assert.Single(fixture.Calls, call => preview

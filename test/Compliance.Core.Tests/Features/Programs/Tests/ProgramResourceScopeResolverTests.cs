@@ -54,7 +54,7 @@ public sealed class ProgramResourceScopeResolverTests
 
         // Act
         var programId = await resolver.ResolveProgramIdAsync(tenantId,
-            new GetBoundary(tenantId, boundaryId));
+            new GetBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(programId);
@@ -78,9 +78,9 @@ public sealed class ProgramResourceScopeResolverTests
                 null, null, null)), null!, null!, new SourceReader(source));
 
         // Act
-        var explicitProgram = await resolver.IsTenantProgramAsync(tenantId, programId);
+        var explicitProgram = await resolver.IsTenantProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
         var resourceProgram = await resolver.ResolveProgramIdAsync(tenantId,
-            new GetBoundary(tenantId, boundaryId));
+            new GetBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(explicitProgram);
@@ -104,7 +104,7 @@ public sealed class ProgramResourceScopeResolverTests
             new BoundaryContent("System boundary", "readiness", ["security"], []), actorId,
             "Admin", DateTimeOffset.UtcNow).IsSuccess);
         await native.PublishAsync(boundaryRules);
-        var boundary = await native.Reader.HydrateAsync(new SystemBoundary(tenantId, boundaryId));
+        var boundary = await native.Reader.HydrateAsync(new SystemBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
         var serviceRules = new ProductClientServiceRules(tenantId, serviceId);
         Assert.True(serviceRules.Create(programId, "Service", "Purpose", "Owner", actorId,
             "Admin", DateTimeOffset.UtcNow).IsSuccess);
@@ -123,11 +123,11 @@ public sealed class ProgramResourceScopeResolverTests
 
         // Act
         var boundaryProgram = await resolver.ResolveProgramIdAsync(tenantId,
-            new GetBoundary(tenantId, boundaryId));
+            new GetBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
         var serviceProgram = await resolver.ResolveProgramIdAsync(tenantId,
-            new GetClientService(tenantId, serviceId));
+            new GetClientService(tenantId, serviceId), TestContext.Current.CancellationToken);
         var snapshotProgram = await resolver.ResolveProgramIdAsync(tenantId,
-            new GetSnapshot(tenantId, snapshotId));
+            new GetSnapshot(tenantId, snapshotId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(programId, boundaryProgram);
@@ -150,15 +150,15 @@ public sealed class ProgramResourceScopeResolverTests
             new BoundaryContent("System boundary", "readiness", ["security"], []),
             Uuid.CreateVersion4(), "Admin", DateTimeOffset.UtcNow).IsSuccess);
         await native.PublishAsync(foreignBoundaryRules);
-        var foreignBoundary = await native.Reader.HydrateAsync(new SystemBoundary(foreignTenantId, boundaryId));
+        var foreignBoundary = await native.Reader.HydrateAsync(new SystemBoundary(foreignTenantId, boundaryId), TestContext.Current.CancellationToken);
         var resolver = new ProgramResourceScopeResolver(new MissingProgramDirectory(),
             new BoundaryDirectory(null), null!, null!,
             new SourceReader(foreignProgram, foreignBoundary));
 
         // Act
-        var programExists = await resolver.IsTenantProgramAsync(tenantId, programId);
+        var programExists = await resolver.IsTenantProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
         var boundaryProgram = await resolver.ResolveProgramIdAsync(tenantId,
-            new GetBoundary(tenantId, boundaryId));
+            new GetBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(programExists);
@@ -179,9 +179,9 @@ public sealed class ProgramResourceScopeResolverTests
             null!, null!, null!, new SourceReader(application));
 
         // Act
-        var owned = await resolver.IsTenantApplicationAsync(tenantId, applicationId);
-        var foreign = await resolver.IsTenantApplicationAsync(foreignTenantId, applicationId);
-        var missing = await resolver.IsTenantApplicationAsync(tenantId, Uuid.CreateVersion4());
+        var owned = await resolver.IsTenantApplicationAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var foreign = await resolver.IsTenantApplicationAsync(foreignTenantId, applicationId, TestContext.Current.CancellationToken);
+        var missing = await resolver.IsTenantApplicationAsync(tenantId, Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(owned);

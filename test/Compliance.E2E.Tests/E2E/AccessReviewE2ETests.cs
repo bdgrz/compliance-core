@@ -146,22 +146,22 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             $"{root}/access-populations/{laterId}/acceptance",
             new { expected_revision = 2, attestation = "Observed after remediation." });
         Assert.True(laterAccepted.StatusCode == HttpStatusCode.OK,
-            await laterAccepted.Content.ReadAsStringAsync());
+            await laterAccepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var verified = await owner.PostAsJsonAsync(
             $"{root}/access-review-campaigns/{campaignId}/items/{adminItem}/remediation-verifications",
             new { expected_revision = revision++, population_id = laterId });
         Assert.True(verified.StatusCode == HttpStatusCode.OK,
-            await verified.Content.ReadAsStringAsync());
+            await verified.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var completed = await owner.PostAsJsonAsync(
             $"{root}/access-review-campaigns/{campaignId}/completion",
             new { expected_revision = revision, attestation = "Every decision is recorded and verified." });
         Assert.True(completed.StatusCode == HttpStatusCode.OK,
-            await completed.Content.ReadAsStringAsync());
+            await completed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var campaigns = await WaitForAsync(owner, $"{root}/access-review-campaigns",
             static body => body.GetProperty("items").EnumerateArray()
                 .Any(item => item.GetProperty("status").GetString() == "completed"));
-        using var outsiderCampaign = await outsider.GetAsync($"{root}/access-review-campaigns/{campaignId}");
-        using var outsiderPopulation = await outsider.GetAsync($"{root}/access-populations/{populationId}");
+        using var outsiderCampaign = await outsider.GetAsync($"{root}/access-review-campaigns/{campaignId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderPopulation = await outsider.GetAsync($"{root}/access-populations/{populationId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(preview.GetProperty("can_accept").GetBoolean());
@@ -179,12 +179,12 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
         Assert.Equal(campaignId, campaigns.GetProperty("items")[0].GetProperty("campaign_id").GetString());
         Assert.Equal(HttpStatusCode.NotFound, outsiderCampaign.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, outsiderPopulation.StatusCode);
-        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"));
+        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.access_population.get", new Dictionary<string, object?>
         {
             ["tenant_id"] = tenantId,
             ["population_id"] = populationId,
-        }).ExpectSuccess();
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
     }
 
     static async Task RecordFactsAsync(HttpClient owner, string root, string populationId,

@@ -21,7 +21,7 @@ public sealed class FindingCorrectiveActionOutcomeBaselineTests
         await using var provider = fixture.Provider;
         var (finding, source) = await FindingCorrectiveActionOutcomeWorkflowTests.TerminalAsync(fixture, "cancelled");
         var report = FindingCorrectiveActionOutcomeWorkflowTests.Report(fixture, finding, source, "cancelled");
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(report).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(report, TestContext.Current.CancellationToken).ExpectSuccess();
         await using var scope = provider.CreateAsyncScope();
         var contributor = new FindingTypeIBaselineSourceContributor(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(),
             scope.ServiceProvider.GetRequiredService<IAggregateReader>(),
@@ -35,7 +35,7 @@ public sealed class FindingCorrectiveActionOutcomeBaselineTests
         Assert.True(result.IsSuccess, result.Error?.Message);
         var selected = Assert.Single(result.Value.Sources);
         Assert.True(capture.TryGet(selected.ContentSha256, out var material));
-        using var envelope = JsonDocument.Parse(await File.ReadAllBytesAsync(material!.Path));
+        using var envelope = JsonDocument.Parse(await File.ReadAllBytesAsync(material!.Path, cancellationToken: TestContext.Current.CancellationToken));
         var bytes = Convert.FromBase64String(envelope.RootElement.GetProperty("source_base64").GetString()!);
         var payload = bytes.AsSpan(Array.IndexOf(bytes, (byte)0) + 1);
         var snapshot = JsonSerializer.Deserialize(payload, ComplianceCoreJsonContext.Default.FindingTypeIBaselineSourceContent)!;

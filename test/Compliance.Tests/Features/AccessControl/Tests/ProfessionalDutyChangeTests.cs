@@ -282,7 +282,7 @@ public sealed class ProfessionalDutyChangeTests
         Assert.IsType<ReceiverOutcome.Applied>((await host.SendAsync(await Step(host, record, "acquire",
             nameof(AuthorizeFirmStaffProfessionalDutyUse)))).Value);
         var store = host.Scope.ServiceProvider.GetRequiredService<IProcessRecordStore>();
-        record = await store.ReplaceAsync(record with { StageIndex = stageIndex }, record.Version);
+        record = await store.ReplaceAsync(record with { StageIndex = stageIndex }, record.Version, TestContext.Current.CancellationToken);
         Assert.IsType<ReceiverOutcome.Applied>((await host.SendAsync(await Step(host, record, "abort",
             nameof(RejectProfessionalDutyChange)))).Value);
 
@@ -307,7 +307,7 @@ public sealed class ProfessionalDutyChangeTests
         var stale = Active(designation, user);
         Assert.True((await host.AdmitAsync(RecordOf(stale, 0))).IsSuccess);
         Assert.True((await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false,
-            "Synthetic deactivation", 1), Actor)).IsSuccess);
+            "Synthetic deactivation", 1), Actor, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act: step 1, the staff member was deactivated before the use grant.
         var firstRun = await ProfessionalDutyFacts.RunProcessAsync(host.Provider, user, Duty, null,
@@ -342,7 +342,7 @@ public sealed class ProfessionalDutyChangeTests
 
         // Act: step 3, a new valid record acquires the active staff use, then races a deactivation.
         Assert.True((await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, true,
-            "Synthetic reactivation", 2), Actor)).IsSuccess);
+            "Synthetic reactivation", 2), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         var valid = Active(designation, user);
         Assert.True((await host.AdmitAsync(RecordOf(valid, 0))).IsSuccess);
         var second = await ProfessionalDutyFacts.StartProcessAsync(host.Provider, user, Duty, null,
@@ -350,11 +350,11 @@ public sealed class ProfessionalDutyChangeTests
         var acquired = await host.SendAsync(await Step(host, second, "acquire",
             nameof(AuthorizeFirmStaffProfessionalDutyUse)));
         var racing = await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false,
-            "Synthetic racing deactivation", 3), Actor);
+            "Synthetic racing deactivation", 3), Actor, TestContext.Current.CancellationToken);
         var secondRun = await ProfessionalDutyFacts.RunProcessAsync(host.Provider, user, Duty, null,
             valid.Evidence.AssertionId);
         var afterSettle = await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false,
-            "Synthetic deactivation after settlement", 3), Actor);
+            "Synthetic deactivation after settlement", 3), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<ReceiverOutcome.Applied>(acquired.Value);
@@ -418,7 +418,7 @@ public sealed class ProfessionalDutyChangeTests
         Assert.Equal(before, (await host.EventsAsync<DomainEvent>(stream)).Count);
         var accepted = (await host.EventsAsync<ProfessionalDutyChangeAccepted>(stream))
             .Single(item => item.Operation.LogicalId == active.Evidence.AssertionId);
-        Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, Realm, accepted.FirstResponse!)).HttpStatus);
+        Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, Realm, accepted.FirstResponse!, TestContext.Current.CancellationToken)).HttpStatus);
     }
 
     [Fact]
@@ -566,7 +566,7 @@ public sealed class ProfessionalDutyChangeTests
         Assert.Equal(RequestErrorKind.Conflict, canceled.Error?.Kind);
         var settled = Assert.Single(await host.EventsAsync<FirmStaffProfessionalDutyUseSettled>(
             new FirmStaffRecord(staff).Stream));
-        var intent = await host.Content.ReadJsonAsync<SourceUseAuthorizationIntent>(Realm, settled.Intent);
+        var intent = await host.Content.ReadJsonAsync<SourceUseAuthorizationIntent>(Realm, settled.Intent, TestContext.Current.CancellationToken);
         Assert.Equal(SourceUseSettlementDisposition.IrreversibleDecision, intent.Disposition);
         Assert.Equal(grant, intent.Grant);
         Assert.Equal(SourceUsePurpose.ProfessionalDutyRecording, intent.Requirement.Purpose);
@@ -626,7 +626,7 @@ public sealed class ProfessionalDutyChangeTests
         Assert.IsType<ReceiverOutcome.Superseded>(claim.Value);
         Assert.IsType<ReceiverOutcome.Rejected>(lateApply.Value);
         var owner = await host.HydrateAsync(Owner(userB));
-        var history = await ProfessionalDutyHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner);
+        var history = await ProfessionalDutyHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken);
         Assert.IsType<ProfessionalDutyChangeRejected>(history.TerminalFor(assertionId));
         Assert.Empty(await host.EventsAsync<FirmProfessionalDutyDesignationRecorded>(owner.Stream));
         Assert.Single(await host.EventsAsync<ProfessionalAssertionIdentityClaimed>(claimStream));
@@ -680,7 +680,7 @@ public sealed class ProfessionalDutyChangeTests
         var run = await ProfessionalDutyFacts.RunProcessAsync(host.Provider, user, Duty, null,
             brief.Evidence.AssertionId);
         var owner = await host.HydrateAsync(Owner(user));
-        var view = await host.Content.ReadJsonAsync<FirmProfessionalDutyDesignationView>(Realm, owner.LatestContent!);
+        var view = await host.Content.ReadJsonAsync<FirmProfessionalDutyDesignationView>(Realm, owner.LatestContent!, TestContext.Current.CancellationToken);
         var current = await host.Scope.ServiceProvider.GetRequiredService<ProfessionalDutyAuthorityReader>()
             .ReadCurrentAsync(user, Duty, null, CancellationToken.None);
 
@@ -878,7 +878,7 @@ public sealed class ProfessionalDutyChangeTests
             await Bus.DispatchAsync(command, new RequestDispatchContext(RequestActor.System), CancellationToken.None);
 
         public async Task<TAggregate> HydrateAsync<TAggregate>(TAggregate aggregate) where TAggregate : Aggregate =>
-            await Scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(aggregate);
+            await Scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(aggregate, TestContext.Current.CancellationToken);
 
         public async Task<ProcessRecord?> ProcessRecordAsync(Uuid assertionId)
         {

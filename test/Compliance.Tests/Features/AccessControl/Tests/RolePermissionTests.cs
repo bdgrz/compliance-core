@@ -40,14 +40,14 @@ public sealed class RolePermissionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var identity = RequestMetadata.Create();
         var assignment = new AssignRolePermission(TenantId, RoleId, Permission, 0);
-        Assert.True((await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity))).IsSuccess);
+        Assert.True((await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity), TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new RemoveRolePermission(TenantId, RoleId, Permission, 1),
-            RequestActor.System)).IsSuccess);
+            RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var retry = await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity));
+        var retry = await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity), TestContext.Current.CancellationToken);
         var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new RolePermission(TenantId, RoleId, Permission));
+            .HydrateAsync(new RolePermission(TenantId, RoleId, Permission), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess);
@@ -230,10 +230,10 @@ public sealed class RolePermissionTests
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var request = new AssignRolePermission(TenantId, RoleId, Permission, 0);
-        Assert.True((await bus.SendAsync(request, RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(request, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.SendAsync(request, RequestActor.CreateSystem("another-system"));
+        var result = await bus.SendAsync(request, RequestActor.CreateSystem("another-system"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
@@ -247,11 +247,11 @@ public sealed class RolePermissionTests
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var request = new AssignRolePermission(TenantId, RoleId, Permission, 0);
-        Assert.True((await bus.SendAsync(request, RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(request, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
         // Assert
-        await RequestScenario.For(provider).GivenActor(RbacManagementServices.Actor()).When(request)
+        await RequestScenario.For(provider).GivenActor(RbacManagementServices.Actor()).When(request, TestContext.Current.CancellationToken)
             .ExpectDenied(RequestErrorKind.Forbidden).ExpectNotHandled();
     }
 
@@ -265,7 +265,7 @@ public sealed class RolePermissionTests
 
         // Act
         var result = await bus.SendAsync(new AssignRolePermission(TenantId, Uuid.Empty, Permission, 0),
-            RequestActor.System);
+            RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error!.Kind);
@@ -282,15 +282,15 @@ public sealed class RolePermissionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var roleId = BuiltInRbac.TenantAdministrationRoleId(TenantId);
         var assignment = new AssignRolePermission(TenantId, roleId, permission, 0);
-        Assert.True((await bus.SendAsync(assignment, RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(assignment, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.SendAsync(new RemoveRolePermission(TenantId, roleId, permission, 1), RequestActor.System);
+        var result = await bus.SendAsync(new RemoveRolePermission(TenantId, roleId, permission, 1), RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new RolePermission(TenantId, roleId, permission));
+            .HydrateAsync(new RolePermission(TenantId, roleId, permission), TestContext.Current.CancellationToken);
         Assert.Equal(assignment.OperationId, owner.AssignmentId);
         Assert.Equal(1UL, owner.Version);
     }
@@ -307,7 +307,7 @@ public sealed class RolePermissionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
 
         // Act
-        var result = await bus.SendAsync(new AssignRolePermission(TenantId, RoleId, permission!, 0), RequestActor.System);
+        var result = await bus.SendAsync(new AssignRolePermission(TenantId, RoleId, permission!, 0), RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error!.Kind);

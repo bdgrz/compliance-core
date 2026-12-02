@@ -101,7 +101,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
         await using var fixture = new AmendAuditPackageHandlerTests.Fixture();
         var member = new Member(fixture.TenantId, fixture.UserId);
         Assert.True(member.Register().IsSuccess);
-        await fixture.Writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var memberId = RbacIds.Member(fixture.TenantId, fixture.UserId);
         var content = Content(fixture.ExaminationId, memberId);
         var signOffId = Uuid.CreateVersion4();
@@ -116,7 +116,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
             AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ExaminationSignOff(fixture.TenantId,
-            fixture.ProgramId, signOffId));
+            fixture.ProgramId, signOffId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
@@ -131,7 +131,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
         await using var fixture = new AmendAuditPackageHandlerTests.Fixture();
         var member = new Member(fixture.TenantId, fixture.UserId);
         Assert.True(member.Register().IsSuccess);
-        await fixture.Writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var memberId = RbacIds.Member(fixture.TenantId, fixture.UserId);
         var content = Content(fixture.ExaminationId, memberId);
         var signOffId = Uuid.CreateVersion4();
@@ -146,7 +146,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
             AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ExaminationSignOff(fixture.TenantId,
-            fixture.ProgramId, signOffId));
+            fixture.ProgramId, signOffId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -160,14 +160,15 @@ public sealed class RecordManagementExaminationReviewHandlerTests
         await using var fixture = new AmendAuditPackageHandlerTests.Fixture();
         var member = new Member(fixture.TenantId, fixture.UserId);
         Assert.True(member.Register().IsSuccess);
-        await fixture.Writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var memberId = RbacIds.Member(fixture.TenantId, fixture.UserId);
         var baseline = await fixture.SeedBaselineAsync();
         var criteria = new TypeIBaselineSourceReference("criteria", Uuid.CreateVersion4(),
             Uuid.CreateVersion4(), 2, new string('c', 64));
         var control = new TypeIBaselineSourceReference("control", Uuid.CreateVersion4(),
             Uuid.CreateVersion4(), 3, new string('d', 64));
-        var engagement = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var engagement = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
         var amendmentPreview = TypeIBaselinePreviewTestFactory.Create(fixture.TenantId, fixture.ProgramId,
             fixture.ExaminationId, baseline.Sources.Append(criteria).Append(control).ToArray());
         Assert.Null(engagement.Rules.AmendBaseline(engagement.Owner.Revision, Uuid.CreateVersion4(),
@@ -194,7 +195,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
         Assert.Null(package.RecordDelivery(package.Revision, 1, "auditor@example.test",
             "management-review-delivery", memberId, "Management executive",
             new DateTimeOffset(2026, 10, 18, 17, 6, 0, TimeSpan.Zero)));
-        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.ContentStore, package.Current!);
+        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.ContentStore, package.Current!, TestContext.Current.CancellationToken);
         var packageVersion = package.Current!.Versions.Single();
         var baselineReferences = baseline.Sources.Select(item => new ExaminationContentReference(
             item.Kind, item.RecordId, item.VersionId, item.Revision, item.ContentSha256)).ToArray();
@@ -214,7 +215,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
         Assert.Null(assertion.Approve(assertion.Revision, 1, "approve",
             "Reviewed the exact source chain.", memberId, "ceo", "Management executive",
             new DateTimeOffset(2026, 10, 18, 17, 8, 0, TimeSpan.Zero)));
-        await fixture.Writer.SaveAsync(assertion, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(assertion, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var assertionVersion = assertion.Current!.CurrentVersion!;
 
         var letterId = Uuid.CreateVersion4();
@@ -236,7 +237,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
             new DateTimeOffset(2026, 10, 18, 17, 9, 0, TimeSpan.Zero)));
         Assert.Null(letter.Sign(letter.Revision, memberId, signedLetterArtifact.Id,
             signedLetterArtifact.Sha256, new DateTimeOffset(2026, 10, 18, 17, 10, 0, TimeSpan.Zero)));
-        await fixture.Writer.SaveAsync(letter, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(letter, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         var outcomeId = Uuid.CreateVersion4();
         var outcome = new AuditOutcome(fixture.TenantId, fixture.ProgramId, outcomeId);
@@ -247,7 +248,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
             "report-2026-09", null, null, new DateOnly(2026, 10, 18));
         Assert.Null(outcome.Record(outcomeContent, memberId, "Audit manager",
             new DateTimeOffset(2026, 10, 18, 17, 11, 0, TimeSpan.Zero)));
-        await fixture.Writer.SaveAsync(outcome, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(outcome, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         var content = new ExaminationSignOffContent(fixture.ExaminationId, "type_i",
             baseline.TypeIBaselineId, baseline.ContentSha256, packageId, 1,
@@ -268,7 +269,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
             AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ExaminationSignOff(fixture.TenantId,
-            fixture.ProgramId, request.SignOffId));
+            fixture.ProgramId, request.SignOffId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -292,7 +293,7 @@ public sealed class RecordManagementExaminationReviewHandlerTests
             AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId, tamperedRequest),
             CancellationToken.None);
         var tamperedState = await fixture.Reader.HydrateAsync(new ExaminationSignOff(
-            fixture.TenantId, fixture.ProgramId, tamperedRequest.SignOffId));
+            fixture.TenantId, fixture.ProgramId, tamperedRequest.SignOffId), TestContext.Current.CancellationToken);
 
         Assert.True(retry.IsSuccess, retry.Error?.Message);
         Assert.Equal(RequestErrorKind.Conflict, tampered.Error?.Kind);

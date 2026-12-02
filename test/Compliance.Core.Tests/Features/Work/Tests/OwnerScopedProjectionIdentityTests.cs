@@ -177,16 +177,16 @@ public sealed class OwnerScopedProjectionIdentityTests
         _ = await source.ProposeMappingAsync(tenant, program, secondControl, edition, secondCriterion, shared);
         var directory = new FitzControlMappingWorkItemDirectory(source.Kv);
         var locator = new ControlMappingReader(source.Reader, source.Events, source.Content);
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await locator.LocateAsync(tenant, program, shared));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await locator.LocateAsync(tenant, program, shared, TestContext.Current.CancellationToken));
 
         // Act
         await NativeSources.ProjectAsync(directory, directory.ApplyAsync, FitzControlMappingWorkItemDirectory.ProjectorName,
             tenant, ControlCriterionMapping.Area, await source.FactsAsync(tenant, ControlCriterionMapping.Area));
-        var pending = await directory.LoadProgramAsync(tenant, program);
+        var pending = await directory.LoadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
         var review = await source.ReviewMappingAsync(first, shared);
         await NativeSources.ProjectAsync(directory, directory.ApplyAsync, FitzControlMappingWorkItemDirectory.ProjectorName,
             tenant, ControlCriterionMapping.Area, [review]);
-        var remaining = await directory.LoadProgramAsync(tenant, program);
+        var remaining = await directory.LoadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(pending.IsSuccess, pending.Error?.Message);
@@ -216,16 +216,16 @@ public sealed class OwnerScopedProjectionIdentityTests
         await source.ProposeApplicabilityAsync(tenant, program, secondEdition, secondCriterion, shared);
         var directory = new FitzCriterionApplicabilityWorkItemDirectory(source.Kv);
         var locator = new ApplicabilityReader(source.Reader, source.Events, source.Content);
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await locator.LocateAsync(tenant, program, shared));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await locator.LocateAsync(tenant, program, shared, TestContext.Current.CancellationToken));
 
         // Act
         await NativeSources.ProjectAsync(directory, directory.ApplyAsync, FitzCriterionApplicabilityWorkItemDirectory.ProjectorName,
             tenant, CriterionApplicability.Area, await source.FactsAsync(tenant, CriterionApplicability.Area));
-        var pending = await directory.LoadProgramAsync(tenant, program);
+        var pending = await directory.LoadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
         var review = await source.ReviewApplicabilityAsync(first, shared);
         await NativeSources.ProjectAsync(directory, directory.ApplyAsync, FitzCriterionApplicabilityWorkItemDirectory.ProjectorName,
             tenant, CriterionApplicability.Area, [review]);
-        var remaining = await directory.LoadProgramAsync(tenant, program);
+        var remaining = await directory.LoadProgramAsync(tenant, program, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(pending.IsSuccess, pending.Error?.Message);
@@ -251,23 +251,23 @@ public sealed class OwnerScopedProjectionIdentityTests
         var legacy = new LegacyProjection(source.Kv, route, oldName);
         var identity = new CheckpointIdentity(oldName, EventStreamPattern.ForPattern(tenant.ToString(), area));
         var oldCheckpoint = new ProjectionCheckpoint(new EventCursor("old-unscoped-rows"));
-        await using (var batch = await legacy.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
-            await batch.CommitAsync(oldCheckpoint);
+        await using (var batch = await legacy.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await batch.CommitAsync(oldCheckpoint, TestContext.Current.CancellationToken);
 
         // Act
         var actual = family switch
         {
             "commitment" => await new FitzCommitmentDraftDirectory(source.Kv,
-                new CommitmentReader(source.Reader, source.Events, source.Content)).LoadCheckpointAsync(tenant),
+                new CommitmentReader(source.Reader, source.Events, source.Content)).LoadCheckpointAsync(tenant, TestContext.Current.CancellationToken),
             "plan" => await new FitzControlOperatingPlanWorkItemDirectory(source.Kv,
-                new ControlReader(source.Reader, source.Events, source.Content), source.Content).LoadCheckpointAsync(tenant),
-            "mapping" => await new FitzControlMappingWorkItemDirectory(source.Kv).LoadCheckpointAsync(tenant),
-            _ => await new FitzCriterionApplicabilityWorkItemDirectory(source.Kv).LoadCheckpointAsync(tenant),
+                new ControlReader(source.Reader, source.Events, source.Content), source.Content).LoadCheckpointAsync(tenant, TestContext.Current.CancellationToken),
+            "mapping" => await new FitzControlMappingWorkItemDirectory(source.Kv).LoadCheckpointAsync(tenant, TestContext.Current.CancellationToken),
+            _ => await new FitzCriterionApplicabilityWorkItemDirectory(source.Kv).LoadCheckpointAsync(tenant, TestContext.Current.CancellationToken),
         };
 
         // Assert
         Assert.Equal(ProjectionCheckpoint.Start, actual);
-        Assert.Equal(oldCheckpoint, await legacy.LoadCheckpointAsync(identity));
+        Assert.Equal(oldCheckpoint, await legacy.LoadCheckpointAsync(identity, TestContext.Current.CancellationToken));
     }
 
     sealed class LegacyProjection(IKvClient client, string route, string name) : FitzKvProjectionStore(client, route, name) { }

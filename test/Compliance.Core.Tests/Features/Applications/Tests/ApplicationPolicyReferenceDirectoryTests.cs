@@ -51,16 +51,16 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
 
         // Act
         var draftApplication = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         var draftInstance = await directory.ListAsync(tenantId, "system_instance", instanceId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, identity, Approved(tenantId, programId, policyId, 1, 1,
             content, new DateOnly(2026, 1, 1)));
         var application = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         var instance = await directory.ListAsync(tenantId, "system_instance", instanceId,
-            20, null);
-        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId);
+            20, null, TestContext.Current.CancellationToken);
+        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(draftApplication.Items, reference => reference.Status == "draft");
@@ -92,13 +92,13 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
             policyId, 2, successor, Policy.Hash(successor), 1, Actor(), Uuid.CreateVersion4(),
             DateTimeOffset.UtcNow));
         var pending = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items, reference => reference.Version == 1);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items, reference => reference.Version == 1);
 
         // Act
         await ApplyAsync(directory, identity, Approved(tenantId, programId, policyId, 2, 2,
             successor, new DateOnly(2027, 1, 1), predecessorVersion: 1));
         var versions = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(pending.HasPendingSuccessor);
@@ -132,19 +132,19 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
         await ApplyAsync(directory, identity, RetirementProposed(tenantId, programId, policyId,
             2, new DateOnly(2027, 1, 1)));
         var proposed = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
         await ApplyAsync(directory, identity, new PolicyReviewedContent(tenantId, programId, policyId,
             2, Uuid.CreateVersion4(), "request_changes", "Keep it active.", Actor(),
             Uuid.CreateVersion4(), DateTimeOffset.UtcNow, null));
         var withdrawn = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
         await ApplyAsync(directory, identity, RetirementProposed(tenantId, programId, policyId,
             3, new DateOnly(2027, 1, 1)));
         await ApplyAsync(directory, identity, new PolicyRetiredContent(tenantId, programId, policyId,
             3, 1, Uuid.CreateVersion4(), Uuid.CreateVersion4(), new DateOnly(2027, 1, 1),
             "No longer required.", Actor(), Uuid.CreateVersion4(), DateTimeOffset.UtcNow, null));
         var retired = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
 
         // Assert
         Assert.Equal(new DateOnly(2027, 1, 1), proposed.PendingRetirementEffectiveUntil);
@@ -170,8 +170,8 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
         // Act
         await ApplyAsync(directory, Identity(tenantId), Created(tenantId, programId, policyId,
             content));
-        var direct = await directory.ListAsync(tenantId, "application", applicationId, 20, null);
-        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId);
+        var direct = await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
+        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(direct.Items);
@@ -193,14 +193,14 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
         var directory = PolicyProjectionFacts.ReferenceDirectory(new InMemoryKvClient());
         var identity = Identity(tenantId);
         await ApplyAsync(directory, identity, Created(tenantId, programId, policyId, initial));
-        Assert.True(await directory.HasUnresolvedReferencesAsync(tenantId));
+        Assert.True(await directory.HasUnresolvedReferencesAsync(tenantId, TestContext.Current.CancellationToken));
 
         // Act
         await ApplyAsync(directory, identity, new PolicyDraftRevisedContent(tenantId, programId,
             policyId, 2, corrected, Policy.Hash(corrected), null, Actor(),
             Uuid.CreateVersion4(), DateTimeOffset.UtcNow));
-        var direct = await directory.ListAsync(tenantId, "application", applicationId, 20, null);
-        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId);
+        var direct = await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
+        var unresolved = await directory.HasUnresolvedReferencesAsync(tenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(direct.Items);
@@ -223,22 +223,22 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
 
         // Act
         await using (var failedBatch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await PolicyProjectionFacts.ApplyAsync(directory, created);
+            await PolicyProjectionFacts.ApplyAsync(directory, created, TestContext.Current.CancellationToken);
             var invalidApproval = Approved(tenantId, programId, policyId, 1, 1,
                 Content(new PolicyApplicabilityReference("application", "Other", applicationId)),
                 new DateOnly(2026, 1, 1));
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await PolicyProjectionFacts.ApplyAsync(directory, invalidApproval));
+                await PolicyProjectionFacts.ApplyAsync(directory, invalidApproval, TestContext.Current.CancellationToken));
         }
         var rolledBack = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
-        var unresolvedAfterRollback = await directory.HasUnresolvedReferencesAsync(tenantId);
+            20, null, TestContext.Current.CancellationToken);
+        var unresolvedAfterRollback = await directory.HasUnresolvedReferencesAsync(tenantId, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, identity, created);
         var replayed = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
-        var unresolvedAfterReplay = await directory.HasUnresolvedReferencesAsync(tenantId);
+            20, null, TestContext.Current.CancellationToken);
+        var unresolvedAfterReplay = await directory.HasUnresolvedReferencesAsync(tenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(rolledBack.Items);
@@ -263,7 +263,7 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
         var created = await PolicyProjectionFacts.FreezeAsync(directory, Created(tenantId, programId, policyId, content));
         created.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), policyId, 1,
             DateTimeOffset.UtcNow));
-        await events.AppendAsync(stream, 0, [created]);
+        await events.AppendAsync(stream, 0, [created], TestContext.Current.CancellationToken);
 
         // Act
         var lagging = await consistency.CaptureAsync(tenantId, CancellationToken.None);
@@ -273,9 +273,9 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
         {
             Assert.True(await source.MoveNextAsync());
             await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                ProjectionCheckpoint.Start));
-            await PolicyProjectionFacts.ApplyAsync(directory, created);
-            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor));
+                ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await PolicyProjectionFacts.ApplyAsync(directory, created, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var caughtUp = await consistency.CaptureAsync(tenantId, CancellationToken.None);
         var reviewed = await PolicyProjectionFacts.FreezeAsync(directory, new PolicyReviewedContent(tenantId, programId, policyId, 1,
@@ -283,7 +283,7 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
             DateTimeOffset.UtcNow, null));
         reviewed.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), policyId, 2,
             DateTimeOffset.UtcNow));
-        await events.AppendAsync(stream, 1, [reviewed]);
+        await events.AppendAsync(stream, 1, [reviewed], TestContext.Current.CancellationToken);
         var changed = await consistency.ConfirmUnchangedAndCaughtUpAsync(tenantId,
             caughtUp.Value, CancellationToken.None);
 
@@ -310,11 +310,11 @@ public sealed class ApplicationPolicyReferenceDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         var foreign = Created(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4(),
             Content());
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await PolicyProjectionFacts.ApplyAsync(directory, foreign));
+            await PolicyProjectionFacts.ApplyAsync(directory, foreign, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("tenant projection batch", exception.Message, StringComparison.Ordinal);

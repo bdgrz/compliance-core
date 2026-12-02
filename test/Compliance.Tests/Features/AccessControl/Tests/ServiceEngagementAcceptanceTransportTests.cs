@@ -90,10 +90,10 @@ public sealed class ServiceEngagementAcceptanceTransportTests
 
         // Act
         using var first = await world.Partner.PutAsync(path, Json("{\"expected_revision\":1}"));
-        var firstText = await first.Content.ReadAsStringAsync();
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var process = await AcceptanceFacts.RunAsync(factory.Services, world.Tenant, world.Engagement, command);
         using var retried = await world.Partner.PutAsync(path, Json("{\"expected_revision\":1}"));
-        var retryText = await retried.Content.ReadAsStringAsync();
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var changed = await world.Partner.PutAsync(path, Json("{\"expected_revision\":2}"));
         using var oldRoute = await world.Partner.PostAsync(
             $"/api/v1/tenants/{world.Tenant}/service-engagements/{world.Engagement}/acceptance", Json("{\"expected_revision\":1}"));
@@ -114,7 +114,7 @@ public sealed class ServiceEngagementAcceptanceTransportTests
         Assert.Equal(document.RootElement.GetProperty("status_url").GetString(), first.Headers.Location?.OriginalString);
         Assert.True(document.RootElement.TryGetProperty("accepted_at", out _));
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        using var view = JsonDocument.Parse(await accepted.Content.ReadAsStringAsync());
+        using var view = JsonDocument.Parse(await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("active", view.RootElement.GetProperty("status").GetString());
         Assert.Equal(world.PartnerUser.ToString(), view.RootElement.GetProperty("partner_user_id").GetString());
     }
@@ -142,7 +142,7 @@ public sealed class ServiceEngagementAcceptanceTransportTests
 
         // Act
         using var first = await world.Partner.PutAsync(path, Json(body));
-        var firstText = await first.Content.ReadAsStringAsync();
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var process = await AcceptanceFacts.RunAsync(factory.Services, world.Tenant, world.Engagement, command);
         using var retried = await world.Partner.PutAsync(path, Json(body));
         using var changed = await world.Partner.PutAsync(path, Json(body.Replace("\"expected_revision\":2",
@@ -158,13 +158,13 @@ public sealed class ServiceEngagementAcceptanceTransportTests
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         Assert.Equal(ProcessState.Completed, process.State);
         Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
-        Assert.Equal(firstText, await retried.Content.ReadAsStringAsync());
+        Assert.Equal(firstText, await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         using var document = JsonDocument.Parse(firstText);
         Assert.Equal(command.ToString(), document.RootElement.GetProperty("operation_id").GetString());
         Assert.Equal(document.RootElement.GetProperty("status_url").GetString(), first.Headers.Location?.OriginalString);
-        using var view = JsonDocument.Parse(await current.Content.ReadAsStringAsync());
+        using var view = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, view.RootElement.GetProperty("assignments").GetArrayLength());
     }
 
@@ -181,11 +181,11 @@ public sealed class ServiceEngagementAcceptanceTransportTests
         var engagement = Uuid.CreateVersion4();
 
         // Act
-        using var accept = await client.PutAsync($"{path}/{engagement}/acceptance/{identity}", Json("{\"expected_revision\":1}"));
+        using var accept = await client.PutAsync($"{path}/{engagement}/acceptance/{identity}", Json("{\"expected_revision\":1}"), cancellationToken: TestContext.Current.CancellationToken);
         using var assign = await client.PutAsync(
-            $"{path}/{engagement}/actual-assignments/{Uuid.CreateVersion4()}/{identity}", Json(Assignment()));
+            $"{path}/{engagement}/actual-assignments/{Uuid.CreateVersion4()}/{identity}", Json(Assignment()), cancellationToken: TestContext.Current.CancellationToken);
         using var assignStaff = await client.PutAsync(
-            $"{path}/{engagement}/actual-assignments/{identity}/{Uuid.CreateVersion4()}", Json(Assignment()));
+            $"{path}/{engagement}/actual-assignments/{identity}/{Uuid.CreateVersion4()}", Json(Assignment()), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, accept.StatusCode);
@@ -204,10 +204,10 @@ public sealed class ServiceEngagementAcceptanceTransportTests
         var path = $"/api/v1/tenants/{Uuid.CreateVersion4()}/service-engagements/{Uuid.CreateVersion4()}";
 
         // Act
-        using var accept = await client.PutAsync($"{path}/acceptance/{Uuid.CreateVersion4()}", Json("{\"expected_revision\":1}"));
+        using var accept = await client.PutAsync($"{path}/acceptance/{Uuid.CreateVersion4()}", Json("{\"expected_revision\":1}"), cancellationToken: TestContext.Current.CancellationToken);
         using var assign = await client.PutAsync(
-            $"{path}/actual-assignments/{Uuid.CreateVersion4()}/{Uuid.CreateVersion4()}", Json(Assignment()));
-        using var oldAssign = await client.PostAsync($"{path}/actual-assignments", Json(Assignment()));
+            $"{path}/actual-assignments/{Uuid.CreateVersion4()}/{Uuid.CreateVersion4()}", Json(Assignment()), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldAssign = await client.PostAsync($"{path}/actual-assignments", Json(Assignment()), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, accept.StatusCode);

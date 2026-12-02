@@ -45,7 +45,7 @@ public sealed class EngagementManagementAcknowledgementHandlerTests
         // Assert
         Assert.False(result.IsSuccess);
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        Assert.Empty((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).Decisions);
+        Assert.Empty((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).Decisions);
         Assert.Equal(1UL, owner.Revision);
     }
 
@@ -66,8 +66,7 @@ public sealed class EngagementManagementAcknowledgementHandlerTests
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(request.AcknowledgementId, result.Value!.OperationId);
-        var ack = await host.Content.ReadJsonAsync<EngagementManagementAcknowledgementView>(host.Tenant.ToString(),
-            retained.Acknowledged!.AcknowledgementContent);
+        var ack = await host.Content.ReadJsonAsync<EngagementManagementAcknowledgementView>(host.Tenant.ToString(), retained.Acknowledged!.AcknowledgementContent, ct: TestContext.Current.CancellationToken);
         Assert.Equal(host.User, ack.UserId);
         Assert.Equal(RbacIds.Member(host.Tenant, host.User).ToString(), ack.Actor.Id);
         Assert.Equal(serviceId, Assert.Single(ack.CompleteServiceRecordIds));

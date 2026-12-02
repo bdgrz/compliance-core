@@ -63,8 +63,8 @@ public sealed class ApplicationImportTransportTests
         const string batch = imports + "/{batch_id}";
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -116,14 +116,14 @@ public sealed class ApplicationImportTransportTests
         var changedIntent = $$"""{"command_id":"{{command}}","expected_revision":3}""";
 
         // Act
-        using var first = await client.PutAsync(path, Json(original));
-        var firstText = await first.Content.ReadAsStringAsync();
-        using var retried = await client.PutAsync(path, Json(original));
-        var retryText = await retried.Content.ReadAsStringAsync();
+        using var first = await client.PutAsync(path, Json(original), TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Json(original), TestContext.Current.CancellationToken);
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var run = await ApplicationImportProcessSupport.RunAsync(factory.Services, scope.ServiceProvider, tenant, batch);
-        using var afterPublication = await client.PutAsync(path, Json(original));
-        using var changed = await client.PutAsync(path, Json(changedIntent));
+        using var afterPublication = await client.PutAsync(path, Json(original), TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Json(changedIntent), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -149,18 +149,21 @@ public sealed class ApplicationImportTransportTests
         var path = $"/v1/application-imports/{batch}/cancellations/{Uuid.CreateVersion4()}";
 
         // Act
-        using var canceled = await client.PutAsync(path, Json("""{"expected_revision":2,"reason":"Superseded"}"""));
-        var firstText = await canceled.Content.ReadAsStringAsync();
-        using var retried = await client.PutAsync(path, Json("""{"expected_revision":2,"reason":"Superseded"}"""));
-        using var changed = await client.PutAsync(path, Json("""{"expected_revision":2,"reason":"A different reason"}"""));
+        using var canceled = await client.PutAsync(path, Json("""{"expected_revision":2,"reason":"Superseded"}"""),
+            TestContext.Current.CancellationToken);
+        var firstText = await canceled.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Json("""{"expected_revision":2,"reason":"Superseded"}"""),
+            TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Json("""{"expected_revision":2,"reason":"A different reason"}"""),
+            TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var saved = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new ApplicationImportBatch(tenant, batch));
+            .HydrateAsync(new ApplicationImportBatch(tenant, batch), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, canceled.StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
-        Assert.Equal(await retried.Content.ReadAsStringAsync(), firstText);
+        Assert.Equal(await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), firstText);
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.NotNull(saved.CancellationAccepted);
         Assert.Equal("canceling", saved.State);
@@ -178,17 +181,18 @@ public sealed class ApplicationImportTransportTests
         var path = $"/v1/application-imports/{submission}";
 
         // Act
-        using var first = await client.PutAsync(path, Json(body));
-        var firstText = await first.Content.ReadAsStringAsync();
-        using var retried = await client.PutAsync(path, Json(body));
-        using var changed = await client.PutAsync(path, Json(body.Replace("Payroll", "Changed", StringComparison.Ordinal)));
+        using var first = await client.PutAsync(path, Json(body), TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Json(body), TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Json(body.Replace("Payroll", "Changed", StringComparison.Ordinal)),
+            TestContext.Current.CancellationToken);
         using var oldRoute = await client.PostAsync($"/v1/application-imports",
-            Json($$"""{"submission_id":"{{submission}}",{{body[1..]}}"""));
+            Json($$"""{"submission_id":"{{submission}}",{{body[1..]}}"""), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
-        Assert.Equal(firstText, await retried.Content.ReadAsStringAsync());
+        Assert.Equal(firstText, await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.True(oldRoute.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
         using var document = JsonDocument.Parse(firstText);

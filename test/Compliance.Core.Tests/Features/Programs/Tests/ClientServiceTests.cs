@@ -99,19 +99,19 @@ public sealed class ClientServiceTests
         var service = new ProductClientServiceRules(tenantId, serviceId);
 
         // Assert
-        Assert.False(await activity.IsActiveAsync(tenantId, programId, serviceId));
+        Assert.False(await activity.IsActiveAsync(tenantId, programId, serviceId, TestContext.Current.CancellationToken));
 
         Assert.True(service.Create(programId, "Payroll", "Process payroll", "Operations",
             actorId, "Owner", now).IsSuccess);
         await fixture.PublishAsync(service);
-        Assert.True(await activity.IsActiveAsync(tenantId, programId, serviceId));
-        Assert.False(await activity.IsActiveAsync(Uuid.CreateVersion4(), programId, serviceId));
-        Assert.False(await activity.IsActiveAsync(tenantId, Uuid.CreateVersion4(), serviceId));
+        Assert.True(await activity.IsActiveAsync(tenantId, programId, serviceId, TestContext.Current.CancellationToken));
+        Assert.False(await activity.IsActiveAsync(Uuid.CreateVersion4(), programId, serviceId, TestContext.Current.CancellationToken));
+        Assert.False(await activity.IsActiveAsync(tenantId, Uuid.CreateVersion4(), serviceId, TestContext.Current.CancellationToken));
 
-        service = await fixture.Services.RulesAsync(tenantId, serviceId);
+        service = await fixture.Services.RulesAsync(tenantId, serviceId, TestContext.Current.CancellationToken);
         Assert.Null(service.Retire(1, "Service ended", actorId, "Owner", now.AddDays(1)));
         await fixture.PublishAsync(service);
-        Assert.False(await activity.IsActiveAsync(tenantId, programId, serviceId));
+        Assert.False(await activity.IsActiveAsync(tenantId, programId, serviceId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class ClientServiceTests
         await using var native = new ProductClientServiceFixture();
         var facts = await ProductClientServiceSeeds.FactsAsync(native.Content, service);
         var retiredFact = Assert.IsType<ClientServiceRetired>(facts[^1]);
-        var retirement = await ProductClientServiceReader.ReadRetirementAsync(native.Content, retiredFact);
+        var retirement = await ProductClientServiceReader.ReadRetirementAsync(native.Content, retiredFact, TestContext.Current.CancellationToken);
         Assert.Collection(facts,
             ev => Assert.IsType<ClientServiceCreated>(ev),
             ev => Assert.Equal(2, Assert.IsType<ClientServiceRevised>(ev).Revision),

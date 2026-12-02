@@ -58,7 +58,7 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-scope-owner-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -78,26 +78,26 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
                 effective.AddDays(1));
             using var cleared = await owner.PutAsJsonAsync(
                 $"{scenario.Root}/people/{scenario.PersonId}/membership-correlation",
-                new { expected_revision = 2 });
+                new { expected_revision = 2 }, Xunit.TestContext.Current.CancellationToken);
             using var unlinked = await DecideAsync(owner, scenario, 1, "excluded",
                 effective.AddDays(1));
             var projected = await WaitForAsync(owner, scenario.ScopesPath,
                 static body => Items(body).Any(item =>
                     item.GetProperty("status").GetString() == "excluded"));
             var history = await WaitForAsync(owner, scenario.ScopePath, static _ => true);
-            using var outsiderList = await outsider.GetAsync(scenario.ScopesPath);
+            using var outsiderList = await outsider.GetAsync(scenario.ScopesPath, Xunit.TestContext.Current.CancellationToken);
             using var outsiderDecide = await DecideAsync(outsider, scenario, 2, "included",
                 effective.AddDays(2));
             using var otherTenantList = await outsider.GetAsync(
-                $"/api/v1/tenants/{scenario.OtherTenantId}/applications/{scenario.ApplicationId}/access-review-scopes");
+                $"/api/v1/tenants/{scenario.OtherTenantId}/applications/{scenario.ApplicationId}/access-review-scopes", Xunit.TestContext.Current.CancellationToken);
             await using var mcp = await McpScenario.ConnectAsync(owner,
-                new Uri(owner.BaseAddress!, "/mcp"));
+                new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             var mcpList = await mcp.When("bdgrz.application.access_review_scopes.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = scenario.TenantId,
                     ["application_id"] = scenario.ApplicationId,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
 
             // Assert
             Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -122,7 +122,7 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         finally
         {
             if (worker is not null)
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 
@@ -132,7 +132,7 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-scope-lag-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         using var owner = CreateClient(factory, true);
         using var outsider = CreateClient(factory, true);
@@ -140,14 +140,14 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         _ = await WaitForAsync(owner, scenario.ScopesPath, static body => Items(body).Any());
         using var first = await DecideWhenAuthorizedAsync(owner, scenario, 0, "included",
             DateTimeOffset.UtcNow.AddDays(-30));
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var second = await DecideAsync(owner, scenario, 1, "excluded",
             DateTimeOffset.UtcNow.AddDays(-20));
-        using var lagged = await owner.GetAsync(scenario.ScopesPath);
+        using var lagged = await owner.GetAsync(scenario.ScopesPath, Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var recovered = await WaitForAsync(owner, scenario.ScopesPath,
@@ -164,7 +164,7 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

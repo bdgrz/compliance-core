@@ -132,9 +132,9 @@ public sealed class AccessReviewHistoryProofTests
         var error = await Record.ExceptionAsync(async () =>
         {
             if (owner is AccessReviewCampaign campaign)
-                _ = await AccessReviewCampaignHistory.ReadAsync(source, campaign);
+                _ = await AccessReviewCampaignHistory.ReadAsync(source, campaign, TestContext.Current.CancellationToken);
             else
-                _ = await AccessReviewItemHistory.ReadAsync(source, (AccessReviewItem)owner);
+                _ = await AccessReviewItemHistory.ReadAsync(source, (AccessReviewItem)owner, TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -159,7 +159,7 @@ public sealed class AccessReviewHistoryProofTests
             campaign.AdmittedFor(request.DecisionBatchId)!.Intent, CancellationToken.None);
         var manifests = new AccessReviewManifests(content);
         var realm = fixture.TenantId.ToString();
-        var original = await manifests.BulkItemsAsync(realm, intent.Items);
+        var original = await manifests.BulkItemsAsync(realm, intent.Items, TestContext.Current.CancellationToken);
         var changed = changedField switch
         {
             "count" => intent.Items with { Count = intent.Items.Count - 1 },
@@ -169,7 +169,7 @@ public sealed class AccessReviewHistoryProofTests
         };
 
         // Act
-        var error = await Record.ExceptionAsync(async () => _ = await manifests.BulkItemsAsync(realm, changed));
+        var error = await Record.ExceptionAsync(async () => _ = await manifests.BulkItemsAsync(realm, changed, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(selected.Count, original.Count);

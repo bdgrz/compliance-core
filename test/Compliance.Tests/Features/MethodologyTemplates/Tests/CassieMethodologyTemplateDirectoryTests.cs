@@ -18,7 +18,7 @@ public sealed class CassieMethodologyTemplateDirectoryTests
     public async Task ShouldReturnExactPublishedIdentityGivenNativeBatchCommitted()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieMethodologyTemplateDirectory(database.Database);
         var fact = Publication(Uuid.CreateVersion4(), Now);
         await ProjectAsync(directory, fact);
@@ -41,17 +41,17 @@ public sealed class CassieMethodologyTemplateDirectoryTests
     public async Task ShouldRollBackRowsWithCheckpointGivenBatchDisposedBeforeCommit()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieMethodologyTemplateDirectory(database.Database);
         var fact = Publication(Uuid.CreateVersion4(), Now);
         var identity = Identity();
 
         // Act
-        await using (await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await directory.ApplyAsync(fact);
         var version = await directory.FindVersionAsync(VersionId(fact));
         var catalog = await directory.ListAsync(10, null);
-        var checkpoint = await directory.LoadCheckpointAsync();
+        var checkpoint = await directory.LoadCheckpointAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(version);
@@ -63,7 +63,7 @@ public sealed class CassieMethodologyTemplateDirectoryTests
     public async Task ShouldKeepLiveRowsSeparateGivenCandidateGenerationProjected()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieMethodologyTemplateDirectory(database.Database);
         var live = Publication(Uuid.CreateVersion4(), Now);
         var candidate = Publication(Uuid.CreateVersion4(), Now.AddTicks(1));
@@ -85,7 +85,7 @@ public sealed class CassieMethodologyTemplateDirectoryTests
     public async Task ShouldPageEveryIdentityExactlyOnceGivenTiedTimesAndAdjacentLargeTickValues()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieMethodologyTemplateDirectory(database.Database);
         var facts = new[] { Publication(Uuid.CreateVersion4(), Now), Publication(Uuid.CreateVersion4(), Now),
             Publication(Uuid.CreateVersion4(), Now.AddTicks(1)) };
@@ -116,21 +116,21 @@ public sealed class CassieMethodologyTemplateDirectoryTests
     public async Task ShouldKeepOriginalIdentityAndCheckpointGivenConflictingPublicationMetadata()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieMethodologyTemplateSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieMethodologyTemplateDirectory(database.Database);
         var original = Publication(Uuid.CreateVersion4(), Now);
         await ProjectAsync(directory, original);
-        var before = await directory.LoadCheckpointAsync();
+        var before = await directory.LoadCheckpointAsync(TestContext.Current.CancellationToken);
         var changed = Publication(original.TemplateId, Now.AddTicks(1));
 
         // Act
-        await using (await directory.BeginAsync(new ProjectionBatchContext(Identity(), before)))
+        await using (await directory.BeginAsync(new ProjectionBatchContext(Identity(), before), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(original);
             await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(changed).AsTask());
         }
         var identity = await directory.FindVersionAsync(VersionId(original));
-        var after = await directory.LoadCheckpointAsync();
+        var after = await directory.LoadCheckpointAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(identity);

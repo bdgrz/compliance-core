@@ -69,7 +69,7 @@ public sealed class EngagementManagementAcknowledgementTests
         Assert.Equal(ProcessState.Completed, process.State);
         Assert.Equal(IndependenceHost.Json(admitted.Value), IndependenceHost.Json(retry.Value));
         var view = await host.Content.ReadJsonAsync<EngagementManagementAcknowledgementView>(host.Tenant.ToString(),
-            replay.Acknowledged!.AcknowledgementContent);
+            replay.Acknowledged!.AcknowledgementContent, TestContext.Current.CancellationToken);
         Assert.Equal(host.User, view.UserId);
         Assert.Equal(service, Assert.Single(view.CompleteServiceRecordIds));
         Assert.Equal(request.Statement, view.Statement);

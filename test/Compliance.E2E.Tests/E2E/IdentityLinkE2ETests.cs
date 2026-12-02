@@ -77,7 +77,7 @@ public sealed class IdentityLinkE2ETests(BrokerStackFixture broker)
 
                 // Assert
                 Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
-                var result = await linked.Content.ReadFromJsonAsync<LinkedIdentityDocument>();
+                var result = await linked.Content.ReadFromJsonAsync<LinkedIdentityDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(userId.ToString(), result?.UserId);
             }
 

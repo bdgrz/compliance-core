@@ -125,19 +125,19 @@ public sealed class AttestManagementWriteWallTests
         var error = operation switch
         {
             "control" => (await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1",
-                Content), Actor)).Error,
+                Content), Actor, TestContext.Current.CancellationToken)).Error,
             "policy" => (await bus.SendAsync(new CreatePolicyDraft(Policy.IdFor(Tenant, Program, "POL-1"), Tenant, Program, "POL-1",
-                new PolicyContent("Policy", "Purpose", "core_security", null, 12, "Body", null, null, null)), Actor)).Error,
+                new PolicyContent("Policy", "Purpose", "core_security", null, 12, "Body", null, null, null)), Actor, TestContext.Current.CancellationToken)).Error,
             "evidence" => (await bus.SendAsync(new OpenEvidenceRequest(Uuid.CreateVersion4(), Tenant, Program, "Evidence", "Instructions",
-                RbacIds.Member(Tenant, User), new DateOnly(2027, 1, 1)), Actor)).Error,
+                RbacIds.Member(Tenant, User), new DateOnly(2027, 1, 1)), Actor, TestContext.Current.CancellationToken)).Error,
             "attest" => (await bus.SendAsync(new AttestControlOccurrence(Uuid.CreateVersion4(), Tenant, Program, control, occurrence,
-                1, "performed", Now, null, null, null, null, []), Actor)).Error,
+                1, "performed", Now, null, null, null, null, []), Actor, TestContext.Current.CancellationToken)).Error,
             "review" => (await bus.SendAsync(new ReviewControlOccurrence(Uuid.CreateVersion4(), Tenant, Program, control, occurrence,
-                1, Uuid.CreateVersion4(), "accept", "Review rationale"), Actor)).Error,
+                1, Uuid.CreateVersion4(), "accept", "Review rationale"), Actor, TestContext.Current.CancellationToken)).Error,
             "evaluation" => (await bus.SendAsync(new StartControlEvaluation(Uuid.CreateVersion4(), Tenant, Program, control,
-                Uuid.CreateVersion4()), Actor)).Error,
+                Uuid.CreateVersion4()), Actor, TestContext.Current.CancellationToken)).Error,
             "corrective" => (await bus.SendAsync(new CompleteCorrectiveAction(Uuid.CreateVersion4(), Tenant, Program,
-                Uuid.CreateVersion4(), 1, Uuid.CreateVersion4(), "Completed work", []), Actor)).Error,
+                Uuid.CreateVersion4(), 1, Uuid.CreateVersion4(), "Completed work", []), Actor, TestContext.Current.CancellationToken)).Error,
             _ => throw new InvalidOperationException()
         };
 
@@ -157,7 +157,7 @@ public sealed class AttestManagementWriteWallTests
         await SeedProgramAsync(provider);
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
-        var control = await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor);
+        var control = await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor, TestContext.Current.CancellationToken);
         Assert.True(control.IsSuccess, control.Error?.Message);
         var version = Uuid.CreateVersion4();
         await EvaluationPlanSeeds.WriteAsync(provider, new ControlEvaluationPlanVersionView(Tenant, Program,
@@ -171,7 +171,7 @@ public sealed class AttestManagementWriteWallTests
         if (operation == "get")
         {
             var result = await bus.SendAsync(new GetControlEvaluationPlanVersion(Tenant, Program,
-                control.Value.ControlId, version), Actor);
+                control.Value.ControlId, version), Actor, TestContext.Current.CancellationToken);
             // Assert
             Assert.True(result.IsSuccess, result.Error?.Message);
             Assert.Equal(version, result.Value!.PlanVersionId);
@@ -179,7 +179,7 @@ public sealed class AttestManagementWriteWallTests
         else
         {
             var result = await bus.SendAsync(new ListControlEvaluationPlanVersions(Tenant, Program,
-                control.Value.ControlId), Actor);
+                control.Value.ControlId), Actor, TestContext.Current.CancellationToken);
             // Assert
             Assert.True(result.IsSuccess, result.Error?.Message);
             Assert.Equal(version, Assert.Single(result.Value!.Items).PlanVersionId);
@@ -224,7 +224,7 @@ public sealed class AttestManagementWriteWallTests
         var controlId = ControlDraft.IdFor(Tenant, Program, "AC-1");
         if (affiliation == "client_personnel")
         {
-            var control = await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor);
+            var control = await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor, TestContext.Current.CancellationToken);
             Assert.True(control.IsSuccess, control.Error?.Message);
             controlId = control.Value!.ControlId;
         }
@@ -242,7 +242,7 @@ public sealed class AttestManagementWriteWallTests
         var cursor = EventCursor.Start;
         await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity(FitzControlDraftDirectoryV2.ProjectorName, EventStreamPattern.ForPattern(
-                             Tenant.ToString(), "controls")), ProjectionCheckpoint.Start)))
+                             Tenant.ToString(), "controls")), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(
                                Tenant.ToString(), "controls", controlId.ToString()), cursor, CancellationToken.None))
@@ -250,12 +250,12 @@ public sealed class AttestManagementWriteWallTests
                 await projection.ApplyAsync(record.Event);
                 cursor = record.NextCursor;
             }
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
         await AttestAssignmentHistoryFixture.SeedAsync(provider, Tenant, User, true);
 
         // Act
-        var read = await bus.SendAsync(new GetControlDraft(Tenant, Program, controlId), Actor);
+        var read = await bus.SendAsync(new GetControlDraft(Tenant, Program, controlId), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         if (affiliation == "guest")
@@ -282,7 +282,7 @@ public sealed class AttestManagementWriteWallTests
 
         // Act
         await SeedProgramAsync(provider);
-        var control = await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor);
+        var control = await bus.SendAsync(new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(control.IsSuccess, control.Error?.Message);
@@ -304,7 +304,7 @@ public sealed class AttestManagementWriteWallTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor);
+            new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
@@ -321,7 +321,7 @@ public sealed class AttestManagementWriteWallTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor);
+            new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -338,7 +338,7 @@ public sealed class AttestManagementWriteWallTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor);
+            new CreateControlDraft(Tenant, Program, "AC-1", Content), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);

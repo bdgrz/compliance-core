@@ -42,7 +42,7 @@ public sealed class OrganizationBootstrapTransportTests
         else
         {
             using var body = Body("Different organization");
-            using var changed = await client.PostAsync("/api/v1/tenants", body);
+            using var changed = await client.PostAsync("/api/v1/tenants", body, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         }
         await using var scope = factory.Services.CreateAsyncScope();
@@ -104,7 +104,7 @@ public sealed class OrganizationBootstrapTransportTests
         var tools = await scenario.ListTools();
         var result = await scenario.When("bdgrz.tenant.register", arguments);
         using var body = new StringContent(JsonSerializer.Serialize(arguments), Encoding.UTF8, "application/json");
-        using var response = await client.PostAsync("/api/v1/tenants", body);
+        using var response = await client.PostAsync("/api/v1/tenants", body, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var tool = Assert.Single(tools, item => item.Name == "bdgrz.tenant.register");
@@ -149,9 +149,9 @@ public sealed class OrganizationBootstrapTransportTests
         using var designationBody = new StringContent($"{{\"membership_episode_id\":\"{Uuid.CreateVersion4()}\"}}", Encoding.UTF8, "application/json");
 
         // Act
-        using var created = await client.PostAsync("/api/v1/tenants", creationBody);
-        using var designation = await client.PutAsync($"/api/v1/tenants/{tenant}/primary_org_admins/{user}/designations/{Uuid.CreateVersion4()}", designationBody);
-        using var read = await client.GetAsync($"/api/v1/tenants/{tenant}/primary_org_admins");
+        using var created = await client.PostAsync("/api/v1/tenants", creationBody, cancellationToken: TestContext.Current.CancellationToken);
+        using var designation = await client.PutAsync($"/api/v1/tenants/{tenant}/primary_org_admins/{user}/designations/{Uuid.CreateVersion4()}", designationBody, cancellationToken: TestContext.Current.CancellationToken);
+        using var read = await client.GetAsync($"/api/v1/tenants/{tenant}/primary_org_admins", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, created.StatusCode);

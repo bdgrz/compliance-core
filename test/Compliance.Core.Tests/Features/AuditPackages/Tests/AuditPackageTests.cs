@@ -263,7 +263,7 @@ public sealed class AuditPackageTests
         var content = new FitzKvImmutableContentStore(new PersistenceKvClient(new InMemoryKvClient()));
         var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        await PackageSeeds.WriteAsync(reader, writer, events, content, package.Current!);
+        await PackageSeeds.WriteAsync(reader, writer, events, content, package.Current!, TestContext.Current.CancellationToken);
         var replay = await new AuditPackageReader(reader, content, events).ReadAsync(TenantId, ProgramId, PackageId,
             CancellationToken.None);
         var packageState = package.Current!;

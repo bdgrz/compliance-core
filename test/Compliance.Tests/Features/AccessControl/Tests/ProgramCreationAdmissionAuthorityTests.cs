@@ -142,7 +142,7 @@ public sealed class ProgramCreationAdmissionAuthorityTests
         // Act
         // Assert
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
-            await fixture.Authority.AdmitProgramCreationAsync(new RequestDispatchContext(fixture.Actor), fixture.TenantId, fixture.ProgramId, otherTarget, Digest));
+            await fixture.Authority.AdmitProgramCreationAsync(new RequestDispatchContext(fixture.Actor), fixture.TenantId, fixture.ProgramId, otherTarget, Digest, TestContext.Current.CancellationToken));
         Assert.Equal(0, fixture.Source.Reads);
     }
 
@@ -194,7 +194,7 @@ public sealed class ProgramCreationAdmissionAuthorityTests
         // Assert
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
             await fixture.Authority.AdmitProgramSelectionAsync(new RequestDispatchContext(fixture.Actor), fixture.TenantId, fixture.ProgramId,
-                Uuid.CreateVersion4(), fixture.Target, Digest));
+                Uuid.CreateVersion4(), fixture.Target, Digest, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -349,7 +349,7 @@ public sealed class ProgramCreationAdmissionAuthorityTests
         // Assert
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
             await fixture.SelectionAuthority.AdmitProgramSelectionAsync(new RequestDispatchContext(fixture.Actor), fixture.TenantId, fixture.ProgramId,
-                Uuid.CreateVersion4(), target, Digest));
+                Uuid.CreateVersion4(), target, Digest, TestContext.Current.CancellationToken));
         Assert.Equal(0, fixture.Source.Reads);
     }
 

@@ -146,7 +146,7 @@ public sealed class WorkRelationshipProvenanceTests
     public async Task ShouldProjectExternalProvenanceWithoutReplacingWorkerIdentifierGivenExternalSource(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var id = WorkRelationship.IdFor(Tenant, "ORG-44");
         var source = Source with { SourceKind = kind };
@@ -154,7 +154,7 @@ public sealed class WorkRelationshipProvenanceTests
 
         // Act
         await ApplyAsync(directory, fact);
-        var view = await directory.GetAsync(Tenant, id);
+        var view = await directory.GetAsync(Tenant, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -168,7 +168,7 @@ public sealed class WorkRelationshipProvenanceTests
     public async Task ShouldKeepManualSourceGivenNoExternalIdentifier()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var relationship = New();
         Assert.True(relationship.Record(Person, "ORG-44", Terms, Author, Now).IsSuccess);
@@ -177,7 +177,7 @@ public sealed class WorkRelationshipProvenanceTests
 
         // Act
         await ApplyAsync(directory, fact);
-        var view = await directory.GetAsync(Tenant, relationship.Id);
+        var view = await directory.GetAsync(Tenant, relationship.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);

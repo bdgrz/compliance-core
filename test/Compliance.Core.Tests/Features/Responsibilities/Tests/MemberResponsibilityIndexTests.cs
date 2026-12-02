@@ -33,21 +33,21 @@ public sealed class MemberResponsibilityIndexTests
 
         // Act
         await using (var batch = await index.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await index.ApplyAsync(assigned);
-            await index.ApplyAsync(assigned);
-            await index.ApplyAsync(revoked);
-            await index.ApplyAsync(revoked);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await index.ApplyAsync(assigned, TestContext.Current.CancellationToken);
+            await index.ApplyAsync(assigned, TestContext.Current.CancellationToken);
+            await index.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await index.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        var assignments = await index.GetAsync(tenantId, memberId);
+        var assignments = await index.GetAsync(tenantId, memberId, TestContext.Current.CancellationToken);
         var assignment = Assert.Single(assignments);
         Assert.Equal(assigned.AssignmentId, assignment.AssignmentId);
         Assert.Equal(revoked.RevokedAt, assignment.RevokedAt);
         Assert.Equal(revoked.Reason, assignment.RevocationReason);
-        Assert.Empty(await index.GetAsync(Uuid.CreateVersion4(), memberId));
+        Assert.Empty(await index.GetAsync(Uuid.CreateVersion4(), memberId, TestContext.Current.CancellationToken));
     }
 }

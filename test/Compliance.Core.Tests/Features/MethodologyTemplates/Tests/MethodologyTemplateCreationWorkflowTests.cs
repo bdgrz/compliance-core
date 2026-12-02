@@ -34,7 +34,7 @@ public sealed class MethodologyTemplateCreationWorkflowTests
         var claim = await fixture.ClaimAsync(request.Name);
         var created = await fixture.CreateAsync(claim);
         var repeated = await fixture.CreateAsync(claim);
-        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(request.TemplateId));
+        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(request.TemplateId), TestContext.Current.CancellationToken);
         var facts = await fixture.Source.FactsAsync(request.TemplateId);
         var intent = await fixture.Source.Content.ReadJsonAsync<MethodologyTemplateCreationIntent>(MethodologyTemplate.Realm,
             claim.Fact.Intent, CancellationToken.None);
@@ -71,7 +71,7 @@ public sealed class MethodologyTemplateCreationWorkflowTests
         Assert.False(refused.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, refused.Error.Kind);
         Assert.Single(facts.OfType<MethodologyTemplateNameClaimed>());
-        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(second.TemplateId));
+        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(second.TemplateId), TestContext.Current.CancellationToken);
         Assert.False(owner.IsLineCreated);
     }
 
@@ -151,7 +151,7 @@ public sealed class MethodologyTemplateCreationWorkflowTests
         var refused = await fixture.CreateAsync(claim);
         var name = await fixture.NameAsync(request.Name);
         var facts = await fixture.NameFactsAsync(request.Name);
-        var original = await fixture.Source.Views.ReadAsync(request.TemplateId);
+        var original = await fixture.Source.Views.ReadAsync(request.TemplateId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(refused.IsSuccess, refused.Error?.Message);
@@ -187,13 +187,13 @@ public sealed class MethodologyTemplateCreationWorkflowTests
         // Act
         if (fault is "event" or "position")
             await Assert.ThrowsAsync<SourceFactVerificationException>(() => fixture.Bus.DispatchAsync(create,
-                new RequestDispatchContext(RequestActor.System)).AsTask());
+                new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken).AsTask());
         else
         {
-            var result = await fixture.Bus.DispatchAsync(create, new RequestDispatchContext(RequestActor.System));
+            var result = await fixture.Bus.DispatchAsync(create, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
             Assert.False(result.IsSuccess);
         }
-        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(request.TemplateId));
+        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(request.TemplateId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(owner.IsLineCreated);
@@ -218,8 +218,8 @@ public sealed class MethodologyTemplateCreationWorkflowTests
 
         // Act
         var result = await fixture.Bus.DispatchAsync(command, new RequestDispatchContext(Person(fixture.Operator),
-            new McpInvocation("methodology.internal")));
-        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(request.TemplateId));
+            new McpInvocation("methodology.internal")), TestContext.Current.CancellationToken);
+        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(request.TemplateId), TestContext.Current.CancellationToken);
         var facts = await fixture.NameFactsAsync(request.Name);
 
         // Assert
@@ -275,7 +275,7 @@ public sealed class MethodologyTemplateCreationWorkflowTests
         var actor = system ? RequestActor.System : Person(Uuid.CreateVersion4());
 
         // Act
-        var result = await fixture.Bus.DispatchAsync(request, new RequestDispatchContext(actor, new McpInvocation("methodology.create")));
+        var result = await fixture.Bus.DispatchAsync(request, new RequestDispatchContext(actor, new McpInvocation("methodology.create")), TestContext.Current.CancellationToken);
         var facts = await fixture.NameFactsAsync(request.Name);
 
         // Assert

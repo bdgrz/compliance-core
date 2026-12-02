@@ -152,7 +152,7 @@ public sealed class TenantIdentityProviderTransportTests
             allowed_audiences = Audiences,
             expected_revision = 0,
         };
-        using var first = await client.PutAsJsonAsync(path, body);
+        using var first = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
         using var changed = await client.PutAsJsonAsync(path, new
@@ -162,7 +162,7 @@ public sealed class TenantIdentityProviderTransportTests
             encrypted_credential_reference = Reference,
             allowed_audiences = Audiences,
             expected_revision = 0,
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         var facts = await FactsAsync(factory, tenant, provider);
 
         // Assert
@@ -189,7 +189,7 @@ public sealed class TenantIdentityProviderTransportTests
         var path = template.Replace("{t}", tenant.ToString()).Replace("{p}", provider.ToString());
 
         // Act
-        using var post = await client.PostAsJsonAsync(path, new { expected_revision = 0 });
+        using var post = await client.PostAsJsonAsync(path, new { expected_revision = 0 }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(post.IsSuccessStatusCode);

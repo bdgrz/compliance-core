@@ -60,7 +60,7 @@ public sealed class ArtifactDisclosureHandlerTests
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId,
-            request.DisclosureId));
+            request.DisclosureId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -90,7 +90,7 @@ public sealed class ArtifactDisclosureHandlerTests
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId,
-            request.DisclosureId));
+            request.DisclosureId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -124,7 +124,7 @@ public sealed class ArtifactDisclosureHandlerTests
         var revoked = await new RevokeArtifactDisclosureHandler(fixture.Access, fixture.Executor, fixture.Reader,
             fixture.Clock).HandleAsync(fixture.Context(new RevokeArtifactDisclosure(fixture.TenantId,
                 disclosureId, artifactId, 2, "External access ended")), CancellationToken.None);
-        var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId, disclosureId));
+        var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId, disclosureId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(delivered.IsSuccess, delivered.Error?.Message);
@@ -153,7 +153,7 @@ public sealed class ArtifactDisclosureHandlerTests
         var result = await new ApproveArtifactDisclosureHandler(fixture.Access, fixture.Executor, fixture.Reader,
             fixture.Clock).HandleAsync(context, CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId,
-            request.DisclosureId));
+            request.DisclosureId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -173,7 +173,7 @@ public sealed class ArtifactDisclosureHandlerTests
         var result = await new ApproveArtifactDisclosureHandler(fixture.Access, fixture.Executor,
             fixture.Reader, fixture.Clock).HandleAsync(fixture.Context(request), CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId,
-            request.DisclosureId));
+            request.DisclosureId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

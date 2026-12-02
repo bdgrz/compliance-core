@@ -95,7 +95,7 @@ public sealed class WeeklyScheduleOriginalResultTests
         Assert.True(retry.IsSuccess, retry.Error?.Message);
         Assert.Equal(first.Value, retry.Value);
         var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId,
-            WeeklyWorkDigest.IdFor(fixture.TenantId, RbacIds.Member(fixture.TenantId, user), weekStarting)));
+            WeeklyWorkDigest.IdFor(fixture.TenantId, RbacIds.Member(fixture.TenantId, user), weekStarting)), TestContext.Current.CancellationToken);
         Assert.Equal(0UL, owner.Version);
     }
 
@@ -251,7 +251,7 @@ public sealed class WeeklyScheduleOriginalResultTests
             Assert.Equal(1, results[0].Value.DigestsScheduled);
         }
         var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId,
-            WeeklyWorkDigest.IdFor(fixture.TenantId, RbacIds.Member(fixture.TenantId, user), first.WeekStarting)));
+            WeeklyWorkDigest.IdFor(fixture.TenantId, RbacIds.Member(fixture.TenantId, user), first.WeekStarting)), TestContext.Current.CancellationToken);
         Assert.Equal(1UL, owner.Version);
     }
 
@@ -274,7 +274,7 @@ public sealed class WeeklyScheduleOriginalResultTests
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
         var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId,
-            WeeklyWorkDigest.IdFor(fixture.TenantId, RbacIds.Member(fixture.TenantId, user), request.WeekStarting)));
+            WeeklyWorkDigest.IdFor(fixture.TenantId, RbacIds.Member(fixture.TenantId, user), request.WeekStarting)), TestContext.Current.CancellationToken);
         Assert.Equal(0UL, owner.Version);
     }
 

@@ -170,7 +170,7 @@ public sealed class EvidenceSupportStatusTests
         Assert.Equal(RequestErrorKind.Conflict, error?.Kind);
         Assert.True(error!.IsTransient);
         var retained = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(EvidenceSupport.ForVerification(fixture.TenantId, link.CommandId));
+            .HydrateAsync(EvidenceSupport.ForVerification(fixture.TenantId, link.CommandId), TestContext.Current.CancellationToken);
         Assert.False(retained.IsActive);
         Assert.Equal(2, retained.Revision);
     }
@@ -184,12 +184,12 @@ public sealed class EvidenceSupportStatusTests
         var link = await SeedAsync(fixture, program);
         await using var scope = fixture.Provider.CreateAsyncScope();
         var reads = new EvidenceSupportReader(scope.ServiceProvider.GetRequiredService<IAggregateReader>());
-        var before = await reads.ReadOriginalAsync(fixture.TenantId, program, link.CommandId);
+        var before = await reads.ReadOriginalAsync(fixture.TenantId, program, link.CommandId, TestContext.Current.CancellationToken);
         await WithdrawAsync(fixture, program, link.CommandId);
 
         // Act
-        var status = await reads.ReadStatusAsync(fixture.TenantId, program, link.CommandId);
-        var after = await reads.ReadOriginalAsync(fixture.TenantId, program, link.CommandId);
+        var status = await reads.ReadStatusAsync(fixture.TenantId, program, link.CommandId, TestContext.Current.CancellationToken);
+        var after = await reads.ReadOriginalAsync(fixture.TenantId, program, link.CommandId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(status.IsSuccess, status.Error?.Message);

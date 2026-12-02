@@ -57,7 +57,7 @@ public sealed class WorkDigestHistoryBoundaryTests
 
         // Act
         var replayed = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkDigestDispatch(tenant, member));
+            new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
         var retained = RetainedCollections(replayed);
 
         // Assert
@@ -96,7 +96,7 @@ public sealed class WorkDigestHistoryBoundaryTests
 
         // Act
         var replayed = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WeeklyWorkDigest(tenant, digest.Id));
+            new WeeklyWorkDigest(tenant, digest.Id), TestContext.Current.CancellationToken);
         var retained = RetainedCollections(replayed);
 
         // Assert

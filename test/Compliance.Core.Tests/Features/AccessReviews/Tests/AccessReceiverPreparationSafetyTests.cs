@@ -213,9 +213,9 @@ public sealed class AccessReceiverPreparationSafetyTests
         var first = await fixture.ReceiveAsync(command);
         Assert.True(first.IsSuccess, first.Error?.Message);
         var content = fixture.Provider.GetRequiredService<IImmutableContentStore>();
-        var original = await content.ReadJsonAsync<AccessReviewCompletionFailure>(fixture.TenantId.ToString(), command.FailureProof);
+        var original = await content.ReadJsonAsync<AccessReviewCompletionFailure>(fixture.TenantId.ToString(), command.FailureProof, TestContext.Current.CancellationToken);
         var alternate = await content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
-            AccessReviewContent.FailureProofSchema, original with { Reason = "A later driver observed another permanent blocker." });
+            AccessReviewContent.FailureProofSchema, original with { Reason = "A later driver observed another permanent blocker." }, TestContext.Current.CancellationToken);
 
         // Act
         var replay = await fixture.ReceiveAsync(command with { FailureProof = alternate });

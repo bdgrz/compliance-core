@@ -24,7 +24,7 @@ public sealed class EventSourcedMemberAccessEligibilityTests
 
         // Act
         var error = await Record.ExceptionAsync(async () =>
-            await source.IsEligibleAsync(Uuid.CreateVersion4(), Uuid.CreateVersion4()));
+            await source.IsEligibleAsync(Uuid.CreateVersion4(), Uuid.CreateVersion4(), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(error);
@@ -48,18 +48,18 @@ public sealed class EventSourcedMemberAccessEligibilityTests
         var projected = new FixedMembershipDirectory(true);
         var member = new Member(tenantId, userId);
         Assert.True(member.Register().IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
-        Assert.True(await source.IsEligibleAsync(tenantId, userId));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
+        Assert.True(await source.IsEligibleAsync(tenantId, userId, TestContext.Current.CancellationToken));
 
         // Act
-        member = await reader.HydrateAsync(new Member(tenantId, userId));
+        member = await reader.HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken);
         Assert.True(member.Suspend(RbacIds.Member(tenantId, Uuid.CreateVersion4()),
             "Administrator", DateTimeOffset.UtcNow, "Access review.").IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False((await projected.GetAsync(tenantId.ToString(), userId))!.IsSuspended);
-        Assert.False(await source.IsEligibleAsync(tenantId, userId));
+        Assert.False((await projected.GetAsync(tenantId.ToString(), userId, TestContext.Current.CancellationToken))!.IsSuspended);
+        Assert.False(await source.IsEligibleAsync(tenantId, userId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -81,16 +81,16 @@ public sealed class EventSourcedMemberAccessEligibilityTests
         var source = new EventSourcedMemberAccessEligibility(reader, clock);
         var member = new Member(tenantId, userId);
         Assert.True(member.Register("guest", expiresOn, programIds: [Uuid.CreateVersion4()]).IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
-        Assert.True(await source.IsEligibleAsync(tenantId, userId));
-        Assert.NotNull(await source.GetMembershipEpisodeIdAsync(tenantId, member.Id));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
+        Assert.True(await source.IsEligibleAsync(tenantId, userId, TestContext.Current.CancellationToken));
+        Assert.NotNull(await source.GetMembershipEpisodeIdAsync(tenantId, member.Id, TestContext.Current.CancellationToken));
 
         // Act
         clock.SetUtcNow(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
 
         // Assert
-        Assert.False(await source.IsEligibleAsync(tenantId, userId));
-        Assert.Null(await source.GetMembershipEpisodeIdAsync(tenantId, member.Id));
+        Assert.False(await source.IsEligibleAsync(tenantId, userId, TestContext.Current.CancellationToken));
+        Assert.Null(await source.GetMembershipEpisodeIdAsync(tenantId, member.Id, TestContext.Current.CancellationToken));
     }
 
     sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider

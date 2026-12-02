@@ -118,11 +118,11 @@ public sealed class MethodologyTemplateContributionTests
         contribution.Clock.Now = Now.AddMinutes(3);
         var accepted = await contribution.AcceptAsync(new AcceptTemplateContribution(Uuid.CreateVersion4(),
             TenantId, ContributionId, "Approved for platform methodology use."), AcceptorId);
-        var share = await contribution.Views.ShareAsync(TenantId, ContributionId);
+        var share = await contribution.Views.ShareAsync(TenantId, ContributionId, TestContext.Current.CancellationToken);
         await using var template = new MethodologyTemplateScenario(Now);
         Assert.True((await template.CreateAsync(new CreateMethodologyTemplate(TemplateId,
             MethodologyTemplateTestData.Content("Platform authored procedure."), "Initial version."), TemplateAuthorId)).IsSuccess);
-        var initial = await template.Views.ReadAsync(TemplateId);
+        var initial = await template.Views.ReadAsync(TemplateId, TestContext.Current.CancellationToken);
         var content = initial!.Versions[^1].Content with
         {
             Records = [.. initial.Versions[^1].Content.Records, share!.Content],
@@ -137,11 +137,11 @@ public sealed class MethodologyTemplateContributionTests
             request.ExpectedRevision, (owner, member) => owner.PrepareRevise(request.ExpectedRevision),
             (rules, member, display, at) => rules.ReviseDraftWithAcceptedContribution(request.ExpectedRevision,
                 request.Content, share!, request.ChangeNotes, member, display, at), CancellationToken.None);
-        var current = await template.Views.ReadAsync(TemplateId);
+        var current = await template.Views.ReadAsync(TemplateId, TestContext.Current.CancellationToken);
         var contributionEvents = await contribution.FactsAsync(TenantId);
         var contributionReplay = new AggregateScenario<MethodologyTemplateContribution>(
             new MethodologyTemplateContribution(TenantId, ContributionId)).Given(contributionEvents.ToArray()).Aggregate;
-        var contributionView = await contribution.Views.ReadAsync(TenantId, ContributionId);
+        var contributionView = await contribution.Views.ReadAsync(TenantId, ContributionId, TestContext.Current.CancellationToken);
         var events = await template.FactsAsync(TemplateId);
         var templateReplay = new AggregateScenario<MethodologyTemplate>(new MethodologyTemplate(TemplateId))
             .Given(events.ToArray()).Aggregate;
@@ -189,6 +189,6 @@ public sealed class MethodologyTemplateContributionTests
         Assert.Equal(RequestErrorKind.Validation, rejected.Error?.Kind);
         Assert.True(safe.IsSuccess, safe.Error?.Message);
         Assert.Equal(RequestErrorKind.Conflict, prematureAcceptance.Error?.Kind);
-        Assert.Null(await contribution.Views.ShareAsync(TenantId, ContributionId));
+        Assert.Null(await contribution.Views.ShareAsync(TenantId, ContributionId, TestContext.Current.CancellationToken));
     }
 }

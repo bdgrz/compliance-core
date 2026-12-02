@@ -84,7 +84,7 @@ public sealed class RiskGovernanceRetryTests
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
         Assert.Equal(0, reader.UnavailableReads);
-        Assert.Equal(1, (await inner.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId))).Revision);
+        Assert.Equal(1, (await inner.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId), TestContext.Current.CancellationToken)).Revision);
     }
 
     [Fact]
@@ -104,11 +104,11 @@ public sealed class RiskGovernanceRetryTests
             new RiskReassessmentTriggerView(trigger, fixture.RiskId, "method_changed", source, at.AddMinutes(-1)), CancellationToken.None);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken).ExpectSuccess();
         await RequestScenario.For(provider).GivenActor(RequestActor.System)
-            .When(command with { CommandId = Uuid.CreateVersion4(), RaisedAt = at.AddMinutes(2) }).ExpectSuccess();
+            .When(command with { CommandId = Uuid.CreateVersion4(), RaisedAt = at.AddMinutes(2) }, TestContext.Current.CancellationToken).ExpectSuccess();
         var snapshot = await scope.ServiceProvider.GetRequiredService<RiskGovernanceReader>()
-            .ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId);
+            .ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId, TestContext.Current.CancellationToken);
 
         // Assert
         var captured = Assert.Single(snapshot.OpenTriggers(fixture.RiskId, []));

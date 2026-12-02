@@ -212,7 +212,7 @@ public sealed class ControlCriterionMappingHandlerTests
         await fixture.Scenario(fixture.ReviewerUserId)
             // Act
             .When(new RetireControlCriterionMapping(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-                second.MappingId, 4, "The control no longer addresses access provisioning."))
+                second.MappingId, 4, "The control no longer addresses access provisioning."), TestContext.Current.CancellationToken)
             // Assert
             .ExpectSuccess();
         var mapping = await fixture.GetAsync(first.MappingId);
@@ -315,7 +315,7 @@ public sealed class ControlCriterionMappingHandlerTests
         Assert.Equal("accepted", decision.Versions[0].Status);
         await fixture.Scenario(fixture.AuthorUserId)
             .When(new WithdrawCriterionNotApplicable(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-                registration.DecisionId, 2, "The service now approves accounts."))
+                registration.DecisionId, 2, "The service now approves accounts."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
         Assert.Equal("unmapped", (await fixture.CoverageAsync("CC6.2")).CoverageState);
         var withdrawn = await fixture.QueryAsync<GetCriterionApplicability,

@@ -194,7 +194,7 @@ public sealed class ApplicationVendorImpactTests
             ActorReference.ForMember(Uuid.CreateVersion4(), "Manager"), now);
         providerEvent.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(),
             providerId, 1, now));
-        await scenario.Events.AppendAsync(new Provider(scenario.TenantId, providerId).Stream, 0, [providerEvent]);
+        await scenario.Events.AppendAsync(new Provider(scenario.TenantId, providerId).Stream, 0, [providerEvent], TestContext.Current.CancellationToken);
         var providers = new StubProviderReader(new Page<ProviderView>([], null));
         var handler = scenario.Handler(providers);
 

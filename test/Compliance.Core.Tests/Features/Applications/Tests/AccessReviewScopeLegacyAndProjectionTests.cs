@@ -110,7 +110,7 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
         };
 
         // Act
-        var error = await Record.ExceptionAsync(async () => await AccessReviewScopeReader.ReadDecisionAsync(_content, changed));
+        var error = await Record.ExceptionAsync(async () => await AccessReviewScopeReader.ReadDecisionAsync(_content, changed, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);
@@ -303,8 +303,8 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
 
         // Act
         await ProjectAsync(directory, tenantId, first, second, first, second);
-        var record = await directory.GetAsync(tenantId, instanceId);
-        var alien = await directory.GetAsync(Uuid.CreateVersion4(), instanceId);
+        var record = await directory.GetAsync(tenantId, instanceId, TestContext.Current.CancellationToken);
+        var alien = await directory.GetAsync(Uuid.CreateVersion4(), instanceId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(record);

@@ -374,7 +374,7 @@ public sealed class TypeIIRangeProcessTests
         var disjointPeriod = await fixture.PeriodAsync(disjoint);
         var disjointIntent = TypeIIPeriod.IntentOf(disjointPeriod.AcceptedFor(disjoint))!;
         var forged = await fixture.Host.Content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
-            TypeIIRangeFailureProof.Schema, new TypeIIRangeFailureProof(disjointIntent, permit));
+            TypeIIRangeFailureProof.Schema, new TypeIIRangeFailureProof(disjointIntent, permit), TestContext.Current.CancellationToken);
 
         // Act
         var delayed = await fixture.Host.SendAsync(new ApplyTypeIIPeriodRange(Uuid.CreateVersion4(), permit,

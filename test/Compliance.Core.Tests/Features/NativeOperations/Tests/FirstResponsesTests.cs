@@ -26,8 +26,8 @@ public sealed class FirstResponsesTests
             new StandardResponseBody(Body));
 
         // Act
-        var reference = await FirstResponses.FreezeAsync(store, "tenant-a", descriptor);
-        var replayed = await FirstResponses.ReplayAsync(store, "tenant-a", reference);
+        var reference = await FirstResponses.FreezeAsync(store, "tenant-a", descriptor, TestContext.Current.CancellationToken);
+        var replayed = await FirstResponses.ReplayAsync(store, "tenant-a", reference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(FirstResponses.Schema, reference.Schema);
@@ -39,10 +39,10 @@ public sealed class FirstResponsesTests
     {
         // Arrange
         var store = new FitzKvImmutableContentStore(new PersistenceKvClient(new InMemoryKvClient()));
-        var reference = await store.WriteJsonAsync("tenant-a", Uuid.CreateVersion4(), "unit.v1", Body);
+        var reference = await store.WriteJsonAsync("tenant-a", Uuid.CreateVersion4(), "unit.v1", Body, TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => FirstResponses.ReplayAsync(store, "tenant-a", reference));
+        var failure = await Record.ExceptionAsync(() => FirstResponses.ReplayAsync(store, "tenant-a", reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);

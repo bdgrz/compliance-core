@@ -27,7 +27,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAssetAsync(TenantId, UserId,
-            Asset("restricted"));
+            Asset("restricted"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -46,7 +46,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAssetAsync(TenantId, UserId,
-            Asset("restricted"));
+            Asset("restricted"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -63,7 +63,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAssetAsync(TenantId, UserId,
-            Asset("restricted"));
+            Asset("restricted"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -79,7 +79,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAssetAsync(TenantId, UserId,
-            Asset("restricted"));
+            Asset("restricted"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -97,7 +97,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAssetAsync(TenantId, UserId,
-            Asset("confidential"));
+            Asset("confidential"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -115,7 +115,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
         var visibility = Visibility(new PermissionAuthorizer(false), grants);
 
         // Act
-        var allowed = await visibility.CanReadFlowAsync(TenantId, UserId, Flow("restricted"));
+        var allowed = await visibility.CanReadFlowAsync(TenantId, UserId, Flow("restricted"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -132,7 +132,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAssetAsync(Uuid.CreateVersion4(), UserId,
-            Asset("restricted"));
+            Asset("restricted"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -153,7 +153,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
             new ScopedPermissionAuthorizer(granted));
 
         // Act
-        var allowed = await visibility.CanReadAssetAsync(TenantId, UserId, Asset(classification));
+        var allowed = await visibility.CanReadAssetAsync(TenantId, UserId, Asset(classification), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -172,7 +172,7 @@ public sealed class TechnologyInventoryRestrictedVisibilityTests
             new ScopedPermissionAuthorizer(grant));
 
         // Act
-        var allowed = await visibility.CanReadFlowAsync(TenantId, UserId, Flow(classification));
+        var allowed = await visibility.CanReadFlowAsync(TenantId, UserId, Flow(classification), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);

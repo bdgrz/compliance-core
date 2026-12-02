@@ -83,10 +83,10 @@ public sealed class EmailChallengeTransportTests
         // Arrange
         await using var factory = ProviderHttpMcpTests.CreateFactory();
         using var client = factory.CreateClient();
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = Email });
+        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        using var session = await client.GetAsync("/auth/session");
-        var userId = Uuid.Parse((await session.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!,
+        using var session = await client.GetAsync("/auth/session", cancellationToken: TestContext.Current.CancellationToken);
+        var userId = Uuid.Parse((await session.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("id").GetString()!,
             System.Globalization.CultureInfo.InvariantCulture);
         var path = $"/api/v1/users/{userId}/email-addresses/{Email}";
         var reserve = Uuid.CreateVersion4();
@@ -99,14 +99,14 @@ public sealed class EmailChallengeTransportTests
         var token = factory.Services.GetRequiredService<EmailChallengeTokenKeys>()
             .Derive(issuedFact.TokenKeyId, challenge, userId, Email, issuedFact.ExpiresAt);
         var verified = await PutTwiceAsync($"{path}/verifications/{challenge}", new { token });
-        using var wrongToken = await client.PutAsJsonAsync($"{path}/verifications/{challenge}", new { token = new string('0', 64) });
-        using var status = await client.GetAsync($"{path}/challenges/status");
+        using var wrongToken = await client.PutAsJsonAsync($"{path}/verifications/{challenge}", new { token = new string('0', 64) }, cancellationToken: TestContext.Current.CancellationToken);
+        using var status = await client.GetAsync($"{path}/challenges/status", cancellationToken: TestContext.Current.CancellationToken);
         var facts = await FactsAsync(factory);
 
         // Assert
         Assert.All(new[] { reserved, issued, verified }, code => Assert.Equal(HttpStatusCode.OK, code));
         Assert.False(wrongToken.IsSuccessStatusCode);
-        Assert.Equal("verified", (await status.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("delivery_status").GetString());
+        Assert.Equal("verified", (await status.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("delivery_status").GetString());
         Assert.Collection(facts,
             fact => Assert.Equal(reserve, Assert.IsType<EmailAddressReserved>(fact).Operation.LogicalId),
             fact => Assert.Equal(challenge, Assert.IsType<EmailChallengeIssued>(fact).Operation.LogicalId),

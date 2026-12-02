@@ -49,10 +49,10 @@ public sealed class FitzKvImmutableContentStoreTests
         kv.FailNext(KvTestOperation.Begin, nameof(FitzErrorCodes.KvIsolationConflict), "lost route lock", null);
 
         // Act
-        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100));
+        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(Bytes(100), (await store.ReadVerifiedAsync(Realm, reference)).ToArray());
+        Assert.Equal(Bytes(100), (await store.ReadVerifiedAsync(Realm, reference, TestContext.Current.CancellationToken)).ToArray());
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class FitzKvImmutableContentStoreTests
             kv.FailNext(KvTestOperation.Begin, nameof(FitzErrorCodes.KvIsolationConflict), "lost route lock", null);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100)));
+        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100), TestContext.Current.CancellationToken));
 
         // Assert
         var kvFailure = Assert.IsType<KvException>(failure);
@@ -77,10 +77,10 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(10));
+        await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(10), TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(11)));
+        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(11), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentConflictException>(failure);
@@ -91,11 +91,11 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, kv) = Create();
-        var first = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100));
+        var first = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100), TestContext.Current.CancellationToken);
         var before = kv.Snapshot(RoutePrefix).Count;
 
         // Act
-        var second = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100));
+        var second = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(100), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(first, second);
@@ -107,10 +107,10 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(10));
+        await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(10), TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Realm, Id, "other", Media, Bytes(10)));
+        var failure = await Record.ExceptionAsync(() => store.WriteVerifiedAsync(Realm, Id, "other", Media, Bytes(10), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentConflictException>(failure);
@@ -130,8 +130,8 @@ public sealed class FitzKvImmutableContentStoreTests
         var bytes = Bytes(length);
 
         // Act
-        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, bytes);
-        var read = await store.ReadVerifiedAsync(Realm, reference);
+        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, bytes, TestContext.Current.CancellationToken);
+        var read = await store.ReadVerifiedAsync(Realm, reference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(length, reference.Bytes);
@@ -144,14 +144,14 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, kv) = Create();
-        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(1000));
+        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(1000), TestContext.Current.CancellationToken);
         var chunk = kv.Snapshot(RoutePrefix).Single(pair => Encoding.UTF8.GetString(pair.Key.Span).StartsWith("c/", StringComparison.Ordinal));
         var tampered = chunk.Value.ToArray();
         tampered[0] ^= 0xFF;
         kv.Seed(RoutePrefix, chunk.Key, tampered);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(Realm, reference));
+        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(Realm, reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -162,16 +162,16 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, kv) = Create();
-        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(Chunk + 5));
+        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(Chunk + 5), TestContext.Current.CancellationToken);
         var chunk = kv.Snapshot(RoutePrefix).First(pair => Encoding.UTF8.GetString(pair.Key.Span).StartsWith("c/", StringComparison.Ordinal));
-        await using (var tx = await kv.BeginAsync(RoutePrefix, KvMode.ReadWrite))
+        await using (var tx = await kv.BeginAsync(RoutePrefix, KvMode.ReadWrite, TestContext.Current.CancellationToken))
         {
-            await tx.DeleteAsync(chunk.Key);
-            await tx.CommitAsync(KvDurability.Sync);
+            await tx.DeleteAsync(chunk.Key, TestContext.Current.CancellationToken);
+            await tx.CommitAsync(KvDurability.Sync, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(Realm, reference));
+        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(Realm, reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);
@@ -186,7 +186,7 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(50));
+        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(50), TestContext.Current.CancellationToken);
         var wrong = mismatch switch
         {
             "length" => reference with { Bytes = 49 },
@@ -196,7 +196,7 @@ public sealed class FitzKvImmutableContentStoreTests
         };
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(Realm, wrong));
+        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync(Realm, wrong, TestContext.Current.CancellationToken));
 
         // Assert
         if (mismatch == "missing")
@@ -210,10 +210,10 @@ public sealed class FitzKvImmutableContentStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(50));
+        var reference = await store.WriteVerifiedAsync(Realm, Id, Schema, Media, Bytes(50), TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync("tenant-b", reference));
+        var failure = await Record.ExceptionAsync(() => store.ReadVerifiedAsync("tenant-b", reference, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);
@@ -226,8 +226,8 @@ public sealed class FitzKvImmutableContentStoreTests
         var (store, _) = Create();
 
         // Act
-        var reference = await store.WriteJsonAsync(Realm, Id, Schema, "hello");
-        var read = await store.ReadJsonAsync<string>(Realm, reference);
+        var reference = await store.WriteJsonAsync(Realm, Id, Schema, "hello", TestContext.Current.CancellationToken);
+        var read = await store.ReadJsonAsync<string>(Realm, reference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("application/json", reference.MediaType);

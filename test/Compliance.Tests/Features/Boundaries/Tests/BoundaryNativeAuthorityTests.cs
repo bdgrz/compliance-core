@@ -116,7 +116,7 @@ public sealed class BoundaryNativeAuthorityTests
         Assert.True(DomainEventPayload.Size(fact) <= DomainEventPayload.MaximumBytes);
         var original = await FirstResponses.ReplayAsync(scenario.Source.Content, scenario.Tenant.ToString(), fact.FirstResponse!, CancellationToken.None);
         Assert.Equal(200, original.HttpStatus);
-        var wrapper = await scenario.Source.Content.ReadJsonAsync<MutationResultContent>(scenario.Tenant.ToString(), fact.OperationResult!);
+        var wrapper = await scenario.Source.Content.ReadJsonAsync<MutationResultContent>(scenario.Tenant.ToString(), fact.OperationResult!, TestContext.Current.CancellationToken);
         Assert.Equal(original.ResultSchema, wrapper.Schema);
         Assert.Equal(original.Body, wrapper.Value);
     }
@@ -184,15 +184,15 @@ public sealed class BoundaryNativeAuthorityTests
         // Arrange
         await using var scenario = await Scenario.CreateAsync(seed: true);
         var before = await scenario.ReadAsync();
-        var prepared = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var prepared = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         Assert.Null(prepared.Revise(scenario.Version, 1, Content("Prepared edit"), scenario.AuthorMember, "Author", scenario.Source.Clock.Now));
         var mutation = new BoundaryMutationContent(prepared.PendingChanges);
         var command = Uuid.CreateVersion4();
         var provenance = OwnerProvenance.For(before.Owner, command, nameof(ReviseBoundaryDraft),
             ActorReference.ForMember(scenario.AuthorMember, "Author"), scenario.Id.ToString(), 1,
             AuthoredIntentDigest.Compute(mutation), scenario.Source.Clock.Now);
-        var fact = await BoundarySeeds.FreezeAsync(scenario.Source.Content, prepared, mutation, provenance, before.Owner.NativeSequence + 1);
-        var current = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var fact = await BoundarySeeds.FreezeAsync(scenario.Source.Content, prepared, mutation, provenance, before.Owner.NativeSequence + 1, TestContext.Current.CancellationToken);
+        var current = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         if (assignment)
             Assert.Null(current.AssignResponsibility(new ResponsibilityScope("boundary", scenario.Id, scenario.Version, 1), Uuid.CreateVersion4(),
                 scenario.AuthorMember, ResponsibilityType.ControlOwner, scenario.AuthorMember, "Author", scenario.Source.Clock.Now,
@@ -223,13 +223,13 @@ public sealed class BoundaryNativeAuthorityTests
         // Arrange
         await using var scenario = await Scenario.CreateAsync(seed: true);
         var before = await scenario.ReadAsync();
-        var rules = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var rules = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         var decision = Uuid.CreateVersion4();
         Assert.Null(rules.Review(scenario.Version, 1, decision, "accept", "Independent review", scenario.ReviewerMember, "Reviewer", scenario.Source.Clock.Now));
         var mutation = new BoundaryMutationContent(rules.PendingChanges);
         var operation = OwnerProvenance.For(before.Owner, decision, nameof(ReviewBoundary), ActorReference.ForMember(scenario.ReviewerMember, "Reviewer"),
             scenario.Id.ToString(), 1, AuthoredIntentDigest.Compute(mutation), scenario.Source.Clock.Now);
-        var fact = Assert.IsType<BoundaryReviewed>(await BoundarySeeds.FreezeAsync(scenario.Source.Content, rules, mutation, operation, before.Owner.NativeSequence + 1));
+        var fact = Assert.IsType<BoundaryReviewed>(await BoundarySeeds.FreezeAsync(scenario.Source.Content, rules, mutation, operation, before.Owner.NativeSequence + 1, TestContext.Current.CancellationToken));
         var after = rules.Authority(fact.Header);
         if (fault == "actor")
             fact = fact with { ActorMemberId = scenario.AuthorMember };
@@ -238,7 +238,7 @@ public sealed class BoundaryNativeAuthorityTests
         else
         {
             after = after with { DecisionConstraints = [] };
-            fact = fact with { Authority = await scenario.Source.Content.WriteJsonAsync(scenario.Tenant.ToString(), Uuid.CreateVersion4(), BoundaryFactContent.AuthoritySchema, after) };
+            fact = fact with { Authority = await scenario.Source.Content.WriteJsonAsync(scenario.Tenant.ToString(), Uuid.CreateVersion4(), BoundaryFactContent.AuthoritySchema, after, TestContext.Current.CancellationToken) };
         }
 
         // Act
@@ -260,7 +260,7 @@ public sealed class BoundaryNativeAuthorityTests
         Assert.Null(waiver.Record(scope, scenario.AuthorMember, Uuid.CreateVersion4(), "Requester", "Exact independent exception",
             scenario.Source.Clock.Now.AddMinutes(-2), scenario.Source.Clock.Now.AddHours(1)));
         Assert.Null(waiver.Approve(Uuid.CreateVersion4(), "Independent approver", scenario.Source.Clock.Now.AddMinutes(-1)));
-        await scenario.Source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System));
+        await scenario.Source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var request = new ReviewBoundary(Uuid.CreateVersion4(), scenario.Tenant, scenario.Id, scenario.Version, 1,
             "accept", "Reviewed under the approved waiver", waiver.Id);
         var handler = new ReviewBoundaryHandler(scenario.Source.Operations());
@@ -273,7 +273,7 @@ public sealed class BoundaryNativeAuthorityTests
         var fresh = await handler.HandleAsync(BoundarySourceFixture.Context(request with { CommandId = Uuid.CreateVersion4() },
             scenario.Author, http: true), CancellationToken.None);
         var fact = Assert.IsType<BoundaryReviewed>((await scenario.Source.FactsAsync(scenario.Tenant, scenario.Id))[^1]);
-        var mutation = await BoundaryFactContent.ReadChangeAsync(scenario.Source.Content, fact);
+        var mutation = await BoundaryFactContent.ReadChangeAsync(scenario.Source.Content, fact, TestContext.Current.CancellationToken);
         var proof = Assert.Single(mutation.Waivers!);
 
         // Assert
@@ -340,7 +340,7 @@ public sealed class BoundaryNativeAuthorityTests
     {
         // Arrange
         await using var scenario = await Scenario.CreateAsync(seed: true);
-        var rules = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var rules = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         var first = Uuid.CreateVersion4();
         var latest = Uuid.CreateVersion4();
         var approver = Uuid.CreateVersion4();
@@ -349,7 +349,7 @@ public sealed class BoundaryNativeAuthorityTests
         Assert.Null(rules.Review(scenario.Version, 1, Uuid.CreateVersion4(), "request_changes", "Further changes needed",
             scenario.ReviewerMember, "Reviewer", scenario.Source.Clock.Now));
         await scenario.Source.SeedAsync(rules);
-        var reloaded = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var reloaded = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         var before = await scenario.ReadAsync();
 
         // Act
@@ -377,14 +377,14 @@ public sealed class BoundaryNativeAuthorityTests
     {
         // Arrange
         await using var scenario = await Scenario.CreateAsync(seed: true);
-        var rules = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var rules = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         var firstReview = scenario.Source.Clock.Now.AddMinutes(1);
         Assert.Null(rules.Review(scenario.Version, 1, Uuid.CreateVersion4(), "request_changes", "First review",
             scenario.ReviewerMember, "First reviewer", firstReview));
         Assert.Null(rules.Review(scenario.Version, 1, Uuid.CreateVersion4(), "accept", "Second review",
             Uuid.CreateVersion4(), "Second reviewer", firstReview.AddMinutes(1)));
         await scenario.Source.SeedAsync(rules);
-        var reloaded = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var reloaded = await scenario.Source.Boundaries.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
         var scope = new ResponsibilityScope("boundary", scenario.Id, scenario.Version, 1);
         var before = await scenario.ReadAsync();
 

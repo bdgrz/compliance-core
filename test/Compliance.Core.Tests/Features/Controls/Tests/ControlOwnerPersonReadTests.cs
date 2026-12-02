@@ -336,7 +336,7 @@ public sealed class ControlOwnerPersonReadTests
             await RequestScenario.For(fixture.Provider)
                 .GivenActor(ProgramManagementServices.Actor(fixture.UserId))
                 .When(new DesignateControlOwnerPerson(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-                    fixture.ControlId, 1, null, "Clear owner."))
+                    fixture.ControlId, 1, null, "Clear owner."), TestContext.Current.CancellationToken)
                 .ExpectAuthorized().ExpectHandled().ExpectFailure(RequestErrorKind.Conflict);
         var after = await fixture.ReadAsync();
 

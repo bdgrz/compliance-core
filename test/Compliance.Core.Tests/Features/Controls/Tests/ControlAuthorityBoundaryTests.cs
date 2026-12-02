@@ -95,7 +95,7 @@ public sealed class ControlAuthorityBoundaryTests
         rules.Apply(change);
         var mutation = new ControlMutationContent([change]);
         var fact = Assert.IsType<ControlReviewed>(await ControlSeeds.FreezeAsync(scenario.Source.Content,
-            rules, mutation.Changes, operation, owner.NativeSequence + 1));
+            rules, mutation.Changes, operation, owner.NativeSequence + 1, TestContext.Current.CancellationToken));
         if (defect == "header")
             fact = fact with { Header = fact.Header with { PendingAuthorMemberId = reviewer } };
         if (defect == "operation")
@@ -129,7 +129,7 @@ public sealed class ControlAuthorityBoundaryTests
             reviewer, "Reviewer", scenario.Source.Clock.Now));
         var mutation = new ControlMutationContent(preparedRules.PendingChanges.ToArray());
         var fact = await ControlSeeds.FreezeAsync(scenario.Source.Content, preparedRules, mutation.Changes,
-            scenario.Operation(preparedOwner, decision, nameof(ReviewControl), reviewer, 1), preparedOwner.NativeSequence + 1);
+            scenario.Operation(preparedOwner, decision, nameof(ReviewControl), reviewer, 1), preparedOwner.NativeSequence + 1, TestContext.Current.CancellationToken);
         var concurrent = await scenario.RulesAsync();
         if (assignment)
             Assert.Null(concurrent.AssignResponsibility(new ResponsibilityScope(SeparationOfDutiesRecordTypes.Control,
@@ -171,13 +171,13 @@ public sealed class ControlAuthorityBoundaryTests
         Assert.Null(rules.Review(scenario.Program, 1, decision, "accept", "Verified", reviewer, "Reviewer", scenario.Source.Clock.Now));
         var mutation = new ControlMutationContent(rules.PendingChanges.ToArray());
         var fact = Assert.IsType<ControlReviewed>(await ControlSeeds.FreezeAsync(scenario.Source.Content, rules, mutation.Changes,
-            scenario.Operation(owner, decision, nameof(ReviewControl), reviewer, 1), 2));
+            scenario.Operation(owner, decision, nameof(ReviewControl), reviewer, 1), 2, TestContext.Current.CancellationToken));
         var after = rules.Authority(fact.Header);
         if (substituteBody)
         {
             after = after with { DecisionConstraints = [] };
             var poison = await scenario.Source.Content.WriteJsonAsync(scenario.Tenant.ToString(), Uuid.CreateVersion4(),
-                ControlFactContent.AuthoritySchema, after);
+                ControlFactContent.AuthoritySchema, after, TestContext.Current.CancellationToken);
             fact = fact with { Authority = poison };
         }
         else
@@ -204,7 +204,7 @@ public sealed class ControlAuthorityBoundaryTests
         var receipt = new ControlDraftRevisedContent(scenario.Tenant, scenario.Program, scenario.Id, 1,
             Scenario.Content("Different authored content"), scenario.Author, "Author", scenario.Source.Clock.Now);
         var mutation = new ControlMutationContent([], Receipt: receipt);
-        var frozen = await ControlContent.FreezeAsync(scenario.Source.Content, rules, mutation);
+        var frozen = await ControlContent.FreezeAsync(scenario.Source.Content, rules, mutation, TestContext.Current.CancellationToken);
         var previous = Assert.IsType<ControlDraftCreated>(Assert.Single(await scenario.Source.FactsAsync(scenario.Tenant, scenario.Id)));
         var fact = ControlFactFactory.Create(nameof(ReviseControlDraft), frozen.Header, owner.NativeSequence + 1,
             scenario.Operation(owner, Uuid.CreateVersion4(), nameof(ReviseControlDraft), scenario.Author, 1),
@@ -232,7 +232,7 @@ public sealed class ControlAuthorityBoundaryTests
             "Author", scenario.Source.Clock.Now));
         var mutation = new ControlMutationContent(rules.PendingChanges.ToArray());
         var fact = await ControlSeeds.FreezeAsync(scenario.Source.Content, rules, mutation.Changes,
-            scenario.Operation(owner, Uuid.CreateVersion4(), nameof(DiscardControlDraft), scenario.Author, 1), 2);
+            scenario.Operation(owner, Uuid.CreateVersion4(), nameof(DiscardControlDraft), scenario.Author, 1), 2, TestContext.Current.CancellationToken);
 
         // Act
         var result = owner.Append(fact, owner.NativeSequence, owner.CommittedStreamPosition, mutation, before, rules.Authority(((IControlFact)fact).Header));
@@ -261,7 +261,7 @@ public sealed class ControlAuthorityBoundaryTests
         rules.Apply(change);
         var mutation = new ControlMutationContent([change]);
         var fact = await ControlSeeds.FreezeAsync(scenario.Source.Content, rules, mutation.Changes,
-            scenario.Operation(owner, Uuid.CreateVersion4(), nameof(ReviseControlDraft), scenario.Author, 1), 3);
+            scenario.Operation(owner, Uuid.CreateVersion4(), nameof(ReviseControlDraft), scenario.Author, 1), 3, TestContext.Current.CancellationToken);
 
         // Act
         var result = owner.Append(fact, owner.NativeSequence, owner.CommittedStreamPosition, mutation, before, rules.Authority(((IControlFact)fact).Header));
@@ -295,7 +295,7 @@ public sealed class ControlAuthorityBoundaryTests
         Assert.Null(rules.Approve(scenario.Program, 1, Uuid.CreateVersion4(), review, new DateOnly(2026, 10, 24),
             "Approved", new HashSet<Uuid> { ownerMember }, decisionMember, "Independent decision member", scenario.Source.Clock.Now));
         await scenario.Source.SeedAsync(rules);
-        var current = await scenario.Source.Controls.ReadAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var current = await scenario.Source.Controls.ReadAsync(scenario.Tenant, scenario.Program, scenario.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(current.IsApproved);
@@ -327,7 +327,7 @@ public sealed class ControlAuthorityBoundaryTests
         var operation = OwnerProvenance.For(owner, id, nameof(CreateControlDraft),
             ActorReference.ForMember(actor, actor.ToString()), id.ToString(), null,
             AuthoredIntentDigest.Compute(new CreateControlDraft(tenant, program, identifier, content)), source.Clock.Now);
-        var fact = await ControlSeeds.FreezeAsync(source.Content, rules, mutation.Changes, operation, 1);
+        var fact = await ControlSeeds.FreezeAsync(source.Content, rules, mutation.Changes, operation, 1, TestContext.Current.CancellationToken);
         var native = Assert.IsAssignableFrom<IControlFact>(fact);
 
         // Act

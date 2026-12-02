@@ -98,11 +98,11 @@ public sealed class ApplicationImportRetirementTests
         var accepted = await host.AcceptAsync(fixture.Batch.Id, 3);
         var sealedBatch = await host.BatchAsync(fixture.Batch.Id);
         var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(host.Content, host.TenantId,
-            sealedBatch.Plan!.FrozenPlan);
+            sealedBatch.Plan!.FrozenPlan, TestContext.Current.CancellationToken);
         var rows = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportPlannedRow>(host.Content,
-            host.TenantId, plan.Rows);
+            host.TenantId, plan.Rows, TestContext.Current.CancellationToken);
         var claims = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportSourceClaimRecord>(
-            host.Content, host.TenantId, plan.SourceClaims);
+            host.Content, host.TenantId, plan.SourceClaims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
@@ -128,7 +128,7 @@ public sealed class ApplicationImportRetirementTests
                 nameof(ApplyApplicationImportEffect), target))!)).IsSuccess);
         }
 
-        var before = await host.Reader.HydrateApplicationAsync(host.TenantId, fixture.Omitted);
+        var before = await host.Reader.HydrateApplicationAsync(host.TenantId, fixture.Omitted, TestContext.Current.CancellationToken);
         var run = await host.RunProcessAsync(fixture.Batch.Id);
         var after = await host.ApplicationAsync(fixture.Omitted);
         var view = await ApplicationImportSourceView.LoadAsync(host.Reader, host.Content, host.Events, host.TenantId, "manual",

@@ -95,7 +95,7 @@ public sealed class PersistenceCompositionTests
         var context = new RequestDispatchContext(RequestActor.CreateSystem(subject, "issuer"));
 
         // Act
-        await Assert.ThrowsAsync<EventFrameSizeException>(async () => await writer.SaveAsync(role, context));
+        await Assert.ThrowsAsync<EventFrameSizeException>(async () => await writer.SaveAsync(role, context, TestContext.Current.CancellationToken));
         var written = 0;
         await foreach (var _ in events.ReadAsync(role.Stream, 0, CancellationToken.None))
             written++;

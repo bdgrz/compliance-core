@@ -25,9 +25,9 @@ public sealed class MethodologyTemplateRetirementCommandTests
         var request = new RetireMethodologyTemplateV3(Uuid.CreateVersion4(), fixture.Template, "Superseded methodology");
 
         // Act
-        var retired = await fixture.Bus.DispatchAsync(request, Context(Operator));
-        var repeated = await fixture.Bus.DispatchAsync(request, Context(Operator));
-        var changed = await fixture.Bus.DispatchAsync(request with { Reason = "Another intent" }, Context(Operator));
+        var retired = await fixture.Bus.DispatchAsync(request, Context(Operator), TestContext.Current.CancellationToken);
+        var repeated = await fixture.Bus.DispatchAsync(request, Context(Operator), TestContext.Current.CancellationToken);
+        var changed = await fixture.Bus.DispatchAsync(request with { Reason = "Another intent" }, Context(Operator), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
         var facts = await fixture.FactsAsync();
 
@@ -51,7 +51,7 @@ public sealed class MethodologyTemplateRetirementCommandTests
 
         // Act
         var result = await fixture.Bus.DispatchAsync(new RetireMethodologyTemplateV3(Uuid.CreateVersion4(),
-            fixture.Template, "Superseded methodology"), Context(Operator));
+            fixture.Template, "Superseded methodology"), Context(Operator), TestContext.Current.CancellationToken);
         var owner = await fixture.OwnerAsync();
 
         // Assert
@@ -73,7 +73,7 @@ public sealed class MethodologyTemplateRetirementCommandTests
         var request = new RetireMethodologyTemplateV3(Uuid.CreateVersion4(), fixture.Template, "Superseded methodology");
         if (caller == "removed_operator")
         {
-            Assert.True((await fixture.Bus.DispatchAsync(request, Context(Operator))).IsSuccess);
+            Assert.True((await fixture.Bus.DispatchAsync(request, Context(Operator), TestContext.Current.CancellationToken)).IsSuccess);
             fixture.Operators.Active = false;
         }
         var before = (await fixture.OwnerAsync()).Version;
@@ -81,7 +81,7 @@ public sealed class MethodologyTemplateRetirementCommandTests
             : Context(caller == "non_operator" ? Uuid.CreateVersion4() : Operator);
 
         // Act
-        var result = await fixture.Bus.DispatchAsync(request, context);
+        var result = await fixture.Bus.DispatchAsync(request, context, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -102,7 +102,7 @@ public sealed class MethodologyTemplateRetirementCommandTests
         var before = (await fixture.OwnerAsync()).Version;
 
         // Act
-        var result = await fixture.Bus.DispatchAsync(request, Context(Operator));
+        var result = await fixture.Bus.DispatchAsync(request, Context(Operator), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

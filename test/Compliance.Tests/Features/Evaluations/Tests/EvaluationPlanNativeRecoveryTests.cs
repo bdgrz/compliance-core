@@ -56,7 +56,7 @@ public sealed class EvaluationPlanNativeRecoveryTests
 
         // Act
         var result = await handler.HandleAsync(context, CancellationToken.None);
-        var owner = await reader.HydrateAsync(new ControlEvaluationPlan(fixture.TenantId, fixture.ProgramId, fixture.ControlId));
+        var owner = await reader.HydrateAsync(new ControlEvaluationPlan(fixture.TenantId, fixture.ProgramId, fixture.ControlId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(content.Failed);

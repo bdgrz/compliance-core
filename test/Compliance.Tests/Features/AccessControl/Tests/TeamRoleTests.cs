@@ -40,13 +40,13 @@ public sealed class TeamRoleTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var identity = RequestMetadata.Create();
         var assignment = new AssignTeamRole(TenantId, TeamId, RoleId, 0);
-        Assert.True((await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity))).IsSuccess);
-        Assert.True((await bus.SendAsync(new RemoveTeamRole(TenantId, TeamId, RoleId, 1), RequestActor.System)).IsSuccess);
+        Assert.True((await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity), TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await bus.SendAsync(new RemoveTeamRole(TenantId, TeamId, RoleId, 1), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity));
+        var result = await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity), TestContext.Current.CancellationToken);
         var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId));
+            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -193,15 +193,15 @@ public sealed class TeamRoleTests
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var command = new AssignTeamRole(TenantId, TeamId, RoleId, 0);
-        Assert.True((await bus.SendAsync(command, RbacManagementServices.Actor())).IsSuccess);
+        Assert.True((await bus.SendAsync(command, RbacManagementServices.Actor(), TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.SendAsync(command, RbacManagementServices.Actor());
+        var result = await bus.SendAsync(command, RbacManagementServices.Actor(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId));
+            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId), TestContext.Current.CancellationToken);
         Assert.Equal(1UL, owner.Version);
     }
 
@@ -212,11 +212,11 @@ public sealed class TeamRoleTests
         await using var provider = Services(allowed: false);
         await using var scope = provider.CreateAsyncScope();
         var command = new AssignTeamRole(TenantId, TeamId, RoleId, 0);
-        Assert.True((await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, RequestActor.System)).IsSuccess);
+        Assert.True((await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
         // Assert
-        await RequestScenario.For(provider).GivenActor(RbacManagementServices.Actor()).When(command)
+        await RequestScenario.For(provider).GivenActor(RbacManagementServices.Actor()).When(command, TestContext.Current.CancellationToken)
             .ExpectDenied(RequestErrorKind.Forbidden).ExpectNotHandled();
     }
 
@@ -230,15 +230,15 @@ public sealed class TeamRoleTests
         var team = BuiltInRbac.AdministratorsTeamId(TenantId);
         var role = BuiltInRbac.TenantAdministrationRoleId(TenantId);
         var assignment = new AssignTeamRole(TenantId, team, role, 0);
-        Assert.True((await bus.SendAsync(assignment, RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(assignment, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.SendAsync(new RemoveTeamRole(TenantId, team, role, 1), RequestActor.System);
+        var result = await bus.SendAsync(new RemoveTeamRole(TenantId, team, role, 1), RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamRole(TenantId, team, role));
+            .HydrateAsync(new TeamRole(TenantId, team, role), TestContext.Current.CancellationToken);
         Assert.Equal(assignment.OperationId, owner.AssignmentId);
         Assert.Equal(1UL, owner.Version);
     }
@@ -252,7 +252,7 @@ public sealed class TeamRoleTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new AssignTeamRole(TenantId, Uuid.Empty, RoleId, 0), RequestActor.System);
+            new AssignTeamRole(TenantId, Uuid.Empty, RoleId, 0), RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error!.Kind);
@@ -279,9 +279,9 @@ public sealed class TeamRoleTests
         var command = new RemoveTeamRole(TenantId, TeamId, RoleId, 0, invalidScope);
 
         // Act
-        var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, RequestActor.System);
+        var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, RequestActor.System, TestContext.Current.CancellationToken);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId, scope: invalidScope));
+            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId, scope: invalidScope), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -300,14 +300,14 @@ public sealed class TeamRoleTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var selected = new AccessGrantScope(kind, Uuid.CreateVersion4(),
             kind == AccessGrantScopeKind.SharedResource ? "data_flow" : null);
-        Assert.True((await bus.SendAsync(new AssignTeamRole(TenantId, TeamId, RoleId, 0), RequestActor.System)).IsSuccess);
-        Assert.True((await bus.SendAsync(new AssignTeamRole(TenantId, TeamId, RoleId, 0, selected), RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(new AssignTeamRole(TenantId, TeamId, RoleId, 0), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await bus.SendAsync(new AssignTeamRole(TenantId, TeamId, RoleId, 0, selected), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var result = await bus.SendAsync(new RemoveTeamRole(TenantId, TeamId, RoleId, 1, selected), RequestActor.System);
+        var result = await bus.SendAsync(new RemoveTeamRole(TenantId, TeamId, RoleId, 1, selected), RequestActor.System, TestContext.Current.CancellationToken);
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var selectedOwner = await reader.HydrateAsync(new TeamRole(TenantId, TeamId, RoleId, scope: selected));
-        var organizationOwner = await reader.HydrateAsync(new TeamRole(TenantId, TeamId, RoleId));
+        var selectedOwner = await reader.HydrateAsync(new TeamRole(TenantId, TeamId, RoleId, scope: selected), TestContext.Current.CancellationToken);
+        var organizationOwner = await reader.HydrateAsync(new TeamRole(TenantId, TeamId, RoleId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

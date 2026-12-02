@@ -19,7 +19,7 @@ public sealed class CassieWorkforceSourceDirectoryTests
     public async Task ShouldRetainAcceptedSourceProvenanceAndIsolateTenantGivenProjectedDecision()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceSourceDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var targetId = Uuid.CreateVersion4();
@@ -32,18 +32,18 @@ public sealed class CassieWorkforceSourceDirectoryTests
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity("WorkforceSourcesV1",
                              EventStreamPattern.ForPattern(tenantId.ToString(), "workforce-source-observations")),
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new WorkforceSourceObserved(tenantId, observationId, source,
-                "person", targetId, 1, facts, now, actor, now));
-            await directory.ApplyAsync(new WorkforceSourceReconciled(tenantId, observationId, 2, decision));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "person", targetId, 1, facts, now, actor, now), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(new WorkforceSourceReconciled(tenantId, observationId, 2, decision), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var found = await directory.GetAsync(tenantId, observationId);
-        var page = await directory.ListAsync(tenantId, "person", targetId, 50, null);
-        var alien = await directory.GetAsync(Uuid.CreateVersion4(), observationId);
+        var found = await directory.GetAsync(tenantId, observationId, TestContext.Current.CancellationToken);
+        var page = await directory.ListAsync(tenantId, "person", targetId, 50, null, TestContext.Current.CancellationToken);
+        var alien = await directory.GetAsync(Uuid.CreateVersion4(), observationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(source, found!.Source);

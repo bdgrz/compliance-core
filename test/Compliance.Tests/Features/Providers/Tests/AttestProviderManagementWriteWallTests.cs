@@ -92,7 +92,7 @@ public sealed class AttestProviderManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database);
         await AttestAssignmentHistoryFixture.SeedAsync(provider, Tenant, User, revoked: revoked);
         await using var scope = provider.CreateAsyncScope();
@@ -115,7 +115,7 @@ public sealed class AttestProviderManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database);
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
@@ -149,7 +149,7 @@ public sealed class AttestProviderManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database);
         await AttestAssignmentHistoryFixture.SeedAsync(provider, sameClient ? Tenant : Uuid.CreateVersion4(), User,
             practice: practice);
@@ -177,7 +177,7 @@ public sealed class AttestProviderManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database, allowed: false);
         await using var scope = provider.CreateAsyncScope();
 

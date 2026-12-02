@@ -73,7 +73,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
         await fixture.SeedSelectedPeriodAsync();
         var boundary = Uuid.CreateVersion4();
         await SeedCloseEngagementAsync(fixture, boundary);
-        var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+        var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
         var request = await CloseRequestAsync(fixture);
         var operation = RootOperation.Provenance(request.CommandId, nameof(RecordTypeIIPeriodCloseValidation), period.Stream,
             ActorReference.ForMember(fixture.ActorMemberId, "Close validator"), period.Revision, new string('a', 64),
@@ -110,7 +110,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
             // Act
             var result = await source.ReadAsync(period, fixture.Context(request).Actor, fixture.ActorUserId,
                 operation, CancellationToken.None);
-            var retained = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+            var retained = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
             // Assert
             Assert.Equal(!lateCommit, result.IsSuccess);

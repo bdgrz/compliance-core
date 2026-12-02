@@ -78,36 +78,36 @@ Do not suppress or weaken analyzer rules to make a validation run pass.
 Run the CI unit-test selection:
 
 ```sh
-dotnet test Compliance.slnx --configuration Release --no-build --no-restore \
-  --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- \
+  --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
 ```
 
 Add and run a focused failing test first for behavior changes. Run one test method:
 
 ```sh
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj \
-  --configuration Release --no-restore \
-  --filter "FullyQualifiedName~ShouldExpectedOutcomeGivenCondition"
+dotnet test --project test/Compliance.Tests/Compliance.Tests.csproj \
+  --configuration Release --no-restore -- \
+  --filter-method '*ShouldExpectedOutcomeGivenCondition*'
 ```
 
 Run one test class or feature namespace with a broader filter:
 
 ```sh
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj \
-  --configuration Release --no-restore \
-  --filter "FullyQualifiedName~Bdgrz.Compliance.Tests.Features.Workforce"
+dotnet test --project test/Compliance.Tests/Compliance.Tests.csproj \
+  --configuration Release --no-restore -- \
+  --filter-namespace 'Bdgrz.Compliance.Tests.Features.Workforce*'
 
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj \
-  --configuration Release --no-restore \
-  --filter "FullyQualifiedName~ServiceIdentityTests"
+dotnet test --project test/Compliance.Tests/Compliance.Tests.csproj \
+  --configuration Release --no-restore -- \
+  --filter-class '*ServiceIdentityTests*'
 ```
 
 After a focused test passes, rebuild before `--no-build` full-suite runs:
 
 ```sh
 dotnet build Compliance.slnx --configuration Release --no-restore
-dotnet test Compliance.slnx --configuration Release --no-build --no-restore \
-  --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- \
+  --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
 ```
 
 For integration validation using the repository's isolated Cassie service:
@@ -116,8 +116,8 @@ For integration validation using the repository's isolated Cassie service:
 docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
 export Cassie__ConnectionString="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
-dotnet test Compliance.slnx --configuration Release --no-build --no-restore \
-  --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- \
+  --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=FullStackE2E)]'
 docker compose -f test/Compliance.Tests/Cassie/compose.yml down
 ```
 

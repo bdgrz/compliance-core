@@ -86,19 +86,19 @@ public sealed class FitzAccessReviewCampaignDirectoryTests
                 now.AddMinutes(offset)));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
             new CheckpointIdentity(AccessReviewDirectorySchema.CampaignProjector,
-                AccessReviewDirectorySchema.CampaignPattern(tenantId)), ProjectionCheckpoint.Start)))
+                AccessReviewDirectorySchema.CampaignPattern(tenantId)), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var campaign in launched)
-                await directory.ApplyAsync(campaign);
+                await directory.ApplyAsync(campaign, TestContext.Current.CancellationToken);
             await directory.ApplyAsync(await AccessReviewCampaignFacts.CompletedAsync(content, tenantId,
                 launched[1].CampaignId, 2, new AccessReviewCampaignCompletionView(Uuid.CreateVersion4(),
-                    new string('b', 64), "Complete", actor, now.AddDays(1)), actor));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                    new string('b', 64), "Complete", actor, now.AddDays(1)), actor), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var first = await directory.ListAsync(tenantId, 2, null);
-        var second = await directory.ListAsync(tenantId, 2, first.NextCursor);
+        var first = await directory.ListAsync(tenantId, 2, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListAsync(tenantId, 2, first.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(new[] { launched[1].CampaignId, launched[2].CampaignId },
@@ -107,7 +107,7 @@ public sealed class FitzAccessReviewCampaignDirectoryTests
         Assert.NotNull(first.Items[0].FinalSnapshotId);
         Assert.Equal(launched[0].CampaignId, Assert.Single(second.Items).CampaignId);
         Assert.Null(second.NextCursor);
-        Assert.Empty((await directory.ListAsync(Uuid.CreateVersion4(), 2, null)).Items);
+        Assert.Empty((await directory.ListAsync(Uuid.CreateVersion4(), 2, null, TestContext.Current.CancellationToken)).Items);
     }
 
     sealed class PrefixCompatibleKvClient(IKvClient inner) : IKvClient

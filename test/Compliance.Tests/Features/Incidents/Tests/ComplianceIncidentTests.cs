@@ -111,10 +111,11 @@ public sealed class ComplianceIncidentTests
         Assert.Equal(40, incident.Current.Versions.Count);
         await using var fixture = new IncidentNativeFixture();
         await IncidentSeeds.WriteAsync(fixture.Writer, fixture.Content, incident);
-        var read = await fixture.Incidents.ReadAsync(TenantId, ProgramId, IncidentId);
+        var read = await fixture.Incidents.ReadAsync(TenantId, ProgramId, IncidentId, TestContext.Current.CancellationToken);
         Assert.Equal(40, read.View!.Versions.Count);
         Assert.Equal(40, read.Owner.NativeSequence);
-        var authority = await fixture.Content.ReadJsonAsync<ComplianceIncidentCurrentAuthority>(TenantId.ToString(), read.Owner.CurrentContent!);
+        var authority = await fixture.Content.ReadJsonAsync<ComplianceIncidentCurrentAuthority>(TenantId.ToString(),
+            read.Owner.CurrentContent!, TestContext.Current.CancellationToken);
         Assert.Empty(authority.Assessments);
         await foreach (var source in fixture.Events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString(), "compliance-incidents", IncidentId.ToString()), EventCursor.Start, CancellationToken.None))
             if (!source.Event.Metadata.IsAudit)
@@ -141,7 +142,7 @@ public sealed class ComplianceIncidentTests
         Assert.Equal(1000, incident.Current.Current.Content.EvidenceArtifactIds.Count);
         await using var fixture = new IncidentNativeFixture();
         await IncidentSeeds.WriteAsync(fixture.Writer, fixture.Content, incident);
-        var read = await fixture.Incidents.ReadAsync(TenantId, ProgramId, IncidentId);
+        var read = await fixture.Incidents.ReadAsync(TenantId, ProgramId, IncidentId, TestContext.Current.CancellationToken);
         Assert.Equal(1000, read.View!.Current!.Content.AffectedSystemIds.Count);
         Assert.Equal(1000, read.View.Current.Content.EvidenceArtifactIds.Count);
     }
@@ -160,8 +161,10 @@ public sealed class ComplianceIncidentTests
             Bdgrz.Compliance.Features.AccessControl.Models.ActorReference.ForMember(RecorderId, new string('x', 500000)), IncidentId.ToString(), null,
             new string('a', 64), Now) with
         { FirstOwner = owner.Stream };
-        var response = await Bdgrz.Compliance.Features.NativeOperations.Services.NativeContent.FreezeUnitAsync(fixture.Content, TenantId);
-        var first = await Bdgrz.Compliance.Features.NativeOperations.Services.FirstResponses.FreezeAsync(fixture.Content, TenantId.ToString(), response.Response);
+        var response = await Bdgrz.Compliance.Features.NativeOperations.Services.NativeContent.FreezeUnitAsync(fixture.Content,
+            TenantId, TestContext.Current.CancellationToken);
+        var first = await Bdgrz.Compliance.Features.NativeOperations.Services.FirstResponses.FreezeAsync(fixture.Content,
+            TenantId.ToString(), response.Response, TestContext.Current.CancellationToken);
         var fact = ComplianceIncidentContentStore.Fact(frozen, 1, op, first, response.Result);
 
         // Act

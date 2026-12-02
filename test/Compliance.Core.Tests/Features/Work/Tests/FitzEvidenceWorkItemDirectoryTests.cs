@@ -43,10 +43,10 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(Opened(tenantId, programId, requestId, "Q3 access export", "Upload the signed access export.", ownerId, dueOn, controlId, ActorReference.ForMember(Uuid.CreateVersion4(), "Lead"), openedAt));
-            await batch.CommitAsync(checkpoint);
+            await directory.ApplyAsync(Opened(tenantId, programId, requestId, "Q3 access export", "Upload the signed access export.", ownerId, dueOn, controlId, ActorReference.ForMember(Uuid.CreateVersion4(), "Lead"), openedAt), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
 
         var result = await directory.LoadProgramAsync(tenantId, programId,
@@ -66,8 +66,8 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
         Assert.Equal(new OperatingHolder(OperatingAuthority.MemberHolder, ownerId),
             candidate.Responsible);
         Assert.Equal(openedAt, candidate.CreatedAt);
-        Assert.Equal(1, await directory.LoadRevisionAsync(tenantId));
-        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(1, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
+        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -88,13 +88,13 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(fulfilled);
-            await directory.ApplyAsync(cancelled);
-            await directory.ApplyAsync(Fulfilled(tenantId, programId, fulfilledId, 2, Uuid.CreateVersion4(), actor, now.AddMinutes(1)));
-            await directory.ApplyAsync(Cancelled(tenantId, programId, cancelledId, 2, "No longer required.", actor, now.AddMinutes(2)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(fulfilled, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(cancelled, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(Fulfilled(tenantId, programId, fulfilledId, 2, Uuid.CreateVersion4(), actor, now.AddMinutes(1)), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(Cancelled(tenantId, programId, cancelledId, 2, "No longer required.", actor, now.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         var result = await directory.LoadProgramAsync(tenantId, programId,
@@ -103,7 +103,7 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value);
-        Assert.Equal(4, await directory.LoadRevisionAsync(tenantId));
+        Assert.Equal(4, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -122,10 +122,10 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(Opened(tenantId, programId, requestId, "Export", "Upload export.", Uuid.CreateVersion4(), new DateOnly(2026, 10, 9), null, ActorReference.ForMember(Uuid.CreateVersion4(), "Lead"), now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(Opened(tenantId, programId, requestId, "Export", "Upload export.", Uuid.CreateVersion4(), new DateOnly(2026, 10, 9), null, ActorReference.ForMember(Uuid.CreateVersion4(), "Lead"), now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         var ownerResult = await directory.LoadProgramAsync(tenantId, programId,
@@ -154,9 +154,9 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(fulfilled));
+                await directory.ApplyAsync(fulfilled, TestContext.Current.CancellationToken));
 
         var result = await directory.LoadProgramAsync(tenantId, programId,
             CancellationToken.None);
@@ -164,7 +164,7 @@ public sealed class FitzEvidenceWorkItemDirectoryTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value);
-        Assert.Equal(0, await directory.LoadRevisionAsync(tenantId));
+        Assert.Equal(0, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     static EvidenceRequestOpened Opened(Uuid tenant, Uuid program, Uuid request, string title, string instructions,

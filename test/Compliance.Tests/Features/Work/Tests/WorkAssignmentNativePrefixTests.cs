@@ -88,7 +88,7 @@ public sealed class WorkAssignmentNativePrefixTests
                 item.WorkItemId, index, index % 2 == 0 ? fixture.BackupMemberId : fixture.OwnerMemberId));
         await using var scope = fixture.Provider.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+            new WorkItemAssignment(fixture.TenantId, fixture.ProgramId, item.WorkItemId), TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         await foreach (var record in scope.ServiceProvider.GetRequiredService<IDomainEventReader>().ReadAsync(owner.Stream, 0))
             facts.Add(record.Event);
@@ -103,7 +103,7 @@ public sealed class WorkAssignmentNativePrefixTests
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await WorkAssignmentNativeHistory.ReadAsync(new Records(owner.Stream, facts), owner));
+        var failure = await Record.ExceptionAsync(async () => _ = await WorkAssignmentNativeHistory.ReadAsync(new Records(owner.Stream, facts), owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")

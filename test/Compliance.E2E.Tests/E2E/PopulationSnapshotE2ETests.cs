@@ -70,7 +70,7 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-population-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         using var owner = ApiClient(factory);
         using var outsider = ApiClient(factory);
@@ -96,27 +96,27 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
         var snapshotPath = $"{root}/workforce-roster-snapshots/{snapshotId}";
         var frozen = await WaitForOkAsync(owner, snapshotPath);
         var first = await WaitForOkAsync(owner, $"{snapshotPath}/manifest-regeneration");
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         var duringLag = await WaitForOkAsync(owner, snapshotPath);
         var regeneratedDuringLag = await WaitForOkAsync(owner, $"{snapshotPath}/manifest-regeneration");
-        using var outsiderRead = await outsider.GetAsync(snapshotPath);
-        using var outsiderRegenerate = await outsider.GetAsync($"{snapshotPath}/manifest-regeneration");
+        using var outsiderRead = await outsider.GetAsync(snapshotPath, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRegenerate = await outsider.GetAsync($"{snapshotPath}/manifest-regeneration", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         // The roster snapshot directory is not asserted here: it never projects in split-host
         // mode (#498), which predates chunking.
-        await restarted.StopAsync();
+        await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var replayFactory = E2EAppFactory.Create(broker, applicationName);
         using var replayClient = ApiClient(replayFactory);
         await TenantInvitationTestSupport.LoginAsync(replayClient, ownerEmail);
         var replayed = await WaitForOkAsync(replayClient, $"{snapshotPath}/manifest-regeneration");
-        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"));
+        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.snapshot.workforce_roster.manifest_regenerate",
             new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["snapshot_id"] = snapshotId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         Assert.Equal(People, frozen.GetProperty("row_count").GetInt64());

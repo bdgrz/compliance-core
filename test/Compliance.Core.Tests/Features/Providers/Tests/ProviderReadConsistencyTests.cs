@@ -70,7 +70,7 @@ public sealed class ProviderReadConsistencyTests
         var id = Uuid.CreateVersion4();
         var ev = NamedRecordFacts.ProviderRecordedFact(tenant, id);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(new Provider(tenant, id).Stream, 0, [DomainEventSeed.Attach(ev, id, 1)]);
+        await events.AppendAsync(new Provider(tenant, id).Stream, 0, [DomainEventSeed.Attach(ev, id, 1)], TestContext.Current.CancellationToken);
         var directory = new FitzProviderDirectory(new InMemoryKvClient());
         var consistency = new ProviderReadConsistency(directory, new SourceReader(Source(tenant, id)), events);
 
@@ -94,11 +94,11 @@ public sealed class ProviderReadConsistencyTests
         var directory = new FitzProviderDirectory(new InMemoryKvClient());
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
             new CheckpointIdentity(FitzProviderDirectory.ProjectorName,
-                EventStreamPattern.ForPattern(tenant.ToString(), Provider.Area)), ProjectionCheckpoint.Start)))
+                EventStreamPattern.ForPattern(tenant.ToString(), Provider.Area)), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(NamedRecordFacts.ProviderRecordedFact(tenant, id, author, now),
-                new ProviderContent("Original", "Supplier"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                new ProviderContent("Original", "Supplier"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var consistency = new ProviderReadConsistency(directory, new SourceReader(source), new InMemoryEventStore());
 
@@ -131,11 +131,11 @@ public sealed class ProviderReadConsistencyTests
         var author = ActorReference.ForMember(Uuid.CreateVersion4(), "Recorder");
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
             new CheckpointIdentity(FitzProviderDirectory.ProjectorName,
-                EventStreamPattern.ForPattern(tenant.ToString(), Provider.Area)), ProjectionCheckpoint.Start)))
+                EventStreamPattern.ForPattern(tenant.ToString(), Provider.Area)), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(NamedRecordFacts.ProviderRecordedFact(tenant, id, author), new ProviderContent("Provider", "Supplier"));
-            await directory.ApplyAsync(NamedRecordFacts.ProviderRecordedFact(tenant, Uuid.CreateVersion4(), author), new ProviderContent("Second", "Supplier"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(NamedRecordFacts.ProviderRecordedFact(tenant, id, author), new ProviderContent("Provider", "Supplier"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(NamedRecordFacts.ProviderRecordedFact(tenant, Uuid.CreateVersion4(), author), new ProviderContent("Second", "Supplier"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var consistency = new ProviderReadConsistency(directory, new SourceReader(source), new InMemoryEventStore());
         var first = await new ListProvidersHandler(directory, consistency).HandleAsync(

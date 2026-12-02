@@ -362,20 +362,20 @@ public sealed class MemberLifecycleTests
         var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
         var member = new Member(TenantId, UserId);
         Assert.True(MemberFacts.Register(member).IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Act
-        member = await reader.HydrateAsync(new Member(TenantId, UserId));
+        member = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         Assert.True(member.Suspend(ActorMemberId, "Alex Admin", ActionAt,
             "First access review.").IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
-        member = await reader.HydrateAsync(new Member(TenantId, UserId));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
+        member = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         Assert.True(member.Reinstate(ActorMemberId, "Alex Admin", ActionAt.AddHours(1)).IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
-        member = await reader.HydrateAsync(new Member(TenantId, UserId));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
+        member = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         Assert.True(member.Suspend(ActorMemberId, "Alex Admin", ActionAt.AddHours(2),
             "Second access review.").IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var history = new List<DomainEvent>();
         await foreach (var record in events.ReadAsync(new Member(TenantId, UserId).Stream, 0))
             history.Add(record.Event);
@@ -400,7 +400,7 @@ public sealed class MemberLifecycleTests
                 Assert.Equal("Second access review.", suspension.Reason);
                 Assert.Equal(ActionAt.AddHours(2), suspension.SuspendedAt);
             });
-        Assert.True((await reader.HydrateAsync(new Member(TenantId, UserId))).IsSuspended);
+        Assert.True((await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken)).IsSuspended);
     }
 
     [Fact]
@@ -417,18 +417,18 @@ public sealed class MemberLifecycleTests
         var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
         var member = new Member(TenantId, UserId);
         Assert.True(MemberFacts.Register(member).IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
-        var first = await reader.HydrateAsync(new Member(TenantId, UserId));
-        var second = await reader.HydrateAsync(new Member(TenantId, UserId));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
+        var first = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
+        var second = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         Assert.True(first.Suspend(ActorMemberId, "Alex Admin", ActionAt,
             "First concurrent decision.").IsSuccess);
         Assert.True(second.Suspend(ActorMemberId, "Alex Admin", ActionAt,
             "Second concurrent decision.").IsSuccess);
 
         // Act
-        await writer.SaveAsync(first, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(first, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () =>
-            await writer.SaveAsync(second, new RequestDispatchContext(RequestActor.System)));
+            await writer.SaveAsync(second, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken));
         var suspensionEvents = new List<MemberSuspended>();
         await foreach (var record in events.ReadAsync(new Member(TenantId, UserId).Stream, 0))
         {
@@ -438,7 +438,7 @@ public sealed class MemberLifecycleTests
 
         // Assert
         Assert.Equal("First concurrent decision.", Assert.Single(suspensionEvents).Reason);
-        Assert.True((await reader.HydrateAsync(new Member(TenantId, UserId))).IsSuspended);
+        Assert.True((await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken)).IsSuspended);
     }
 
     [Fact]
@@ -459,7 +459,7 @@ public sealed class MemberLifecycleTests
         Assert.Equal(commandId, registered.MembershipEpisodeId);
         Assert.Equal(commandId, registered.Operation.LogicalId);
         Assert.NotNull(registered.FirstResponse);
-        var member = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(new Member(TenantId, UserId));
+        var member = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         Assert.Equal(commandId, member.MembershipEpisodeId);
     }
 
@@ -536,7 +536,7 @@ public sealed class MemberLifecycleTests
             AggregateOutcome.CommitOnSuccess(member.Deprovision(ActorMemberId, "Alex Admin", ActionAt,
                 "Access ended.")), new RequestDispatchContext(RequestActor.System), CancellationToken.None)).IsSuccess);
         var proof = Assert.IsType<MembershipTerminationProof>(
-            (await reader.HydrateAsync(new Member(TenantId, UserId))).TerminationProof);
+            (await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken)).TerminationProof);
         Assert.True((await executor.ExecuteAsync(new Member(TenantId, UserId, proof.MembershipEpisodeId), member =>
             AggregateOutcome.CommitOnSuccess(member.CompleteDeprovisionCleanup(proof,
                 MemberRetirementEffects.Complete(proof).CommandId, ActionAt.AddMinutes(1))),
@@ -545,7 +545,7 @@ public sealed class MemberLifecycleTests
         // Act
         var retry = await HandleRegistrationAsync(provider, request);
         var history = await HistoryAsync(provider);
-        var member = await reader.HydrateAsync(new Member(TenantId, UserId, Uuid.Empty, request.CommandId));
+        var member = await reader.HydrateAsync(new Member(TenantId, UserId, Uuid.Empty, request.CommandId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess);
@@ -588,7 +588,7 @@ public sealed class MemberLifecycleTests
         var original = new RegisterMember(commandId, TenantId, UserId);
         Assert.True((await HandleRegistrationAsync(provider, original)).IsSuccess);
         var member = await provider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new Member(TenantId, UserId, Uuid.Empty, commandId));
+            .HydrateAsync(new Member(TenantId, UserId, Uuid.Empty, commandId), TestContext.Current.CancellationToken);
         var system = ActorReference.ForSystemProcess("system", "system");
 
         // Act

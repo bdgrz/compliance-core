@@ -16,7 +16,7 @@ public sealed class CassieScopedTeamRoleTests
     public async Task ShouldPageAndRemoveExactScopesGivenSameTeamAndRoleAtThreeScopes(bool reverse)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var byTeam = new CassieTeamRoleDirectoryReader(database.Database);
         await using var byRole = new CassieRoleTeamDirectoryReader(database.Database);
         var tenant = Uuid.CreateVersion4();
@@ -28,14 +28,14 @@ public sealed class CassieScopedTeamRoleTests
         CassieProjectionRepository selected = reverse ? byRole : byTeam;
         var identity = new CheckpointIdentity(reverse ? "RoleTeamDirectory" : "TeamRoleDirectory",
             EventStreamPattern.ForPattern(tenant.ToString()));
-        await using (var batch = await selected.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await selected.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var fact in assignments)
                 if (reverse)
-                    await byRole.ApplyAsync(fact);
+                    await byRole.ApplyAsync(fact, TestContext.Current.CancellationToken);
                 else
-                    await byTeam.ApplyAsync(fact);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                    await byTeam.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
@@ -45,29 +45,29 @@ public sealed class CassieScopedTeamRoleTests
         {
             if (reverse)
             {
-                var page = await byRole.ListAsync(tenant, role, 1, cursor, null, true);
+                var page = await byRole.ListAsync(tenant, role, 1, cursor, null, true, TestContext.Current.CancellationToken);
                 found.Add(Assert.Single(page.Items).Scope!);
                 cursor = page.NextCursor;
             }
             else
             {
-                var page = await byTeam.ListAsync(tenant, team, 1, cursor, null, false);
+                var page = await byTeam.ListAsync(tenant, team, 1, cursor, null, false, TestContext.Current.CancellationToken);
                 found.Add(Assert.Single(page.Items).Scope!);
                 cursor = page.NextCursor;
             }
         } while (cursor is not null);
         var removed = new TeamRoleRemoved(tenant, team, role, Uuid.CreateVersion4(), 1, actor, assignments[1].CommandId, scopes[1]);
-        await using (var batch = await selected.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await selected.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             if (reverse)
-                await byRole.ApplyAsync(removed);
+                await byRole.ApplyAsync(removed, TestContext.Current.CancellationToken);
             else
-                await byTeam.ApplyAsync(removed);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await byTeam.ApplyAsync(removed, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var retained = reverse
-            ? (await byRole.ListAsync(tenant, role, 50, null, null, false)).Items.Select(item => item.Scope).ToArray()
-            : (await byTeam.ListAsync(tenant, team, 50, null, null, false)).Items.Select(item => item.Scope).ToArray();
+            ? (await byRole.ListAsync(tenant, role, 50, null, null, false, TestContext.Current.CancellationToken)).Items.Select(item => item.Scope).ToArray()
+            : (await byTeam.ListAsync(tenant, team, 50, null, null, false, TestContext.Current.CancellationToken)).Items.Select(item => item.Scope).ToArray();
 
         // Assert
         Assert.Equal(scopes.Length, found.Count);

@@ -121,7 +121,7 @@ public sealed class ControlEvaluationPlanHandlerTests
 
         // Act
         var error = await Record.ExceptionAsync(async () =>
-            await ControlEvaluationPlanReader.ReadVersionAsync(fixture.Content, changed));
+            await ControlEvaluationPlanReader.ReadVersionAsync(fixture.Content, changed, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);

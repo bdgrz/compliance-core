@@ -90,7 +90,7 @@ public sealed class TypeIICalendarMalformedHistoryTests
             {
                 invoked = true;
                 return AggregateOutcome.Discard(Result.Success);
-            }, new RequestDispatchContext(RequestActor.System)));
+            }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.False(invoked);
@@ -107,7 +107,7 @@ public sealed class TypeIICalendarMalformedHistoryTests
         var period = await fixture.PeriodAsync(root);
         var accepted = period.AcceptedFor(root)!;
         var intentReference = TypeIIPeriod.IntentOf(accepted)!;
-        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference);
+        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference, TestContext.Current.CancellationToken);
         var commandId = TypeIIRangeEffects.ReceiverCommandId(accepted.Metadata.EventId,
             nameof(AcquireTypeIIPeriodRange), intent.Header.Episode);
         var command = new AcquireTypeIIPeriodRange(commandId, NativeFactReference.Of(period.Stream, accepted),

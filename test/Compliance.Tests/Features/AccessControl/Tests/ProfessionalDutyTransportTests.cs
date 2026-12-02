@@ -93,11 +93,11 @@ public sealed class ProfessionalDutyTransportTests
         var path = RecordPath(assertion);
 
         // Act
-        using var first = await client.PutAsync(path, Body(assertion, 0));
-        var firstText = await first.Content.ReadAsStringAsync();
-        using var retried = await client.PutAsync(path, Body(assertion, 0));
-        var retryText = await retried.Content.ReadAsStringAsync();
-        using var changed = await client.PutAsync(path, Body(assertion, 1));
+        using var first = await client.PutAsync(path, Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Body(assertion, 1), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -121,7 +121,7 @@ public sealed class ProfessionalDutyTransportTests
         await LoginAndSeedAsync(factory, client);
         await FirmStaffFacts.RegisterAsync(factory.Services, staff, user);
         var active = Active(designation, user);
-        using var recorded = await client.PutAsync(RecordPath(active), Body(active, 0));
+        using var recorded = await client.PutAsync(RecordPath(active), Body(active, 0), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, recorded.StatusCode);
         await ProfessionalDutyFacts.RunProcessAsync(factory.Services, user, Duty, null, active.Evidence.AssertionId);
         var revocation = ProfessionalDutyAssertionTestIssuer.Issue(designation, user, Duty, null, 2, "revoked",
@@ -129,16 +129,16 @@ public sealed class ProfessionalDutyTransportTests
         var path = $"/api/v1/platform/firm-professional-duties/{designation}/assertion-revocations/{revocation.Evidence.AssertionId}";
 
         // Act
-        using var first = await client.PutAsync(path, Body(revocation, 1));
-        var firstText = await first.Content.ReadAsStringAsync();
+        using var first = await client.PutAsync(path, Body(revocation, 1), cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         await ProfessionalDutyFacts.RunProcessAsync(factory.Services, user, Duty, null, revocation.Evidence.AssertionId);
-        using var retried = await client.PutAsync(path, Body(revocation, 1));
-        using var stale = await client.PutAsync(path, Body(revocation, 2));
+        using var retried = await client.PutAsync(path, Body(revocation, 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var stale = await client.PutAsync(path, Body(revocation, 2), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
-        Assert.Equal(firstText, await retried.Content.ReadAsStringAsync());
+        Assert.Equal(firstText, await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal($"/api/v1/platform/operations/{revocation.Evidence.AssertionId}",
             first.Headers.Location?.OriginalString);
@@ -158,16 +158,16 @@ public sealed class ProfessionalDutyTransportTests
         // Act
         using var otherAssertion = await client.PutAsync(
             $"/api/v1/platform/firm-professional-duties/{designation}/assertions/{Uuid.CreateVersion4()}",
-            Body(assertion, 0));
+            Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
         using var otherDesignation = await client.PutAsync(
             $"/api/v1/platform/firm-professional-duties/{Uuid.CreateVersion4()}/assertions/{assertion.Evidence.AssertionId}",
-            Body(assertion, 0));
+            Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
         using var malformed = await client.PutAsync(
-            $"/api/v1/platform/firm-professional-duties/{designation}/assertions/malformed", Body(assertion, 0));
+            $"/api/v1/platform/firm-professional-duties/{designation}/assertions/malformed", Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRecord = await client.PutAsync($"/api/v1/platform/firm-professional-duties/{designation}",
-            Body(assertion, 0));
+            Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRevoke = await client.PostAsync(
-            $"/api/v1/platform/firm-professional-duties/{designation}/revocation", Body(assertion, 0));
+            $"/api/v1/platform/firm-professional-duties/{designation}/revocation", Body(assertion, 0), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, otherAssertion.StatusCode);

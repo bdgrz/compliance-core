@@ -117,18 +117,18 @@ public sealed class RiskTreatmentActionNativeTests
         var reader = services.GetRequiredService<IAggregateReader>();
         var events = services.GetRequiredService<IDomainEventReader>();
         var current = await fixture.ActionAsync(added.Value.ActionId);
-        var facts = await RiskTreatmentActionHistory.ReadAsync(events, current);
+        var facts = await RiskTreatmentActionHistory.ReadAsync(events, current, TestContext.Current.CancellationToken);
         var accepted = facts.OfType<RiskTreatmentActionCompletionReviewAccepted>().First();
         var originalTerminal = facts.OfType<RiskTreatmentActionCompletionReviewed>().First();
         var root = accepted.Operation.RootOperationId;
 
         // Act
         var selected = await reader.HydrateAsync(new RiskTreatmentAction(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, added.Value.ActionId, originalTerminal.Operation.LogicalId, root));
+            fixture.RiskId, added.Value.ActionId, originalTerminal.Operation.LogicalId, root), TestContext.Current.CancellationToken);
         var verified = await services.GetRequiredService<RiskActionReviewVerifier>().VerifyAcceptedAsync(
             NativeFactReference.Of(selected.Stream, accepted), accepted.Intent, root, originalTerminal.Operation.LogicalId,
             CancellationToken.None);
-        var view = await services.GetRequiredService<RiskGovernanceReader>().ComposeActionAsync(fixture.TenantId, selected);
+        var view = await services.GetRequiredService<RiskGovernanceReader>().ComposeActionAsync(fixture.TenantId, selected, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(verified.Error);
@@ -178,7 +178,7 @@ public sealed class RiskTreatmentActionNativeTests
         });
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await RiskTreatmentActionHistory.ReadAsync(changed, owner));
+        var failure = await Record.ExceptionAsync(async () => await RiskTreatmentActionHistory.ReadAsync(changed, owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);
@@ -209,7 +209,7 @@ public sealed class RiskTreatmentActionNativeTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () => await RiskTreatmentActionHistory.ReadInitialAsync(
-            scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), altered));
+            scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), altered, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -227,12 +227,12 @@ public sealed class RiskTreatmentActionNativeTests
         var captured = await fixture.ActionAsync(added.Value.ActionId);
         await fixture.Scenario(fixture.AssessorUserId).When(new ReviseRiskTreatmentAction(Uuid.CreateVersion4(),
             fixture.TenantId, fixture.ProgramId, fixture.RiskId, added.Value.ActionId, 1, "Later content", "Later target",
-            "Later evidence", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60), worker.MemberId, [])).ExpectSuccess();
+            "Later evidence", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60), worker.MemberId, []), TestContext.Current.CancellationToken).ExpectSuccess();
         await using var scope = provider.CreateAsyncScope();
 
         // Act
-        var facts = await RiskTreatmentActionHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), captured);
-        var view = await scope.ServiceProvider.GetRequiredService<RiskGovernanceReader>().ComposeActionAsync(fixture.TenantId, captured);
+        var facts = await RiskTreatmentActionHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), captured, TestContext.Current.CancellationToken);
+        var view = await scope.ServiceProvider.GetRequiredService<RiskGovernanceReader>().ComposeActionAsync(fixture.TenantId, captured, TestContext.Current.CancellationToken);
         var current = Assert.Single((await fixture.GovernanceAsync()).TreatmentActions);
 
         // Assert
@@ -261,7 +261,7 @@ public sealed class RiskTreatmentActionNativeTests
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var owner = await services.GetRequiredService<IAggregateReader>().HydrateAsync(new RiskTreatmentAction(
-            fixture.TenantId, fixture.ProgramId, fixture.RiskId, request.ActionId, selectedReviewRoot: request.CommandId));
+            fixture.TenantId, fixture.ProgramId, fixture.RiskId, request.ActionId, selectedReviewRoot: request.CommandId), TestContext.Current.CancellationToken);
         var admitted = owner.AcceptedReview(request.CommandId)!;
         var terminal = Assert.IsType<RiskTreatmentActionCompletionReviewed>(owner.TerminalReview(request.CommandId));
         var unusedProofs = await FindingContent.WriteAsync(services.GetRequiredService<IImmutableContentStore>(),
@@ -282,7 +282,7 @@ public sealed class RiskTreatmentActionNativeTests
         Assert.Equal(before, after.CommittedStreamPosition);
         Assert.Equal(RiskStates.ActionSubmitted, after.Status);
         Assert.False((await services.GetRequiredService<IAggregateReader>().HydrateAsync(new EvidenceRequest(
-            fixture.TenantId, fixture.ProgramId, evidence))).Uses.HasActiveUse);
+            fixture.TenantId, fixture.ProgramId, evidence), TestContext.Current.CancellationToken)).Uses.HasActiveUse);
     }
 
     [Fact]
@@ -297,12 +297,12 @@ public sealed class RiskTreatmentActionNativeTests
         var auditStream = new EventStreamAddress(fixture.TenantId.ToString(), "audit-sessions", auditId.ToString());
         DomainEvent audit = new ActionHistoryAudit();
         audit.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), auditId, 0, DateTimeOffset.UtcNow, IsAudit: true));
-        await provider.GetRequiredService<IEventStore>().AppendAsync(auditStream, 0, [audit]);
-        await fixture.Scenario(fixture.AssessorUserId).When(request).ExpectSuccess();
+        await provider.GetRequiredService<IEventStore>().AppendAsync(auditStream, 0, [audit], TestContext.Current.CancellationToken);
+        await fixture.Scenario(fixture.AssessorUserId).When(request, TestContext.Current.CancellationToken).ExpectSuccess();
         var owner = await fixture.ActionAsync(request.ActionId);
 
         // Act
-        var facts = await RiskTreatmentActionHistory.ReadAsync(provider.GetRequiredService<IDomainEventReader>(), owner);
+        var facts = await RiskTreatmentActionHistory.ReadAsync(provider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1UL, owner.CommittedStreamPosition);

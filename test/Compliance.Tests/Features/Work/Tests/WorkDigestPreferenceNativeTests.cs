@@ -40,11 +40,11 @@ public sealed class WorkDigestPreferenceNativeTests
         await fixture.AsAsync(fixture.OwnerUserId, Request(Uuid.CreateVersion4(), fixture.TenantId, !enabled, "Europe/London"));
         await using var scope = fixture.Provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var before = await reader.HydrateAsync(new WorkDigestPreference(fixture.TenantId, fixture.OwnerMemberId));
+        var before = await reader.HydrateAsync(new WorkDigestPreference(fixture.TenantId, fixture.OwnerMemberId), TestContext.Current.CancellationToken);
 
         // Act
         var replay = await fixture.AsAsync(fixture.OwnerUserId, request);
-        var after = await reader.HydrateAsync(new WorkDigestPreference(fixture.TenantId, fixture.OwnerMemberId));
+        var after = await reader.HydrateAsync(new WorkDigestPreference(fixture.TenantId, fixture.OwnerMemberId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(original, replay);
@@ -63,7 +63,7 @@ public sealed class WorkDigestPreferenceNativeTests
 
         // Act
         var changed = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            Request(id, fixture.TenantId, true, "UTC"), ProgramManagementServices.Actor(fixture.OwnerUserId));
+            Request(id, fixture.TenantId, true, "UTC"), ProgramManagementServices.Actor(fixture.OwnerUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(changed.IsSuccess);
@@ -83,7 +83,7 @@ public sealed class WorkDigestPreferenceNativeTests
 
         // Act
         var refused = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request,
-            ProgramManagementServices.Actor(fixture.OwnerUserId));
+            ProgramManagementServices.Actor(fixture.OwnerUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(refused.IsSuccess);
@@ -106,7 +106,7 @@ public sealed class WorkDigestPreferenceNativeTests
 
         // Act
         var refused = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request,
-            ProgramManagementServices.Actor(fixture.OwnerUserId));
+            ProgramManagementServices.Actor(fixture.OwnerUserId), TestContext.Current.CancellationToken);
         var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new WorkDigestPreference(fixture.TenantId, fixture.OwnerMemberId));
 

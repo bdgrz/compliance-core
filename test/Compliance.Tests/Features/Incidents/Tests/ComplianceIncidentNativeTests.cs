@@ -102,8 +102,9 @@ public sealed class ComplianceIncidentNativeTests
         var before = await fixture.FactsAsync();
 
         // Act
-        var read = await fixture.Incidents.ReadAsync(fixture.Tenant, otherProgram, fixture.Incident);
-        var authority = await fixture.Incidents.ReadAuthorityAsync(fixture.Tenant, otherProgram, fixture.Incident);
+        var read = await fixture.Incidents.ReadAsync(fixture.Tenant, otherProgram, fixture.Incident, TestContext.Current.CancellationToken);
+        var authority = await fixture.Incidents.ReadAuthorityAsync(fixture.Tenant, otherProgram, fixture.Incident,
+            TestContext.Current.CancellationToken);
         var changed = await new ReviseComplianceIncidentHandler(fixture.Operations).HandleAsync(fixture.Context(
             new ReviseComplianceIncident(Uuid.CreateVersion4(), fixture.Tenant, otherProgram, fixture.Incident, 1,
                 body with { Title = "Wrong program write" }, "Forbidden scope change.")), CancellationToken.None);
@@ -133,7 +134,7 @@ public sealed class ComplianceIncidentNativeTests
         var replay = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var changed = await handler.HandleAsync(fixture.Context(request with { Content = body with { Title = "Changed authored creation" } }), CancellationToken.None);
         var actor = await handler.HandleAsync(fixture.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
-        var read = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident);
+        var read = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -153,7 +154,8 @@ public sealed class ComplianceIncidentNativeTests
         await fixture.SeedAsync();
         var operations = new IncidentOperations(new NativeOperationExecutor(fixture.Reader, new CommitThenFailExecutor(fixture.Executor), fixture.Content),
             fixture.Incidents, fixture.Content, fixture.Clock);
-        var original = (await fixture.Incidents.ReadCurrentAsync(fixture.Tenant, fixture.Program, fixture.Incident)).View!.Current!.Content;
+        var original = (await fixture.Incidents.ReadCurrentAsync(fixture.Tenant, fixture.Program, fixture.Incident,
+            TestContext.Current.CancellationToken)).View!.Current!.Content;
         var request = new ReviseComplianceIncident(Uuid.CreateVersion4(), fixture.Tenant, fixture.Program, fixture.Incident, 1,
             original with { Title = "Exact accepted correction" }, "Correction");
 
@@ -175,7 +177,8 @@ public sealed class ComplianceIncidentNativeTests
         var body = fixture.Body();
         await fixture.SeedAsync(body);
         var initial = Assert.IsType<ComplianceIncidentRecorded>(Assert.Single(await fixture.FactsAsync()));
-        var authority = await fixture.Content.ReadJsonAsync<ComplianceIncidentCurrentAuthority>(fixture.Tenant.ToString(), initial.CurrentContent);
+        var authority = await fixture.Content.ReadJsonAsync<ComplianceIncidentCurrentAuthority>(fixture.Tenant.ToString(),
+            initial.CurrentContent, TestContext.Current.CancellationToken);
         fixture.Clock.Now = fixture.Clock.Now.AddHours(1);
         Assert.True((await new ReviseComplianceIncidentHandler(fixture.Operations).HandleAsync(fixture.Context(new ReviseComplianceIncident(Uuid.CreateVersion4(),
             fixture.Tenant, fixture.Program, fixture.Incident, 1, body with { Title = "Second version" }, "Correction")), CancellationToken.None)).IsSuccess);
@@ -190,11 +193,13 @@ public sealed class ComplianceIncidentNativeTests
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(0, failed.Reads);
-        var current = await reader.ReadCurrentAsync(fixture.Tenant, fixture.Program, fixture.Incident);
+        var current = await reader.ReadCurrentAsync(fixture.Tenant, fixture.Program, fixture.Incident,
+            TestContext.Current.CancellationToken);
         Assert.Equal("Third version", current.View!.Current!.Content.Title);
         Assert.Single(current.View.Versions);
-        Assert.Equal(3, (await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident)).View!.Versions.Count);
-        await Assert.ThrowsAsync<ImmutableContentUnavailableException>(async () => await reader.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident));
+        Assert.Equal(3, (await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken)).View!.Versions.Count);
+        await Assert.ThrowsAsync<ImmutableContentUnavailableException>(async () => await reader.ReadAsync(fixture.Tenant,
+            fixture.Program, fixture.Incident, TestContext.Current.CancellationToken));
         Assert.Equal(1, failed.Reads);
     }
     [Theory]
@@ -233,8 +238,9 @@ public sealed class ComplianceIncidentNativeTests
             fixture.Tenant, fixture.Program, fixture.Incident, 1, body with { Title = "Later correction" }, "Correction")), CancellationToken.None)).IsSuccess);
 
         // Act
-        var historical = await fixture.Incidents.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Incident, cutoff);
-        var current = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident);
+        var historical = await fixture.Incidents.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Incident,
+            cutoff, TestContext.Current.CancellationToken);
+        var current = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(body.Title, historical.View!.Current!.Content.Title);

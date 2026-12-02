@@ -78,20 +78,20 @@ public sealed class ProgramSetupWorkReadConsistencyTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieProgramDirectory(database.Database, new Bdgrz.Compliance.Features.Content.Persistence.FitzKvImmutableContentStore(new InMemoryKvClient()));
         var identity = new CheckpointIdentity("ProgramDirectory",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         var checkpoint = new ProjectionCheckpoint(new EventCursor("1"));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
-            await batch.CommitAsync(checkpoint);
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
 
         // Act
-        var actual = await directory.LoadCheckpointAsync(tenantId);
+        var actual = await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken);
         var wrongArea = await ((IProjectionStore)directory).LoadCheckpointAsync(
             new CheckpointIdentity("ProgramDirectory", EventStreamPattern.ForPattern(
-                tenantId.ToString(), "programs")));
+                tenantId.ToString(), "programs")), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(checkpoint, actual);
@@ -104,20 +104,20 @@ public sealed class ProgramSetupWorkReadConsistencyTests
         // Arrange
         var tenantId = Uuid.CreateVersion4();
         await using var native = new BoundaryProjectionScenario();
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
         var identity = new CheckpointIdentity("BoundaryDirectoryV3",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         var checkpoint = new ProjectionCheckpoint(new EventCursor("1"));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
-            await batch.CommitAsync(checkpoint);
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
 
         // Act
-        var actual = await directory.LoadCheckpointAsync(tenantId);
+        var actual = await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken);
         var wrongArea = await ((IProjectionStore)directory).LoadCheckpointAsync(
             new CheckpointIdentity("BoundaryDirectoryV3", EventStreamPattern.ForPattern(
-                tenantId.ToString(), "boundaries")));
+                tenantId.ToString(), "boundaries")), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(checkpoint, actual);

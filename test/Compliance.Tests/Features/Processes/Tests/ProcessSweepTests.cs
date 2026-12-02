@@ -43,7 +43,7 @@ public sealed class ProcessSweepTests
 
         // Assert
         Assert.Equal(1, resumed);
-        Assert.Equal(ProcessState.Completed, (await host.Store.ReadAsync(ProcessTestHost.Key))!.State);
+        Assert.Equal(ProcessState.Completed, (await host.Store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken))!.State);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class ProcessSweepTests
             System.Globalization.CultureInfo.InvariantCulture);
         var key = ProcessKey.ForRoot(ProcessTestHost.Process, root, source);
         await host.Store.CreateIfAbsentAsync(ProcessRecord.Start(key, source, "initial", ProcessTestHost.Intent,
-            ["t2"], host.Clock.GetUtcNow()));
+            ["t2"], host.Clock.GetUtcNow()), TestContext.Current.CancellationToken);
         var sweep = host.Provider.GetRequiredService<ProcessSweep>();
 
         // Act
@@ -65,7 +65,7 @@ public sealed class ProcessSweepTests
 
         // Assert
         Assert.Equal(1, resumed);
-        Assert.Equal(ProcessState.Completed, (await host.Store.ReadAsync(key))!.State);
+        Assert.Equal(ProcessState.Completed, (await host.Store.ReadAsync(key, TestContext.Current.CancellationToken))!.State);
     }
 
     [Fact]
@@ -74,7 +74,8 @@ public sealed class ProcessSweepTests
         // Arrange
         await using var host = new ProcessTestHost();
         var record = await host.StartAsync("t1");
-        await host.Store.ReplaceAsync(record with { NextDueAt = host.Clock.GetUtcNow().AddMinutes(5) }, record.Version);
+        await host.Store.ReplaceAsync(record with { NextDueAt = host.Clock.GetUtcNow().AddMinutes(5) }, record.Version,
+            TestContext.Current.CancellationToken);
         var sweep = host.Provider.GetRequiredService<ProcessSweep>();
 
         // Act

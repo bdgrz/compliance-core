@@ -104,7 +104,7 @@ public sealed class CassieBoundaryDirectoryTests
             SeparationOfDutiesActions.Review), reviewer, Uuid.CreateVersion4(), "Requester", "Exact independent exception",
             now.AddMinutes(-2), now.AddHours(1)));
         Assert.Null(waiver.Approve(Uuid.CreateVersion4(), "Independent approver", now.AddMinutes(-1)));
-        await native.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System));
+        await native.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var resolver = new SeparationOfDutiesWaiverProofResolver(native.Reader, new EventStoreSourceFactResolver(native.Events));
         var proof = await resolver.ResolveAsync(new SeparationOfDutiesWaiverProofScope(tenantId, waiver.Id, reviewer,
             reviewer, SeparationOfDutiesActions.Review, "boundary", boundaryId, draftId, 1), now.AddMinutes(1), CancellationToken.None);
@@ -112,7 +112,7 @@ public sealed class CassieBoundaryDirectoryTests
         Assert.Null(rules.Review(draftId, 1, Uuid.CreateVersion4(), "accept", "Self-reviewed under approved waiver.",
             reviewer, "Reviewer", now.AddMinutes(1), proof.Value));
         var facts = await native.PublishAsync(rules);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
 
         // Act
@@ -120,7 +120,8 @@ public sealed class CassieBoundaryDirectoryTests
 
         // Assert
         var decision = await directory.GetDecisionAsync(tenantId, boundaryId,
-            (await directory.GetAsync(tenantId, boundaryId))!.LatestDecision!.DecisionId);
+            (await directory.GetAsync(tenantId, boundaryId, TestContext.Current.CancellationToken))!.LatestDecision!.DecisionId,
+            TestContext.Current.CancellationToken);
         Assert.Equal(waiver.Id, decision?.SeparationOfDutiesWaiverId);
         Assert.True(decision?.SeparationOfDutiesWaived);
     }
@@ -137,7 +138,7 @@ public sealed class CassieBoundaryDirectoryTests
         var authorId = Uuid.CreateVersion4();
         var now = new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
         var content = new BoundaryContent("Initial", "readiness", ["security"], []);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
         var impact = new BoundaryImpactService(directory, native.Boundaries,
             [new ProgramBoundaryImpactContributor()]);
@@ -145,11 +146,11 @@ public sealed class CassieBoundaryDirectoryTests
             EventStreamPattern.ForPattern(tenantId.ToString()));
 
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, boundaryId,
                 programId, draftId, content, authorId, "Author", now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         var requested = new PreviewBoundaryImpact(tenantId, boundaryId, draftId, 2);
@@ -162,12 +163,12 @@ public sealed class CassieBoundaryDirectoryTests
         Assert.Equal(RequestErrorKind.Conflict, lagged.Error.Kind);
 
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftRevisedContent(tenantId, boundaryId,
                 draftId, 2, content with { Statement = "Revised" }, authorId,
                 "Author", now.AddMinutes(1)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         var caughtUp = await impact.PreviewAsync(requested, CancellationToken.None);
@@ -189,7 +190,7 @@ public sealed class CassieBoundaryDirectoryTests
         var authorId = Uuid.CreateVersion4();
         var now = new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
         var content = new BoundaryContent("Original", "readiness", ["security"], []);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
 
         // Act
@@ -199,32 +200,32 @@ public sealed class CassieBoundaryDirectoryTests
 
         // Assert
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, boundaryId,
                 programId, draftId, content, authorId, "Author", now));
-            var malformedRules = await native.Boundaries.RulesAsync(tenantId, boundaryId);
+            var malformedRules = await native.Boundaries.RulesAsync(tenantId, boundaryId, TestContext.Current.CancellationToken);
             var validRevision = new BoundaryDraftRevisedContent(tenantId, boundaryId, draftId, 2,
                 content with { Statement = "Revised" }, authorId, "Author", now.AddMinutes(1));
             var root = await FreezeProjectionAsync(native, malformedRules, validRevision, 2);
             var malformed = Assert.IsType<BoundaryDraftRevised>(root) with { DraftVersionId = Uuid.CreateVersion4() };
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(malformed));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(malformed, TestContext.Current.CancellationToken));
         }
 
-        Assert.Null(await directory.GetAsync(tenantId, boundaryId));
+        Assert.Null(await directory.GetAsync(tenantId, boundaryId, TestContext.Current.CancellationToken));
 
         await using (var retry = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, boundaryId,
                 programId, draftId, content, authorId, "Author", now));
             await PublishAndProjectAsync(native, directory, new BoundaryDraftRevisedContent(tenantId, boundaryId,
                 draftId, 2, content with { Statement = "Revised" }, authorId,
                 "Author", now.AddMinutes(1)));
-            await retry.CommitAsync(ProjectionCheckpoint.Start);
+            await retry.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal("Revised", (await directory.GetAsync(tenantId, boundaryId))?
+        Assert.Equal("Revised", (await directory.GetAsync(tenantId, boundaryId, TestContext.Current.CancellationToken))?
             .Draft?.Content.Statement);
     }
 
@@ -240,25 +241,25 @@ public sealed class CassieBoundaryDirectoryTests
         var authorId = Uuid.CreateVersion4();
         var now = new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
         var content = new BoundaryContent("Unused", "readiness", ["security"], []);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
         var identity = new CheckpointIdentity(CassieBoundaryDirectory.ProjectorName,
             EventStreamPattern.ForPattern(tenantId.ToString()));
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, boundaryId,
                 programId, draftId, content, authorId, "Author", now));
             await PublishAndProjectAsync(native, directory, new BoundaryDraftDiscardedContent(tenantId, boundaryId,
                 draftId, 1, authorId, "Author", "Wrong scope", now.AddMinutes(1)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.Null(await directory.GetAsync(tenantId, boundaryId));
-        Assert.Empty((await directory.ListProgramAsync(tenantId, programId, 20, null)).Items);
+        Assert.Null(await directory.GetAsync(tenantId, boundaryId, TestContext.Current.CancellationToken));
+        Assert.Empty((await directory.ListProgramAsync(tenantId, programId, 20, null, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -282,7 +283,7 @@ public sealed class CassieBoundaryDirectoryTests
             [new BoundaryScopeEntry(Uuid.CreateVersion4(), "inclusion", "service",
                 "Service A", null, "Compliance lead", "Core service", true)]);
         var successor = original with { Statement = "Scope with provider B" };
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
         var identity = new CheckpointIdentity(CassieBoundaryDirectory.ProjectorName,
             EventStreamPattern.ForPattern(tenantId.ToString()));
@@ -290,7 +291,7 @@ public sealed class CassieBoundaryDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, boundaryId,
                 programId, originalId, original, authorId, "Author", now));
@@ -300,15 +301,15 @@ public sealed class CassieBoundaryDirectoryTests
             await PublishAndProjectAsync(native, directory, new BoundaryApprovedContent(tenantId, boundaryId,
                 originalId, 1, approvalId, reviewId, reviewerId, "Reviewer",
                 "Approved", new DateOnly(2027, 1, 1), now.AddMinutes(2), "digest-1"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var predecessorBefore = await directory.GetVersionAsync(tenantId, boundaryId,
-            originalId);
+            originalId, TestContext.Current.CancellationToken);
         var predecessorHash = SnapshotContentIdentity.ApprovedBoundaryVersion(
             Assert.IsType<BoundaryVersionView>(predecessorBefore));
 
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundarySuccessorProposedContent(tenantId, boundaryId,
                 successorId, originalId, successor, authorId, "Author", now.AddDays(1)));
@@ -318,35 +319,35 @@ public sealed class CassieBoundaryDirectoryTests
             await PublishAndProjectAsync(native, directory, new BoundaryApprovedContent(tenantId, boundaryId,
                 successorId, 1, nextApprovalId, nextReviewId, reviewerId, "Reviewer",
                 "Approved", new DateOnly(2027, 2, 1), now.AddDays(1).AddMinutes(2), "digest-2"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.Null(await directory.GetEffectiveVersionAsync(tenantId, boundaryId,
-            new DateOnly(2026, 12, 31)));
+            new DateOnly(2026, 12, 31), TestContext.Current.CancellationToken));
         Assert.Equal(originalId, (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, new DateOnly(2027, 1, 31)))?.VersionId);
+            boundaryId, new DateOnly(2027, 1, 31), TestContext.Current.CancellationToken))?.VersionId);
         Assert.Equal(successorId, (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, new DateOnly(2027, 2, 1)))?.VersionId);
+            boundaryId, new DateOnly(2027, 2, 1), TestContext.Current.CancellationToken))?.VersionId);
         Assert.Equal(successorId, (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, new DateOnly(2028, 1, 1)))?.VersionId);
+            boundaryId, new DateOnly(2028, 1, 1), TestContext.Current.CancellationToken))?.VersionId);
         Assert.Equal(successorId, (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, DateOnly.MaxValue))?.VersionId);
+            boundaryId, DateOnly.MaxValue, TestContext.Current.CancellationToken))?.VersionId);
         var predecessorAfter = await directory.GetVersionAsync(tenantId, boundaryId,
-            originalId);
+            originalId, TestContext.Current.CancellationToken);
         Assert.Equal(predecessorHash, SnapshotContentIdentity.ApprovedBoundaryVersion(
             Assert.IsType<BoundaryVersionView>(predecessorAfter)));
         Assert.Equal([originalId, successorId],
-            (await directory.ListVersionsAsync(tenantId, boundaryId, 20, null))?
+            (await directory.ListVersionsAsync(tenantId, boundaryId, 20, null, TestContext.Current.CancellationToken))?
             .Items.Select(item => item.VersionId));
         Assert.Equal("digest-1", (await directory.GetDecisionAsync(tenantId,
-            boundaryId, approvalId))?.ImpactDigest);
+            boundaryId, approvalId, TestContext.Current.CancellationToken))?.ImpactDigest);
         Assert.Equal(reviewId, (await directory.GetDecisionAsync(tenantId,
-            boundaryId, approvalId))?.ReliesOnDecisionId);
+            boundaryId, approvalId, TestContext.Current.CancellationToken))?.ReliesOnDecisionId);
         Assert.Null(await directory.GetVersionAsync(Uuid.CreateVersion4(),
-            boundaryId, originalId));
+            boundaryId, originalId, TestContext.Current.CancellationToken));
         Assert.Null(await directory.GetDecisionAsync(Uuid.CreateVersion4(),
-            boundaryId, approvalId));
+            boundaryId, approvalId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -366,13 +367,13 @@ public sealed class CassieBoundaryDirectoryTests
         var now = new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
         var content = new BoundaryContent("Original scope", "readiness", ["security"], []);
         var effectiveFrom = new DateOnly(2027, 1, 1);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
         var identity = new CheckpointIdentity(CassieBoundaryDirectory.ProjectorName,
             EventStreamPattern.ForPattern(tenantId.ToString()));
         var originalCheckpoint = new ProjectionCheckpoint(new EventCursor("original-approved"));
         await using (var first = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, boundaryId,
                 programId, originalId, content, authorId, "Author", now));
@@ -382,37 +383,37 @@ public sealed class CassieBoundaryDirectoryTests
             await PublishAndProjectAsync(native, directory, new BoundaryApprovedContent(tenantId, boundaryId,
                 originalId, 1, Uuid.CreateVersion4(), originalReviewId, reviewerId,
                 "Reviewer", "Approved", effectiveFrom, now, "digest"));
-            await first.CommitAsync(originalCheckpoint);
+            await first.CommitAsync(originalCheckpoint, TestContext.Current.CancellationToken);
         }
 
         // Act: only the projection dependency receives the malformed replay; no invalid native owner is written.
-        var replayRules = await native.Boundaries.RulesAsync(tenantId, boundaryId);
-        var replaySequence = (await native.ReadAsync(tenantId, boundaryId)).Count;
+        var replayRules = await native.Boundaries.RulesAsync(tenantId, boundaryId, TestContext.Current.CancellationToken);
+        var replaySequence = (await native.ReadAsync(tenantId, boundaryId, TestContext.Current.CancellationToken)).Count;
         await using (var successor = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, originalCheckpoint)))
+                         new ProjectionBatchContext(identity, originalCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await FreezeProjectionAsync(native, replayRules,
                 new BoundarySuccessorProposedContent(tenantId, boundaryId, successorId, originalId, content,
-                    authorId, "Author", now), ++replaySequence));
+                    authorId, "Author", now), ++replaySequence), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(await FreezeProjectionAsync(native, replayRules,
                 new BoundaryReviewedContent(tenantId, boundaryId, successorId, 1, successorReviewId, "accept",
-                    reviewerId, "Reviewer", "Reviewed", now), ++replaySequence));
+                    reviewerId, "Reviewer", "Reviewed", now), ++replaySequence), TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await directory.ApplyAsync(await FreezeProjectionAsync(native, replayRules,
                     new BoundaryApprovedContent(tenantId, boundaryId, successorId, 1, Uuid.CreateVersion4(), successorReviewId,
-                        reviewerId, "Reviewer", "Approved", effectiveFrom, now, "digest"), ++replaySequence)));
+                        reviewerId, "Reviewer", "Approved", effectiveFrom, now, "digest"), ++replaySequence), TestContext.Current.CancellationToken));
         }
 
         // Assert
-        var current = await directory.GetAsync(tenantId, boundaryId);
+        var current = await directory.GetAsync(tenantId, boundaryId, TestContext.Current.CancellationToken);
         Assert.Equal(originalId, current?.LatestApprovedVersion?.VersionId);
         Assert.Null(current?.Draft);
         Assert.Null(await directory.GetDecisionAsync(tenantId, boundaryId,
-            successorReviewId));
-        Assert.Null(await directory.GetVersionAsync(tenantId, boundaryId, successorId));
+            successorReviewId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetVersionAsync(tenantId, boundaryId, successorId, TestContext.Current.CancellationToken));
         Assert.Equal(originalId, (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, effectiveFrom))?.VersionId);
-        Assert.Equal(originalCheckpoint, await directory.LoadCheckpointAsync(identity));
+            boundaryId, effectiveFrom, TestContext.Current.CancellationToken))?.VersionId);
+        Assert.Equal(originalCheckpoint, await directory.LoadCheckpointAsync(identity, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -428,7 +429,7 @@ public sealed class CassieBoundaryDirectoryTests
         var firstDate = new DateOnly(2027, 1, 1);
         var now = new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
         var content = new BoundaryContent("Scope", "readiness", ["security"], []);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
         var identity = new CheckpointIdentity(CassieBoundaryDirectory.ProjectorName,
             EventStreamPattern.ForPattern(tenantId.ToString()));
@@ -438,7 +439,7 @@ public sealed class CassieBoundaryDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             Uuid? predecessorId = null;
             for (var index = 0; index < 201; index++)
@@ -455,22 +456,22 @@ public sealed class CassieBoundaryDirectoryTests
                 Assert.Null(rules.Approve(versionId, 1, Uuid.CreateVersion4(), reviewId, firstDate.AddDays(index),
                     "Approved", "digest", reviewerId, "Reviewer", now));
                 foreach (var fact in await native.PublishAsync(rules))
-                    await directory.ApplyAsync(fact);
+                    await directory.ApplyAsync(fact, TestContext.Current.CancellationToken);
                 predecessorId = versionId;
             }
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var firstPage = await directory.ListVersionsAsync(tenantId, boundaryId, 200, null);
+        var firstPage = await directory.ListVersionsAsync(tenantId, boundaryId, 200, null, TestContext.Current.CancellationToken);
         var nextPage = await directory.ListVersionsAsync(tenantId, boundaryId, 200,
-            firstPage?.NextCursor);
+            firstPage?.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(await directory.GetEffectiveVersionAsync(tenantId, boundaryId,
-            firstDate.AddDays(-1)));
+            firstDate.AddDays(-1), TestContext.Current.CancellationToken));
         Assert.Equal(versionIds[199], (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, firstDate.AddDays(199)))?.VersionId);
+            boundaryId, firstDate.AddDays(199), TestContext.Current.CancellationToken))?.VersionId);
         Assert.Equal(versionIds[200], (await directory.GetEffectiveVersionAsync(tenantId,
-            boundaryId, firstDate.AddDays(200)))?.VersionId);
+            boundaryId, firstDate.AddDays(200), TestContext.Current.CancellationToken))?.VersionId);
         Assert.Equal(200, firstPage?.Items.Count);
         Assert.Single(Assert.IsType<Page<BoundaryVersionView>>(nextPage).Items);
     }
@@ -478,7 +479,7 @@ public sealed class CassieBoundaryDirectoryTests
         IBoundaryMutationContent change, long sequence)
     {
         var data = Metadata(change);
-        var owner = await native.Reader.HydrateAsync(new SystemBoundary(data.Tenant, data.Boundary));
+        var owner = await native.Reader.HydrateAsync(new SystemBoundary(data.Tenant, data.Boundary), TestContext.Current.CancellationToken);
         var previousRevision = rules.Revision;
         rules.Apply(change);
         var command = change switch
@@ -500,19 +501,19 @@ public sealed class CassieBoundaryDirectoryTests
         };
         var operation = OwnerProvenance.For(owner, command, data.Kind,
             ActorReference.ForMember(data.Member, data.Display), owner.Id.ToString(), gate, AuthoredIntentDigest.Compute(change), data.At);
-        return await BoundarySeeds.FreezeAsync(native.Content, rules, [change], operation, sequence);
+        return await BoundarySeeds.FreezeAsync(native.Content, rules, [change], operation, sequence, TestContext.Current.CancellationToken);
     }
 
     static async Task PublishAndProjectAsync(BoundaryProjectionScenario native, CassieBoundaryDirectory directory,
         IBoundaryMutationContent change)
     {
         var data = Metadata(change);
-        if (change is BoundaryDraftCreatedContent && (await native.ReadAsync(data.Tenant, data.Boundary)).Count > 0)
+        if (change is BoundaryDraftCreatedContent && (await native.ReadAsync(data.Tenant, data.Boundary, TestContext.Current.CancellationToken)).Count > 0)
         {
-            await directory.ApplyAsync((await native.ReadAsync(data.Tenant, data.Boundary))[0]);
+            await directory.ApplyAsync((await native.ReadAsync(data.Tenant, data.Boundary, TestContext.Current.CancellationToken))[0], TestContext.Current.CancellationToken);
             return;
         }
-        var rules = await native.Boundaries.RulesAsync(data.Tenant, data.Boundary);
+        var rules = await native.Boundaries.RulesAsync(data.Tenant, data.Boundary, TestContext.Current.CancellationToken);
         rules.Apply(change);
         var command = change switch
         {
@@ -523,7 +524,7 @@ public sealed class CassieBoundaryDirectoryTests
             _ => Uuid.CreateVersion4(),
         };
         var fact = await native.PublishExplicitAsync(rules, change, data.Kind, command, data.Member, data.Display, data.At);
-        await directory.ApplyAsync(fact);
+        await directory.ApplyAsync(fact, TestContext.Current.CancellationToken);
     }
 
     static (Uuid Tenant, Uuid Boundary, Uuid Member, string Display, DateTimeOffset At, string Kind) Metadata(

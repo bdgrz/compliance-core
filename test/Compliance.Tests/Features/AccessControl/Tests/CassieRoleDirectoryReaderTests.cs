@@ -71,7 +71,7 @@ public sealed class CassieRoleDirectoryReaderTests
     public async Task ShouldReturnStoredRoleGivenMatchingId()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var roleId = Uuid.CreateVersion4();
         await SeedAsync(database.Database, roleId, "Reviewer");
         await using var reader = new CassieRoleDirectoryReader(database.Database);
@@ -88,7 +88,7 @@ public sealed class CassieRoleDirectoryReaderTests
     public async Task ShouldReturnNullGivenNoSuchRole()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var reader = new CassieRoleDirectoryReader(database.Database);
 
         // Act
@@ -102,16 +102,16 @@ public sealed class CassieRoleDirectoryReaderTests
     public async Task ShouldReplaceDisplayNameGivenRoleRenameEvent()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var roleId = Uuid.CreateVersion4();
         await SeedAsync(database.Database, roleId, "Tenant Administration");
         await using var reader = new CassieRoleDirectoryReader(database.Database);
         var identity = new CheckpointIdentity("RoleDirectory", EventStreamPattern.ForPattern(TenantId.ToString()));
         await using (var batch = await reader.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reader.ApplyAsync(RbacFacts.RoleRenamedFact(TenantId, roleId, "Org Admin"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await reader.ApplyAsync(RbacFacts.RoleRenamedFact(TenantId, roleId, "Org Admin"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
@@ -126,7 +126,7 @@ public sealed class CassieRoleDirectoryReaderTests
     public async Task ShouldReturnRolesInNameOrderGivenTenantQuery()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Beta");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Alpha");
         await using var reader = new CassieRoleDirectoryReader(database.Database);
@@ -143,7 +143,7 @@ public sealed class CassieRoleDirectoryReaderTests
     public async Task ShouldFilterRolesGivenNameSubstring()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Site Reviewer");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Administrator");
         await using var reader = new CassieRoleDirectoryReader(database.Database);
@@ -160,7 +160,7 @@ public sealed class CassieRoleDirectoryReaderTests
     public async Task ShouldReturnRolesOnlyGivenRequestedTenant()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var otherTenantId = Uuid.CreateVersion4();
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Mine", TenantId);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Theirs", otherTenantId);

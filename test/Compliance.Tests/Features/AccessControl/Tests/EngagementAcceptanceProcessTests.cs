@@ -122,7 +122,7 @@ public sealed class EngagementAcceptanceProcessTests
                 facts[ProcessRecord.FactKey(receiver, target)] = held.Fact;
             }
         record = await host.Scope.ServiceProvider.GetRequiredService<IProcessRecordStore>().ReplaceAsync(
-            record with { StageIndex = stageIndex, Facts = facts }, record.Version);
+            record with { StageIndex = stageIndex, Facts = facts }, record.Version, TestContext.Current.CancellationToken);
         var reject = (await BuildAsync(host, record, nameof(RejectServiceEngagementAcceptance)))!;
         Assert.IsType<ReceiverOutcome.Applied>((await SendAsync(host, reject)).Value);
         Assert.True((await host.HydrateAsync(new ClientServiceIndependence(host.Tenant))).Uses.HasActiveUse);
@@ -134,7 +134,7 @@ public sealed class EngagementAcceptanceProcessTests
         Assert.False((await host.HydrateAsync(new ClientServiceIndependence(host.Tenant))).Uses.HasActiveUse);
         var intent = await IntentOfAsync(host, engagement, request.CommandId);
         foreach (var subject in await host.Content.ReadSelectionAsync<PracticeSubjectIntent>(host.Tenant.ToString(),
-                     intent.Subjects))
+                     intent.Subjects, TestContext.Current.CancellationToken))
             Assert.False((await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant, subject.Kind,
                 subject.SubjectId))).Uses.HasActiveUse);
         Assert.Equal(ProcessState.Aborted, resumed.State);
@@ -157,9 +157,9 @@ public sealed class EngagementAcceptanceProcessTests
         var (record, crash) = await observed.RunAsync(host, first, operation);
         var intent = await IntentOfAsync(host, first, operation);
         var requirements = await host.Content.ReadSelectionAsync<SourceUseRequirement>(host.Tenant.ToString(),
-            intent.SourceUses);
+            intent.SourceUses, TestContext.Current.CancellationToken);
         var subjects = await host.Content.ReadSelectionAsync<PracticeSubjectIntent>(host.Tenant.ToString(),
-            intent.Subjects);
+            intent.Subjects, TestContext.Current.CancellationToken);
         var acquired = observed.Sent.TakeWhile(item => item.Receiver != nameof(AuthorizeEngagementPracticeCommitments))
             .Select(item => PracticeSubjects.Key(item.Target!)).ToArray();
 
@@ -196,9 +196,9 @@ public sealed class EngagementAcceptanceProcessTests
         var one = await AdmitAsync(host, first, partner, 2);
         var intent = await IntentOfAsync(host, first, one);
         var requirements = await host.Content.ReadSelectionAsync<SourceUseRequirement>(host.Tenant.ToString(),
-            intent.SourceUses);
+            intent.SourceUses, TestContext.Current.CancellationToken);
         var subjects = await host.Content.ReadSelectionAsync<PracticeSubjectIntent>(host.Tenant.ToString(),
-            intent.Subjects);
+            intent.Subjects, TestContext.Current.CancellationToken);
 
         // Act
         var forward = EngagementAcceptanceProcess.Targets(requirements, subjects);
@@ -263,7 +263,7 @@ public sealed class EngagementAcceptanceProcessTests
         // Assert: every practice key is settled, reserved or not, and none ever committed.
         var intent = await IntentOfAsync(host, engagement, command.CommandId);
         foreach (var subject in await host.Content.ReadSelectionAsync<PracticeSubjectIntent>(host.Tenant.ToString(),
-                     intent.Subjects))
+                     intent.Subjects, TestContext.Current.CancellationToken))
         {
             var owner = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant, subject.Kind,
                 subject.SubjectId).ForSourceUse(candidate => EngagementAcceptanceEffects.UseKey(command.CommandId, stream, candidate.Stream)));
@@ -326,8 +326,8 @@ public sealed class EngagementAcceptanceProcessTests
             receiver => Assert.Equal(nameof(CommitPracticeIndependence), receiver));
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
         Assert.Equal("accepted", owner.Status);
-        Assert.NotNull((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).OperationOf(fresh.CommandId)!.Completed);
-        Assert.NotNull((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).OperationOf(rejected.CommandId)!.Rejected);
+        Assert.NotNull((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).OperationOf(fresh.CommandId)!.Completed);
+        Assert.NotNull((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).OperationOf(rejected.CommandId)!.Rejected);
     }
 
     [Fact]
@@ -358,7 +358,7 @@ public sealed class EngagementAcceptanceProcessTests
         var stream = new ServiceEngagementIndependence(host.Tenant, engagement).Stream;
         var intent = await IntentOfAsync(host, engagement, command.CommandId);
         foreach (var requirement in await host.Content.ReadSelectionAsync<SourceUseRequirement>(host.Tenant.ToString(),
-                     intent.SourceUses))
+                     intent.SourceUses, TestContext.Current.CancellationToken))
         {
             var owner = await HydrateOwnerAsync(host, requirement.SourceOwner, partner,
                 EngagementAcceptanceEffects.UseKey(command.CommandId, stream, requirement.SourceOwner));

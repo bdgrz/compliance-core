@@ -95,13 +95,13 @@ public sealed class ApplicationImportProjectionTests
         var reader = host.Services.GetRequiredService<IApplicationDirectoryReader>();
 
         // Act
-        var beforeA = await reader.GetAsync(host.TenantId, a);
-        var beforeB = await reader.GetAsync(host.TenantId, b);
+        var beforeA = await reader.GetAsync(host.TenantId, a, TestContext.Current.CancellationToken);
+        var beforeB = await reader.GetAsync(host.TenantId, b, TestContext.Current.CancellationToken);
         var run = await host.RunProcessAsync(batch.Id);
         await host.CatchUpAsync(Directory);
-        var viewA = await reader.GetAsync(host.TenantId, a);
-        var viewB = await reader.GetAsync(host.TenantId, b);
-        var history = await reader.ListRevisionsAsync(host.TenantId, a, 10, null);
+        var viewA = await reader.GetAsync(host.TenantId, a, TestContext.Current.CancellationToken);
+        var viewB = await reader.GetAsync(host.TenantId, b, TestContext.Current.CancellationToken);
+        var history = await reader.ListRevisionsAsync(host.TenantId, a, 10, null, TestContext.Current.CancellationToken);
 
         // Assert: nothing is visible before the commit; afterwards every target is, at its candidate revision.
         Assert.Null(beforeA);
@@ -127,12 +127,12 @@ public sealed class ApplicationImportProjectionTests
         await host.SealPlanAsync(batch.Id, [host.Retire(batch.Id, target, "record-b", 2)]);
         await host.CatchUpAsync(Directory);
         var reader = host.Services.GetRequiredService<IApplicationDirectoryReader>();
-        var before = await reader.GetAsync(host.TenantId, target);
+        var before = await reader.GetAsync(host.TenantId, target, TestContext.Current.CancellationToken);
 
         // Act
         Assert.Equal(ProcessState.Completed, (await host.RunProcessAsync(batch.Id)).State);
         await host.CatchUpAsync(Directory);
-        var after = await reader.GetAsync(host.TenantId, target);
+        var after = await reader.GetAsync(host.TenantId, target, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("active", before!.Lifecycle);
@@ -181,10 +181,10 @@ public sealed class ApplicationImportProjectionTests
         // Act
         Assert.True((await host.CancelAsync(batch.Id, 1)).IsSuccess);
         await host.CatchUpAsync(Imports);
-        var canceling = await directory.GetAsync(host.TenantId, batch.Id);
+        var canceling = await directory.GetAsync(host.TenantId, batch.Id, TestContext.Current.CancellationToken);
         await host.ReactCancellationAsync(batch.Id);
         await host.CatchUpAsync(Imports);
-        var canceled = await directory.GetAsync(host.TenantId, batch.Id);
+        var canceled = await directory.GetAsync(host.TenantId, batch.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(("canceling", 2L), (canceling!.State, canceling.Revision));

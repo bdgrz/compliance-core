@@ -80,14 +80,14 @@ public sealed class CassieWorkRelationshipDirectoryTests
     public async Task ShouldOrderByWorkerIdAndKeepTenantsSeparateGivenSharedProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         await ApplyAsync(directory, tenantId, Recorded(tenantId, "E-200"), Recorded(tenantId, "E-100"));
 
         // Act
-        var page = await directory.ListAsync(tenantId, 50, null);
-        var alien = await directory.ListAsync(Uuid.CreateVersion4(), 50, null);
+        var page = await directory.ListAsync(tenantId, 50, null, TestContext.Current.CancellationToken);
+        var alien = await directory.ListAsync(Uuid.CreateVersion4(), 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["E-100", "E-200"], page.Items.Select(item => item.SourceWorkerId));
@@ -99,7 +99,7 @@ public sealed class CassieWorkRelationshipDirectoryTests
     public async Task ShouldApplyLeaverRevisionAndRejectOutOfOrderGivenRecordedRelationship()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var recorded = Recorded(tenantId, "E-100");
@@ -108,7 +108,7 @@ public sealed class CassieWorkRelationshipDirectoryTests
             new WorkRelationshipRevised(tenantId, recorded.RelationshipId, 2, ended, Author, Now));
 
         // Act
-        var view = await directory.GetAsync(tenantId, recorded.RelationshipId);
+        var view = await directory.GetAsync(tenantId, recorded.RelationshipId, TestContext.Current.CancellationToken);
         var outOfOrder = await Record.ExceptionAsync(() => ApplyAsync(directory, tenantId,
             new WorkRelationshipRevised(tenantId, recorded.RelationshipId, 4, ended, Author, Now)).AsTask());
 
@@ -123,7 +123,7 @@ public sealed class CassieWorkRelationshipDirectoryTests
     public async Task ShouldRedactManagerGivenListButNotGivenSingleRead()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkRelationshipDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var recorded = Recorded(tenantId, "E-100");
@@ -136,7 +136,7 @@ public sealed class CassieWorkRelationshipDirectoryTests
 
         // Act
         var listed = await handler.HandleAsync(context, CancellationToken.None);
-        var single = await directory.GetAsync(tenantId, recorded.RelationshipId);
+        var single = await directory.GetAsync(tenantId, recorded.RelationshipId, TestContext.Current.CancellationToken);
 
         // Assert
         var item = Assert.Single(listed.Value.Items);

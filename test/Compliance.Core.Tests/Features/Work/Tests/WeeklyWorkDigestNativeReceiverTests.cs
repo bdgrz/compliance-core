@@ -92,7 +92,7 @@ public sealed class WeeklyWorkDigestNativeReceiverTests
 
         // Act
         var recorded = await fixture.RecordHandler().HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.RecordContext(result, admission), CancellationToken.None);
-        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest);
+        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest, TestContext.Current.CancellationToken);
         var requested = Assert.Single(history.Facts.OfType<WeeklyWorkDigestDeliveryRequested>());
         var completed = Assert.Single(history.Facts.OfType<WeeklyWorkDigestDeliveryRecorded>());
         var sourceRecords = new List<DomainEventRecord>();
@@ -100,8 +100,8 @@ public sealed class WeeklyWorkDigestNativeReceiverTests
             sourceRecords.Add(record);
         var scheduleRecord = Assert.Single(sourceRecords, record => record.Event.Metadata.EventId == source);
         var requestRecord = Assert.Single(sourceRecords, record => record.Event.Metadata.EventId == admission);
-        var descriptor = await FirstResponses.ReplayAsync(fixture.Content, fixture.TenantId.ToString(), completed.FirstResponse!);
-        var envelope = await fixture.Content.ReadJsonAsync<MutationResultContent>(fixture.TenantId.ToString(), completed.OperationResult!);
+        var descriptor = await FirstResponses.ReplayAsync(fixture.Content, fixture.TenantId.ToString(), completed.FirstResponse!, TestContext.Current.CancellationToken);
+        var envelope = await fixture.Content.ReadJsonAsync<MutationResultContent>(fixture.TenantId.ToString(), completed.OperationResult!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recorded.IsSuccess, recorded.Error?.Message);
@@ -147,7 +147,7 @@ public sealed class WeeklyWorkDigestNativeReceiverTests
         var sameResult = completion with { CommandId = Uuid.CreateVersion4(), ExpectedRevision = 4 };
         var noChange = await record.HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.RecordContext(sameResult, admitted), CancellationToken.None);
         var replay = await deliver.HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.DeliveryContext(request, source), CancellationToken.None);
-        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest);
+        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(noChange.IsSuccess, noChange.Error?.Message);
@@ -188,7 +188,7 @@ public sealed class WeeklyWorkDigestNativeReceiverTests
 
         // Act
         var rejected = await fixture.RecordHandler().HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.RecordContext(callback, receipt), CancellationToken.None);
-        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest);
+        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(rejected.IsSuccess);
@@ -220,13 +220,13 @@ public sealed class WeeklyWorkDigestNativeReceiverTests
         Assert.True((await record.HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.RecordContext(result, admitted), CancellationToken.None)).IsSuccess);
         var preference = new WorkDigestPreference(fixture.TenantId, member);
         preference.Set(false, ActorReference.ForMember(member, "Member"), at.AddMinutes(1));
-        await fixture.Writer.SaveAsync(preference, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(preference, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         fixture.Clock.Set(DateTimeOffset.MinValue);
 
         // Act
         var deliveryReplay = await deliver.HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.DeliveryContext(request, source), CancellationToken.None);
         var resultReplay = await record.HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.RecordContext(result, admitted), CancellationToken.None);
-        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest);
+        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(deliveryReplay.IsSuccess, deliveryReplay.Error?.Message);

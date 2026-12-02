@@ -126,7 +126,7 @@ public sealed class EngagementPersonalDecisionTests
             facts[receiver] = held.Fact;
         }
         record = await host.Scope.ServiceProvider.GetRequiredService<IProcessRecordStore>().ReplaceAsync(
-            record with { StageIndex = stageIndex, Facts = facts }, record.Version);
+            record with { StageIndex = stageIndex, Facts = facts }, record.Version, TestContext.Current.CancellationToken);
         var canceled = await SendReceiverAsync(host.Provider, new CancelEngagementPersonalDecision(
             Uuid.CreateVersion4(), record.Source, record.Source.Stream, request.EvaluationId, 1, null,
             record.Intent, engagement));
@@ -200,7 +200,7 @@ public sealed class EngagementPersonalDecisionTests
                  })
             late.Add(await SendReceiverAsync(host.Provider, (await BuildAsync(host, rejected, receiver))!));
         var proofs = await host.Content.WriteJsonAsync(host.Tenant.ToString(), Uuid.CreateVersion4(),
-            EngagementPersonalDecisionIntent.ProofSchema, Array.Empty<NativeFactReference>());
+            EngagementPersonalDecisionIntent.ProofSchema, Array.Empty<NativeFactReference>(), TestContext.Current.CancellationToken);
         var delayedAuthorize = await SendReceiverAsync(host.Provider, new AuthorizeEngagementPersonalDecision(
             Uuid.CreateVersion4(), rejected.Source, engagementStream, d.EvaluationId, 1, null, rejected.Intent,
             engagement, proofs));
@@ -227,7 +227,7 @@ public sealed class EngagementPersonalDecisionTests
         Assert.True(later.IsSuccess, later.Error?.Message);
         Assert.Equal(ProcessState.Aborted, rejected.State);
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        var first = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(d.EvaluationId)!;
+        var first = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(d.EvaluationId)!;
         Assert.NotNull(first.Canceled);
         Assert.Null(first.Authorized);
         Assert.Null(first.Materialized);
@@ -243,19 +243,19 @@ public sealed class EngagementPersonalDecisionTests
         Assert.True(admitted2.IsSuccess, admitted2.Error?.Message);
         Assert.Equal(ProcessState.Completed, completed.State);
         owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        var second = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(d2.EvaluationId)!;
+        var second = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(d2.EvaluationId)!;
         Assert.NotNull(second.Authorized);
         Assert.NotNull(second.Materialized);
         var child = (await host.HydrateAsync(new PartnerIndependenceDecision(host.Tenant, d2.EvaluationId))).Recorded!;
         var view = await host.Content.ReadJsonAsync<PartnerIndependenceEvaluationView>(host.Tenant.ToString(),
-            child.EvaluationContent);
+            child.EvaluationContent, TestContext.Current.CancellationToken);
         Assert.Equal(second.Authorized!.DecisionAt, view.RecordedAt);
         Assert.Equal(ActorReference.ForFirmStaff(partner.Staff.UserId, view.Actor.Display), view.Actor);
 
         Assert.Equal(ProcessState.Completed, newer.State);
         Assert.Equal(ProcessState.Completed, older.State);
         owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        Assert.NotNull((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(d3.EvaluationId)!.Materialized);
+        Assert.NotNull((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(d3.EvaluationId)!.Materialized);
         Assert.NotNull(await HydrateRecordedAsync(host, d3.EvaluationId));
         Assert.Equal(d4.EvaluationId, owner.CurrentDecision(EngagementPersonalDecisionKind.PartnerEvaluation)!
             .Admitted.Operation.LogicalId);
@@ -284,11 +284,11 @@ public sealed class EngagementPersonalDecisionTests
             nameof(EngagementPersonalDecisionAuthorized), nameof(EngagementPersonalDecisionMaterialized)],
             (await host.EventsAsync<DomainEvent>(engagementStream)).Select(item => item.GetType().Name));
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        var decision = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(command.AcknowledgementId)!;
+        var decision = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(command.AcknowledgementId)!;
         var acknowledged = (await host.HydrateAsync(new EngagementManagementAcknowledgement(host.Tenant,
             command.AcknowledgementId))).Acknowledged!;
         var view = await host.Content.ReadJsonAsync<EngagementManagementAcknowledgementView>(host.Tenant.ToString(),
-            acknowledged.AcknowledgementContent);
+            acknowledged.AcknowledgementContent, TestContext.Current.CancellationToken);
         Assert.Equal(service, Assert.Single(view.CompleteServiceRecordIds));
         Assert.Equal(host.User, view.UserId);
         Assert.Equal(host.MemberReference.Id, view.Actor.Id);
@@ -323,9 +323,9 @@ public sealed class EngagementPersonalDecisionTests
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
         Assert.Equal(ProcessState.Completed, record.State);
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        var decision = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(command.EvaluationId)!;
+        var decision = (await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(command.EvaluationId)!;
         var proofs = await host.Content.ReadJsonAsync<NativeFactReference[]>(host.Tenant.ToString(),
-            decision.Authorized!.AuthorizationProofs);
+            decision.Authorized!.AuthorizationProofs, TestContext.Current.CancellationToken);
         var entries = await UseEntriesAsync(host, partner, engagement, command.EvaluationId);
         Assert.Equal(5, proofs.Length);
         Assert.All(entries, entry =>
@@ -346,7 +346,7 @@ public sealed class EngagementPersonalDecisionTests
         Assert.Equal("conditionally_compatible", view.Outcome);
         Assert.Equal(decision.Authorized.DecisionAt, view.RecordedAt);
         var rules = await host.Content.ReadJsonAsync<IndependenceRuleVersionView>(host.Tenant.ToString(),
-            child.RatifiedRulesContent);
+            child.RatifiedRulesContent, TestContext.Current.CancellationToken);
         Assert.True(rules.IsRatified);
         Assert.False(owner.HasPendingPersonalDecision);
         var released = await host.SendAsync(new AmendServiceEngagement(Uuid.CreateVersion4(), host.Tenant, engagement, 1,
@@ -366,7 +366,7 @@ public sealed class EngagementPersonalDecisionTests
         var record = await StartAsync(host.Provider, host.Tenant, engagement, command.EvaluationId);
         var stream = new ServiceEngagementIndependence(host.Tenant, engagement).Stream;
         var none = await host.Content.WriteJsonAsync(host.Tenant.ToString(), Uuid.CreateVersion4(),
-            EngagementPersonalDecisionIntent.ProofSchema, Array.Empty<NativeFactReference>());
+            EngagementPersonalDecisionIntent.ProofSchema, Array.Empty<NativeFactReference>(), TestContext.Current.CancellationToken);
 
         // Act: nothing was acquired, then only the service history was.
         var withoutProofs = await SendReceiverAsync(host.Provider, new AuthorizeEngagementPersonalDecision(
@@ -374,7 +374,7 @@ public sealed class EngagementPersonalDecisionTests
         var service = await BuildAsync(host, record, nameof(AuthorizeClientServicePersonalDecisionUse));
         var granted = await SendReceiverAsync(host.Provider, service!);
         var partial = await host.Content.WriteJsonAsync(host.Tenant.ToString(), Uuid.CreateVersion4(),
-            EngagementPersonalDecisionIntent.ProofSchema, new[] { ((ReceiverOutcome.Applied)granted.Value!).Fact });
+            EngagementPersonalDecisionIntent.ProofSchema, new[] { ((ReceiverOutcome.Applied)granted.Value!).Fact }, TestContext.Current.CancellationToken);
         var withPartialProofs = await SendReceiverAsync(host.Provider, new AuthorizeEngagementPersonalDecision(
             Uuid.CreateVersion4(), record.Source, stream, command.EvaluationId, 1, null, record.Intent, engagement,
             partial));
@@ -383,7 +383,7 @@ public sealed class EngagementPersonalDecisionTests
         Assert.False(withoutProofs.IsSuccess);
         Assert.False(withPartialProofs.IsSuccess);
         var owner = await host.HydrateAsync(new ServiceEngagementIndependence(host.Tenant, engagement));
-        Assert.Null((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).DecisionOf(command.EvaluationId)!.Authorized);
+        Assert.Null((await ServiceEngagementHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).DecisionOf(command.EvaluationId)!.Authorized);
         Assert.Empty(await host.EventsAsync<EngagementPersonalDecisionAuthorized>(stream));
     }
 
@@ -457,7 +457,7 @@ public sealed class EngagementPersonalDecisionTests
         Assert.Equal(IndependenceHost.Json(first.Value), IndependenceHost.Json(retried.Value));
         Assert.Equal(before, (await host.EventsAsync<DomainEvent>(stream)).Count);
         var admitted = Assert.Single(await host.EventsAsync<EngagementPersonalDecisionAdmitted>(stream));
-        Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), admitted.FirstResponse!))
+        Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), admitted.FirstResponse!, TestContext.Current.CancellationToken))
             .HttpStatus);
     }
 

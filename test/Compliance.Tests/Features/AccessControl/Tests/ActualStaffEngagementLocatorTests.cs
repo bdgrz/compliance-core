@@ -55,7 +55,7 @@ public sealed class ActualStaffEngagementLocatorTests
         // Act
         await fixture.ProjectAsync();
         var directory = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorReader>();
-        var page = await directory.ListAsync(fixture.Tenant, 200, null);
+        var page = await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         var row = Assert.Single(page.Items);
@@ -72,9 +72,9 @@ public sealed class ActualStaffEngagementLocatorTests
         Assert.Equal(source.Stream.Resource, row.SourceResource);
         Assert.Equal(Uuid.Parse(source.Stream.Resource, CultureInfo.InvariantCulture), row.EngagementId);
         Assert.Equal(IndependenceSourceDigest.AcceptanceSource(accepted), row.SourcePayloadSha256);
-        Assert.Equal(source.NextCursor, (await directory.LoadCheckpointAsync(fixture.Tenant)).Cursor);
+        Assert.Equal(source.NextCursor, (await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken)).Cursor);
         Assert.Null(page.NextCursor);
-        Assert.Empty((await directory.ListAsync(Uuid.CreateVersion4(), 200, null)).Items);
+        Assert.Empty((await directory.ListAsync(Uuid.CreateVersion4(), 200, null, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class ActualStaffEngagementLocatorTests
         // Act
         do
         {
-            var page = await directory.ListAsync(fixture.Tenant, 200, cursor);
+            var page = await directory.ListAsync(fixture.Tenant, 200, cursor, TestContext.Current.CancellationToken);
             rows.AddRange(page.Items);
             cursor = page.NextCursor;
         } while (cursor is not null);
@@ -100,11 +100,11 @@ public sealed class ActualStaffEngagementLocatorTests
         Assert.Equal(210, rows.Count);
         Assert.Equal(210, rows.Select(row => row.LocatorId).Distinct().Count());
         Assert.Equal(7, (await directory.ListForStaffAsync(fixture.Tenant, fixture.Lead.StaffMemberId,
-            fixture.Lead.UserId, 200, null)).Items.Count);
+            fixture.Lead.UserId, 200, null, TestContext.Current.CancellationToken)).Items.Count);
         Assert.Empty((await directory.ListForStaffAsync(fixture.Tenant, fixture.Lead.StaffMemberId,
-            Uuid.CreateVersion4(), 200, null)).Items);
+            Uuid.CreateVersion4(), 200, null, TestContext.Current.CancellationToken)).Items);
         Assert.Empty((await directory.ListForStaffAsync(Uuid.CreateVersion4(), fixture.Lead.StaffMemberId,
-            fixture.Lead.UserId, 200, null)).Items);
+            fixture.Lead.UserId, 200, null, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public sealed class ActualStaffEngagementLocatorTests
         var directory = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorReader>();
 
         // Act
-        var assigned = await directory.ListForStaffAsync(fixture.Tenant, assignee.StaffMemberId, assignee.UserId, 200, null);
-        var rows = await directory.ListAsync(fixture.Tenant, 200, null);
+        var assigned = await directory.ListForStaffAsync(fixture.Tenant, assignee.StaffMemberId, assignee.UserId, 200, null, TestContext.Current.CancellationToken);
+        var rows = await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         var row = Assert.Single(assigned.Items);
@@ -141,8 +141,8 @@ public sealed class ActualStaffEngagementLocatorTests
         await using var fixture = await AcceptedStaffFixture.CreateAsync();
         await fixture.ProjectAsync();
         var directory = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorReader>();
-        var before = await directory.LoadCheckpointAsync(fixture.Tenant);
-        var original = Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null)).Items);
+        var before = await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken);
+        var original = Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items);
         var source = Assert.Single(await fixture.AcceptanceRecordsAsync());
         var accepted = Assert.IsType<ServiceEngagementAcceptanceRecorded>(source.Event);
         var view = await ReadAcceptanceAsync(fixture, accepted);
@@ -158,13 +158,13 @@ public sealed class ActualStaffEngagementLocatorTests
         var projection = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorProjection>();
 
         // Act
-        await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(fixture.Identity, before)))
+        await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(fixture.Identity, before), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await projection.ApplyAsync(altered, new Context(fixture.Identity), CancellationToken.None));
 
         // Assert
-        Assert.Equal(before, await directory.LoadCheckpointAsync(fixture.Tenant));
-        Assert.Equal(original, Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null)).Items));
+        Assert.Equal(before, await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken));
+        Assert.Equal(original, Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items));
     }
 
     [Fact]
@@ -174,21 +174,21 @@ public sealed class ActualStaffEngagementLocatorTests
         await using var fixture = await AcceptedStaffFixture.CreateAsync();
         await fixture.ProjectAsync();
         var directory = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorReader>();
-        var checkpoint = await directory.LoadCheckpointAsync(fixture.Tenant);
-        var original = Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null)).Items);
+        var checkpoint = await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken);
+        var original = Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items);
         var source = Assert.Single(await fixture.AcceptanceRecordsAsync());
         var projection = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorProjection>();
 
         // Act
-        await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(fixture.Identity, checkpoint)))
+        await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(fixture.Identity, checkpoint), TestContext.Current.CancellationToken))
         {
             await projection.ApplyAsync(source, new Context(fixture.Identity), CancellationToken.None);
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(fixture.Tenant));
-        Assert.Equal(original, Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null)).Items));
+        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken));
+        Assert.Equal(original, Assert.Single((await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items));
     }
 
     [Fact]
@@ -198,8 +198,8 @@ public sealed class ActualStaffEngagementLocatorTests
         await using var fixture = await AcceptedStaffFixture.CreateAsync(staffCount: 2);
         await fixture.ProjectAsync();
         var directory = fixture.Services.GetRequiredService<IActualStaffEngagementLocatorReader>();
-        var before = await directory.ListAsync(fixture.Tenant, 200, null);
-        var checkpoint = await directory.LoadCheckpointAsync(fixture.Tenant);
+        var before = await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken);
+        var checkpoint = await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken);
         var accepted = Assert.Single(await fixture.Services.GetRequiredService<ServiceEngagementViews>()
             .AcceptedAsync(fixture.Tenant));
 
@@ -211,8 +211,8 @@ public sealed class ActualStaffEngagementLocatorTests
 
         // Assert
         Assert.Equal(before.Items.OrderBy(row => row.LocatorId.ToString()),
-            (await directory.ListAsync(fixture.Tenant, 200, null)).Items.OrderBy(row => row.LocatorId.ToString()));
-        Assert.NotEqual(checkpoint, await directory.LoadCheckpointAsync(fixture.Tenant));
+            (await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items.OrderBy(row => row.LocatorId.ToString()));
+        Assert.NotEqual(checkpoint, await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken));
         Assert.Equal(2, before.Items.Count);
     }
 
@@ -229,9 +229,9 @@ public sealed class ActualStaffEngagementLocatorTests
 
         // Act
         var first = await directory.ListForStaffAsync(fixture.Tenant, fixture.Lead.StaffMemberId, fixture.Lead.UserId,
-            200, null);
+            200, null, TestContext.Current.CancellationToken);
         var second = await directory.ListForStaffAsync(otherTenant, fixture.Lead.StaffMemberId, fixture.Lead.UserId,
-            200, null);
+            200, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(fixture.Tenant, Assert.Single(first.Items).TenantId);
@@ -258,15 +258,15 @@ public sealed class ActualStaffEngagementLocatorTests
 
         // Act
         await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(fixture.Identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await projection.ApplyAsync(altered, new Context(AcceptedStaffFixture.IdentityOf(otherTenant)),
                     CancellationToken.None));
 
         // Assert
-        Assert.Empty((await directory.ListAsync(fixture.Tenant, 200, null)).Items);
-        Assert.Empty((await directory.ListAsync(otherTenant, 200, null)).Items);
-        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(fixture.Tenant));
+        Assert.Empty((await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items);
+        Assert.Empty((await directory.ListAsync(otherTenant, 200, null, TestContext.Current.CancellationToken)).Items);
+        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -323,13 +323,13 @@ public sealed class ActualStaffEngagementLocatorTests
 
         // Act
         await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(fixture.Identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await projection.ApplyAsync(altered, new Context(fixture.Identity), CancellationToken.None));
 
         // Assert
-        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(fixture.Tenant));
-        Assert.Empty((await directory.ListAsync(fixture.Tenant, 200, null)).Items);
+        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken));
+        Assert.Empty((await directory.ListAsync(fixture.Tenant, 200, null, TestContext.Current.CancellationToken)).Items);
     }
 
     static DomainEventRecord Replace(DomainEventRecord source, ServiceEngagementAcceptanceRecorded accepted,

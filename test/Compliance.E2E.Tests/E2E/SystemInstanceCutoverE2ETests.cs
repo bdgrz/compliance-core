@@ -57,7 +57,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-instance-cutover-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -87,7 +87,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
                     legacyId, 2, "Legacy production", "production", null, "legacy-prod",
                     legacyActor, "Legacy writer", LegacyDeclaredAt),
                     Uuid.Parse(applicationId.ToString(), CultureInfo.InvariantCulture), 2),
-            ]);
+            ], ct: Xunit.TestContext.Current.CancellationToken);
             var legacyPath = $"{applicationPath}/system-instances/{legacyId}";
             var legacy = await WaitForOkAsync(owner,
                 $"{legacyPath}?minimum_application_revision=2&minimum_instance_revision=1");
@@ -117,29 +117,29 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
             var list = await WaitForOkAsync(owner,
                 $"{applicationPath}/system-instances?minimum_application_revision=3");
             using var missingApplication = await owner.PutAsJsonAsync(
-                $"{applicationsPath}/{Guid.NewGuid()}/system-instances/{Guid.NewGuid()}", Declaration());
+                $"{applicationsPath}/{Guid.NewGuid()}/system-instances/{Guid.NewGuid()}", Declaration(), Xunit.TestContext.Current.CancellationToken);
             using var otherTenantApplication = await owner.PutAsJsonAsync(
                 $"/api/v1/tenants/{otherTenantId}/applications/{applicationId}/system-instances/{Guid.NewGuid()}",
-                Declaration());
+                Declaration(), Xunit.TestContext.Current.CancellationToken);
             await using var mcp = await McpScenario.ConnectAsync(owner,
-                new Uri(owner.BaseAddress!, "/mcp"));
+                new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             var mcpLegacy = await mcp.When("bdgrz.system_instance.get", InstanceArguments(
-                tenantId, applicationId, legacyId, 1)).ExpectSuccess();
+                tenantId, applicationId, legacyId, 1), Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var mcpFuture = await mcp.When("bdgrz.system_instance.get", InstanceArguments(
-                tenantId, applicationId, legacyId, 2)).ExpectFailure("Conflict");
+                tenantId, applicationId, legacyId, 2), Xunit.TestContext.Current.CancellationToken).ExpectFailure("Conflict");
             _ = await mcp.When("bdgrz.system_instance.get", InstanceArguments(
-                tenantId, applicationId, legacyId, 0)).ExpectFailure("Validation");
+                tenantId, applicationId, legacyId, 0), Xunit.TestContext.Current.CancellationToken).ExpectFailure("Validation");
             var mcpHistory = await mcp.When("bdgrz.application.revision.get",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId,
                     ["application_id"] = applicationId,
                     ["revision"] = 2,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.system_instance.declare", DeclarationArguments(
-                tenantId, Guid.NewGuid())).ExpectFailure("NotFound");
+                tenantId, Guid.NewGuid()), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
             _ = await mcp.When("bdgrz.system_instance.declare", DeclarationArguments(
-                otherTenantId, applicationId)).ExpectFailure("NotFound");
+                otherTenantId, applicationId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
 
             // Assert
             AssertLegacy(legacy, legacyId, legacyActor);
@@ -176,7 +176,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
         finally
         {
             if (worker is not null)
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

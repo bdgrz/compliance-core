@@ -223,8 +223,8 @@ public sealed class RegisterTenantRequestScenarioTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>()
-            .SendAsync(new RegisterTenant(id, "Company", "company"), context);
-        var tenant = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Tenant(id));
+            .SendAsync(new RegisterTenant(id, "Company", "company"), context, TestContext.Current.CancellationToken);
+        var tenant = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Tenant(id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -260,10 +260,10 @@ public sealed class RegisterTenantRequestScenarioTests
         var request = new RegisterTenant(id, "Company", "company");
 
         // Act
-        var first = await bus.SendAsync(request, context);
-        var exact = await bus.SendAsync(request, context);
-        var changed = await bus.SendAsync(request with { Name = "Other Company" }, context);
-        var tenant = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Tenant(id));
+        var first = await bus.SendAsync(request, context, TestContext.Current.CancellationToken);
+        var exact = await bus.SendAsync(request, context, TestContext.Current.CancellationToken);
+        var changed = await bus.SendAsync(request with { Name = "Other Company" }, context, TestContext.Current.CancellationToken);
+        var tenant = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Tenant(id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess);

@@ -102,22 +102,22 @@ public sealed class FitzExaminationEngagementDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(facts[0]);
-            await directory.ApplyAsync(facts[1]);
-            await directory.ApplyAsync(frozenEvent);
-            await directory.ApplyAsync(frozenEvent);
-            await directory.ApplyAsync(amendedEvent);
-            await directory.ApplyAsync(amendedEvent);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(facts[0], TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(facts[1], TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(frozenEvent, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(frozenEvent, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(amendedEvent, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(amendedEvent, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, engagementId);
-        var otherTenant = await directory.GetAsync(Uuid.CreateVersion4(), engagementId);
-        var frozenBaseline = await directory.GetBaselineAsync(tenantId, engagementId, baseline.TypeIBaselineId);
-        var amendedBaseline = await directory.GetBaselineAsync(tenantId, engagementId, amended.TypeIBaselineId);
+        var current = await directory.GetAsync(tenantId, engagementId, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.GetAsync(Uuid.CreateVersion4(), engagementId, TestContext.Current.CancellationToken);
+        var frozenBaseline = await directory.GetBaselineAsync(tenantId, engagementId, baseline.TypeIBaselineId, TestContext.Current.CancellationToken);
+        var amendedBaseline = await directory.GetBaselineAsync(tenantId, engagementId, amended.TypeIBaselineId, TestContext.Current.CancellationToken);
         var otherTenantBaseline = await directory.GetBaselineAsync(Uuid.CreateVersion4(), engagementId,
-            baseline.TypeIBaselineId);
+            baseline.TypeIBaselineId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("Updated Audit LLP", current?.AuditFirm);
@@ -133,16 +133,16 @@ public sealed class FitzExaminationEngagementDirectoryTests
         var malformedEvent = await ExaminationScenario.ReplaceStateAsync(scenario.Content, amendedEvent,
             new ExaminationEngagementState(amendedEngagement, null));
         await using (var invalidBatch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                directory.ApplyAsync(malformedEvent).AsTask());
+                directory.ApplyAsync(malformedEvent, TestContext.Current.CancellationToken).AsTask());
 
         var conflictingBaseline = baseline with { ConfirmationRationale = "Different rationale" };
         var conflictingEvent = await ExaminationScenario.ReplaceStateAsync(scenario.Content, frozenEvent,
             new ExaminationEngagementState(frozen, conflictingBaseline));
         await using var conflictBatch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            directory.ApplyAsync(conflictingEvent).AsTask());
+            directory.ApplyAsync(conflictingEvent, TestContext.Current.CancellationToken).AsTask());
     }
 }

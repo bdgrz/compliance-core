@@ -86,7 +86,7 @@ public sealed class TeamMemberTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var tenant = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
         var member = RbacIds.Member(tenant, UserId);
@@ -101,7 +101,7 @@ public sealed class TeamMemberTransportTests
         await SendAsync(removal, true, 1, 1);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamMember(tenant, team, member));
+            .HydrateAsync(new TeamMember(tenant, team, member), TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         await foreach (var record in factory.Services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
             facts.Add(record.Event);
@@ -174,10 +174,10 @@ public sealed class TeamMemberTransportTests
 
         // Act
         using var response = await client.PutAsync(
-            $"/api/v1/tenants/{tenant}/teams/{team}/members/{member}/{operationId}", body);
+            $"/api/v1/tenants/{tenant}/teams/{team}/members/{member}/{operationId}", body, cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamMember(tenant, team, member));
+            .HydrateAsync(new TeamMember(tenant, team, member), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -195,8 +195,8 @@ public sealed class TeamMemberTransportTests
         var path = $"/api/v1/tenants/{tenant}/teams/{Uuid.CreateVersion4()}/members/{RbacIds.Member(tenant, UserId)}";
 
         // Act
-        using var post = await client.PostAsJsonAsync(path, new { });
-        using var delete = await client.DeleteAsync(path);
+        using var post = await client.PostAsJsonAsync(path, new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var delete = await client.DeleteAsync(path, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
@@ -215,7 +215,7 @@ public sealed class TeamMemberTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var arguments = new Dictionary<string, object?>
         {
@@ -230,8 +230,8 @@ public sealed class TeamMemberTransportTests
             arguments["command_id"] = commandId;
 
         // Act
-        var tools = await scenario.ListTools();
-        var result = await scenario.When(tool, arguments);
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
+        var result = await scenario.When(tool, arguments, TestContext.Current.CancellationToken);
 
         // Assert
         var listed = Assert.Single(tools, item => item.Name == tool);

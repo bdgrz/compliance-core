@@ -101,7 +101,7 @@ public sealed class TypeIBaselineScopedIdentityTests
         // Assert
         foreach (var owner in source.Owners)
         {
-            var current = await directory.GetAsync(source.Tenant, owner.Id);
+            var current = await directory.GetAsync(source.Tenant, owner.Id, TestContext.Current.CancellationToken);
             Assert.Equal(JsonSerializer.Serialize(owner.Current, ComplianceCoreJsonContext.Default.ExaminationEngagementView),
                 JsonSerializer.Serialize(current, ComplianceCoreJsonContext.Default.ExaminationEngagementView));
             Assert.Equal("baseline_frozen", current!.Status);
@@ -143,8 +143,8 @@ public sealed class TypeIBaselineScopedIdentityTests
                 Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
                 Assert.False(result.Error.IsTransient);
             }
-            var original = await directory.GetBaselineAsync(source.Tenant, owner.Id, source.SharedBaseline);
-            var amended = await directory.GetBaselineAsync(source.Tenant, owner.Id, source.SharedAmendment);
+            var original = await directory.GetBaselineAsync(source.Tenant, owner.Id, source.SharedBaseline, TestContext.Current.CancellationToken);
+            var amended = await directory.GetBaselineAsync(source.Tenant, owner.Id, source.SharedAmendment, TestContext.Current.CancellationToken);
             AssertSameBaseline(owner.BaselineHistory[0], original!);
             AssertSameBaseline(baseline, amended!);
             Assert.Equal(source.SharedBaseline, amended!.AmendsBaselineId);
@@ -152,8 +152,8 @@ public sealed class TypeIBaselineScopedIdentityTests
             Assert.Equal(owner.BaselineHistory[0].ContentSha256, original.ContentSha256);
             Assert.Equal(owner.BaselineHistory[0].SourceContentManifest, original.SourceContentManifest);
         }
-        Assert.Null(await directory.GetBaselineAsync(source.Tenant, Uuid.CreateVersion4(), source.SharedBaseline));
-        Assert.Null(await directory.GetBaselineAsync(Uuid.CreateVersion4(), source.Owners[0].Id, source.SharedBaseline));
+        Assert.Null(await directory.GetBaselineAsync(source.Tenant, Uuid.CreateVersion4(), source.SharedBaseline, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetBaselineAsync(Uuid.CreateVersion4(), source.Owners[0].Id, source.SharedBaseline, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -227,16 +227,16 @@ public sealed class TypeIBaselineScopedIdentityTests
         var legacy = new LegacyDirectory(client);
         var oldIdentity = new CheckpointIdentity("ExaminationEngagementDirectoryV2", EventStreamPattern.ForPattern(tenant.ToString()));
         var oldCheckpoint = new ProjectionCheckpoint(new EventCursor("old-flat-baseline-rows"));
-        await using (var batch = await legacy.BeginAsync(new ProjectionBatchContext(oldIdentity, ProjectionCheckpoint.Start)))
-            await batch.CommitAsync(oldCheckpoint);
+        await using (var batch = await legacy.BeginAsync(new ProjectionBatchContext(oldIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await batch.CommitAsync(oldCheckpoint, TestContext.Current.CancellationToken);
         var current = new FitzExaminationEngagementDirectory(client, new Bdgrz.Compliance.Features.Content.Persistence.FitzKvImmutableContentStore(new InMemoryKvClient()));
 
         // Act
-        var actual = await current.LoadCheckpointAsync(tenant);
+        var actual = await current.LoadCheckpointAsync(tenant, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProjectionCheckpoint.Start, actual);
-        Assert.Equal(oldCheckpoint, await legacy.LoadCheckpointAsync(oldIdentity));
+        Assert.Equal(oldCheckpoint, await legacy.LoadCheckpointAsync(oldIdentity, TestContext.Current.CancellationToken));
     }
 
     static void AssertSameBaseline(TypeIBaselineView expected, TypeIBaselineView actual) =>
@@ -280,13 +280,13 @@ public sealed class TypeIBaselineScopedIdentityTests
         var identity = new CheckpointIdentity(FitzExaminationEngagementDirectory.ProjectorName,
             EventStreamPattern.ForPattern(source.Tenant.ToString(), "examinations"));
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            await directory.LoadCheckpointAsync(source.Tenant)));
+            await directory.LoadCheckpointAsync(source.Tenant, TestContext.Current.CancellationToken)), TestContext.Current.CancellationToken);
 
         // Act
         var error = await Record.ExceptionAsync(async () =>
             await directory.ApplyAsync(await ExaminationScenario.ReplaceStateAsync(source.Content,
                 (await source.FactsAsync(owner)).Single(fact => fact is TypeIBaselineFrozen),
-                new ExaminationEngagementState(owner.Current!, changed))));
+                new ExaminationEngagementState(owner.Current!, changed)), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(error);

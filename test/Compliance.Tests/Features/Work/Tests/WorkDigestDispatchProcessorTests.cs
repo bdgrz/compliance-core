@@ -57,7 +57,7 @@ public sealed class WorkDigestDispatchProcessorTests
             tenantActive: true, memberActive: true, CancellationToken.None);
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId,
             tenantActive: true, memberActive: true, CancellationToken.None);
-        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId));
+        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId), TestContext.Current.CancellationToken);
         var status = persisted.Read(weekOf);
 
         // Assert
@@ -102,7 +102,7 @@ public sealed class WorkDigestDispatchProcessorTests
         // Act
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId,
             tenantActive: true, memberActive: true, CancellationToken.None);
-        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, memberId);
+        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, memberId, TestContext.Current.CancellationToken);
         var status = persisted.Read(weekOf);
 
         // Assert
@@ -160,7 +160,7 @@ public sealed class WorkDigestDispatchProcessorTests
             });
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId,
             tenantActive: true, memberActive: true, CancellationToken.None);
-        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, memberId);
+        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, memberId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(WorkDigestDispatch.Sent, persisted.Read(currentWindow.WeekOf).Status);
@@ -208,7 +208,7 @@ public sealed class WorkDigestDispatchProcessorTests
         // Act
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId,
             tenantActive: true, memberActive: false, CancellationToken.None);
-        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, memberId);
+        var persisted = await new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), scope.ServiceProvider.GetRequiredService<ISourceFactResolver>()).ReadDispatchAsync(fixture.TenantId, memberId, TestContext.Current.CancellationToken);
         var status = persisted.Read(weekOf);
 
         // Assert
@@ -240,7 +240,7 @@ public sealed class WorkDigestDispatchProcessorTests
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
         clock.Now = clock.Now.AddMinutes(6);
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
-        var history = await histories.ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId));
+        var history = await histories.ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, delivery.Messages.Count);
@@ -272,7 +272,7 @@ public sealed class WorkDigestDispatchProcessorTests
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
         clock.Now = clock.Now.AddMinutes(6);
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
-        var history = await histories.ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId));
+        var history = await histories.ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(delivery.Messages);

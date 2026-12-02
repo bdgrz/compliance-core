@@ -86,7 +86,7 @@ public sealed class GetTenantProvisioningStatusRequestScenarioTests
         Assert.True(tenant.IsRegistered);
         await using (var scope = provider.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<IAggregateWriter>()
-                .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System));
+                .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Act
         var scenario = await RequestScenario.For(provider)

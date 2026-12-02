@@ -37,11 +37,9 @@ public sealed class IndependenceRuleCatalogOwnerTests
         };
         var version = new IndependenceRuleVersionView(1, rules, actor, now, false);
         var node = new IndependenceRuleVersionContent(owner.Stream, command, 1, version, null);
-        var reference = await fixture.Content.WriteJsonAsync(IndependenceCatalogContent.Realm, Uuid.CreateVersion4(),
-            IndependenceCatalogContent.RuleSchema, node);
-        var response = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content,
-            IndependenceCatalogContent.RuleResultSchema, version);
-        var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, response.Response);
+        var reference = await fixture.Content.WriteJsonAsync(IndependenceCatalogContent.Realm, Uuid.CreateVersion4(), IndependenceCatalogContent.RuleSchema, node, ct: TestContext.Current.CancellationToken);
+        var response = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content, IndependenceCatalogContent.RuleResultSchema, version, TestContext.Current.CancellationToken);
+        var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, response.Response, TestContext.Current.CancellationToken);
         var fact = new IndependenceRulesRevised(IndependenceCatalogContent.Header(node), reference, 1, operation,
             first, response.Result);
 

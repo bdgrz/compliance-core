@@ -129,7 +129,7 @@ public sealed class WorkRelationshipSponsorshipTests
             WorkRelationship.IdFor(fixture.Tenant, "SP-100"), fixture.Sponsor, "SP-100",
             new WorkRelationshipTerms("employee", "active", Start, null, null, null, null), Author, Now),
             WorkRelationship.IdFor(fixture.Tenant, "SP-100"), 1);
-        await fixture.Source.AppendAsync(new WorkRelationship(fixture.Tenant, pending.RelationshipId).Stream, 0, [pending]);
+        await fixture.Source.AppendAsync(new WorkRelationship(fixture.Tenant, pending.RelationshipId).Stream, 0, [pending], TestContext.Current.CancellationToken);
 
         // Act
         var result = await fixture.Sponsorship.EvaluateAsync(fixture.Tenant, [fixture.View], CancellationToken.None);

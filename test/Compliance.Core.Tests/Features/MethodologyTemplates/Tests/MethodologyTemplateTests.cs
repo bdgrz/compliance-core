@@ -61,11 +61,11 @@ public sealed class MethodologyTemplateTests
         template.Clock.Now = Now.AddMinutes(3);
         var published = await template.PublishAsync(new ApproveMethodologyTemplateVersion(Uuid.CreateVersion4(),
             TemplateId, 1, "Approved for platform use."), ApproverId);
-        var priorVersion = Assert.Single((await template.Views.ReadAsync(TemplateId))!.Versions);
+        var priorVersion = Assert.Single((await template.Views.ReadAsync(TemplateId, TestContext.Current.CancellationToken))!.Versions);
         template.Clock.Now = Now.AddMinutes(4);
         var revised = await template.ReviseAsync(new ReviseMethodologyTemplateDraft(Uuid.CreateVersion4(),
             TemplateId, 3, Content("successor"), "Updated onboarding control."), AuthorId);
-        var view = await template.Views.ReadAsync(TemplateId);
+        var view = await template.Views.ReadAsync(TemplateId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(created.IsSuccess, created.Error?.Message);
@@ -97,7 +97,7 @@ public sealed class MethodologyTemplateTests
         Assert.True((await template.PublishAsync(new ApproveMethodologyTemplateVersion(Uuid.CreateVersion4(),
             TemplateId, 1, "Approved."), ApproverId)).IsSuccess);
         var events = await template.FactsAsync(TemplateId);
-        var original = await template.Views.ReadAsync(TemplateId);
+        var original = await template.Views.ReadAsync(TemplateId, TestContext.Current.CancellationToken);
 
         // Act
         var replay = new AggregateScenario<MethodologyTemplate>(new MethodologyTemplate(TemplateId))

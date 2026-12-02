@@ -58,13 +58,13 @@ public sealed class AuditPackageManifestHistoryBoundaryTests
         Assert.Null(rules.Create(new AuditPackageContent(Uuid.CreateVersion4(), "type_i", "type_i_baseline",
             Uuid.CreateVersion4(), new string('a', 64), "Exact package", selection), actor, "Author", at));
         Build(1);
-        await PackageSeeds.WriteAsync(reader, writer, events, content, rules.Current!);
+        await PackageSeeds.WriteAsync(reader, writer, events, content, rules.Current!, TestContext.Current.CancellationToken);
         for (var version = 2; version <= 32; version++)
         {
             Assert.Null(rules.Amend(rules.Revision, $"Exact package {version}", Uuid.CreateVersion4(),
                 new string('a', 64), selection, actor, "Author", at.AddMinutes(version * 3)));
             Build(version);
-            await PackageSeeds.AppendAsync(reader, writer, events, content, rules.Current!);
+            await PackageSeeds.AppendAsync(reader, writer, events, content, rules.Current!, TestContext.Current.CancellationToken);
         }
 
         void Build(int version)
@@ -80,7 +80,7 @@ public sealed class AuditPackageManifestHistoryBoundaryTests
         }
 
         // Act
-        var owner = await reader.HydrateAsync(new AuditPackageManifest(tenant, package));
+        var owner = await reader.HydrateAsync(new AuditPackageManifest(tenant, package), TestContext.Current.CancellationToken);
         var retained = typeof(AuditPackageManifest).GetFields(BindingFlags.Instance | BindingFlags.NonPublic |
                 BindingFlags.DeclaredOnly).Select(field => field.GetValue(owner)).OfType<IEnumerable>()
             .Where(value => value is not string).Sum(value => value.Cast<object>().Count());

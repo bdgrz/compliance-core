@@ -89,7 +89,7 @@ public sealed class FindingProcessReactorTests
             scope.ServiceProvider.GetRequiredService<ProcessRootReaction>(),
             scope.ServiceProvider.GetRequiredService<Bdgrz.Compliance.Features.Content.Contracts.IImmutableContentStore>(),
             scope.ServiceProvider.GetRequiredService<ISourceFactResolver>());
-        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor);
+        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Act
         await reactor.HandleAsync(AdministratorTransitionHost.ReactionOf<CorrectiveActionAdmitted>(record),
@@ -99,7 +99,7 @@ public sealed class FindingProcessReactorTests
             CancellationToken.None);
         var again = await fixture.ActionAsync(finding.FindingId, actionId);
         var process = await scope.ServiceProvider.GetRequiredService<IProcessRecordStore>()
-            .ReadAsync(await FindingProcesses.MaterializationKey(fixture.Provider, fixture.TenantId, actionId));
+            .ReadAsync(await FindingProcesses.MaterializationKey(fixture.Provider, fixture.TenantId, actionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(materialized.IsMaterialized);
@@ -127,7 +127,7 @@ public sealed class FindingProcessReactorTests
             scope.ServiceProvider.GetRequiredService<ProcessRootReaction>(),
             scope.ServiceProvider.GetRequiredService<Bdgrz.Compliance.Features.Content.Contracts.IImmutableContentStore>(),
             scope.ServiceProvider.GetRequiredService<ISourceFactResolver>());
-        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor);
+        await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Act
         await reactor.HandleAsync(AdministratorTransitionHost.ReactionOf<FindingClosureAccepted>(record!),
@@ -137,7 +137,7 @@ public sealed class FindingProcessReactorTests
             CancellationToken.None);
         var closedTwice = await fixture.FindingStreamAsync(finding.FindingId);
         var process = await scope.ServiceProvider.GetRequiredService<IProcessRecordStore>()
-            .ReadAsync(await fixture.ClosureKey(close.CommandId));
+            .ReadAsync(await fixture.ClosureKey(close.CommandId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(closedOnce.Closed);

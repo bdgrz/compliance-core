@@ -69,15 +69,15 @@ jobs:
           - lane: unit
             name: Unit tests
             cassie: false
-            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration&Category!=FullStackE2E
+            filter: '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
           - lane: cassie
             name: Cassie tests
             cassie: true
-            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category=CassieIntegration
+            filter: '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category=CassieIntegration)]'
           - lane: fitz
             name: Fitz tests
             cassie: true
-            filter: Category=BrokerIntegration&FullyQualifiedName!~Bdgrz.Compliance.Tests.E2E.
+            filter: '/*/!Bdgrz.Compliance.Tests.E2E*[Category=BrokerIntegration]'
 
     steps:
       - name: Checkout
@@ -105,25 +105,25 @@ jobs:
         if: matrix.lane == 'unit'
         run: |
           for project in Common Core Host.Mcp Host.Worker E2E; do
-            dotnet test "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" \
-              --filter 'Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration&Category!=FullStackE2E' \
-              -- RunConfiguration.TreatNoTestsAsError=true
+            dotnet test --test-modules "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" \
+              --minimum-expected-tests 1 -- \
+              --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
           done
 
       - name: Test Core Cassie
         if: matrix.lane == 'cassie'
         run: |
-          dotnet test test/Compliance.Core.Tests/bin/Release/net11.0/Bdgrz.Compliance.Core.Tests.dll \
-            --filter 'Category=CassieIntegration&Category!=BrokerIntegration&Category!=WebIntegration' \
-            -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.Core.Tests/bin/Release/net11.0/Bdgrz.Compliance.Core.Tests.dll \
+            --minimum-expected-tests 1 -- \
+            --filter-query '/[(Category=CassieIntegration)&(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
 
       - name: Test
         env:
           TEST_FILTER: ${{ matrix.filter }}
         run: |
-          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll --filter "$TEST_FILTER" \
-            --logger trx --results-directory "$RUNNER_TEMP/test-results" \
-            -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --minimum-expected-tests 1 --results-directory "$RUNNER_TEMP/test-results" -- \
+            --filter-query "$TEST_FILTER" --report-xunit-trx
 
       - name: Upload failed test results
         if: ${{ failure() }}

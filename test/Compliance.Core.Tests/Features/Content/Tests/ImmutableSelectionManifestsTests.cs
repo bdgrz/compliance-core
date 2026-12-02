@@ -41,8 +41,8 @@ public sealed class ImmutableSelectionManifestsTests
 
         // Act
         var manifest = await store.WriteSelectionAsync(Realm, Uuid.CreateVersion4(), ItemSchema, items,
-            SelectionOrder.Authored);
-        var read = await store.ReadSelectionAsync<AuthoritativeReadCut>(Realm, manifest);
+            SelectionOrder.Authored, TestContext.Current.CancellationToken);
+        var read = await store.ReadSelectionAsync<AuthoritativeReadCut>(Realm, manifest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(500, manifest.Count);
@@ -58,8 +58,8 @@ public sealed class ImmutableSelectionManifestsTests
 
         // Act
         var manifest = await store.WriteSelectionAsync(Realm, Uuid.CreateVersion4(), ItemSchema,
-            Array.Empty<AuthoritativeReadCut>(), SelectionOrder.CanonicalKey);
-        var read = await store.ReadSelectionAsync<AuthoritativeReadCut>(Realm, manifest);
+            Array.Empty<AuthoritativeReadCut>(), SelectionOrder.CanonicalKey, TestContext.Current.CancellationToken);
+        var read = await store.ReadSelectionAsync<AuthoritativeReadCut>(Realm, manifest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0, manifest.Count);
@@ -72,15 +72,15 @@ public sealed class ImmutableSelectionManifestsTests
         // Arrange
         var store = Create();
         var manifest = await store.WriteSelectionAsync(Realm, Uuid.CreateVersion4(), ItemSchema,
-            new[] { new AuthoritativeReadCut("realm/area/1", 1, DateTimeOffset.UnixEpoch) }, SelectionOrder.Authored);
+            new[] { new AuthoritativeReadCut("realm/area/1", 1, DateTimeOffset.UnixEpoch) }, SelectionOrder.Authored, TestContext.Current.CancellationToken);
 
         // Act
         var count = await Record.ExceptionAsync(() => store.ReadSelectionAsync<AuthoritativeReadCut>(Realm,
-            manifest with { Count = 2 }));
+            manifest with { Count = 2 }, TestContext.Current.CancellationToken));
         var digest = await Record.ExceptionAsync(() => store.ReadSelectionAsync<AuthoritativeReadCut>(Realm,
-            manifest with { ItemsSha256 = new string('0', 64) }));
+            manifest with { ItemsSha256 = new string('0', 64) }, TestContext.Current.CancellationToken));
         var schema = await Record.ExceptionAsync(() => store.ReadSelectionAsync<AuthoritativeReadCut>(Realm,
-            manifest with { ItemSchema = "other.v1" }));
+            manifest with { ItemSchema = "other.v1" }, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(count);
@@ -101,8 +101,8 @@ public sealed class ImmutableSelectionManifestsTests
 
         // Act
         var manifest = await ImmutableSelectionManifests.WriteAsync<AdmittedChild>(store, Realm, Uuid.CreateVersion4(),
-            "admitted-child.v1", items, SelectionOrder.Authored);
-        var read = await ImmutableSelectionManifests.ReadAsync<AdmittedChild>(store, Realm, manifest);
+            "admitted-child.v1", items, SelectionOrder.Authored, TestContext.Current.CancellationToken);
+        var read = await ImmutableSelectionManifests.ReadAsync<AdmittedChild>(store, Realm, manifest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1500, manifest.Count);
@@ -117,13 +117,13 @@ public sealed class ImmutableSelectionManifestsTests
         var store = Store();
         var manifest = await ImmutableSelectionManifests.WriteAsync<AdmittedChild>(store, Realm, Uuid.CreateVersion4(),
             "admitted-child.v1", [new AdmittedChild(Uuid.CreateVersion4(), new NativeFactReference(
-                new EventStreamAddress(Realm, "findings", "f"), Uuid.CreateVersion4(), 1))], SelectionOrder.CanonicalKey);
+                new EventStreamAddress(Realm, "findings", "f"), Uuid.CreateVersion4(), 1))], SelectionOrder.CanonicalKey, TestContext.Current.CancellationToken);
 
         // Act
         var wrongDigest = await Record.ExceptionAsync(() => ImmutableSelectionManifests.ReadAsync<AdmittedChild>(store, Realm,
-            manifest with { ItemsSha256 = new string("0"[0], 64) }));
+            manifest with { ItemsSha256 = new string("0"[0], 64) }, TestContext.Current.CancellationToken));
         var wrongCount = await Record.ExceptionAsync(() => ImmutableSelectionManifests.ReadAsync<AdmittedChild>(store, Realm,
-            manifest with { Count = 2 }));
+            manifest with { Count = 2 }, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(wrongDigest);

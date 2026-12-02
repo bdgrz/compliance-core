@@ -88,11 +88,11 @@ public sealed class EvaluationScopeNativeHttpTests
         };
 
         // Act
-        using var first = await client.PostAsJsonAsync(route, body);
-        Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync());
+        using var first = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var firstDescriptorReads = tracked.DescriptorReads;
-        using var retry = await client.PostAsJsonAsync(route, body);
-        var owner = await source.Reader.HydrateAsync(new ControlEvaluationPlan(tenant, program, control));
+        using var retry = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        var owner = await source.Reader.HydrateAsync(new ControlEvaluationPlan(tenant, program, control), TestContext.Current.CancellationToken);
         var fact = Assert.IsType<ControlEvaluationPlanVersionDefined>(owner.Latest);
         var descriptor = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!);
         var expected = await source.Content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content);
@@ -101,11 +101,11 @@ public sealed class EvaluationScopeNativeHttpTests
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.True(firstDescriptorReads > 0, "The first HTTP response did not re-read its native frozen descriptor.");
-        Assert.Equal(expected.ToArray(), await first.Content.ReadAsByteArrayAsync());
-        Assert.Equal(expected.ToArray(), await retry.Content.ReadAsByteArrayAsync());
+        Assert.Equal(expected.ToArray(), await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(expected.ToArray(), await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(1, owner.Revision);
         using var anonymous = factory.CreateClient();
-        using var denied = await anonymous.PostAsJsonAsync(route, body);
+        using var denied = await anonymous.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 
@@ -124,10 +124,10 @@ public sealed class EvaluationScopeNativeHttpTests
         var registrant = Uuid.CreateVersion4();
         await source.Executor.ExecuteAsync(new DeclaredApplication(tenant, application), current =>
             AggregateOutcome.Commit(current.Declare("Payroll", "Run payroll", null, registrant, "Registrant", source.Clock.Now)),
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         await source.Executor.ExecuteAsync(new DeclaredSystemInstance(tenant, instance), current =>
             AggregateOutcome.Commit(current.Declare(application, "Production", "production", null, null,
-                registrant, "Registrant", source.Clock.Now)), new RequestDispatchContext(RequestActor.System));
+                registrant, "Registrant", source.Clock.Now)), new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var route = $"/api/v1/tenants/{tenant}/applications/{application}/system-instances/{instance}/access-review-scope-decisions";
         var body = new Dictionary<string, object>
         {
@@ -139,11 +139,11 @@ public sealed class EvaluationScopeNativeHttpTests
         };
 
         // Act
-        using var first = await client.PostAsJsonAsync(route, body);
-        Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync());
+        using var first = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var firstDescriptorReads = tracked.DescriptorReads;
-        using var retry = await client.PostAsJsonAsync(route, body);
-        var owner = await source.Reader.HydrateAsync(new SystemInstanceAccessReviewScope(tenant, instance));
+        using var retry = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        var owner = await source.Reader.HydrateAsync(new SystemInstanceAccessReviewScope(tenant, instance), TestContext.Current.CancellationToken);
         var fact = Assert.IsType<AccessReviewScopeDecided>(owner.Latest);
         var descriptor = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!);
         var expected = await source.Content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content);
@@ -152,12 +152,12 @@ public sealed class EvaluationScopeNativeHttpTests
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.True(firstDescriptorReads > 0, "The first personal HTTP response did not re-read its native frozen descriptor.");
-        Assert.Equal(expected.ToArray(), await first.Content.ReadAsByteArrayAsync());
-        Assert.Equal(expected.ToArray(), await retry.Content.ReadAsByteArrayAsync());
+        Assert.Equal(expected.ToArray(), await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(expected.ToArray(), await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(RbacIds.Member(tenant, user).ToString(), fact.Operation.Actor.Id);
         Assert.Equal(1, owner.Revision);
         using var anonymous = factory.CreateClient();
-        using var denied = await anonymous.PostAsJsonAsync(route, body);
+        using var denied = await anonymous.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 

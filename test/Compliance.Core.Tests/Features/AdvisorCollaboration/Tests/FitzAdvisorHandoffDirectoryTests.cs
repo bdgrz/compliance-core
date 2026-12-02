@@ -43,18 +43,18 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created, [source]);
-            await directory.ApplyAsync(created, [source]);
-            await directory.ApplyAsync(revised, [source, additionalSource]);
-            await directory.ApplyAsync(readied, null);
-            await directory.ApplyAsync(feedback, null);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(created, [source], TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(created, [source], TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revised, [source, additionalSource], TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(readied, null, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(feedback, null, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await directory.ListProgramAsync(tenantId, programId, 25, null);
-        var otherProgram = await directory.ListProgramAsync(tenantId, Uuid.CreateVersion4(), 25, null);
-        var otherTenant = await directory.ListProgramAsync(Uuid.CreateVersion4(), programId, 25, null);
+        var page = await directory.ListProgramAsync(tenantId, programId, 25, null, TestContext.Current.CancellationToken);
+        var otherProgram = await directory.ListProgramAsync(tenantId, Uuid.CreateVersion4(), 25, null, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.ListProgramAsync(Uuid.CreateVersion4(), programId, 25, null, TestContext.Current.CancellationToken);
 
         // Assert
         var view = Assert.Single(page.Items);
@@ -87,12 +87,12 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created, selection);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(created, selection, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await directory.ListProgramAsync(tenantId, programId, 25, null);
+        var page = await directory.ListProgramAsync(tenantId, programId, 25, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(comparedToId, Assert.Single(page.Items).ComparedToHandoffId);
@@ -115,10 +115,10 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(revised, selection).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(revised, selection, TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -142,14 +142,14 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(earlier, selection);
-            await directory.ApplyAsync(later, selection);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(earlier, selection, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(later, selection, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var first = await directory.ListProgramAsync(tenantId, programId, 1, null);
-        var second = await directory.ListProgramAsync(tenantId, programId, 1, first.NextCursor);
+        var first = await directory.ListProgramAsync(tenantId, programId, 1, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListProgramAsync(tenantId, programId, 1, first.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(laterId, Assert.Single(first.Items).AdvisorRequestId);
@@ -186,17 +186,17 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(draftCreated, selection);
-            await directory.ApplyAsync(expiredCreated, selection);
-            await directory.ApplyAsync(expiredReady, null);
-            await directory.ApplyAsync(currentCreated, selection);
-            await directory.ApplyAsync(currentReady, null);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(draftCreated, selection, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(expiredCreated, selection, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(expiredReady, null, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(currentCreated, selection, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(currentReady, null, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var page = await directory.ListSharedProgramAsync(tenantId, programId,
-            new DateOnly(2026, 10, 19), 1, null);
+            new DateOnly(2026, 10, 19), 1, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(currentId, Assert.Single(page.Items).AdvisorRequestId);
@@ -224,11 +224,11 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
-        await directory.ApplyAsync(created, [source]);
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+        await directory.ApplyAsync(created, [source], TestContext.Current.CancellationToken);
 
         // Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(ready, null).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(ready, null, TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -251,12 +251,12 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
-        await directory.ApplyAsync(created, selection);
-        await directory.ApplyAsync(ready, null);
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+        await directory.ApplyAsync(created, selection, TestContext.Current.CancellationToken);
+        await directory.ApplyAsync(ready, null, TestContext.Current.CancellationToken);
 
         // Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(created, selection).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(created, selection, TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -277,11 +277,11 @@ public sealed class FitzAdvisorHandoffDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => directory.ApplyAsync(created, selection).AsTask());
+            () => directory.ApplyAsync(created, selection, TestContext.Current.CancellationToken).AsTask());
         Assert.Contains("tenant projection batch", exception.Message, StringComparison.Ordinal);
     }
 

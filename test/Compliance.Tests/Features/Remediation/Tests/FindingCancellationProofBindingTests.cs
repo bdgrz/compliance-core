@@ -55,7 +55,7 @@ public sealed class FindingCancellationProofBindingTests
         var firstOwner = await fixture.FindingStreamAsync(finding.FindingId, first.CommandId);
         var firstCanceled = Assert.IsType<FindingClosureCanceled>(firstOwner.TerminalClosure(first.CommandId));
         var bound = await fixture.Content.ReadJsonAsync<FindingClosureFailureProof>(fixture.TenantId.ToString(),
-            firstCanceled.SourceProofs!);
+            firstCanceled.SourceProofs!, TestContext.Current.CancellationToken);
         Assert.Equal(first.CommandId, bound.RootOperationId);
         Assert.Equal(actionId, bound.ActionId);
         Assert.Contains("resolution author", bound.Reason, StringComparison.Ordinal);
@@ -77,7 +77,7 @@ public sealed class FindingCancellationProofBindingTests
             action_id = actionId.ToString(),
         });
         var oldProof = await fixture.Content.WriteVerifiedAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
-            FindingContent.FailureSchema, "application/json", bytes);
+            FindingContent.FailureSchema, "application/json", bytes, TestContext.Current.CancellationToken);
         var stream = await fixture.FindingStreamAsync(finding.FindingId);
         var abort = new AbortFindingClosure(Uuid.CreateVersion4(), later.CommandId, stream.Stream,
             stream.Generation, 0, oldProof);

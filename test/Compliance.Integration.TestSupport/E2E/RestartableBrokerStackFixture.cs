@@ -33,13 +33,13 @@ namespace Bdgrz.Compliance.Tests.E2E;
 ///     removing its project-scoped volume so a test can distinguish process recovery from a warm
 ///     in-memory broker.
 /// </summary>
-public sealed class RestartableBrokerStackFixture : IAsyncLifetime, IAsyncDisposable
+public sealed class RestartableBrokerStackFixture : IAsyncLifetime
 {
     readonly BrokerStack _stack = new("recovery.compose.yml");
 
     public string WebSocketEndpoint => _stack.WebSocketEndpoint;
 
-    public Task InitializeAsync() => _stack.StartAsync();
+    public async ValueTask InitializeAsync() => await _stack.StartAsync();
 
     public Task RestartAsync() => _stack.RestartAsync();
 
@@ -48,7 +48,5 @@ public sealed class RestartableBrokerStackFixture : IAsyncLifetime, IAsyncDispos
                                          .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                                      ?? throw new InvalidOperationException("The program event-reader has no version."));
 
-    public Task DisposeAsync() => _stack.DisposeAsync().AsTask();
-
-    ValueTask IAsyncDisposable.DisposeAsync() => _stack.DisposeAsync();
+    public ValueTask DisposeAsync() => _stack.DisposeAsync();
 }

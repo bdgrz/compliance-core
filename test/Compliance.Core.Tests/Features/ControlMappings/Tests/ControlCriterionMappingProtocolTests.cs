@@ -151,7 +151,7 @@ public sealed class ControlCriterionMappingProtocolTests
         Assert.Equal(1, (await ReadLineAsync(fixture, winner.MappingId)).Revision);
         await using var scope = fixture.Provider.CreateAsyncScope();
         Assert.Null(await scope.ServiceProvider.GetRequiredService<ControlMappingReader>()
-            .LocateAsync(fixture.TenantId, fixture.ProgramId, loser.MappingId));
+            .LocateAsync(fixture.TenantId, fixture.ProgramId, loser.MappingId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -168,10 +168,10 @@ public sealed class ControlCriterionMappingProtocolTests
         await PersonalMappingDecisionTransportTests.HttpAsync(fixture.Provider, fixture.ReviewerUserId,
             fixture.Review(first.MappingId, 0, "accept"), RequestErrorKind.Conflict);
         await fixture.Scenario(fixture.ReviewerUserId).When(new RetireControlCriterionMapping(Uuid.CreateVersion4(),
-                fixture.TenantId, fixture.ProgramId, Uuid.CreateVersion4(), 1, "Gone."))
+                fixture.TenantId, fixture.ProgramId, Uuid.CreateVersion4(), 1, "Gone."), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.NotFound);
         await fixture.Scenario(fixture.ReviewerUserId).When(new RetireControlCriterionMapping(Uuid.CreateVersion4(),
-                fixture.TenantId, fixture.ProgramId, first.MappingId, 1, "Not reviewed yet."))
+                fixture.TenantId, fixture.ProgramId, first.MappingId, 1, "Not reviewed yet."), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
         Assert.Equal(1, await FactsAsync(fixture, first.MappingId));
     }
@@ -191,7 +191,7 @@ public sealed class ControlCriterionMappingProtocolTests
         // Act
         // Assert
         await fixture.Scenario(fixture.ReviewerUserId).When(new RetireControlCriterionMapping(Uuid.CreateVersion4(),
-                fixture.TenantId, fixture.ProgramId, first.MappingId, 4, "Old retirement."))
+                fixture.TenantId, fixture.ProgramId, first.MappingId, 4, "Old retirement."), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
         await PersonalMappingDecisionTransportTests.HttpAsync(fixture.Provider, fixture.ReviewerUserId,
             fixture.Review(first.MappingId, 4, "accept"), RequestErrorKind.Conflict);
@@ -211,20 +211,20 @@ public sealed class ControlCriterionMappingProtocolTests
         await PersonalMappingDecisionTransportTests.HttpAsync(fixture.Provider, fixture.ReviewerUserId, review);
         var retire = new RetireControlCriterionMapping(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             first.MappingId, 2, "The control no longer addresses access provisioning.");
-        await fixture.Scenario(fixture.ReviewerUserId).When(retire).ExpectSuccess();
+        await fixture.Scenario(fixture.ReviewerUserId).When(retire, TestContext.Current.CancellationToken).ExpectSuccess();
         var second = await fixture.ProposeAsync("CC6.1", 3, "A fresh rationale.");
 
         // Act
         var reviewAgain = await PersonalMappingDecisionTransportTests.HttpAsync(fixture.Provider, fixture.ReviewerUserId,
             review);
-        var retireAgain = await fixture.Scenario(fixture.ReviewerUserId).When(retire).ExpectSuccess();
+        var retireAgain = await fixture.Scenario(fixture.ReviewerUserId).When(retire, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         Assert.True(reviewAgain.IsSuccess);
         Assert.True(retireAgain.IsSuccess);
         await PersonalMappingDecisionTransportTests.HttpAsync(fixture.Provider, fixture.ReviewerUserId,
             review with { Rationale = "Changed." }, RequestErrorKind.Conflict);
-        await fixture.Scenario(fixture.ReviewerUserId).When(retire with { Rationale = "Changed." })
+        await fixture.Scenario(fixture.ReviewerUserId).When(retire with { Rationale = "Changed." }, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
         Assert.Equal(4, (await ReadLineAsync(fixture, first.MappingId)).Revision);
         Assert.Equal(first.MappingId, (await fixture.GetAsync(second.MappingId)).MappingId);

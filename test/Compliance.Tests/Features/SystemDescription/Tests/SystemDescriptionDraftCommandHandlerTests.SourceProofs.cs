@@ -83,7 +83,8 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var foreign = new EventStreamAddress(fixture.TenantId.ToString(), "another-owner", canonical.Resource);
         if (forgeClaim)
             proof = proof with { Facts = [proof.Facts[0] with { Fact = proof.Facts[0].Fact with { Stream = foreign } }] };
-        var reference = await fixture.PeriodContent.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(), SystemDescriptionSnapshotSources.Schema, proof);
+        var reference = await fixture.PeriodContent.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
+            SystemDescriptionSnapshotSources.Schema, proof, TestContext.Current.CancellationToken);
         var verifier = new SystemDescriptionSnapshotSources(new ForeignStreamReader(fixture.PeriodEvents, canonical, foreign), fixture.PeriodContent);
 
         // Act
@@ -102,10 +103,12 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         await using var fixture = new Fixture();
         await fixture.SeedBaselineAsync();
         var resolved = await fixture.Sources.ResolveAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId, null, CancellationToken.None);
-        var proof = await fixture.PeriodContent.ReadJsonAsync<SystemDescriptionSnapshotSourceProof>(fixture.TenantId.ToString(), resolved.Value.Proof);
+        var proof = await fixture.PeriodContent.ReadJsonAsync<SystemDescriptionSnapshotSourceProof>(fixture.TenantId.ToString(),
+            resolved.Value.Proof, TestContext.Current.CancellationToken);
         var source = proof.Facts[0];
         proof = proof with { Facts = [source with { Fact = missingEvent ? source.Fact with { EventId = Uuid.Empty } : source.Fact with { AggregateVersion = 0 } }] };
-        var reference = await fixture.PeriodContent.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(), SystemDescriptionSnapshotSources.Schema, proof);
+        var reference = await fixture.PeriodContent.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
+            SystemDescriptionSnapshotSources.Schema, proof, TestContext.Current.CancellationToken);
         var verifier = new SystemDescriptionSnapshotSources(fixture.PeriodEvents, fixture.PeriodContent);
 
         // Act
@@ -124,15 +127,17 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         var created = await fixture.CreateHandler().HandleAsync(fixture.Context(new CreateSystemDescriptionDraft(fixture.TenantId, fixture.ProgramId,
             fixture.DescriptionId, fixture.ExaminationId, "Historical narrative", Sections())), CancellationToken.None);
         Assert.True(created.IsSuccess, created.Error?.Message);
-        var source = await fixture.Descriptions.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.DescriptionId);
+        var source = await fixture.Descriptions.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
         var proof = source.Owner.SourceSnapshotContent;
-        var engagement = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var engagement = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId,
+            fixture.ExaminationId, TestContext.Current.CancellationToken);
         var replacement = new TypeIBaselineSourceReference("approved_boundary", fixture.BoundaryId, Uuid.CreateVersion4(), 3, new string('b', 64));
         var preview = Bdgrz.Compliance.Tests.Features.Examinations.Tests.TypeIBaselinePreviewTestFactory.Create(fixture.TenantId, fixture.ProgramId,
             fixture.ExaminationId, [replacement]);
         Assert.Null(engagement.Rules.AmendBaseline(engagement.Owner.Revision, Uuid.CreateVersion4(), preview, [fixture.BoundaryId], [], "Updated baseline source",
             fixture.UserMemberId, "Baseline author", Now.AddMinutes(5)));
-        await ExaminationSeeds.WriteAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.PeriodContent, engagement.Rules);
+        await ExaminationSeeds.WriteAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.PeriodContent,
+            engagement.Rules, TestContext.Current.CancellationToken);
         var review = new ReviewSystemDescription(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, fixture.DescriptionId, 1, "approve", "Reviewed historical exact snapshot", 1);
         var reviewed = await new ReviewSystemDescriptionHandler(fixture.Operations).HandleAsync(FixtureMemberContext(review, fixture.ReviewerId), CancellationToken.None);
         Assert.True(reviewed.IsSuccess, reviewed.Error?.Message);
@@ -140,7 +145,7 @@ public sealed partial class SystemDescriptionDraftCommandHandlerTests
         // Act
         var approved = await new ApproveSystemDescriptionHandler(fixture.Operations).HandleAsync(FixtureMemberContext(new ApproveSystemDescription(Uuid.CreateVersion4(),
             fixture.TenantId, fixture.ProgramId, fixture.DescriptionId, 1, "Approve exact historical snapshot", 2), fixture.ApproverId), CancellationToken.None);
-        var current = await fixture.Descriptions.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.DescriptionId);
+        var current = await fixture.Descriptions.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.DescriptionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(approved.IsSuccess, approved.Error?.Message);

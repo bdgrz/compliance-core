@@ -114,9 +114,9 @@ public sealed class ControlOperatingNativeHistoryTests
         var failure = await Record.ExceptionAsync(async () =>
         {
             if (kind == "plan")
-                await ControlOperatingPlanHistory.ReadAsync(changed, plan);
+                await ControlOperatingPlanHistory.ReadAsync(changed, plan, TestContext.Current.CancellationToken);
             else
-                await ControlOccurrenceHistory.ReadAsync(changed, occurrence);
+                await ControlOccurrenceHistory.ReadAsync(changed, occurrence, TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -187,7 +187,7 @@ public sealed class ControlOperatingNativeHistoryTests
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var reader = services.GetRequiredService<IAggregateReader>();
-        var original = await reader.HydrateAsync(new ControlOperatingPlan(fixture.TenantId, fixture.ProgramId, fixture.ControlId));
+        var original = await reader.HydrateAsync(new ControlOperatingPlan(fixture.TenantId, fixture.ProgramId, fixture.ControlId), TestContext.Current.CancellationToken);
         var source = Assert.IsType<ControlOperatingPlanProposed>(original.Latest);
         var otherControl = Uuid.CreateVersion4();
         var command = Uuid.CreateVersion4();
@@ -196,12 +196,12 @@ public sealed class ControlOperatingNativeHistoryTests
         var operation = ControlOperationsSource.Provenance(command, nameof(ProposeControlOperatingPlan), target.Stream,
             actor, 0, new string('a', 64), source.Operation.AcceptedAt);
         Assert.True(target.Propose(operation, source.PlanContent, source.FirstResponse!, source.OperationResult!).IsSuccess);
-        await services.GetRequiredService<IAggregateWriter>().SaveAsync(target, new RequestDispatchContext(RequestActor.System));
+        await services.GetRequiredService<IAggregateWriter>().SaveAsync(target, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var operating = services.GetRequiredService<ControlOperationsReader>();
 
         // Act
         var failure = await Record.ExceptionAsync(async () => await operating.ReadLineAsync(fixture.TenantId,
-            fixture.ProgramId, otherControl, command));
+            fixture.ProgramId, otherControl, command, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -219,21 +219,21 @@ public sealed class ControlOperatingNativeHistoryTests
         var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
         var planAudit = new OperatingAuditEmitter(plan.Id, plan.Stream);
         planAudit.Record();
-        await writer.SaveAsync(planAudit, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(planAudit, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         await fixture.PlanAsync(cadence: AdHoc);
         var request = fixture.Open("Release performance", fixture.Today);
         var occurrence = new ControlOccurrence(fixture.TenantId, fixture.ProgramId, fixture.ControlId, request.BusinessWindow);
         var occurrenceAudit = new OperatingAuditEmitter(occurrence.Id, occurrence.Stream);
         occurrenceAudit.Record();
-        await writer.SaveAsync(occurrenceAudit, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(occurrenceAudit, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         await fixture.AsAsync(fixture.OwnerUserId, request);
         var capturedPlan = await ProgramManagementServices.HydrateAsync(provider, plan);
         var capturedOccurrence = await ProgramManagementServices.HydrateAsync(provider, occurrence);
         var events = provider.GetRequiredService<IDomainEventReader>();
 
         // Act
-        var planFacts = await ControlOperatingPlanHistory.ReadAsync(events, capturedPlan);
-        var occurrenceFacts = await ControlOccurrenceHistory.ReadAsync(events, capturedOccurrence);
+        var planFacts = await ControlOperatingPlanHistory.ReadAsync(events, capturedPlan, TestContext.Current.CancellationToken);
+        var occurrenceFacts = await ControlOccurrenceHistory.ReadAsync(events, capturedOccurrence, TestContext.Current.CancellationToken);
         var audits = new List<DomainEventRecord>();
         foreach (var area in new[] { ControlOperatingPlan.Area, ControlOccurrence.Area })
             await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(fixture.TenantId.ToString(), area),

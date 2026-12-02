@@ -95,7 +95,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
                     new SignificantChangeReader(fixture.Reader, fixture.Events, fixture.Host.Content, fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()), fixture.Host.Content, new ComplianceIncidentReader(fixture.Reader, fixture.Events, fixture.Host.Content, fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()), fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()),
                 new TypeIIPeriodCloseSourcePublication(artifacts, fixture.Host.Content),
                 new RecordedSourceReceiptCutFactory(fixture.Events, fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()));
-            var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+            var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
             var request = await CloseRequestAsync(fixture);
             var operation = RootOperation.Provenance(request.CommandId, nameof(RecordTypeIIPeriodCloseValidation), period.Stream,
                 ActorReference.ForMember(fixture.ActorMemberId, "Close validator"), period.Revision, new string('a', 64), fixture.CloseClock.GetUtcNow());
@@ -111,7 +111,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
             Assert.Contains(reconciliation.Value.SourceBlockers, blocker => blocker.Contains("opening", StringComparison.Ordinal));
             Assert.Equal(operation.AcceptedAt, reconciliation.Value.RecordedThrough);
             var manifest = await fixture.Host.Content.ReadJsonAsync<SnapshotSourcePublicationManifest>(fixture.TenantId.ToString(),
-                reconciliation.Value.SourceContentManifest!);
+                reconciliation.Value.SourceContentManifest!, TestContext.Current.CancellationToken);
             Assert.Equal(operation.AcceptedAt, manifest.RecordedThrough);
             Assert.Equal(fixture.PeriodId, manifest.ClosePeriodId);
             Assert.Equal(request.CommandId, manifest.CloseOperationId);
@@ -137,7 +137,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
             fixture.PeriodStart, null, fixture.ProposerMemberId, [Uuid.CreateVersion4()], "high", "restricted", []),
             fixture.ProposerMemberId, "Recorder", StartedAt));
         await ChangeSeeds.WriteAsync(fixture.Writer, fixture.Host.Content, change);
-        var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+        var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
         var reader = new TypeIIPeriodCloseHistory(fixture.Events,
             new RestrictedComplianceRecordVisibility(new RecordingPermissionAuthorizer(false)),
             new SignificantChangeReader(fixture.Reader, fixture.Events, fixture.Host.Content, fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()), fixture.Host.Content, new ComplianceIncidentReader(fixture.Reader, fixture.Events, fixture.Host.Content, fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()), fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>());

@@ -74,18 +74,18 @@ public sealed class FitzRiskEvaluationDirectoryTests
         var directory = new FitzRiskEvaluationDirectory(native.Kv, native.Evaluations);
         var events = await EventsAsync(native, tenantId, programId, riskId);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var domainEvent in events)
-                await directory.ApplyAsync(domainEvent);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await directory.ApplyAsync(domainEvent, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var current = await directory.GetAsync(tenantId, riskId);
-        var history = await directory.ListHistoryAsync(tenantId, riskId, 2, null);
-        var rest = await directory.ListHistoryAsync(tenantId, riskId, 2, history.NextCursor);
-        var alien = await directory.GetAsync(Uuid.CreateVersion4(), riskId);
+        var current = await directory.GetAsync(tenantId, riskId, TestContext.Current.CancellationToken);
+        var history = await directory.ListHistoryAsync(tenantId, riskId, 2, null, TestContext.Current.CancellationToken);
+        var rest = await directory.ListHistoryAsync(tenantId, riskId, 2, history.NextCursor, TestContext.Current.CancellationToken);
+        var alien = await directory.GetAsync(Uuid.CreateVersion4(), riskId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);
@@ -108,11 +108,11 @@ public sealed class FitzRiskEvaluationDirectoryTests
         var directory = new FitzRiskEvaluationDirectory(native.Kv, native.Evaluations);
         var events = await EventsAsync(native, tenantId, Uuid.CreateVersion4(), Uuid.CreateVersion4());
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(
-            Identity(tenantId), ProjectionCheckpoint.Start));
+            Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await directory.ApplyAsync(events[1]));
+            await directory.ApplyAsync(events[1], TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);

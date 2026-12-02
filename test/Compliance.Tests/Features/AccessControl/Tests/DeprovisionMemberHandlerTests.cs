@@ -52,13 +52,13 @@ public sealed class DeprovisionMemberHandlerTests
         await SeedAsync(provider, new Member(TenantId, UserId), member => member.Register());
         await SeedAsync(provider, new Member(TenantId, UserId), member =>
             member.Deprovision(actorMemberId, "Original administrator", ActionAt, "Prior episode ended."));
-        var retired = await reader.HydrateAsync(new Member(TenantId, UserId));
+        var retired = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         var termination = Assert.IsType<MembershipTerminationProof>(retired.TerminationProof);
         await SeedAsync(provider, new Member(TenantId, UserId, termination.MembershipEpisodeId), member =>
             member.CompleteDeprovisionCleanup(termination,
                 MemberRetirementEffects.Complete(termination).CommandId, ActionAt.AddMinutes(1)));
         await SeedAsync(provider, new Member(TenantId, UserId), member => member.Register());
-        var current = await reader.HydrateAsync(new Member(TenantId, UserId));
+        var current = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
         await SeedAsync(provider, new TeamMember(TenantId, TeamId, memberId),
             assignment => assignment.Assign(current.MembershipEpisodeId));
         var cleanup = Cleanup(provider);
@@ -66,8 +66,8 @@ public sealed class DeprovisionMemberHandlerTests
         // Act
         var completed = await cleanup.CompleteAsync(new RequestDispatchContext(RequestActor.System),
             termination, CancellationToken.None);
-        var assignment = await reader.HydrateAsync(new TeamMember(TenantId, TeamId, memberId));
-        var membership = await reader.HydrateAsync(new Member(TenantId, UserId));
+        var assignment = await reader.HydrateAsync(new TeamMember(TenantId, TeamId, memberId), TestContext.Current.CancellationToken);
+        var membership = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(completed.IsSuccess);
@@ -108,8 +108,8 @@ public sealed class DeprovisionMemberHandlerTests
             new RequestContext<RegisterMember>(new RegisterMember(Uuid.CreateVersion4(), host.TenantId, member.UserId),
                 RequestActor.System), CancellationToken.None);
         var memberAfterInvite = await host.MemberAsync(member);
-        var assignmentAfterInvite = await reader.HydrateAsync(new TeamMember(host.TenantId, TeamId, member.MemberId));
-        var grantAfterInvite = await reader.HydrateAsync(new AccessGrant(host.TenantId, GrantId));
+        var assignmentAfterInvite = await reader.HydrateAsync(new TeamMember(host.TenantId, TeamId, member.MemberId), TestContext.Current.CancellationToken);
+        var grantAfterInvite = await reader.HydrateAsync(new AccessGrant(host.TenantId, GrantId), TestContext.Current.CancellationToken);
         var history = await host.FactsAsync(memberAfterInvite.Stream);
 
         // Assert
@@ -140,8 +140,8 @@ public sealed class DeprovisionMemberHandlerTests
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
-        Assert.False((await host.Reader.HydrateAsync(new Member(host.TenantId, UserId))).IsRegistered);
-        Assert.True((await host.Reader.HydrateAsync(new Member(OtherTenantId, UserId))).IsRegistered);
+        Assert.False((await host.Reader.HydrateAsync(new Member(host.TenantId, UserId), TestContext.Current.CancellationToken)).IsRegistered);
+        Assert.True((await host.Reader.HydrateAsync(new Member(OtherTenantId, UserId), TestContext.Current.CancellationToken)).IsRegistered);
         Assert.Empty(await host.GuardFactsAsync());
     }
 

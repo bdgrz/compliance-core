@@ -57,7 +57,7 @@ public sealed class RiskMethodReassessmentNativeTests
         // Arrange
         await using var fixture = await RiskMethodPublicationTests.Fixture.CreateAsync();
         Assert.True((await fixture.Handler.HandleAsync(fixture.Context(fixture.Request(0, 12)), CancellationToken.None)).IsSuccess);
-        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program));
+        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken);
         var reactor = await ReactorAsync(fixture);
 
         // Act
@@ -76,7 +76,7 @@ public sealed class RiskMethodReassessmentNativeTests
         // Arrange
         await using var fixture = await RiskMethodPublicationTests.Fixture.CreateAsync();
         Assert.True((await fixture.Handler.HandleAsync(fixture.Context(fixture.Request(0, 12)), CancellationToken.None)).IsSuccess);
-        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program));
+        var owner = await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken);
         var original = owner.Latest!;
         var forged = original with { PublishedVersion = wrongBody ? 2 : original.PublishedVersion };
         forged.AttachMetadata(wrongBody ? original.Metadata : original.Metadata with { OccurredOn = original.Metadata.OccurredOn.AddHours(1) });
@@ -88,7 +88,7 @@ public sealed class RiskMethodReassessmentNativeTests
 
         // Assert
         Assert.NotEmpty(failure.Message);
-        Assert.Equal(original.Metadata.EventId, (await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program))).Latest!.Metadata.EventId);
+        Assert.Equal(original.Metadata.EventId, (await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken)).Latest!.Metadata.EventId);
     }
 
     static async Task<RiskMethodReassessmentReactor> ReactorAsync(RiskMethodPublicationTests.Fixture fixture)

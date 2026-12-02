@@ -72,7 +72,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
         try
         {
             if (worker is not null)
-                await worker.StartAsync();
+                await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             await using var factory = E2EAppFactory.Create(broker, applicationName);
             var priorMode = TestHostMode.Current;
             HttpClient ownerClient;
@@ -96,7 +96,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
             });
             Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
             using var tenantDocument = JsonDocument.Parse(
-                await tenantResponse.Content.ReadAsStringAsync());
+                await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             var tenantId = tenantDocument.RootElement.GetProperty("tenant_id").GetString()!;
             await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
 
@@ -113,7 +113,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
             var programId = await CreateProgramWhenReadyAsync(owner, programsPath, plan);
             await WaitForRevisionAsync(owner, $"{programsPath}/{programId}", 1);
             await using var mcp = await McpScenario.ConnectAsync(owner,
-                new Uri(owner.BaseAddress!, "/mcp"));
+                new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             var entryId = Guid.NewGuid().ToString("D");
             var initialContent = Content("The customer service is in scope.", entryId);
             var revisedContent = Content("The customer service and provider are in scope.", entryId);
@@ -125,7 +125,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
                     ["tenant_id"] = tenantId,
                     ["program_id"] = programId,
                     ["content"] = initialContent,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var registration = Assert.IsType<JsonElement>(created.StructuredJson)
                 .GetProperty("result");
             var boundaryId = registration.GetProperty("boundary_id").GetString()!;
@@ -138,7 +138,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
                 ["boundary_id"] = boundaryId,
                 ["minimum_revision"] = 1,
             };
-            var firstRead = await mcp.When("bdgrz.boundary.get", getInput).ExpectSuccess();
+            var firstRead = await mcp.When("bdgrz.boundary.get", getInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var firstDraft = Assert.IsType<JsonElement>(firstRead.StructuredJson)
                 .GetProperty("result").GetProperty("draft");
             Assert.Equal(draftVersionId, firstDraft.GetProperty("version_id").GetString());
@@ -159,18 +159,19 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
             // session race. Once released, the same edit must append exactly once.
             await using var blockingClient = await CreateFitzClientAsync(broker.WebSocketEndpoint);
             await using var blocker = await blockingClient.Stream.BeginAsync(
-                new EventStreamAddress(tenantId, "boundaries", boundaryId).ToString());
-            var contended = await mcp.When("bdgrz.boundary.draft.revise", reviseInput);
+                new EventStreamAddress(tenantId, "boundaries", boundaryId).ToString(),
+                ct: Xunit.TestContext.Current.CancellationToken);
+            var contended = await mcp.When("bdgrz.boundary.draft.revise", reviseInput, Xunit.TestContext.Current.CancellationToken);
             var conflict = Assert.IsType<JsonElement>(contended.Error);
             Assert.True(contended.IsError);
             Assert.Equal("Conflict", conflict.GetProperty("kind").GetString());
             Assert.True(conflict.GetProperty("isTransient").GetBoolean());
             await blocker.RollbackAsync();
 
-            _ = await mcp.When("bdgrz.boundary.draft.revise", reviseInput).ExpectSuccess();
+            _ = await mcp.When("bdgrz.boundary.draft.revise", reviseInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             await WaitForRevisionAsync(owner, boundaryPath, 2);
             getInput["minimum_revision"] = 2;
-            var revisedRead = await mcp.When("bdgrz.boundary.get", getInput).ExpectSuccess();
+            var revisedRead = await mcp.When("bdgrz.boundary.get", getInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var revisedDraft = Assert.IsType<JsonElement>(revisedRead.StructuredJson)
                 .GetProperty("result").GetProperty("draft");
 
@@ -179,9 +180,9 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
             Assert.Equal(2, revisedDraft.GetProperty("revision").GetInt64());
             Assert.Equal("The customer service and provider are in scope.",
                 revisedDraft.GetProperty("content").GetProperty("statement").GetString());
-            _ = await mcp.When("bdgrz.boundary.draft.revise", reviseInput)
+            _ = await mcp.When("bdgrz.boundary.draft.revise", reviseInput, Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("Conflict");
-            var finalRead = await mcp.When("bdgrz.boundary.get", getInput).ExpectSuccess();
+            var finalRead = await mcp.When("bdgrz.boundary.get", getInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             Assert.Equal(2, Assert.IsType<JsonElement>(finalRead.StructuredJson)
                 .GetProperty("result").GetProperty("draft").GetProperty("revision").GetInt64());
             await AssertExactBoundaryHistoryAsync(factory.Services.GetRequiredService<IEventStore>(),
@@ -192,7 +193,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }

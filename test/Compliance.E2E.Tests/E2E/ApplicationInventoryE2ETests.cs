@@ -71,7 +71,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-split-applications-{Guid.NewGuid():N}";
         using var workerLogs = new CapturingLoggerProvider();
         using var worker = BuildWorker(applicationName, workerLogs);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var previousMode = TestHostMode.Current;
         HttpClient client;
@@ -93,7 +93,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             slug = $"split-app-{Guid.NewGuid():N}"[..24],
         });
         Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
-        var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>();
+        var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
         var applicationsPath = $"/api/v1/tenants/{tenant.TenantId}/applications";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -110,13 +110,13 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             });
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                first = await response.Content.ReadFromJsonAsync<ApplicationRegistrationDocument>();
+                first = await response.Content.ReadFromJsonAsync<ApplicationRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 break;
             }
             lastStatus = response.StatusCode;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
-                await response.Content.ReadAsStringAsync());
-            await Task.Delay(250);
+                await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(first is not null,
             $"Split-host application declaration never became authorized; last status: {lastStatus}.");
@@ -124,13 +124,13 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         var firstProjected = false;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync($"{applicationsPath}/{first.ApplicationId}");
+            using var response = await owner.GetAsync($"{applicationsPath}/{first.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 firstProjected = true;
                 break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(firstProjected);
         var programId = await CreateProgramAsync(owner, tenant.TenantId);
@@ -138,9 +138,9 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         var controlsPath = $"/api/v1/tenants/{tenant.TenantId}/programs/{programId}/controls";
         var applicationReferencesPath =
             $"{applicationsPath}/{first.ApplicationId}/boundary-references";
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         using (var emptyInstances = await owner.GetAsync(
-                   $"{applicationsPath}/{first.ApplicationId}/system-instances?minimum_application_revision=1"))
+                   $"{applicationsPath}/{first.ApplicationId}/system-instances?minimum_application_revision=1", Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, emptyInstances.StatusCode);
             var emptyPage = await emptyInstances.Content
@@ -148,7 +148,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             Assert.Empty(emptyPage!.Items);
         }
         using var applicationBoundaryResponse = await owner.PostAsJsonAsync(boundaryPath,
-            new { content = BoundaryContent("application", first.ApplicationId) });
+            new { content = BoundaryContent("application", first.ApplicationId) }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, applicationBoundaryResponse.StatusCode);
         var applicationBoundary = await applicationBoundaryResponse.Content
             .ReadFromJsonAsync<BoundaryRegistrationDocument>();
@@ -173,20 +173,20 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             Assert.Equal(HttpStatusCode.Conflict, pendingPreview.StatusCode);
             Assert.Equal("true", pendingPreview.Headers.GetValues("Portia-Transient").Single());
         }
-        using (var pendingReferences = await owner.GetAsync(applicationReferencesPath))
+        using (var pendingReferences = await owner.GetAsync(applicationReferencesPath, Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.Conflict, pendingReferences.StatusCode);
             Assert.Equal("true", pendingReferences.Headers.GetValues("Portia-Transient").Single());
         }
         await using (var pendingMcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             var pendingReferences = await pendingMcp.When(
                 "bdgrz.application.boundary_references.list", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenant.TenantId,
                     ["application_id"] = first.ApplicationId,
-                }).ExpectFailure("Conflict");
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("Conflict");
             var structured = Assert.IsType<JsonElement>(pendingReferences.Error);
             Assert.True(structured.GetProperty("isTransient").GetBoolean());
         }
@@ -205,22 +205,22 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         var instancePath = $"{applicationsPath}/{first.ApplicationId}/system-instances/" +
             unprojectedInstance.SystemInstanceId;
         using (var pendingExact = await owner.GetAsync(
-                   $"{instancePath}?minimum_application_revision=1&minimum_instance_revision=1"))
+                   $"{instancePath}?minimum_application_revision=1&minimum_instance_revision=1", Xunit.TestContext.Current.CancellationToken))
         using (var pendingList = await owner.GetAsync(
-                   $"{applicationsPath}/{first.ApplicationId}/system-instances?minimum_application_revision=1"))
+                   $"{applicationsPath}/{first.ApplicationId}/system-instances?minimum_application_revision=1", Xunit.TestContext.Current.CancellationToken))
         using (var future = await owner.GetAsync(
-                   $"{instancePath}?minimum_instance_revision=2"))
+                   $"{instancePath}?minimum_instance_revision=2", Xunit.TestContext.Current.CancellationToken))
         using (var unknown = await owner.GetAsync(
-                   $"{applicationsPath}/{first.ApplicationId}/system-instances/{Guid.NewGuid()}"))
+                   $"{applicationsPath}/{first.ApplicationId}/system-instances/{Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken))
         using (var invalid = await owner.GetAsync(
-                   $"{instancePath}?minimum_instance_revision=0"))
+                   $"{instancePath}?minimum_instance_revision=0", Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.Conflict, pendingExact.StatusCode);
             Assert.Equal("true", pendingExact.Headers.GetValues("Portia-Transient").Single());
             Assert.Equal(HttpStatusCode.Conflict, pendingList.StatusCode);
             Assert.Equal("true", pendingList.Headers.GetValues("Portia-Transient").Single());
             Assert.Equal(HttpStatusCode.Conflict, future.StatusCode);
-            Assert.Contains("source", await future.Content.ReadAsStringAsync(),
+            Assert.Contains("source", await future.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
                 StringComparison.Ordinal);
             Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
@@ -228,10 +228,10 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         var instanceContent = BoundaryContent("system_instance",
             unprojectedInstance.SystemInstanceId);
         using var laggingReference = await owner.PostAsJsonAsync(boundaryPath,
-            new { content = instanceContent });
+            new { content = instanceContent }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, laggingReference.StatusCode);
         using var restarted = BuildWorker(applicationName, workerLogs);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         try
         {
@@ -240,17 +240,17 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             {
                 using var response = await owner.GetAsync(
                     $"{applicationsPath}/{first.ApplicationId}/system-instances/" +
-                    unprojectedInstance.SystemInstanceId);
+                    unprojectedInstance.SystemInstanceId, Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
                     instanceProjected = true;
                     break;
                 }
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
             Assert.True(instanceProjected);
             using (var caughtUpList = await owner.GetAsync(
-                       $"{applicationsPath}/{first.ApplicationId}/system-instances?minimum_application_revision=1"))
+                       $"{applicationsPath}/{first.ApplicationId}/system-instances?minimum_application_revision=1", Xunit.TestContext.Current.CancellationToken))
             {
                 Assert.Equal(HttpStatusCode.OK, caughtUpList.StatusCode);
                 var page = await caughtUpList.Content
@@ -266,23 +266,23 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             var boundaryCheckpointBefore = await boundaryDirectory
                 .LoadCheckpointAsync(parsedTenantId);
             using var linked = await owner.PostAsJsonAsync(boundaryPath,
-                new { content = instanceContent });
+                new { content = instanceContent }, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
             var linkedBoundary = await linked.Content
                 .ReadFromJsonAsync<BoundaryRegistrationDocument>();
             Assert.NotNull(linkedBoundary);
             using var wrongRecordType = await owner.PostAsJsonAsync(boundaryPath,
-                new { content = BoundaryContent("system_instance", first.ApplicationId) });
+                new { content = BoundaryContent("system_instance", first.ApplicationId) }, Xunit.TestContext.Current.CancellationToken);
             using var absentRecord = await owner.PostAsJsonAsync(boundaryPath,
-                new { content = BoundaryContent("system_instance", Guid.NewGuid()) });
+                new { content = BoundaryContent("system_instance", Guid.NewGuid()) }, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, wrongRecordType.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, absentRecord.StatusCode);
             const string missingReference =
                 "The governed system instance reference is unavailable in this tenant.";
             Assert.Contains(missingReference,
-                await wrongRecordType.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                await wrongRecordType.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.Contains(missingReference,
-                await absentRecord.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                await absentRecord.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             deadline = DateTimeOffset.UtcNow.AddSeconds(120);
             var boundaryProjected = false;
             HttpStatusCode? lastBoundaryStatus = null;
@@ -291,7 +291,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 $"/api/v1/tenants/{tenant.TenantId}/boundaries/{linkedBoundary.BoundaryId}";
             while (DateTimeOffset.UtcNow < deadline)
             {
-                using var response = await owner.GetAsync(linkedBoundaryPath);
+                using var response = await owner.GetAsync(linkedBoundaryPath, Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
                     boundaryProjected = true;
@@ -300,9 +300,9 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 lastBoundaryStatus = response.StatusCode;
                 lastBoundaryBody = response.StatusCode is HttpStatusCode.NotFound or
                     HttpStatusCode.Conflict
-                    ? await response.Content.ReadAsStringAsync()
+                    ? await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)
                     : "<unexpected status body omitted>";
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
             if (!boundaryProjected)
             {
@@ -318,10 +318,10 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                     .GetRequiredService<IAggregateReader>()
                     .HydrateAsync(new SystemBoundary(parsedTenantId, parsedBoundaryId));
                 using var minimumRead = await owner.GetAsync(
-                    $"{linkedBoundaryPath}?minimum_revision=1");
+                    $"{linkedBoundaryPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
                 var minimumBody = minimumRead.StatusCode is HttpStatusCode.NotFound or
                     HttpStatusCode.Conflict
-                    ? await minimumRead.Content.ReadAsStringAsync()
+                    ? await minimumRead.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)
                     : "<unexpected status body omitted>";
                 var faults = workerLogs.Records
                     .Where(record => record.Level >= LogLevel.Error &&
@@ -352,10 +352,10 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             var instanceReferenceProjected = false;
             while (DateTimeOffset.UtcNow < deadline)
             {
-                using var response = await owner.GetAsync(instanceReferencesPath);
+                using var response = await owner.GetAsync(instanceReferencesPath, Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
-                    var body = await response.Content.ReadAsStringAsync();
+                    var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
                     instanceReferenceProjected = body.Contains(
                         linkedBoundary.BoundaryId.ToString(), StringComparison.OrdinalIgnoreCase);
                     if (instanceReferenceProjected)
@@ -363,21 +363,21 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 }
                 else
                     Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
             Assert.True(instanceReferenceProjected);
             using (var invalidApplicationLimit = await owner.GetAsync(
-                       $"{applicationReferencesPath}?limit=0"))
+                       $"{applicationReferencesPath}?limit=0", Xunit.TestContext.Current.CancellationToken))
             using (var oversizedApplicationLimit = await owner.GetAsync(
-                       $"{applicationReferencesPath}?limit=201"))
+                       $"{applicationReferencesPath}?limit=201", Xunit.TestContext.Current.CancellationToken))
             using (var invalidApplicationCursor = await owner.GetAsync(
-                       $"{applicationReferencesPath}?cursor=not-a-cursor"))
+                       $"{applicationReferencesPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken))
             using (var invalidInstanceLimit = await owner.GetAsync(
-                       $"{instanceReferencesPath}?limit=0"))
+                       $"{instanceReferencesPath}?limit=0", Xunit.TestContext.Current.CancellationToken))
             using (var oversizedInstanceLimit = await owner.GetAsync(
-                       $"{instanceReferencesPath}?limit=201"))
+                       $"{instanceReferencesPath}?limit=201", Xunit.TestContext.Current.CancellationToken))
             using (var invalidInstanceCursor = await owner.GetAsync(
-                       $"{instanceReferencesPath}?cursor=not-a-cursor"))
+                       $"{instanceReferencesPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken))
             {
                 Assert.Equal(HttpStatusCode.BadRequest, invalidApplicationLimit.StatusCode);
                 Assert.Equal(HttpStatusCode.BadRequest, oversizedApplicationLimit.StatusCode);
@@ -386,11 +386,11 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 Assert.Equal(HttpStatusCode.BadRequest, oversizedInstanceLimit.StatusCode);
                 Assert.Equal(HttpStatusCode.BadRequest, invalidInstanceCursor.StatusCode);
             }
-            using (var applicationReferences = await owner.GetAsync(applicationReferencesPath))
+            using (var applicationReferences = await owner.GetAsync(applicationReferencesPath, Xunit.TestContext.Current.CancellationToken))
             {
                 Assert.Equal(HttpStatusCode.OK, applicationReferences.StatusCode);
                 using var document = JsonDocument.Parse(
-                    await applicationReferences.Content.ReadAsStringAsync());
+                    await applicationReferences.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
                 var reference = Assert.Single(document.RootElement.GetProperty("items")
                     .EnumerateArray());
                 Assert.Equal(applicationBoundary.BoundaryId.ToString(),
@@ -410,13 +410,13 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 });
                 if (previewResponse.StatusCode == HttpStatusCode.OK)
                 {
-                    previewJson = await previewResponse.Content.ReadAsStringAsync();
+                    previewJson = await previewResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
                     break;
                 }
                 lastPreviewStatus = previewResponse.StatusCode;
                 Assert.Equal(HttpStatusCode.Conflict, previewResponse.StatusCode);
                 Assert.Equal("true", previewResponse.Headers.GetValues("Portia-Transient").Single());
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
             Assert.True(previewJson is not null,
                 $"Application preview never reached the Control reference projection; last status: {lastPreviewStatus}.");
@@ -445,7 +445,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                     .EnumerateArray(), item => item.GetString() == "engagements");
             }
             await using (var mcp = await McpScenario.ConnectAsync(owner,
-                             new Uri(owner.BaseAddress!, "/mcp")))
+                             new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
             {
                 var previewCall = await mcp.When("bdgrz.application.change.preview",
                     new Dictionary<string, object?>
@@ -454,7 +454,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                         ["application_id"] = first.ApplicationId,
                         ["expected_application_revision"] = 1,
                         ["change_kind"] = "retire",
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 var preview = Assert.IsType<JsonElement>(previewCall.StructuredJson)
                     .GetProperty("result");
                 var controlReference = Assert.Single(preview.GetProperty("control_draft_references")
@@ -467,27 +467,27 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 {
                     ["tenant_id"] = tenant.TenantId,
                     ["boundary_id"] = linkedBoundary.BoundaryId,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 _ = await mcp.When("bdgrz.application.boundary_references.list",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenant.TenantId,
                         ["application_id"] = first.ApplicationId,
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 _ = await mcp.When("bdgrz.application.boundary_references.list",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenant.TenantId,
                         ["application_id"] = first.ApplicationId,
                         ["limit"] = 0,
-                    }).ExpectFailure();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
                 _ = await mcp.When("bdgrz.system_instance.boundary_references.list",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenant.TenantId,
                         ["application_id"] = first.ApplicationId,
                         ["system_instance_id"] = unprojectedInstance.SystemInstanceId,
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 _ = await mcp.When("bdgrz.system_instance.boundary_references.list",
                     new Dictionary<string, object?>
                     {
@@ -495,7 +495,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                         ["application_id"] = first.ApplicationId,
                         ["system_instance_id"] = unprojectedInstance.SystemInstanceId,
                         ["cursor"] = "not-a-cursor",
-                    }).ExpectFailure();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             }
             using var secondResponse = await owner.PutAsJsonAsync($"{applicationsPath}/{Guid.NewGuid()}", new
             {
@@ -509,18 +509,18 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             ApplicationDocument? projected = null;
             while (DateTimeOffset.UtcNow < deadline)
             {
-                using var response = await owner.GetAsync($"{applicationsPath}/{second.ApplicationId}");
+                using var response = await owner.GetAsync($"{applicationsPath}/{second.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
-                    projected = await response.Content.ReadFromJsonAsync<ApplicationDocument>();
+                    projected = await response.Content.ReadFromJsonAsync<ApplicationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     break;
                 }
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
 
             // Assert
             Assert.Equal(1, projected?.Revision);
-            using var persisted = await owner.GetAsync($"{applicationsPath}/{first.ApplicationId}");
+            using var persisted = await owner.GetAsync($"{applicationsPath}/{first.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, persisted.StatusCode);
             using var instanceResponse = await owner.PutAsJsonAsync(
                 $"{applicationsPath}/{second.ApplicationId}/system-instances/{Guid.NewGuid()}", new
@@ -539,45 +539,45 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             while (DateTimeOffset.UtcNow < deadline)
             {
                 using var response = await owner.GetAsync(
-                    $"{applicationsPath}/{second.ApplicationId}/system-instances/{instance.SystemInstanceId}");
+                    $"{applicationsPath}/{second.ApplicationId}/system-instances/{instance.SystemInstanceId}", Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
-                    projectedInstance = await response.Content.ReadFromJsonAsync<SystemInstanceDocument>();
+                    projectedInstance = await response.Content.ReadFromJsonAsync<SystemInstanceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     break;
                 }
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
             }
             Assert.Equal("benefits-prod", projectedInstance?.SourceIdentifier);
             Assert.Equal(1, projectedInstance?.Revision);
             Assert.Null(projectedInstance?.LegacyApplicationRevision);
             using var unchangedApplication = await owner.GetAsync(
-                $"{applicationsPath}/{second.ApplicationId}");
+                $"{applicationsPath}/{second.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, unchangedApplication.StatusCode);
             Assert.Equal(1, (await unchangedApplication.Content
                 .ReadFromJsonAsync<ApplicationDocument>())?.Revision);
             using var noInstanceMetadataRevision = await owner.GetAsync(
-                $"{applicationsPath}/{second.ApplicationId}/revisions/2");
+                $"{applicationsPath}/{second.ApplicationId}/revisions/2", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, noInstanceMetadataRevision.StatusCode);
             using var wrongApplication = await owner.GetAsync(
-                $"{applicationsPath}/{first.ApplicationId}/system-instances/{instance.SystemInstanceId}");
+                $"{applicationsPath}/{first.ApplicationId}/system-instances/{instance.SystemInstanceId}", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, wrongApplication.StatusCode);
-            using var firstPageResponse = await owner.GetAsync($"{applicationsPath}?limit=1");
+            using var firstPageResponse = await owner.GetAsync($"{applicationsPath}?limit=1", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, firstPageResponse.StatusCode);
-            var firstPage = await firstPageResponse.Content.ReadFromJsonAsync<ApplicationPageDocument>();
+            var firstPage = await firstPageResponse.Content.ReadFromJsonAsync<ApplicationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             Assert.NotNull(firstPage);
             Assert.Single(firstPage.Items);
             Assert.NotNull(firstPage.NextCursor);
             using var secondPageResponse = await owner.GetAsync(
-                $"{applicationsPath}?limit=1&cursor={Uri.EscapeDataString(firstPage.NextCursor)}");
+                $"{applicationsPath}?limit=1&cursor={Uri.EscapeDataString(firstPage.NextCursor)}", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, secondPageResponse.StatusCode);
-            var secondPage = await secondPageResponse.Content.ReadFromJsonAsync<ApplicationPageDocument>();
+            var secondPage = await secondPageResponse.Content.ReadFromJsonAsync<ApplicationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             Assert.NotNull(secondPage);
             Assert.Single(secondPage.Items);
             Assert.NotEqual(firstPage.Items[0].ApplicationId, secondPage.Items[0].ApplicationId);
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 
@@ -688,7 +688,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             slug = $"app-{Guid.NewGuid():N}"[..24],
         });
         Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
-        var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>();
+        var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
         var applicationsPath = $"/api/v1/tenants/{tenant.TenantId}/applications";
         var peoplePath = $"/api/v1/tenants/{tenant.TenantId}/people";
@@ -718,8 +718,8 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             }
             lastStatus = response.StatusCode;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
-                await response.Content.ReadAsStringAsync());
-            await Task.Delay(250);
+                await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(registration is not null,
             $"Application declaration never became authorized; last status: {lastStatus}.");
@@ -728,14 +728,14 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         ApplicationDocument? application = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(applicationPath);
+            using var response = await owner.GetAsync(applicationPath, Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                application = await response.Content.ReadFromJsonAsync<ApplicationDocument>();
+                application = await response.Content.ReadFromJsonAsync<ApplicationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 if (application?.Revision == 1)
                     break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
 
         // Assert
@@ -747,19 +747,19 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         Assert.Equal(accessOwnerId, application.AccessOwnerPersonId);
         Assert.Contains("classification_unverified", application.Unresolved);
         Assert.Contains("owner_unverified", application.Unresolved);
-        using (var zeroLimit = await owner.GetAsync($"{applicationsPath}?limit=0"))
-        using (var oversizedLimit = await owner.GetAsync($"{applicationsPath}?limit=201"))
+        using (var zeroLimit = await owner.GetAsync($"{applicationsPath}?limit=0", Xunit.TestContext.Current.CancellationToken))
+        using (var oversizedLimit = await owner.GetAsync($"{applicationsPath}?limit=201", Xunit.TestContext.Current.CancellationToken))
         using (var malformedCursor = await owner.GetAsync(
-                   $"{applicationsPath}?cursor=not-a-cursor"))
+                   $"{applicationsPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.BadRequest, zeroLimit.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, oversizedLimit.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, malformedCursor.StatusCode);
         }
-        using var future = await owner.GetAsync($"{applicationPath}?minimum_revision=2");
+        using var future = await owner.GetAsync($"{applicationPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, future.StatusCode);
-        using var denied = await outsider.GetAsync(applicationPath);
-        using var deniedList = await outsider.GetAsync(applicationsPath);
+        using var denied = await outsider.GetAsync(applicationPath, Xunit.TestContext.Current.CancellationToken);
+        using var deniedList = await outsider.GetAsync(applicationsPath, Xunit.TestContext.Current.CancellationToken);
         using var deniedPreview = await outsider.PostAsJsonAsync(
             $"{applicationPath}/change-previews", new
             {
@@ -770,13 +770,13 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.NotFound, deniedList.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedPreview.StatusCode);
         await using (var mcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.application.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.application.declare", new Dictionary<string, object?>
             {
                 ["application_id"] = Guid.NewGuid(),
@@ -786,38 +786,38 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 ["classification"] = "internal",
                 ["system_owner_person_id"] = systemOwnerId,
                 ["access_owner_person_id"] = accessOwnerId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.application.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["limit"] = 0,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["cursor"] = "not-a-cursor",
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
         await using (var mcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.application.revision.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
                 ["revision"] = 1,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application.revision.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application.boundary_references.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenant.TenantId,
                     ["application_id"] = registration.ApplicationId,
-                }).ExpectFailure();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application.change.preview",
                 new Dictionary<string, object?>
                 {
@@ -825,43 +825,43 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                     ["application_id"] = registration.ApplicationId,
                     ["expected_application_revision"] = 1,
                     ["change_kind"] = "retire",
-                }).ExpectFailure();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.system_instance.boundary_references.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenant.TenantId,
                     ["application_id"] = registration.ApplicationId,
                     ["system_instance_id"] = Uuid.CreateVersion4(),
-                }).ExpectFailure();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.system_instance.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
                 ["system_instance_id"] = Uuid.CreateVersion4(),
                 ["minimum_application_revision"] = 1,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.system_instance.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
                 ["minimum_application_revision"] = 1,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
         await using (var mcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.application.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.application.declare", new Dictionary<string, object?>
             {
                 ["application_id"] = Guid.NewGuid(),
                 ["tenant_id"] = tenant.TenantId,
                 ["name"] = "Hidden",
                 ["purpose"] = "Should be denied",
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
         var productionTask = owner.PutAsJsonAsync(
             $"{applicationPath}/system-instances/{Guid.NewGuid()}", new
@@ -893,14 +893,14 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         SystemInstanceDocument? projected = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(instancePath);
+            using var response = await owner.GetAsync(instancePath, Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                projected = await response.Content.ReadFromJsonAsync<SystemInstanceDocument>();
+                projected = await response.Content.ReadFromJsonAsync<SystemInstanceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 if (projected is not null)
                     break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("manual", projected?.SourceKind);
         Assert.Contains("access_boundary_missing", projected!.Unresolved);
@@ -908,7 +908,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         Assert.Equal(1, projected.Revision);
         Assert.Null(projected.LegacyApplicationRevision);
         Assert.Contains("source_identifier_unverified", projected.Unresolved);
-        using var applicationAfterInstances = await owner.GetAsync(applicationPath);
+        using var applicationAfterInstances = await owner.GetAsync(applicationPath, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, applicationAfterInstances.StatusCode);
         Assert.Equal(1, (await applicationAfterInstances.Content
             .ReadFromJsonAsync<ApplicationDocument>())?.Revision);
@@ -935,17 +935,17 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             Assert.Equal(1, registered.Revision);
         }
         using var deniedApplicationReferences = await outsider.GetAsync(
-            $"{applicationPath}/boundary-references");
+            $"{applicationPath}/boundary-references", Xunit.TestContext.Current.CancellationToken);
         using var deniedInstanceReferences = await outsider.GetAsync(
-            $"{instancePath}/boundary-references");
+            $"{instancePath}/boundary-references", Xunit.TestContext.Current.CancellationToken);
         using var wrongParentReferences = await owner.GetAsync(
             $"{applicationsPath}/{Guid.NewGuid()}/system-instances/" +
-            $"{instance.SystemInstanceId}/boundary-references");
+            $"{instance.SystemInstanceId}/boundary-references", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedApplicationReferences.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedInstanceReferences.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, wrongParentReferences.StatusCode);
         using var noInstanceMetadataRevision = await owner.GetAsync(
-            $"{applicationPath}/revisions/2");
+            $"{applicationPath}/revisions/2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, noInstanceMetadataRevision.StatusCode);
         using var revisedResponse = await owner.PutAsJsonAsync(
             $"/api/v1/tenants/{tenant.TenantId}/applications/revise-application/{Guid.NewGuid()}", new
@@ -962,7 +962,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync($"{applicationPath}/revisions/2");
+            using var response = await owner.GetAsync($"{applicationPath}/revisions/2", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 revisedRevision = await response.Content
@@ -970,7 +970,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 break;
             }
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("revised", revisedRevision?.ChangeKind);
         Assert.Equal("Run monthly payroll", revisedRevision?.Purpose);
@@ -992,20 +992,20 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         {
             using var response = await owner.GetAsync(
                 $"{applicationPath}/system-instances/{recovery.SystemInstanceId}" +
-                "?minimum_instance_revision=1");
+                "?minimum_instance_revision=1", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 recoveryProjected = true;
                 break;
             }
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(recoveryProjected);
         using (var freshInstance = await owner.GetAsync(
-                   $"{instancePath}?minimum_application_revision=2&minimum_instance_revision=1"))
+                   $"{instancePath}?minimum_application_revision=2&minimum_instance_revision=1", Xunit.TestContext.Current.CancellationToken))
         using (var freshInstances = await owner.GetAsync(
-                   $"{applicationPath}/system-instances?minimum_application_revision=2"))
+                   $"{applicationPath}/system-instances?minimum_application_revision=2", Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, freshInstance.StatusCode);
             Assert.Equal(HttpStatusCode.OK, freshInstances.StatusCode);
@@ -1018,49 +1018,49 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             Assert.Contains(page.Items,
                 item => item.SystemInstanceId == recovery.SystemInstanceId);
         }
-        using var firstRevisionResponse = await owner.GetAsync($"{applicationPath}/revisions/1");
+        using var firstRevisionResponse = await owner.GetAsync($"{applicationPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, firstRevisionResponse.StatusCode);
         var firstRevision = await firstRevisionResponse.Content
             .ReadFromJsonAsync<ApplicationRevisionDocument>();
         Assert.Equal("Run payroll", firstRevision?.Purpose);
         Assert.Equal("declared", firstRevision?.ChangeKind);
         using var historyResponse = await owner.GetAsync(
-            $"{applicationPath}/revisions?limit=1&minimum_application_revision=2");
+            $"{applicationPath}/revisions?limit=1&minimum_application_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, historyResponse.StatusCode);
         var history = await historyResponse.Content
             .ReadFromJsonAsync<ApplicationRevisionPageDocument>();
         Assert.Equal([1L], history?.Items.Select(item => item.Revision));
         Assert.NotNull(history?.NextCursor);
         using var nextHistoryResponse = await owner.GetAsync(
-            $"{applicationPath}/revisions?limit=1&cursor={Uri.EscapeDataString(history.NextCursor)}");
+            $"{applicationPath}/revisions?limit=1&cursor={Uri.EscapeDataString(history.NextCursor)}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, nextHistoryResponse.StatusCode);
         var nextHistory = await nextHistoryResponse.Content
             .ReadFromJsonAsync<ApplicationRevisionPageDocument>();
         Assert.Equal([2L], nextHistory?.Items.Select(item => item.Revision));
-        using var deniedInstance = await outsider.GetAsync(instancePath);
+        using var deniedInstance = await outsider.GetAsync(instancePath, Xunit.TestContext.Current.CancellationToken);
         using var deniedInstances = await outsider.GetAsync(
-            $"{applicationPath}/system-instances?minimum_application_revision=2");
-        using var deniedHistory = await outsider.GetAsync($"{applicationPath}/revisions/1");
-        using var deniedHistoryList = await outsider.GetAsync($"{applicationPath}/revisions");
+            $"{applicationPath}/system-instances?minimum_application_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var deniedHistory = await outsider.GetAsync($"{applicationPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
+        using var deniedHistoryList = await outsider.GetAsync($"{applicationPath}/revisions", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedInstance.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedInstances.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedHistory.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedHistoryList.StatusCode);
         await using (var mcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.application.revision.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
                 ["revision"] = 1,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.application.revision.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
                 ["minimum_application_revision"] = 2,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var mcpInstance = await mcp.When("bdgrz.system_instance.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
@@ -1068,7 +1068,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 ["system_instance_id"] = instance.SystemInstanceId,
                 ["minimum_application_revision"] = 2,
                 ["minimum_instance_revision"] = 1,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             Assert.Equal(1, Assert.IsType<JsonElement>(mcpInstance.StructuredJson)
                 .GetProperty("result").GetProperty("revision").GetInt64());
             _ = await mcp.When("bdgrz.system_instance.list", new Dictionary<string, object?>
@@ -1076,7 +1076,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 ["tenant_id"] = tenant.TenantId,
                 ["application_id"] = registration.ApplicationId,
                 ["minimum_application_revision"] = 2,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.system_instance.declare", new Dictionary<string, object?>
             {
                 ["system_instance_id"] = Guid.NewGuid(),
@@ -1085,18 +1085,18 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 ["expected_application_revision"] = 1,
                 ["name"] = "MCP testing",
                 ["kind"] = "testing",
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
         var programId = await CreateProgramAsync(owner, tenant.TenantId);
         var boundaryPath = $"/api/v1/tenants/{tenant.TenantId}/programs/{programId}/boundaries";
         using var applicationBoundary = await owner.PostAsJsonAsync(boundaryPath,
-            new { content = BoundaryContent("application", registration.ApplicationId) });
+            new { content = BoundaryContent("application", registration.ApplicationId) }, Xunit.TestContext.Current.CancellationToken);
         using var instanceBoundary = await owner.PostAsJsonAsync(boundaryPath,
-            new { content = BoundaryContent("system_instance", instance.SystemInstanceId) });
+            new { content = BoundaryContent("system_instance", instance.SystemInstanceId) }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, applicationBoundary.StatusCode);
         Assert.Equal(HttpStatusCode.OK, instanceBoundary.StatusCode);
         using var deniedBoundary = await outsider.PostAsJsonAsync(boundaryPath,
-            new { content = BoundaryContent("system_instance", instance.SystemInstanceId) });
+            new { content = BoundaryContent("system_instance", instance.SystemInstanceId) }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedBoundary.StatusCode);
         using var otherTenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
         {
@@ -1104,7 +1104,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             slug = $"other-app-{Guid.NewGuid():N}"[..24],
         });
         Assert.Equal(HttpStatusCode.OK, otherTenantResponse.StatusCode);
-        var otherTenant = await otherTenantResponse.Content.ReadFromJsonAsync<TenantDocument>();
+        var otherTenant = await otherTenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(otherTenant);
         var otherApplicationsPath = $"/api/v1/tenants/{otherTenant.TenantId}/applications";
         ApplicationRegistrationDocument? otherRegistration = null;
@@ -1125,14 +1125,14 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
             }
             lastStatus = response.StatusCode;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
-                await response.Content.ReadAsStringAsync());
-            await Task.Delay(250);
+                await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(otherRegistration is not null,
             $"Second-tenant declaration never became authorized; last status: {lastStatus}.");
         Assert.NotNull(otherRegistration);
         using var crossTenantApplication = await owner.GetAsync(
-            $"{otherApplicationsPath}/{registration.ApplicationId}");
+            $"{otherApplicationsPath}/{registration.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantPreview = await owner.PostAsJsonAsync(
             $"{otherApplicationsPath}/{registration.ApplicationId}/change-previews", new
             {
@@ -1140,13 +1140,13 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
                 change_kind = "retire",
             });
         using var crossTenantInstance = await owner.GetAsync(
-            $"{otherApplicationsPath}/{registration.ApplicationId}/system-instances/{instance.SystemInstanceId}");
+            $"{otherApplicationsPath}/{registration.ApplicationId}/system-instances/{instance.SystemInstanceId}", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantInstances = await owner.GetAsync(
-            $"{otherApplicationsPath}/{registration.ApplicationId}/system-instances?minimum_application_revision=3");
+            $"{otherApplicationsPath}/{registration.ApplicationId}/system-instances?minimum_application_revision=3", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantHistory = await owner.GetAsync(
-            $"{otherApplicationsPath}/{registration.ApplicationId}/revisions/1");
+            $"{otherApplicationsPath}/{registration.ApplicationId}/revisions/1", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantHistoryList = await owner.GetAsync(
-            $"{otherApplicationsPath}/{registration.ApplicationId}/revisions");
+            $"{otherApplicationsPath}/{registration.ApplicationId}/revisions", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, crossTenantApplication.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, crossTenantPreview.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, crossTenantInstance.StatusCode);
@@ -1157,20 +1157,20 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
         var otherBoundaryPath = $"/api/v1/tenants/{otherTenant.TenantId}/programs/" +
             $"{otherProgramId}/boundaries";
         using var foreignApplication = await owner.PostAsJsonAsync(otherBoundaryPath,
-            new { content = BoundaryContent("application", registration.ApplicationId) });
+            new { content = BoundaryContent("application", registration.ApplicationId) }, Xunit.TestContext.Current.CancellationToken);
         using var foreignInstance = await owner.PostAsJsonAsync(otherBoundaryPath,
-            new { content = BoundaryContent("system_instance", instance.SystemInstanceId) });
+            new { content = BoundaryContent("system_instance", instance.SystemInstanceId) }, Xunit.TestContext.Current.CancellationToken);
         using var absentInstance = await owner.PostAsJsonAsync(otherBoundaryPath,
-            new { content = BoundaryContent("system_instance", Guid.NewGuid()) });
+            new { content = BoundaryContent("system_instance", Guid.NewGuid()) }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, foreignApplication.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, foreignInstance.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, absentInstance.StatusCode);
         const string missingReference =
             "The governed system instance reference is unavailable in this tenant.";
         Assert.Contains(missingReference,
-            await foreignInstance.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            await foreignInstance.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Contains(missingReference,
-            await absentInstance.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            await absentInstance.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
     sealed record TenantDocument([property: JsonPropertyName("tenant_id")] Guid TenantId);

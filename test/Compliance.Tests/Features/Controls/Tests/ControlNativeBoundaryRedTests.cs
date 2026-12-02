@@ -71,7 +71,7 @@ public sealed class ControlNativeBoundaryRedTests
         var result = await handler.HandleAsync(ControlSourceFixture.Context(
             new CreateControlDraft(tenant, program, "AC-LARGE", content), user), CancellationToken.None);
         var facts = await source.FactsAsync(tenant, id);
-        var view = await source.Controls.ReadAsync(tenant, program, id);
+        var view = await source.Controls.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -108,13 +108,16 @@ public sealed class ControlNativeBoundaryRedTests
         var logical = Uuid.CreateVersion4();
         var revision = new ReviseControlDraft(logical, tenant, program, id, 1, Content("Second"));
         await RequestScenario.For(provider).GivenActor(ProgramManagementServices.Actor(user))
-            .GivenMetadata(new RequestMetadata(logical, Uuid.CreateVersion4(), null)).When(revision).ExpectSuccess();
+            .GivenMetadata(new RequestMetadata(logical, Uuid.CreateVersion4(), null))
+            .When(revision, TestContext.Current.CancellationToken).ExpectSuccess();
         await RequestScenario.For(provider).GivenActor(ProgramManagementServices.Actor(user))
-            .When(new ReviseControlDraft(Uuid.CreateVersion4(), tenant, program, id, 2, Content("Third"))).ExpectSuccess();
+            .When(new ReviseControlDraft(Uuid.CreateVersion4(), tenant, program, id, 2, Content("Third")),
+                TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Act
         await RequestScenario.For(provider).GivenActor(ProgramManagementServices.Actor(user))
-            .GivenMetadata(new RequestMetadata(logical, Uuid.CreateVersion4(), null)).When(revision)
+            .GivenMetadata(new RequestMetadata(logical, Uuid.CreateVersion4(), null))
+            .When(revision, TestContext.Current.CancellationToken)
             // Assert
             .ExpectSuccess();
     }

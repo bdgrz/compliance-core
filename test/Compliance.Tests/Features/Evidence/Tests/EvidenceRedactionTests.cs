@@ -117,10 +117,12 @@ public sealed class EvidenceRedactionTests
         var fact = Assert.IsType<EvidenceRedactionPreparedV2>(Assert.Single(history.Facts));
         await using var scope = fixture.Provider.CreateAsyncScope();
         var content = scope.ServiceProvider.GetRequiredService<IImmutableContentStore>();
-        var sources = await NativeContent.ReadAsync<EvidenceRedactionNativeSources>(content, fixture.TenantId, fact.SourceProofs);
+        var sources = await NativeContent.ReadAsync<EvidenceRedactionNativeSources>(content, fixture.TenantId, fact.SourceProofs,
+            TestContext.Current.CancellationToken);
 
         // Act
-        var verified = await scope.ServiceProvider.GetRequiredService<ISourceFactResolver>().VerifyAsync(sources.DerivedRegistration);
+        var verified = await scope.ServiceProvider.GetRequiredService<ISourceFactResolver>().VerifyAsync(
+            sources.DerivedRegistration, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(derived, fact.Preparation.Derived.ArtifactId);

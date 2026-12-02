@@ -46,13 +46,13 @@ public sealed class FirmStaffTransportTests
 
         // Act
         using var first = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
-            Body(user, "attest"));
-        var firstText = await first.Content.ReadAsStringAsync();
+            Body(user, "attest"), cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var retried = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
-            Body(user, "attest"));
-        var retryText = await retried.Content.ReadAsStringAsync();
+            Body(user, "attest"), cancellationToken: TestContext.Current.CancellationToken);
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var changed = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
-            Body(user, "advisory"));
+            Body(user, "advisory"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -78,7 +78,7 @@ public sealed class FirmStaffTransportTests
 
         // Act
         using var response = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
-            Body(Uuid.CreateVersion4(), "attest"));
+            Body(Uuid.CreateVersion4(), "attest"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -93,28 +93,28 @@ public sealed class FirmStaffTransportTests
         await LoginAndSeedAsync(factory, client);
         var staff = Uuid.CreateVersion4();
         using var accepted = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
-            Body(Uuid.CreateVersion4(), "attest"));
+            Body(Uuid.CreateVersion4(), "attest"), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         await FirmStaffFacts.RunProcessAsync(factory.Services, staff);
         var command = Uuid.CreateVersion4();
         var path = $"/api/v1/platform/firm-staff/{staff}/set-firm-staff-status/{command}";
 
         // Act
-        using var first = await client.PutAsync(path, Status(false, "Synthetic deactivation", 1));
+        using var first = await client.PutAsync(path, Status(false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
         using var later = await client.PutAsync(
             $"/api/v1/platform/firm-staff/{staff}/set-firm-staff-status/{Uuid.CreateVersion4()}",
-            Status(true, "Synthetic reactivation", 2));
-        using var retried = await client.PutAsync(path, Status(false, "Synthetic deactivation", 1));
-        using var changed = await client.PutAsync(path, Status(false, "Another reason", 1));
+            Status(true, "Synthetic reactivation", 2), cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Status(false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Status(false, "Another reason", 1), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRoute = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/status/{command}",
-            Status(false, "Synthetic deactivation", 1));
+            Status(false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
-        Assert.Equal(await first.Content.ReadAsStringAsync(), await retried.Content.ReadAsStringAsync());
-        using var view = JsonDocument.Parse(await retried.Content.ReadAsStringAsync());
+        Assert.Equal(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var view = JsonDocument.Parse(await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.False(view.RootElement.GetProperty("is_active").GetBoolean());
         Assert.Equal(2, view.RootElement.GetProperty("revision").GetInt32());
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
@@ -128,11 +128,11 @@ public sealed class FirmStaffTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAndSeedAsync(factory, client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var staff = Uuid.CreateVersion4();
 
         // Act
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
         var registered = await scenario.When("bdgrz.firm-staff.register", new Dictionary<string, object?>
         {
             ["staff_member_id"] = staff.ToString(),
@@ -140,14 +140,14 @@ public sealed class FirmStaffTransportTests
             ["practice"] = "attest",
             ["source_reference"] = "Synthetic staff source",
             ["expected_revision"] = 0,
-        }).ExpectSuccess();
+        }, TestContext.Current.CancellationToken).ExpectSuccess();
         var missingCommand = await scenario.When("bdgrz.firm-staff.status.set", new Dictionary<string, object?>
         {
             ["staff_member_id"] = staff.ToString(),
             ["is_active"] = false,
             ["reason"] = "Synthetic",
             ["expected_revision"] = 1,
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert
         var register = Assert.Single(tools, item => item.Name == "bdgrz.firm-staff.register");
