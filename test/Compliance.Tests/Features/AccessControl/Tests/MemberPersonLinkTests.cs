@@ -163,11 +163,8 @@ public sealed class MemberPersonLinkTests
 
     static IReadOnlyList<DomainEvent> Facts(Member member) => new AggregateScenario<Member>(member).PendingEvents;
 
-    static Member Replay(Member member, Uuid selected)
-    {
-        var facts = Facts(member).Select((fact, index) => DomainEventSeed.Attach(fact, member.Id, (ulong)index + 1)).ToArray();
-        return NativeFacts.Replay(new Member(Tenant, User, selectedCommandId: selected), facts);
-    }
+    static Member Replay(Member member, Uuid selected) =>
+        NativeFacts.Replay(new Member(Tenant, User, selectedCommandId: selected), Facts(member));
 
     static PersonMemberLink Link(Member member, Uuid command)
     {
