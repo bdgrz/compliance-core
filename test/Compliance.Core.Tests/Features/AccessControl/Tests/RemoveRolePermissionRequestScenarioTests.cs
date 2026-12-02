@@ -30,7 +30,7 @@ public sealed class RemoveRolePermissionRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new RemoveRolePermission(TenantId, RoleId, Permission, 1))
+            .When(new RemoveRolePermission(TenantId, RoleId, Permission, 1), TestContext.Current.CancellationToken)
             // Assert
             .ExpectSuccess();
     }
@@ -46,7 +46,7 @@ public sealed class RemoveRolePermissionRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new RemoveRolePermission(TenantId, RoleId, Permission, 1))
+            .When(new RemoveRolePermission(TenantId, RoleId, Permission, 1), TestContext.Current.CancellationToken)
             // Assert
             .ExpectDenied(RequestErrorKind.Forbidden)
             .ExpectNotHandled();

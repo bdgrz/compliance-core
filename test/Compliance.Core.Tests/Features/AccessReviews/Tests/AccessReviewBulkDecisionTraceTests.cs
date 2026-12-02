@@ -142,7 +142,7 @@ public sealed class AccessReviewBulkDecisionTraceTests
         var closed = Assert.IsType<AccessReviewCampaignCompleted>((await fixture.CampaignHistoryAsync(closedCampaign)).Facts[^1]);
         var proofs = await fixture.Provider.GetRequiredService<IImmutableContentStore>()
             .ReadJsonAsync<IReadOnlyList<AccessReviewItemCompletionProof>>(fixture.TenantId.ToString(),
-                closed.ItemCompletionProofs);
+                closed.ItemCompletionProofs, TestContext.Current.CancellationToken);
 
         // Act: step 5, the retry after completion.
         var retried = await fixture.SendAsync(fixture.ManagerUserId, request);

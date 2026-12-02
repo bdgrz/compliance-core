@@ -49,16 +49,16 @@ public sealed class ProtectedResponseCompositionTests
 
         // Assert
         Assert.NotNull(store);
-        var reference = await store.WriteVerifiedAsync(scope, "protected-test.v1", plaintext);
+        var reference = await store.WriteVerifiedAsync(scope, "protected-test.v1", plaintext, TestContext.Current.CancellationToken);
         var durable = await content.ReadVerifiedAsync(tenant, new ImmutableContentRef(reference.ContentId,
             reference.CiphertextSha256, reference.Bytes, "application/vnd.bdgrz.protected-response",
-            "protected-response-aes256gcm.v1"));
+            "protected-response-aes256gcm.v1"), TestContext.Current.CancellationToken);
         Assert.True(durable.Span.IndexOf(plaintext) < 0);
         var restartedServices = new ServiceCollection();
         restartedServices.AddCompliance(configuration, developerAuthentication: true);
         restartedServices.AddSingleton<IImmutableContentStore>(content);
         await using var restarted = restartedServices.BuildServiceProvider();
-        var read = await restarted.GetRequiredService<IProtectedResponseContentStore>().ReadVerifiedAsync(scope, reference);
+        var read = await restarted.GetRequiredService<IProtectedResponseContentStore>().ReadVerifiedAsync(scope, reference, TestContext.Current.CancellationToken);
         Assert.Equal(plaintext, read.ToArray());
     }
 }

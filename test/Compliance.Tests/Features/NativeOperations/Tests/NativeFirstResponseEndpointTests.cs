@@ -37,8 +37,8 @@ public sealed class NativeFirstResponseEndpointTests
 
         // Act
         var failure = Record.Exception(() => NativeFirstResponseEndpointValidation.Validate(endpoints));
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotEmpty(mutations);

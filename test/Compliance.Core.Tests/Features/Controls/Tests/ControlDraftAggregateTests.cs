@@ -105,7 +105,7 @@ public sealed class ControlDraftAggregateTests
         // Arrange
         await using var source = new ControlSourceFixture();
         var id = await CreateAsync(source, "AGG-DUP");
-        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id));
+        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id), TestContext.Current.CancellationToken);
 
         // Act
         var result = owner.Prepare(ProgramId, null, creating: true);
@@ -123,7 +123,7 @@ public sealed class ControlDraftAggregateTests
         // Arrange
         await using var source = new ControlSourceFixture();
         var id = await CreateAsync(source, "AGG-PROGRAM");
-        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id));
+        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id), TestContext.Current.CancellationToken);
 
         // Act
         var result = owner.Prepare(Uuid.CreateVersion4(), 1);
@@ -141,7 +141,7 @@ public sealed class ControlDraftAggregateTests
         await using var source = new ControlSourceFixture();
         var id = await CreateAsync(source, "AGG-STALE");
         await ReviseAsync(source, id);
-        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id));
+        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id), TestContext.Current.CancellationToken);
 
         // Act
         var result = owner.Prepare(ProgramId, 1);
@@ -160,7 +160,7 @@ public sealed class ControlDraftAggregateTests
         await using var source = new ControlSourceFixture();
         var id = await CreateAsync(source, "AGG-CURRENT");
         await ReviseAsync(source, id);
-        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id));
+        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id), TestContext.Current.CancellationToken);
 
         // Act
         var current = owner.Prepare(ProgramId, 2);
@@ -180,10 +180,10 @@ public sealed class ControlDraftAggregateTests
         // Arrange
         await using var source = new ControlSourceFixture();
         var id = await CreateAsync(source, "AGG-DISCARD");
-        var rules = await source.Controls.RulesAsync(TenantId, ProgramId, id);
+        var rules = await source.Controls.RulesAsync(TenantId, ProgramId, id, TestContext.Current.CancellationToken);
         Assert.Null(rules.Discard(ProgramId, 1, "Not needed.", AuthorId, "Author", source.Clock.Now));
         await source.SeedAsync(rules);
-        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id));
+        var owner = await source.Reader.HydrateAsync(new ControlDraft(TenantId, id), TestContext.Current.CancellationToken);
 
         // Act
         var mutation = owner.Prepare(ProgramId, 1);

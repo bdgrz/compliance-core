@@ -85,8 +85,8 @@ public sealed class ServiceEngagementListAuthorityTests
         var views = new ServiceEngagementViews(reader, new DiscoveryScan(events), host.Content);
 
         // Act
-        var listed = await views.ListAsync(host.Tenant);
-        var current = await views.GetAsync(host.Tenant, engagementId);
+        var listed = await views.ListAsync(host.Tenant, TestContext.Current.CancellationToken);
+        var current = await views.GetAsync(host.Tenant, engagementId, TestContext.Current.CancellationToken);
 
         // Assert
         var item = Assert.Single(listed);

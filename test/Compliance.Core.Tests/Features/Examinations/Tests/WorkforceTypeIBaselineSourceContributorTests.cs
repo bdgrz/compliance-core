@@ -145,7 +145,7 @@ public sealed class WorkforceTypeIBaselineSourceContributorTests
         services.AddPortia();
         await using var provider = services.BuildServiceProvider();
         await provider.GetRequiredService<IAggregateWriter>().SaveAsync(snapshot.Source,
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var directory = new SnapshotDirectory(snapshot.Summary);
         var consistency = new PopulationSnapshotDirectoryReadConsistency(directory,
             provider.GetRequiredService<IDomainEventReader>());
@@ -215,7 +215,7 @@ public sealed class WorkforceTypeIBaselineSourceContributorTests
         foreach (var pair in new[] { earlier, later })
         {
             var fact = DomainEventSeed.Attach(pair.Source.FrozenFact! with { }, pair.Source.Id, 1);
-            await events.AppendAsync(pair.Source.Stream, 0, [fact]);
+            await events.AppendAsync(pair.Source.Stream, 0, [fact], TestContext.Current.CancellationToken);
             await foreach (var record in events.ReadAsync(pair.Source.Stream, 0, CancellationToken.None))
                 receipts.Record(record, pair.Source.Id == later.Source.Id ? through.AddMilliseconds(1) : through.AddMilliseconds(-1));
         }

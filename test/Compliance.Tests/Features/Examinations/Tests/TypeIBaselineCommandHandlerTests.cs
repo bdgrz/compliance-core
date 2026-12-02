@@ -86,7 +86,7 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.FreezeHandler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -115,7 +115,8 @@ public sealed class TypeIBaselineCommandHandlerTests
 
         // Act
         var recovered = await fixture.FreezeHandler.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recovered.IsSuccess, recovered.Error?.Message);
@@ -159,7 +160,8 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.FreezeHandler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -201,7 +203,8 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.FreezeHandler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -223,7 +226,8 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.FreezeHandler.HandleAsync(fixture.Context(request,
             actor: actor), CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -278,7 +282,8 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.AmendHandler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -348,7 +353,7 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.AmendHandler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -378,7 +383,8 @@ public sealed class TypeIBaselineCommandHandlerTests
         // Act
         var result = await fixture.AmendHandler.HandleAsync(fixture.Context(request,
             actor: actor), CancellationToken.None);
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

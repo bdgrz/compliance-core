@@ -35,7 +35,7 @@ public sealed class FitzSourceFactResolverTests
         var resolver = new FitzSourceFactResolver(streams, serializer);
 
         // Act
-        var fact = await resolver.ResolveAsync(Stream, 1);
+        var fact = await resolver.ResolveAsync(Stream, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected.Metadata!.EventId, fact.Locator.EventId);
@@ -59,7 +59,7 @@ public sealed class FitzSourceFactResolverTests
         var resolver = new FitzSourceFactResolver(streams, provider.GetRequiredService<IDomainEventSerializer>());
 
         // Act
-        var failure = await Record.ExceptionAsync(() => resolver.ResolveAsync(Stream, 1));
+        var failure = await Record.ExceptionAsync(() => resolver.ResolveAsync(Stream, 1, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactUnavailableException>(failure);

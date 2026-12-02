@@ -81,17 +81,17 @@ public sealed class TenantInvitationDirectoryTests
         var identity = new CheckpointIdentity("TenantInvitationDirectory",
             EventStreamPattern.ForPattern(TenantId.ToString()));
         await using (var batch = await directory.BeginAsync(
-            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(firstInvited);
-            await directory.ApplyAsync(secondInvited);
-            await directory.ApplyAsync(secondInvited);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(firstInvited, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(secondInvited, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(secondInvited, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var page = await directory.ListAsync(TenantId, 50, null);
-        var otherTenant = await directory.ListAsync(Uuid.CreateVersion4(), 50, null);
+        var page = await directory.ListAsync(TenantId, 50, null, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.ListAsync(Uuid.CreateVersion4(), 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         var invitation = Assert.Single(page.Items);
@@ -127,14 +127,14 @@ public sealed class TenantInvitationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(firstScenario.PendingEvents.OfType<TenantMemberInvited>().Single());
-            await directory.ApplyAsync(secondScenario.PendingEvents.OfType<TenantMemberInvited>().Single());
-            await directory.ApplyAsync(firstScenario.PendingEvents.OfType<TenantInvitationAccepted>().Single());
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(firstScenario.PendingEvents.OfType<TenantMemberInvited>().Single(), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(secondScenario.PendingEvents.OfType<TenantMemberInvited>().Single(), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(firstScenario.PendingEvents.OfType<TenantInvitationAccepted>().Single(), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = Assert.Single((await directory.ListAsync(TenantId, 50, null)).Items);
+        var current = Assert.Single((await directory.ListAsync(TenantId, 50, null, TestContext.Current.CancellationToken)).Items);
 
         // Assert
         Assert.Equal(secondId, current.InvitationId);
@@ -159,12 +159,12 @@ public sealed class TenantInvitationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(invited);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(invited, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var projected = Assert.Single((await directory.ListAsync(TenantId, 50, null)).Items);
+        var projected = Assert.Single((await directory.ListAsync(TenantId, 50, null, TestContext.Current.CancellationToken)).Items);
 
         // Assert
         Assert.Equal("guest", projected.Affiliation);

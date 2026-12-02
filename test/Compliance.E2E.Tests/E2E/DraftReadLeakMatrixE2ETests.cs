@@ -75,7 +75,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-draft-read-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -100,9 +100,9 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 var first = await SeedAsync(owner, "A");
                 var second = await SeedAsync(owner, "B");
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 await using var outsiderMcp = await McpScenario.ConnectAsync(outsider,
-                    new Uri(outsider.BaseAddress!, "/mcp"));
+                    new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
 
                 // Act: collect every positive read, cursor transplant, and denial probe.
                 var listWalks = new List<ListWalk>();
@@ -156,7 +156,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         finally
         {
             if (worker is not null)
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 
@@ -166,7 +166,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         // Arrange: seed one control in each tenant, then stop the projection worker.
         var applicationName = $"control-draft-replay-{Guid.NewGuid():N}";
         var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -188,7 +188,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     $"control-replay-owner-{Guid.NewGuid():N}@example.com");
                 var first = await SeedControlAsync(owner, "A");
                 var second = await SeedControlAsync(owner, "B");
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Act: append the third revision to both tenant streams with no projector running.
                 foreach (var scope in new[] { first, second })
@@ -200,18 +200,18 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     });
                     Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
                     using var stale = await owner.GetAsync(scope.DraftPath +
-                        "?minimum_revision=3");
+                        "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
                 }
 
                 var stoppedWorker = worker;
                 worker = BuildWorker(applicationName);
                 stoppedWorker.Dispose();
-                await worker.StartAsync();
+                await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Assert: HTTP and MCP current/history reads catch up without crossing tenants.
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in new[] { first, second })
                 {
                     var currentPath = scope.DraftPath + "?minimum_revision=3";
@@ -264,7 +264,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }
@@ -276,7 +276,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         // Arrange: seed two populated tenants and stop the projection worker.
         var applicationName = $"commitment-risk-replay-{Guid.NewGuid():N}";
         var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -298,7 +298,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     $"commitment-risk-replay-owner-{Guid.NewGuid():N}@example.com");
                 var first = await SeedAsync(owner, "Commitment-Risk-A");
                 var second = await SeedAsync(owner, "Commitment-Risk-B");
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Act: append Commitment and Risk revisions while the projector is stopped.
                 foreach (var scope in new[] { first, second })
@@ -315,7 +315,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     });
                     Assert.Equal(HttpStatusCode.NoContent, commitment.StatusCode);
                     using var staleCommitment = await owner.GetAsync(commitmentPath +
-                        "?minimum_revision=3");
+                        "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, staleCommitment.StatusCode);
 
                     var riskPath = tenantPath + $"/programs/{scope.ProgramId}/risks/" +
@@ -329,7 +329,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         source_note = "Observed during projection recovery test",
                     });
                     Assert.Equal(HttpStatusCode.OK, risk.StatusCode);
-                    using var staleRisk = await owner.GetAsync(riskPath + "?minimum_revision=3");
+                    using var staleRisk = await owner.GetAsync(riskPath + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, staleRisk.StatusCode);
                 }
 
@@ -337,11 +337,11 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 var stoppedWorker = worker;
                 worker = BuildWorker(applicationName);
                 stoppedWorker.Dispose();
-                await worker.StartAsync();
+                await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Assert: each tenant reads only its own current records and complete histories.
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in new[] { first, second })
                 {
                     var tenantPath = $"/api/v1/tenants/{scope.TenantId}";
@@ -446,7 +446,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await worker.StopAsync();
+            await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             worker.Dispose();
         }
     }

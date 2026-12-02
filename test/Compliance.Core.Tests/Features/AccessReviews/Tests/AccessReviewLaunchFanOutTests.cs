@@ -221,9 +221,9 @@ public sealed class AccessReviewLaunchFanOutTests
         var command = await fixture.MaterializeStepAsync(record, record.Targets[0]);
         var content = fixture.Provider.GetRequiredService<IImmutableContentStore>();
         var realm = fixture.TenantId.ToString();
-        var frozen = await content.ReadJsonAsync<AccessReviewItemCreationIntent>(realm, command.Intent);
+        var frozen = await content.ReadJsonAsync<AccessReviewItemCreationIntent>(realm, command.Intent, TestContext.Current.CancellationToken);
         var changedRef = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), AccessReviewItemCreationIntent.Schema,
-            frozen with { ReviewerMemberId = Uuid.CreateVersion4() });
+            frozen with { ReviewerMemberId = Uuid.CreateVersion4() }, TestContext.Current.CancellationToken);
 
         // Act
         var forged = await fixture.ReceiveAsync(command with { Intent = changedRef });
@@ -279,15 +279,15 @@ public sealed class AccessReviewLaunchFanOutTests
                     "initial", null, new string('a', 64), DateTimeOffset.UtcNow), Uuid.CreateVersion4(), 1,
                 Uuid.CreateVersion4(), Uuid.CreateVersion4(), new ImmutableContentRef(Uuid.CreateVersion4(),
                     new string('b', 64), 1, "application/json", "x"), Uuid.CreateVersion4(), Uuid.CreateVersion4(),
-                new NativeFactReference(new EventStreamAddress(realm, "a", "b"), Uuid.CreateVersion4(), 1)));
+                new NativeFactReference(new EventStreamAddress(realm, "a", "b"), Uuid.CreateVersion4(), 1)), TestContext.Current.CancellationToken);
         var selections = Enumerable.Range(0, 5000).Select(_ => new AccessReviewItemSelection(Uuid.CreateVersion4(),
             intent)).ToArray();
 
         // Act
         var reference = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), AccessReviewItemIntentManifest.Schema,
-            new AccessReviewItemIntentManifest(selections));
-        var read = await content.ReadJsonAsync<AccessReviewItemIntentManifest>(realm, reference);
-        var index = await fixture.Provider.GetRequiredService<AccessReviewManifests>().IntentsAsync(realm, reference);
+            new AccessReviewItemIntentManifest(selections), TestContext.Current.CancellationToken);
+        var read = await content.ReadJsonAsync<AccessReviewItemIntentManifest>(realm, reference, TestContext.Current.CancellationToken);
+        var index = await fixture.Provider.GetRequiredService<AccessReviewManifests>().IntentsAsync(realm, reference, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(5000, read.Selections.Count);

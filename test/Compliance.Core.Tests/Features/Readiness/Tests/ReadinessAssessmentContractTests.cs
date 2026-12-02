@@ -88,7 +88,7 @@ public sealed class ReadinessAssessmentContractTests
         };
         await ReadinessSeed.AdoptAsync(reader, executor, content, tenantId, programId, assessmentId, evaluation,
             AsOf, runnerId, AsOf);
-        var owner = await reader.HydrateAsync(new ReadinessAssessment(tenantId, programId, assessmentId));
+        var owner = await reader.HydrateAsync(new ReadinessAssessment(tenantId, programId, assessmentId), TestContext.Current.CancellationToken);
         var recorded = Assert.IsType<ReadinessAssessmentRecorded>(owner.Recorded);
 
         // Act
@@ -98,7 +98,7 @@ public sealed class ReadinessAssessmentContractTests
         new AggregateScenario<ReadinessAssessment>(replayed).Given(DomainEventSeed.Attach(restored,
             ReadinessAssessment.IdentityOf(tenantId, programId, assessmentId), 1));
         var scopes = await content.ReadJsonAsync<IReadOnlyList<ReadinessAccessReviewScopeView>>(tenantId.ToString(),
-            restored.AccessReviewScopesManifest);
+            restored.AccessReviewScopesManifest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replayed.IsRecorded);

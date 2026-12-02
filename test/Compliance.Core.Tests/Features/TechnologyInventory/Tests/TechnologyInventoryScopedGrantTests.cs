@@ -98,9 +98,9 @@ public sealed class TechnologyInventoryScopedGrantTests
         await using var scope = fixture.Services.CreateAsyncScope();
         var permissions = scope.ServiceProvider.GetRequiredService<IPermissionAuthorizer>();
         Assert.True(await permissions.IsAllowedAsync(fixture.TenantId, fixture.UserId,
-            RbacIds.Member(fixture.TenantId, fixture.UserId), RbacPermissions.TenantAccess));
+            RbacIds.Member(fixture.TenantId, fixture.UserId), RbacPermissions.TenantAccess, TestContext.Current.CancellationToken));
         Assert.False(await permissions.IsAllowedAsync(fixture.TenantId, fixture.UserId,
-            RbacIds.Member(fixture.TenantId, fixture.UserId), RbacPermissions.TechnologyInventoryManage));
+            RbacIds.Member(fixture.TenantId, fixture.UserId), RbacPermissions.TechnologyInventoryManage, TestContext.Current.CancellationToken));
     }
 
     [Theory]

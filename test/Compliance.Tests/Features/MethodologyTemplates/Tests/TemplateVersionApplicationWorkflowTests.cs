@@ -95,7 +95,7 @@ public sealed class TemplateVersionApplicationWorkflowTests
         }
         var original = await fixture.OwnerAsync();
         var requested = await fixture.Scenario.Reader.HydrateAsync(new TemplateVersionApplication(
-            request.TenantId, request.ProgramId, request.TemplateId, request.TemplateVersion));
+            request.TenantId, request.ProgramId, request.TemplateId, request.TemplateVersion), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(original.IsOpened);
@@ -146,13 +146,13 @@ public sealed class TemplateVersionApplicationWorkflowTests
             fixture.Tenant.ToString(), TemplateApplication.Area));
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
-        var held = await checkpoints.LoadAsync(identity);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         var first = Assert.Single(scenario.SentRequests.OfType<OpenTemplateVersionApplication>());
         scenario.RespondTo<OpenTemplateVersionApplication>(Result.Success);
         await scenario.RunAsync(reactor);
         var sent = scenario.SentRequests.OfType<OpenTemplateVersionApplication>().ToArray();
-        var completed = await checkpoints.LoadAsync(identity);
+        var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Same(error, failure.Error);

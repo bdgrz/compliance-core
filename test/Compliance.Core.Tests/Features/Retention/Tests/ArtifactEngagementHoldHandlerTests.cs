@@ -66,7 +66,7 @@ public sealed class ArtifactEngagementHoldHandlerTests : IAsyncDisposable
             Context(report), CancellationToken.None);
         Assert.True(recorded.IsSuccess, recorded.Error?.Message);
         var hold = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new ArtifactEngagementHold(_tenantId, _holdId));
+            .HydrateAsync(new ArtifactEngagementHold(_tenantId, _holdId), TestContext.Current.CancellationToken);
         Assert.Equal(new DateOnly(2027, 10, 1), hold.Current!.ReleaseEligibleOn);
 
         // Act: release one day before the accepted report-issued-plus-one-year date.
@@ -75,14 +75,14 @@ public sealed class ArtifactEngagementHoldHandlerTests : IAsyncDisposable
             Context(new ReleaseArtifactEngagementHold(_tenantId, _holdId, hold.Revision,
                 "Org Admin", "Annual retention period has not elapsed.")), CancellationToken.None);
         var afterEarly = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new ArtifactEngagementHold(_tenantId, _holdId));
+            .HydrateAsync(new ArtifactEngagementHold(_tenantId, _holdId), TestContext.Current.CancellationToken);
 
         _clock.UtcNow = new DateTimeOffset(2027, 10, 1, 0, 0, 0, TimeSpan.Zero);
         var released = await new ReleaseArtifactEngagementHoldHandler(executor, _clock).HandleAsync(
             Context(new ReleaseArtifactEngagementHold(_tenantId, _holdId, afterEarly.Revision,
                 "Org Admin", "Annual retention period has elapsed.")), CancellationToken.None);
         var afterRelease = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new ArtifactEngagementHold(_tenantId, _holdId));
+            .HydrateAsync(new ArtifactEngagementHold(_tenantId, _holdId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, early.Error?.Kind);

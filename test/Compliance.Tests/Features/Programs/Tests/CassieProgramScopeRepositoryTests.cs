@@ -34,7 +34,7 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldKeepRowsAndProgressGivenNativeBatchCommitted(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         var scenario = await CreateAsync(kind, database.Database, source, tenant);
@@ -42,14 +42,14 @@ public sealed class CassieProgramScopeRepositoryTests
         var progress = new ProjectionCheckpoint(new EventCursor("program-scope-committed"));
 
         // Act
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await scenario.Apply();
-            await batch.CommitAsync(progress);
+            await batch.CommitAsync(progress, TestContext.Current.CancellationToken);
         }
         var found = await scenario.Exists(tenant);
         var foreign = await scenario.Exists(Uuid.CreateVersion4());
-        var checkpoint = await repository.LoadCheckpointAsync(scenario.Identity);
+        var checkpoint = await repository.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(found);
@@ -66,19 +66,19 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldDiscardRowsAndProgressGivenNativeBatchDisposedWithoutCommit(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         var scenario = await CreateAsync(kind, database.Database, source, tenant);
         await using var repository = scenario.Store;
 
         // Act
-        await using (await repository.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start)))
+        await using (await repository.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await scenario.Apply();
 
         // Assert
         Assert.False(await scenario.Exists(tenant));
-        Assert.Equal(ProjectionCheckpoint.Start, await repository.LoadCheckpointAsync(scenario.Identity));
+        Assert.Equal(ProjectionCheckpoint.Start, await repository.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -90,7 +90,7 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldKeepCandidateRowsInvisibleGivenRebuildGenerationCommitted(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         var scenario = await CreateAsync(kind, database.Database, source, tenant);
@@ -99,16 +99,16 @@ public sealed class CassieProgramScopeRepositoryTests
         var progress = new ProjectionCheckpoint(new EventCursor("candidate-complete"));
 
         // Act
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(rebuild, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(rebuild, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await scenario.Apply();
-            await batch.CommitAsync(progress);
+            await batch.CommitAsync(progress, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.False(await scenario.Exists(tenant));
-        Assert.Equal(ProjectionCheckpoint.Start, await repository.LoadCheckpointAsync(scenario.Identity));
-        Assert.Equal(progress, await repository.LoadCheckpointAsync(rebuild));
+        Assert.Equal(ProjectionCheckpoint.Start, await repository.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken));
+        Assert.Equal(progress, await repository.LoadCheckpointAsync(rebuild, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -120,7 +120,7 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldRefuseFactWithoutRowsGivenDifferentBatchTenant(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         var scenario = await CreateAsync(kind, database.Database, source, tenant);
@@ -130,13 +130,13 @@ public sealed class CassieProgramScopeRepositoryTests
         Exception? failure;
 
         // Act
-        await using (await repository.BeginAsync(new ProjectionBatchContext(alien, ProjectionCheckpoint.Start)))
+        await using (await repository.BeginAsync(new ProjectionBatchContext(alien, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             failure = await Record.ExceptionAsync(scenario.Apply);
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
         Assert.False(await scenario.Exists(tenant));
-        Assert.Equal(ProjectionCheckpoint.Start, await repository.LoadCheckpointAsync(alien));
+        Assert.Equal(ProjectionCheckpoint.Start, await repository.LoadCheckpointAsync(alien, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -148,7 +148,7 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldPageEachIdentityOnceGivenTiedSortValuesAndAdjacentSnapshotTicks(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
@@ -158,10 +158,10 @@ public sealed class CassieProgramScopeRepositoryTests
         Scenario[] scenarios = [first, second, third];
         foreach (var scenario in scenarios)
         {
-            var progress = await scenario.Store.LoadCheckpointAsync(scenario.Identity);
-            await using var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, progress));
+            var progress = await scenario.Store.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken);
+            await using var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, progress), TestContext.Current.CancellationToken);
             await scenario.Apply();
-            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor(scenario.Id.ToString())));
+            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor(scenario.Id.ToString())), TestContext.Current.CancellationToken);
         }
         var tied = new[] { first.Id, second.Id }.OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray();
         var expected = kind switch
@@ -198,7 +198,7 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldRejectContinuationGivenCursorFromAnotherTenant(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
@@ -206,10 +206,10 @@ public sealed class CassieProgramScopeRepositoryTests
         await using var second = await CreateAsync(kind, database.Database, source, tenant, program);
         foreach (var scenario in new[] { first, second })
         {
-            var progress = await scenario.Store.LoadCheckpointAsync(scenario.Identity);
-            await using var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, progress));
+            var progress = await scenario.Store.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken);
+            await using var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, progress), TestContext.Current.CancellationToken);
             await scenario.Apply();
-            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor(scenario.Id.ToString())));
+            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor(scenario.Id.ToString())), TestContext.Current.CancellationToken);
         }
         var page = await first.ListAsync(tenant, 1, null);
         Assert.NotNull(page.NextCursor);
@@ -235,15 +235,15 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldRefuseStoredRowWithoutChangingProgressGivenBodyOrIndexIdentityMismatch(string kind, string corruption)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         await using var scenario = await CreateAsync(kind, database.Database, source, tenant);
         var progress = new ProjectionCheckpoint(new EventCursor("before-corruption"));
-        await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await scenario.Apply();
-            await batch.CommitAsync(progress);
+            await batch.CommitAsync(progress, TestContext.Current.CancellationToken);
         }
         var table = CurrentTable(kind);
         var before = await StoredRowAsync(database, table);
@@ -285,7 +285,7 @@ public sealed class CassieProgramScopeRepositoryTests
             Assert.IsType<ImmutableContentIntegrityException>(listFailure);
         Assert.True(await scenario.Exists(tenant));
         Assert.Single((await scenario.ListAsync(tenant, 10, null)).Items);
-        Assert.Equal(progress, await scenario.Store.LoadCheckpointAsync(scenario.Identity));
+        Assert.Equal(progress, await scenario.Store.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -296,14 +296,14 @@ public sealed class CassieProgramScopeRepositoryTests
     public async Task ShouldRefuseRevisionGivenStoredCompositeIdentityDiffersFromPayload(string kind, bool changeRevision)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(Schema, ct: TestContext.Current.CancellationToken);
         await using var source = new BoundaryProjectionScenario();
         var tenant = Uuid.CreateVersion4();
         await using var scenario = await CreateAsync(kind, database.Database, source, tenant);
-        await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await scenario.Apply();
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var table = kind == "program" ? "program_revisions" : "client_service_revisions";
         var before = await StoredRowAsync(database, table);
@@ -316,22 +316,22 @@ public sealed class CassieProgramScopeRepositoryTests
         var failure = await Record.ExceptionAsync(async () =>
         {
             if (scenario.Store is CassieProgramDirectory programs)
-                _ = await programs.GetRevisionAsync(tenant, scenario.Id, 1);
+                _ = await programs.GetRevisionAsync(tenant, scenario.Id, 1, TestContext.Current.CancellationToken);
             else if (scenario.Store is CassieClientServiceDirectory services)
-                _ = await services.GetRevisionAsync(tenant, scenario.Id, 1);
+                _ = await services.GetRevisionAsync(tenant, scenario.Id, 1, TestContext.Current.CancellationToken);
         });
         var pageFailure = await Record.ExceptionAsync(async () =>
         {
             if (scenario.Store is CassieProgramDirectory programs)
-                _ = await programs.ListRevisionsAsync(tenant, scenario.Id, 10, null);
+                _ = await programs.ListRevisionsAsync(tenant, scenario.Id, 10, null, TestContext.Current.CancellationToken);
             else if (scenario.Store is CassieClientServiceDirectory services)
-                _ = await services.ListRevisionsAsync(tenant, scenario.Id, 10, null);
+                _ = await services.ListRevisionsAsync(tenant, scenario.Id, 10, null, TestContext.Current.CancellationToken);
         });
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
         Assert.IsType<ImmutableContentIntegrityException>(pageFailure);
-        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(scenario.Identity));
+        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken));
     }
 
     static string ChangedBoundaryPayload(string payload, string property, string? value)

@@ -45,14 +45,14 @@ public sealed class ProcessRootReactionTests
 
         // Act
         var record = await reaction.StartAsync(ProcessTestHost.Process, Context(Admitted()), ProcessTestHost.Intent,
-            ["t2", "t1"], "w1");
+            ["t2", "t1"], "w1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, record.State);
         Assert.Equal(ProcessTestHost.Root, record.Key.RootOperationId);
         Assert.Equal(ProcessTestHost.SourceEvent, record.Source.EventId);
         Assert.Equal(["t1", "t2"], record.Targets);
-        Assert.Equal(record with { Lease = null }, (await host.Store.ReadAsync(ProcessTestHost.Key))! with { Lease = null });
+        Assert.Equal(record with { Lease = null }, (await host.Store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken))! with { Lease = null });
     }
 
     [Fact]
@@ -62,12 +62,13 @@ public sealed class ProcessRootReactionTests
         await using var host = new ProcessTestHost();
         await using var scope = host.Provider.CreateAsyncScope();
         var reaction = scope.ServiceProvider.GetRequiredService<ProcessRootReaction>();
-        await reaction.StartAsync(ProcessTestHost.Process, Context(Admitted()), ProcessTestHost.Intent, ["t1"], "w1");
+        await reaction.StartAsync(ProcessTestHost.Process, Context(Admitted()), ProcessTestHost.Intent, ["t1"], "w1",
+            TestContext.Current.CancellationToken);
         var calls = host.Recorder.Calls.Count;
 
         // Act
         var replayed = await reaction.StartAsync(ProcessTestHost.Process, Context(Admitted()), ProcessTestHost.Intent,
-            ["t1"], "w2");
+            ["t1"], "w2", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ProcessState.Completed, replayed.State);
@@ -82,13 +83,14 @@ public sealed class ProcessRootReactionTests
         await using var scope = host.Provider.CreateAsyncScope();
         var reaction = scope.ServiceProvider.GetRequiredService<ProcessRootReaction>();
         var first = await reaction.StartAsync(ProcessTestHost.Process, Context(Admitted()), ProcessTestHost.Intent,
-            ["t1"], "w1");
+            ["t1"], "w1", TestContext.Current.CancellationToken);
         var calls = host.Recorder.Calls.Count;
         var other = new EventStreamAddress(Stream.Realm, Stream.Area, "p2");
 
         // Act
         var second = await reaction.StartAsync(ProcessTestHost.Process,
-            Context(Admitted(other, Uuid.CreateVersion4()), other), ProcessTestHost.Intent, ["t2"], "w2");
+            Context(Admitted(other, Uuid.CreateVersion4()), other), ProcessTestHost.Intent, ["t2"], "w2",
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(first.Key.RootOperationId, second.Key.RootOperationId);
@@ -109,12 +111,12 @@ public sealed class ProcessRootReactionTests
 
         // Act
         var failure = await Record.ExceptionAsync(() => reaction.StartAsync(ProcessTestHost.Process, Context(edited),
-            ProcessTestHost.Intent, ["t1"], "w1"));
+            ProcessTestHost.Intent, ["t1"], "w1", TestContext.Current.CancellationToken));
 
         // Assert
         var reactionFailure = Assert.IsType<ReactionCommandFailedException>(failure);
         Assert.False(reactionFailure.Error.IsTransient);
-        Assert.Null(await host.Store.ReadAsync(ProcessTestHost.Key));
+        Assert.Null(await host.Store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -127,7 +129,7 @@ public sealed class ProcessRootReactionTests
 
         // Act
         var failure = await Record.ExceptionAsync(() => reaction.StartAsync(ProcessTestHost.Process, Context(Admitted()),
-            ProcessTestHost.Intent, ["t1"], "w1"));
+            ProcessTestHost.Intent, ["t1"], "w1", TestContext.Current.CancellationToken));
 
         // Assert
         var reactionFailure = Assert.IsType<ReactionCommandFailedException>(failure);

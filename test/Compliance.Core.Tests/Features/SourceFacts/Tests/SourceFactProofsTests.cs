@@ -37,7 +37,7 @@ public sealed class SourceFactProofsTests
         var failure = await Record.ExceptionAsync(async () =>
         {
             var built = await SourceFactProofs.BuildAsync<TenantRegistered>(new RedirectingResolver(source.Resolved), content,
-                source.Reference.Stream.Realm, source.Reference);
+                source.Reference.Stream.Realm, source.Reference, TestContext.Current.CancellationToken);
             accepted = built.Proof;
         });
 
@@ -56,8 +56,8 @@ public sealed class SourceFactProofsTests
 
         // Act
         var built = await SourceFactProofs.BuildAsync<TenantRegistered>(new RedirectingResolver(source.Resolved), content,
-            source.Reference.Stream.Realm, source.Reference);
-        var stored = await content.ReadJsonAsync<SourceFactLocator>(source.Reference.Stream.Realm, built.Proof.RequiredFacts);
+            source.Reference.Stream.Realm, source.Reference, TestContext.Current.CancellationToken);
+        var stored = await content.ReadJsonAsync<SourceFactLocator>(source.Reference.Stream.Realm, built.Proof.RequiredFacts, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, content.Writes);

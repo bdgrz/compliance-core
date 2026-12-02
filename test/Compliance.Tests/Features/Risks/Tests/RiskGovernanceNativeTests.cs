@@ -79,18 +79,18 @@ public sealed class RiskGovernanceNativeTests
         for (var index = 0; index < 24; index++)
             await RequestScenario.For(provider).GivenActor(RequestActor.System).When(new RaiseRiskReassessmentTriggers(
                 Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, "method_changed", Uuid.CreateVersion4().ToString(),
-                at.AddMinutes(index), Uuid.CreateVersion4(), fixture.RiskId)).ExpectSuccess();
+                at.AddMinutes(index), Uuid.CreateVersion4(), fixture.RiskId), TestContext.Current.CancellationToken).ExpectSuccess();
         var person = await fixture.SeedPersonAsync(fixture.ApproverUserId);
         await fixture.Scenario(fixture.AssessorUserId).When(new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, fixture.RiskId, 24, person, "Owns every captured trigger.")).ExpectSuccess();
+            fixture.ProgramId, fixture.RiskId, 24, person, "Owns every captured trigger."), TestContext.Current.CancellationToken).ExpectSuccess();
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var history = scope.ServiceProvider.GetRequiredService<RiskGovernanceReader>();
 
         // Act
-        var owner = await reader.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId));
-        var facts = await history.ReadGovernanceFactsAsync(owner);
-        var snapshot = await history.ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId);
+        var owner = await reader.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId), TestContext.Current.CancellationToken);
+        var facts = await history.ReadGovernanceFactsAsync(owner, TestContext.Current.CancellationToken);
+        var snapshot = await history.ReadRiskAsync(fixture.TenantId, fixture.ProgramId, fixture.RiskId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(25, owner.Revision);
@@ -109,11 +109,11 @@ public sealed class RiskGovernanceNativeTests
         await using var provider = fixture.Provider;
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var before = await reader.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId));
+        var before = await reader.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId), TestContext.Current.CancellationToken);
         var person = await fixture.SeedPersonAsync(fixture.ApproverUserId);
         await fixture.Scenario(fixture.AssessorUserId).When(new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, fixture.RiskId, 0, person, "Owner wins the append race.")).ExpectSuccess();
-        var current = await reader.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId));
+            fixture.ProgramId, fixture.RiskId, 0, person, "Owner wins the append race."), TestContext.Current.CancellationToken).ExpectSuccess();
+        var current = await reader.HydrateAsync(new RiskGovernance(fixture.TenantId, fixture.ProgramId, fixture.RiskId), TestContext.Current.CancellationToken);
         var content = scope.ServiceProvider.GetRequiredService<IImmutableContentStore>();
         var reference = Uuid.CreateVersion4().ToString();
         var id = RiskGovernance.TriggerIdFor(fixture.ProgramId, fixture.RiskId, "method_changed", reference);
@@ -125,7 +125,7 @@ public sealed class RiskGovernanceNativeTests
         var blob = await FindingContent.WriteAsync(content, fixture.TenantId, RiskContent.TriggerSchema,
             new RiskReassessmentTriggerView(id, fixture.RiskId, "method_changed", reference, at), CancellationToken.None);
         var response = await RiskCommands.FreezeUnitAsync(content, fixture.TenantId, CancellationToken.None);
-        var first = await FirstResponses.FreezeAsync(content, fixture.TenantId.ToString(), response.Response);
+        var first = await FirstResponses.FreezeAsync(content, fixture.TenantId.ToString(), response.Response, TestContext.Current.CancellationToken);
 
         // Act
         var rejected = current.RaiseTrigger(operation, id, blob, first, response.Result, before.Revision, before.CommittedStreamPosition);
@@ -147,7 +147,7 @@ public sealed class RiskGovernanceNativeTests
         await using var provider = fixture.Provider;
         var person = await fixture.SeedPersonAsync(fixture.ApproverUserId);
         await fixture.Scenario(fixture.AssessorUserId).When(new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, fixture.RiskId, 0, person, "Owner body will be unavailable.")).ExpectSuccess();
+            fixture.ProgramId, fixture.RiskId, 0, person, "Owner body will be unavailable."), TestContext.Current.CancellationToken).ExpectSuccess();
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var events = scope.ServiceProvider.GetRequiredService<IDomainEventReader>();

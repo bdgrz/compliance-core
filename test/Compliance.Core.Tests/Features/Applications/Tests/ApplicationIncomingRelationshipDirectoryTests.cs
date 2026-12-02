@@ -96,7 +96,7 @@ public sealed class ApplicationIncomingRelationshipDirectoryTests
         await ApplyAsync(directory, tenantId, dependsOn, dependsOn, sameSourceReplaces,
             proposedReplaces, approvedReplaces, approvedReplaces, removedRecord, removed,
             removed);
-        var incoming = await directory.ListActiveIncomingAsync(tenantId, targetId, 50, null);
+        var incoming = await directory.ListActiveIncomingAsync(tenantId, targetId, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3, incoming.Items.Count);
@@ -138,12 +138,12 @@ public sealed class ApplicationIncomingRelationshipDirectoryTests
         // Act
         await ApplyAsync(directory, tenantId, first);
         var beforeOtherTenantProjection = await directory.ListActiveIncomingAsync(
-            otherTenantId, targetId, 20, null);
+            otherTenantId, targetId, 20, null, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, otherTenantId, second);
         var firstTenantRows = await directory.ListActiveIncomingAsync(tenantId, targetId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         var otherTenantRows = await directory.ListActiveIncomingAsync(otherTenantId,
-            targetId, 20, null);
+            targetId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(beforeOtherTenantProjection.Items);
@@ -173,7 +173,7 @@ public sealed class ApplicationIncomingRelationshipDirectoryTests
 
         // Act
         await ApplyAsync(directory, tenantId, events);
-        var incoming = await directory.ListActiveIncomingAsync(tenantId, targetId, 10_000, null);
+        var incoming = await directory.ListActiveIncomingAsync(tenantId, targetId, 10_000, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(200, incoming.Items.Count);
@@ -196,11 +196,11 @@ public sealed class ApplicationIncomingRelationshipDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(
-            Identity(tenantId), ProjectionCheckpoint.Start));
+            Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(invalid));
+            await directory.ApplyAsync(invalid, TestContext.Current.CancellationToken));
     }
 
     static async Task ApplyAsync(FitzApplicationIncomingRelationshipDirectory directory,

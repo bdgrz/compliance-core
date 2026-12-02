@@ -87,7 +87,7 @@ public sealed class WorkDigestOriginalAuthorizationTests
 
         // Act
         var replay = await handler.HandleAsync(context, CancellationToken.None);
-        var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkDigestDispatch(tenant, member));
+        var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new WorkDigestDispatch(tenant, member), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

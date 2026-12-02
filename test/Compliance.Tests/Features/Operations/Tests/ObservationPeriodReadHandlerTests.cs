@@ -181,9 +181,9 @@ public sealed class ObservationPeriodReadHandlerTests
         await fixture.ProjectAsync();
         Assert.Null(period.Amend(period.Revision, period.Current!.PeriodStart, period.Current.PeriodEnd.AddDays(7),
             "Extend observation one week.", fixture.Member, "Period manager", Now.AddDays(1)));
-        await TypeIIPeriodSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Content, period);
+        await TypeIIPeriodSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Content, period, TestContext.Current.CancellationToken);
         await fixture.ProjectAsync();
-        var identity = Assert.Single((await fixture.Directory.ListProgramAsync(fixture.Tenant, fixture.Program, 50, null)).Items);
+        var identity = Assert.Single((await fixture.Directory.ListProgramAsync(fixture.Tenant, fixture.Program, 50, null, TestContext.Current.CancellationToken)).Items);
 
         // Act
         var result = await fixture.ListAsync();
@@ -211,7 +211,7 @@ public sealed class ObservationPeriodReadHandlerTests
         await fixture.SeedAsync(Now, tenant: otherTenant);
         Assert.Null(first.Amend(first.Revision, first.Current!.PeriodStart, first.Current.PeriodEnd.AddDays(7),
             "Extend the first period.", fixture.Member, "Period manager", Now.AddDays(1)));
-        await TypeIIPeriodSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Content, first);
+        await TypeIIPeriodSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Content, first, TestContext.Current.CancellationToken);
         await fixture.ProjectAsync();
         await fixture.ProjectAsync(otherTenant);
 
@@ -330,20 +330,20 @@ public sealed class ObservationPeriodReadHandlerTests
             if (record.Event is ObservationPeriodStarted started)
                 opening = started;
         Assert.NotNull(opening);
-        var checkpoint = await fixture.Directory.LoadCheckpointAsync(fixture.Tenant);
+        var checkpoint = await fixture.Directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken);
         // Act
         await using (var batch = await fixture.Directory.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(
-            FitzObservationPeriodDirectory.ProjectorName, EventStreamPattern.ForPattern(fixture.Tenant.ToString(), TypeIIPeriod.Area)), checkpoint)))
+            FitzObservationPeriodDirectory.ProjectorName, EventStreamPattern.ForPattern(fixture.Tenant.ToString(), TypeIIPeriod.Area)), checkpoint), TestContext.Current.CancellationToken))
         {
-            await fixture.Directory.ApplyAsync(opening);
+            await fixture.Directory.ApplyAsync(opening, TestContext.Current.CancellationToken);
             var changed = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Directory.ApplyAsync(opening with
-            { Header = opening.Header with { ProgramId = Uuid.CreateVersion4() } }).AsTask());
-            await batch.CommitAsync(checkpoint);
+            { Header = opening.Header with { ProgramId = Uuid.CreateVersion4() } }, TestContext.Current.CancellationToken).AsTask());
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
             Assert.Contains("cannot change", changed.Message, StringComparison.Ordinal);
         }
 
         // Assert
-        Assert.Equal(period.Id, Assert.Single((await fixture.Directory.ListProgramAsync(fixture.Tenant, fixture.Program, 50, null)).Items).ObservationPeriodId);
+        Assert.Equal(period.Id, Assert.Single((await fixture.Directory.ListProgramAsync(fixture.Tenant, fixture.Program, 50, null, TestContext.Current.CancellationToken)).Items).ObservationPeriodId);
     }
 
     [Fact]
@@ -385,7 +385,7 @@ public sealed class ObservationPeriodReadHandlerTests
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.False(result.Error!.IsTransient);
         Assert.False(result.IsSuccess);
-        Assert.Equal(2, (await fixture.Directory.FindAsync(fixture.Tenant, fixture.Program, close)).Count);
+        Assert.Equal(2, (await fixture.Directory.FindAsync(fixture.Tenant, fixture.Program, close, TestContext.Current.CancellationToken)).Count);
     }
 
     [Theory]

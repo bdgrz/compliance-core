@@ -47,11 +47,11 @@ public sealed partial class DefineAuditPopulationHandlerTests
             Assert.True(accepted.IsSuccess, $"Definition {revision + 1}: {accepted.Error?.Message}");
         }
         var owner = await fixture.Reader.HydrateAsync(new Bdgrz.Compliance.Features.AuditPopulations.Aggregates.AuditPopulation(
-            fixture.TenantId, fixture.ProgramId, fixture.PopulationId));
+            fixture.TenantId, fixture.ProgramId, fixture.PopulationId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(70, owner.Revision);
-        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
         Assert.Equal(70, complete.View!.DefinitionVersions.Count);
         Assert.Equal("Retained definition reason 1", complete.View.DefinitionVersions[1].ChangeReason);
         Assert.Equal(70, owner.Header!.DefinitionVersion);

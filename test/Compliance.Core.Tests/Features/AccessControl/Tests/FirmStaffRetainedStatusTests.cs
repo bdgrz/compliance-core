@@ -103,7 +103,7 @@ public sealed class FirmStaffRetainedStatusTests
         var retained = await ProgramManagementServices.HydrateAsync(provider, new FirmStaffRecord(staffId));
 
         await using var scope = provider.CreateAsyncScope();
-        var history = await FirmStaffHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), retained);
+        var history = await FirmStaffHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), retained, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3UL, retained.Revision);

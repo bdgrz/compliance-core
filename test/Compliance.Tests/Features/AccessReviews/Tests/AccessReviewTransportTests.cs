@@ -99,8 +99,8 @@ public sealed class AccessReviewTransportTests
         const string completion = Base + "/{campaign_id}/completion/{command_id}";
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -138,12 +138,12 @@ public sealed class AccessReviewTransportTests
         var body = $$"""{"name":"Q3","instructions":"Review.","deadline":"2099-01-01T00:00:00Z","assignments":[{"population_id":"{{Uuid.CreateVersion4()}}","reviewer_member_id":"{{Uuid.CreateVersion4()}}"}],"program_id":"{{Uuid.CreateVersion4()}}","remediation_owner_member_id":"{{Uuid.CreateVersion4()}}"}""";
 
         // Act
-        using var launched = await client.PutAsync($"/api/v1/tenants/{tenant}/access-review-campaigns/{campaign}", Json(body));
-        using var oldRoute = await client.PostAsync($"/api/v1/tenants/{tenant}/access-review-campaigns", Json(body));
+        using var launched = await client.PutAsync($"/api/v1/tenants/{tenant}/access-review-campaigns/{campaign}", Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldRoute = await client.PostAsync($"/api/v1/tenants/{tenant}/access-review-campaigns", Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, launched.StatusCode);
-        Assert.Contains("owner Program", await launched.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("owner Program", await launched.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.True(oldRoute.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
     }
 
@@ -159,17 +159,17 @@ public sealed class AccessReviewTransportTests
 
         // Act
         using var completion = await client.PutAsync($"{basePath}/completion/{Uuid.CreateVersion4()}",
-            Json("""{"expected_revision":1,"attestation":"Reviewed."}"""));
+            Json("""{"expected_revision":1,"attestation":"Reviewed."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var decision = await client.PutAsync($"{basePath}/items/{item}/decisions/{Uuid.CreateVersion4()}",
-            Json("""{"expected_revision":1,"decision":"keep","rationale":"Needed."}"""));
+            Json("""{"expected_revision":1,"decision":"keep","rationale":"Needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var change = await client.PutAsync($"{basePath}/items/{item}/remediation-changes/{Uuid.CreateVersion4()}",
-            Json("""{"expected_revision":1,"reference":"T-1","description":"Done.","changed_at":"2026-01-01T00:00:00Z"}"""));
+            Json("""{"expected_revision":1,"reference":"T-1","description":"Done.","changed_at":"2026-01-01T00:00:00Z"}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var oldCompletion = await client.PostAsync($"{basePath}/completion",
-            Json("""{"expected_revision":1,"attestation":"Reviewed."}"""));
+            Json("""{"expected_revision":1,"attestation":"Reviewed."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var oldDecision = await client.PostAsync($"{basePath}/items/{item}/decisions",
-            Json("""{"expected_revision":1,"decision":"keep","rationale":"Needed."}"""));
+            Json("""{"expected_revision":1,"decision":"keep","rationale":"Needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var bulk = await client.PostAsync($"{basePath}/bulk-decisions",
-            Json("""{"item_ids":[],"decision":"keep","rationale":"Needed.","preview_token":"x"}"""));
+            Json("""{"item_ids":[],"decision":"keep","rationale":"Needed.","preview_token":"x"}"""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, completion.StatusCode);

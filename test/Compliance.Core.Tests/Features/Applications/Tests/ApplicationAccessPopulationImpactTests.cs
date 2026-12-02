@@ -137,7 +137,7 @@ public sealed class ApplicationAccessPopulationImpactTests
         domainEvent.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), populationId,
             1, opened.OpenedAt));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(),
-            AccessPopulation.Area, populationId.ToString()), 0, [domainEvent]);
+            AccessPopulation.Area, populationId.ToString()), 0, [domainEvent], TestContext.Current.CancellationToken);
 
         // Act
         var result = await consistency.CaptureAsync(tenantId, CancellationToken.None);

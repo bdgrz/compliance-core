@@ -88,8 +88,8 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
         var foreignProgram = Uuid.CreateVersion4();
 
         // Act
-        var native = await fixture.Host.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, foreignProgram, id));
-        var scoped = await fixture.Host.Periods.ReadAsync(fixture.TenantId, foreignProgram, id);
+        var native = await fixture.Host.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, foreignProgram, id), TestContext.Current.CancellationToken);
+        var scoped = await fixture.Host.Periods.ReadAsync(fixture.TenantId, foreignProgram, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(fixture.ProgramId, native.ProgramId);
@@ -116,7 +116,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
 
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var owner = await fixture.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, fixture.PeriodId));
+        var owner = await fixture.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, fixture.PeriodId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -142,10 +142,10 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
         // Act
         var retry = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var changed = await handler.HandleAsync(fixture.Context(request with { Rationale = "A different authored approval." }), CancellationToken.None);
-        var owner = await fixture.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, request.CommandId));
+        var owner = await fixture.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, request.CommandId), TestContext.Current.CancellationToken);
         var accepted = Assert.IsType<TypeIIPeriodCloseApproved>(owner.Acceptance.SelectedFact);
-        var descriptor = await FirstResponses.ReplayAsync(fixture.Host.Content, fixture.TenantId.ToString(), accepted.FirstResponse!);
-        var result = await fixture.Host.Content.ReadJsonAsync<MutationResultContent>(fixture.TenantId.ToString(), accepted.OperationResult!);
+        var descriptor = await FirstResponses.ReplayAsync(fixture.Host.Content, fixture.TenantId.ToString(), accepted.FirstResponse!, TestContext.Current.CancellationToken);
+        var result = await fixture.Host.Content.ReadJsonAsync<MutationResultContent>(fixture.TenantId.ToString(), accepted.OperationResult!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);
@@ -164,7 +164,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
         // Arrange
         await using var fixture = new Fixture();
         var prior = await SeedClosedForAmendmentAsync(fixture);
-        var current = (await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId)).View!;
+        var current = (await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken)).View!;
         var package = await SeedClosePackageAsync(fixture, current, prior, fixture.ProgramId);
         var foreign = await SeedClosePackageAsync(fixture, current, prior, Uuid.CreateVersion4());
         fixture.CloseClock.Set(fixture.CloseClock.GetUtcNow().AddHours(1));
@@ -174,11 +174,11 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
 
         // Act
         var result = await AmendmentHandler(fixture, sources).HandleAsync(fixture.Context(request), CancellationToken.None);
-        var saved = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
-        var native = await fixture.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, request.CommandId));
+        var saved = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
+        var native = await fixture.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, request.CommandId), TestContext.Current.CancellationToken);
         var fact = Assert.IsType<TypeIIPeriodCloseAmended>(native.Acceptance.SelectedFact);
-        var delta = await fixture.Host.Content.ReadJsonAsync<TypeIIPeriodMutationContent>(fixture.TenantId.ToString(), fact.Change);
-        var proof = await fixture.Host.Content.ReadJsonAsync<TypeIIPeriodCloseMaterialProof>(fixture.TenantId.ToString(), delta.SourceProof!);
+        var delta = await fixture.Host.Content.ReadJsonAsync<TypeIIPeriodMutationContent>(fixture.TenantId.ToString(), fact.Change, TestContext.Current.CancellationToken);
+        var proof = await fixture.Host.Content.ReadJsonAsync<TypeIIPeriodCloseMaterialProof>(fixture.TenantId.ToString(), delta.SourceProof!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -204,7 +204,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
         // Arrange
         await using var fixture = new Fixture();
         await SeedClosedForAmendmentAsync(fixture);
-        var current = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+        var current = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
         var sources = new AmendmentSources(fixture);
         var request = new AmendTypeIIPeriodClose(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             fixture.PeriodId, Uuid.CreateVersion4(), current.Revision, "Correct one exact approved source version.");
@@ -216,7 +216,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
         sources.Failure = new ImmutableContentUnavailableException("Unavailable after the accepted amendment.");
         var replay = await AmendmentHandler(fixture, sources).HandleAsync(fixture.Context(request), CancellationToken.None);
         var changed = await AmendmentHandler(fixture, sources).HandleAsync(fixture.Context(request with { ExpectedRevision = request.ExpectedRevision + 1 }), CancellationToken.None);
-        var saved = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+        var saved = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

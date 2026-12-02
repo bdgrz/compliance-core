@@ -36,11 +36,11 @@ public sealed class MethodologyTemplateOwnerTests
         Assert.True((await fixture.ReviewAsync(new ReviewMethodologyTemplate(Uuid.CreateVersion4(), templateId,
             1, "approved", "Reviewed"), reviewer)).IsSuccess);
         var commandId = Uuid.CreateVersion4();
-        var owner = await fixture.Reader.HydrateAsync(new MethodologyTemplate(templateId, commandId));
+        var owner = await fixture.Reader.HydrateAsync(new MethodologyTemplate(templateId, commandId), TestContext.Current.CancellationToken);
         var scenario = new AggregateScenario<MethodologyTemplate>(owner);
         var member = RbacIds.Member(Uuid.Empty, approver);
         var approvedAt = now.AddMinutes(2);
-        var version = (await fixture.Views.VersionAsync(templateId, 1))! with
+        var version = (await fixture.Views.VersionAsync(templateId, 1, TestContext.Current.CancellationToken))! with
         {
             Status = "published",
             ApprovedByMemberId = member,

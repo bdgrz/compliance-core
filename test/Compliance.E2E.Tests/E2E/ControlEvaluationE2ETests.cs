@@ -71,7 +71,7 @@ public sealed class ControlEvaluationE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-evaluations-{Guid.NewGuid():N}";
         using var worker = splitHosts ? BuildWorker(applicationName) : null;
         if (worker is not null)
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var (ownerClient, outsiderClient) = ControlOperationE2ETests.CreateClients(factory,
             splitHosts);
@@ -152,7 +152,7 @@ public sealed class ControlEvaluationE2ETests(BrokerStackFixture broker)
         var routed = await ControlOperationE2ETests.WaitForAsync(owner, evaluationPath, body =>
             body.GetProperty("deviations")[0].GetProperty("status").GetString() ==
             "routed_to_finding");
-        using var outsiderRead = await outsider.GetAsync(evaluationPath);
+        using var outsiderRead = await outsider.GetAsync(evaluationPath, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, start.StatusCode);

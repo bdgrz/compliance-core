@@ -36,7 +36,7 @@ public sealed class TeamRolePermissionRevocationTests
 
         // Act
         var allowed = await fixture.Authorizer.IsAllowedAsync(fixture.Tenant, fixture.User,
-            fixture.MemberId, RbacPermissions.ProgramManage);
+            fixture.MemberId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, allowed);
@@ -62,7 +62,7 @@ public sealed class TeamRolePermissionRevocationTests
         var other = await fixture.Authorizer.IsAllowedAtAnyScopeAsync(fixture.Tenant, fixture.User,
             fixture.MemberId, [query with { Id = Uuid.CreateVersion4() }], RbacPermissions.ProgramManage);
         var standing = await fixture.Authorizer.IsAllowedAsync(fixture.Tenant, fixture.User,
-            fixture.MemberId, RbacPermissions.ProgramManage);
+            fixture.MemberId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(exact);
@@ -82,7 +82,7 @@ public sealed class TeamRolePermissionRevocationTests
 
         // Act
         var allowed = await authorizer.IsAllowedAsync(fixture.Tenant, fixture.User,
-            fixture.MemberId, fixture.Program, RbacPermissions.ProgramManage);
+            fixture.MemberId, fixture.Program, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, allowed);
@@ -100,7 +100,7 @@ public sealed class TeamRolePermissionRevocationTests
 
         // Act
         var allowed = await fixture.Authorizer.IsAllowedAsync(fixture.Tenant, fixture.User,
-            fixture.MemberId, permission!);
+            fixture.MemberId, permission!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -122,7 +122,7 @@ public sealed class TeamRolePermissionRevocationTests
 
         // Act
         var allowed = await authorizer.IsAllowedAsync(fixture.Tenant, fixture.User,
-            fixture.MemberId, RbacPermissions.ProgramManage);
+            fixture.MemberId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -167,7 +167,7 @@ public sealed class TeamRolePermissionRevocationTests
         // Act
         var allowed = await fixture.Authorizer.IsAllowedAsOrganizationRoleAsync(fixture.Tenant,
             fixture.User, fixture.MemberId, BuiltInRbac.TenantAdministrationRoleId(fixture.Tenant),
-            RbacPermissions.TenantRbacManage);
+            RbacPermissions.TenantRbacManage, TestContext.Current.CancellationToken);
         var explanation = await handler.HandleAsync(new RequestContext<GetMemberAccess>(
             new(fixture.Tenant, fixture.User), RequestActor.System), CancellationToken.None);
         // Assert
@@ -201,7 +201,7 @@ public sealed class TeamRolePermissionRevocationTests
         public async ValueTask<TAggregate> HydrateAsync<TAggregate>(TAggregate aggregate, CancellationToken ct = default)
             where TAggregate : Aggregate
         {
-            var owner = await inner.HydrateAsync(aggregate, ct);
+            var owner = await inner.HydrateAsync(aggregate, ct, TestContext.Current.CancellationToken);
             if (!_changed && owner is RolePermission)
             {
                 _changed = true;
@@ -243,10 +243,10 @@ public sealed class TeamRolePermissionRevocationTests
                 var registered = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
                     new Bdgrz.Compliance.Features.AccessControl.Commands.RegisterMember(Uuid.CreateVersion4(),
                         fixture.Tenant, fixture.User, guest ? "guest" : "client_personnel",
-                        guest ? DateOnly.FromDateTime(At.UtcDateTime) : null, guest ? [fixture.Program] : null), RequestActor.System);
+                        guest ? DateOnly.FromDateTime(At.UtcDateTime) : null, guest ? [fixture.Program] : null), RequestActor.System, TestContext.Current.CancellationToken);
                 Assert.True(registered.IsSuccess, registered.Error?.Message);
             }
-            var member = await fixture.Reader.HydrateAsync(new Member(fixture.Tenant, fixture.User));
+            var member = await fixture.Reader.HydrateAsync(new Member(fixture.Tenant, fixture.User), TestContext.Current.CancellationToken);
             await fixture.SeedAsync(new Team(fixture.Tenant, fixture.Team), owner => owner.Define("Reviewers"));
             await fixture.SeedAsync(new Role(fixture.Tenant, fixture.Role), owner => owner.Define("Custom role"));
             await fixture.SeedAsync(new TeamMember(fixture.Tenant, fixture.Team, fixture.MemberId), owner => owner.Assign(member.MembershipEpisodeId));
@@ -259,7 +259,7 @@ public sealed class TeamRolePermissionRevocationTests
 
         public async Task<Uuid> SeedPrimaryAsync(string state)
         {
-            var member = await Reader.HydrateAsync(new Member(Tenant, User));
+            var member = await Reader.HydrateAsync(new Member(Tenant, User), TestContext.Current.CancellationToken);
             var designation = Uuid.CreateVersion4();
             await SeedAsync(new PrimaryOrgAdmins(Tenant, designation), owner => owner.Designate(designation,
                 User, member.MembershipEpisodeId));
@@ -301,7 +301,7 @@ public sealed class TeamRolePermissionRevocationTests
                     break;
                 case "direct_grant":
                     await ChangeAsync("removed_assignment");
-                    var member = await Reader.HydrateAsync(new Member(Tenant, User));
+                    var member = await Reader.HydrateAsync(new Member(Tenant, User), TestContext.Current.CancellationToken);
                     await SeedAsync(new AccessGrant(Tenant, Uuid.CreateVersion4()), owner => owner.Issue(
                         new AccessGrantTerms(new AccessGrantPrincipal(AccessGrantPrincipalKind.Member, MemberId), Role,
                             new AccessGrantScope(AccessGrantScopeKind.Organization, Tenant), new AccessGrantSource("manual", "legacy"),

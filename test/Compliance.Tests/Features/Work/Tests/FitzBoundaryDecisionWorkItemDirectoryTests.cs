@@ -128,7 +128,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
             new BoundaryDraftCreatedContent(fixture.TenantId, boundaryId, fixture.ProgramId,
                 draftVersionId, content, fixture.LeadMemberId, "Lead", changedAt));
         var projected = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            now, DateOnly.MaxValue, null);
+            now, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         var liveItem = Assert.Single(live.Value);
@@ -184,13 +184,13 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
                 draftVersionId, content, fixture.LeadMemberId, "Lead", now));
         var caughtUp = await consistency.CaptureAsync(fixture.TenantId, CancellationToken.None);
         var beforeReviewer = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            now.AddHours(1).AddTicks(-1), DateOnly.MaxValue, null);
+            now.AddHours(1).AddTicks(-1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var review = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            now.AddHours(1), DateOnly.MaxValue, null);
+            now.AddHours(1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var foreignProgram = await directory.LoadProgramAsync(fixture.TenantId,
-            Uuid.CreateVersion4(), now.AddHours(1), DateOnly.MaxValue, null);
+            Uuid.CreateVersion4(), now.AddHours(1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var foreignTenant = await directory.LoadProgramAsync(Uuid.CreateVersion4(),
-            fixture.ProgramId, now.AddHours(1), DateOnly.MaxValue, null);
+            fixture.ProgramId, now.AddHours(1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         await using var queueScope = fixture.Provider.CreateAsyncScope();
         var queueReader = new WorkQueueReader(
             queueScope.ServiceProvider.GetRequiredService<IAggregateReader>(), queueScope.ServiceProvider.GetRequiredService<WorkAssignmentReader>(), queueScope.ServiceProvider.GetRequiredService<ControlReader>(), queueScope.ServiceProvider.GetRequiredService<PolicyReader>(),
@@ -219,7 +219,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
                 reviewDecisionId, "accept", fixture.ReviewerMemberId, "Reviewer",
                 "Reviewed independently.", now.AddHours(2)));
         var approval = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            now.AddHours(2), DateOnly.MaxValue, null);
+            now.AddHours(2), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         var approvalDecisionId = Uuid.CreateVersion4();
         await ProgramManagementServices.SeedAsync(fixture.Provider,
@@ -235,7 +235,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
                 approvalDecisionId, reviewDecisionId, fixture.ApproverMemberId, "Approver",
                 "Approved.", fixture.Today.AddDays(1), now.AddHours(3), "impact-digest"));
         var completed = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            now.AddHours(3), DateOnly.MaxValue, null);
+            now.AddHours(3), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         var successorCommandId = Uuid.CreateVersion4();
         var successorDraftVersionId = Uuid.CreateVersion5(successorCommandId, "draft");
@@ -257,7 +257,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
                 successorDraftVersionId, draftVersionId, successorContent,
                 fixture.LeadMemberId, "Lead", successorAt));
         var successor = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            successorAt, DateOnly.MaxValue, null);
+            successorAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(behind.IsSuccess);
@@ -282,7 +282,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
         Assert.Equal("boundary_review", successorItem.Kind);
         Assert.Equal(successorDraftVersionId, successorItem.SourceId);
         Assert.Equal(successorAt, successorItem.CreatedAt);
-        Assert.Equal(4, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(4, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
             new BoundaryDraftCreatedContent(fixture.TenantId, boundaryId, fixture.ProgramId,
                 draftVersionId, content, fixture.LeadMemberId, "Lead", now));
         var original = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, now, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, now, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         // Act
         var reviewDecisionId = Uuid.CreateVersion4();
@@ -332,7 +332,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
                 reviewDecisionId, "request_changes", fixture.ReviewerMemberId, "Reviewer",
                 "Clarify the service boundary.", requestedAt));
         var afterChangesRequested = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, requestedAt, DateOnly.MaxValue, null);
+            fixture.ProgramId, requestedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         var revisedContent = Content("Updated SOC 2 system boundary");
         var revisedAt = requestedAt.AddMinutes(1);
@@ -352,7 +352,7 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
             new BoundaryDraftRevisedContent(fixture.TenantId, boundaryId, draftVersionId,
                 revisedVersionRevision, revisedContent, fixture.LeadMemberId, "Lead", revisedAt));
         var revised = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            revisedAt, DateOnly.MaxValue, null);
+            revisedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(afterChangesRequested.Value);
@@ -397,9 +397,9 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
             new BoundaryDraftCreatedContent(fixture.TenantId, boundaryId, fixture.ProgramId,
                 draftVersionId, content, fixture.LeadMemberId, "Lead", now));
         var beforeStart = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveFrom.AddTicks(-1), DateOnly.MaxValue, null);
+            effectiveFrom.AddTicks(-1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var atStart = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveFrom, DateOnly.MaxValue, null);
+            effectiveFrom, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         await ProgramManagementServices.SeedAsync(fixture.Provider,
             new BoundaryRules(fixture.TenantId, boundaryId), boundary =>
             {
@@ -413,9 +413,9 @@ public sealed class FitzBoundaryDecisionWorkItemDirectoryTests
                 new ResponsibilityScope("boundary", boundaryId, draftVersionId, 1),
                 fixture.LeadMemberId, revokedAt, "Responsibility ended.", "Lead"));
         var beforeRevocation = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, revokedAt.AddTicks(-1), DateOnly.MaxValue, null);
+            fixture.ProgramId, revokedAt.AddTicks(-1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var atRevocation = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, revokedAt, DateOnly.MaxValue, null);
+            fixture.ProgramId, revokedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(beforeStart.Value);

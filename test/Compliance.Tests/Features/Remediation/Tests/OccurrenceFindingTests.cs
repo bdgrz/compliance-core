@@ -74,7 +74,7 @@ public sealed class OccurrenceFindingTests
 
         // Act
         await scenario.RunAsync(new ControlOccurrenceFindingReactor(
-            new InMemoryProjectionCheckpointStore(), scenario.Requests, Content, await SourcesAsync(scenario, attested)));
+            new InMemoryProjectionCheckpointStore(), scenario.Requests, Content, await SourcesAsync(scenario, attested)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(scenario.SentRequests);
@@ -91,9 +91,9 @@ public sealed class OccurrenceFindingTests
 
         // Act
         await first.RunAsync(new ControlOccurrenceFindingReactor(new InMemoryProjectionCheckpointStore(),
-            first.Requests, Content, await SourcesAsync(first, attested)));
+            first.Requests, Content, await SourcesAsync(first, attested)), TestContext.Current.CancellationToken);
         await replay.RunAsync(new ControlOccurrenceFindingReactor(new InMemoryProjectionCheckpointStore(),
-            replay.Requests, Content, await SourcesAsync(replay, attested)));
+            replay.Requests, Content, await SourcesAsync(replay, attested)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(first.SentRequests);
@@ -110,7 +110,7 @@ public sealed class OccurrenceFindingTests
 
         // Act
         await scenario.RunAsync(new ControlOccurrenceFindingReactor(
-            new InMemoryProjectionCheckpointStore(), scenario.Requests, Content, await SourcesAsync(scenario, complete, notApplicable)));
+            new InMemoryProjectionCheckpointStore(), scenario.Requests, Content, await SourcesAsync(scenario, complete, notApplicable)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(scenario.SentRequests);
@@ -133,7 +133,7 @@ public sealed class OccurrenceFindingTests
 
         // Act
         await scenario.RunAsync(new ControlOccurrenceFindingReactor(
-            new InMemoryProjectionCheckpointStore(), scenario.Requests, Content, await SourcesAsync(scenario, reviewed)));
+            new InMemoryProjectionCheckpointStore(), scenario.Requests, Content, await SourcesAsync(scenario, reviewed)), TestContext.Current.CancellationToken);
 
         // Assert
         var requests = scenario.SentRequests.Cast<RaiseOccurrenceFinding>().ToArray();
@@ -161,9 +161,9 @@ public sealed class OccurrenceFindingTests
 
         // Act
         await first.RunAsync(new ControlOccurrenceFindingReactor(new InMemoryProjectionCheckpointStore(),
-            first.Requests, Content, await SourcesAsync(first, reviewed)));
+            first.Requests, Content, await SourcesAsync(first, reviewed)), TestContext.Current.CancellationToken);
         await replay.RunAsync(new ControlOccurrenceFindingReactor(new InMemoryProjectionCheckpointStore(),
-            replay.Requests, Content, await SourcesAsync(replay, reviewed)));
+            replay.Requests, Content, await SourcesAsync(replay, reviewed)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(raises ? 1 : 0, first.SentRequests.Count);
@@ -193,11 +193,11 @@ public sealed class OccurrenceFindingTests
             failed.OccurrenceId, attestationId.ToString(), "control_occurrence",
             "failed: Export tool was down.");
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
-            .When(reaction).ExpectSuccess();
+            .When(reaction, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Act
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
-            .When(reaction).ExpectSuccess();
+            .When(reaction, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         var finding = await fixture.GetFindingAsync(reaction.FindingId);
@@ -209,7 +209,7 @@ public sealed class OccurrenceFindingTests
         var findings = await fixture.AsAsync(fixture.OutsiderUserId, new ListFindings(
             fixture.TenantId, fixture.ProgramId));
         Assert.Single(findings.Items);
-        await fixture.Scenario(fixture.LeadUserId).When(reaction)
+        await fixture.Scenario(fixture.LeadUserId).When(reaction, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Forbidden);
     }
 
@@ -230,7 +230,7 @@ public sealed class OccurrenceFindingTests
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
             .When(new RaiseOccurrenceFinding(fixture.TenantId, fixture.ProgramId, findingId,
                 fixture.ControlId, reviewed.OccurrenceId, decisionId.ToString(),
-                "occurrence_review", "Automate leaver removal."))
+                "occurrence_review", "Automate leaver removal."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
 
         // Assert
@@ -259,7 +259,7 @@ public sealed class OccurrenceFindingTests
         var findingId = Uuid.CreateVersion5(decisionId, "requested-action-0");
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
             .When(new RaiseOccurrenceFinding(fixture.TenantId, fixture.ProgramId, findingId, fixture.ControlId,
-                reviewed.OccurrenceId, decisionId.ToString(), "occurrence_review", "Automate leaver removal."))
+                reviewed.OccurrenceId, decisionId.ToString(), "occurrence_review", "Automate leaver removal."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
 
         // Act

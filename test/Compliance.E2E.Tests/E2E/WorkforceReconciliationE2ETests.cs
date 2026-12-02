@@ -55,7 +55,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         var adaId = await RecordWhenAuthorizedAsync(owner, $"{root}/people",
             new { display_name = "Ada Lovelace" });
         using var graceCreated = await owner.PostAsJsonAsync($"{root}/people",
-            new { display_name = "Grace Hopper" });
+            new { display_name = "Grace Hopper" }, Xunit.TestContext.Current.CancellationToken);
         var graceId = (await ReadAsync(graceCreated)).GetProperty("person_id").GetString();
         _ = await WaitForOkAsync(owner, $"{root}/people/{adaId}?minimum_revision=1");
         _ = await WaitForOkAsync(owner, $"{root}/people/{graceId}?minimum_revision=1");
@@ -91,7 +91,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         var observationId = graceMissing.GetProperty("observation_id").GetString();
         var resolutionPath = $"{root}/workforce-observations/{observationId}/resolution";
         await using var mcp = await McpScenario.ConnectAsync(owner,
-            new Uri(owner.BaseAddress!, "/mcp"));
+            new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(async () =>
             await mcp.When("bdgrz.workforce.observation.resolve", new Dictionary<string, object?>
             {
@@ -99,7 +99,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
                 ["observation_id"] = observationId,
                 ["resolution"] = "dismissed",
                 ["note"] = "Grace is tracked by the parent company.",
-            }).ExpectSuccess());
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess());
         using var resolved = await owner.PutAsJsonAsync(resolutionPath,
             new { resolution = "dismissed", note = "Grace is tracked by the parent company." });
         using var replay = await owner.PutAsJsonAsync(resolutionPath,
@@ -113,15 +113,15 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
             $"{root}/workforce-reconciliation-observations?status=dismissed",
             static body => Items(body).Any());
         using var invalidKind = await owner.GetAsync(
-            $"{root}/workforce-reconciliation-observations?kind=joiner");
-        using var freeze = await owner.PostAsJsonAsync($"{root}/workforce-roster-snapshots", new { });
+            $"{root}/workforce-reconciliation-observations?kind=joiner", Xunit.TestContext.Current.CancellationToken);
+        using var freeze = await owner.PostAsJsonAsync($"{root}/workforce-roster-snapshots", new { }, Xunit.TestContext.Current.CancellationToken);
         using var outsiderList = await outsider.GetAsync(
-            $"{root}/workforce-reconciliation-observations");
+            $"{root}/workforce-reconciliation-observations", Xunit.TestContext.Current.CancellationToken);
         using var outsiderResolve = await outsider.PutAsJsonAsync(resolutionPath,
             new { resolution = "resolved", note = "Intrusion" });
         using var outsiderCorrelate = await outsider.PutAsJsonAsync(
             $"{root}/people/{adaId}/membership-correlation",
-            new { expected_revision = 2 });
+            new { expected_revision = 2 }, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["access_only", "missing", "missing"],
@@ -149,7 +149,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         {
             ["tenant_id"] = tenantId,
             ["status"] = "dismissed",
-        }).ExpectSuccess();
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-reconcile-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var priorMode = TestHostMode.Current;
         HttpClient client;
@@ -182,15 +182,15 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         var listed = await WaitForOkAsync(owner, $"{root}/workforce-reconciliation-observations");
         var observationId = Items(listed).Single(item => Kind(item) == "missing")
             .GetProperty("observation_id").GetString();
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var resolved = await owner.PutAsJsonAsync(
             $"{root}/workforce-observations/{observationId}/resolution",
             new { resolution = "resolved", note = "Work relationship to follow." });
-        using var lagged = await owner.GetAsync($"{root}/workforce-reconciliation-observations");
+        using var lagged = await owner.GetAsync($"{root}/workforce-reconciliation-observations", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var recovered = await WaitForAsync(owner,
@@ -206,7 +206,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

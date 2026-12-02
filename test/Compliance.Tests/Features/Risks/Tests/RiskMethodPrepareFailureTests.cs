@@ -69,7 +69,7 @@ public sealed class RiskMethodPrepareFailureTests
         Assert.NotNull(winner);
         Assert.Equal(winner.MethodVersionId, result.Value!.Value.MethodVersionId);
         Assert.Equal(winner.PublishedAt, result.Value.Value.PublishedAt);
-        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program))).PublishedVersion);
+        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new RiskMethod(fixture.Tenant, fixture.Program), TestContext.Current.CancellationToken)).PublishedVersion);
     }
 
     sealed class ConcurrentAdmissionContent(IImmutableContentStore inner, Func<Task> admit) : IImmutableContentStore

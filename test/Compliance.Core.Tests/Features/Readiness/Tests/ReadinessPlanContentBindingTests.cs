@@ -74,20 +74,20 @@ public sealed class ReadinessPlanContentBindingTests
         };
         var body = await ReadinessContent.WriteAsync(content, tenant, ReadinessContent.PlanSchema, view, CancellationToken.None);
         var frozen = await ReadinessContent.FreezeAsync(content, tenant, ReadinessContent.PlanViewSchema, view, CancellationToken.None);
-        var first = await FirstResponses.FreezeAsync(content, tenant.ToString(), frozen.Response);
+        var first = await FirstResponses.FreezeAsync(content, tenant.ToString(), frozen.Response, TestContext.Current.CancellationToken);
         var stored = await services.GetRequiredService<IAggregateExecutor>().ExecuteAsync(plan,
             owner => AggregateOutcome.Commit(owner.Plan(operation, body, first, frozen.Result)),
             new RequestDispatchContext(RequestActor.System), CancellationToken.None);
         Assert.True(stored.IsSuccess, stored.Error?.Message);
-        var owner = await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap));
+        var owner = await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap), TestContext.Current.CancellationToken);
         var readiness = new ReadinessReader(reader, content, services.GetRequiredService<IDomainEventReader>());
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await readiness.ReadPlanAsync(tenant, owner));
+        var failure = await Record.ExceptionAsync(async () => await readiness.ReadPlanAsync(tenant, owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
-        Assert.Equal(view, await content.ReadJsonAsync<ReadinessGapPlanView>(tenant.ToString(), body));
+        Assert.Equal(view, await content.ReadJsonAsync<ReadinessGapPlanView>(tenant.ToString(), body, TestContext.Current.CancellationToken));
         Assert.Equal(1UL, owner.Version);
     }
 }

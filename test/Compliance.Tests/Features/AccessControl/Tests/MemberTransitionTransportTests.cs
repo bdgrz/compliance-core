@@ -103,10 +103,10 @@ public sealed class MemberTransitionTransportTests
             : new { reason = "Access is no longer required.", member_episode_id = episode, expected_member_revision = revision };
 
         // Act
-        using var first = await client.PutAsJsonAsync(path, body);
-        var firstBody = await first.Content.ReadAsStringAsync();
-        using var retry = await client.PutAsJsonAsync(path, body);
-        var retryBody = await retry.Content.ReadAsStringAsync();
+        using var first = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        var firstBody = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retry = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        var retryBody = await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var facts = await GuardFactsAsync(factory, tenant);
 
         // Assert
@@ -136,7 +136,7 @@ public sealed class MemberTransitionTransportTests
         // Act
         using var response = await client.PutAsJsonAsync(
             $"/api/v1/tenants/{tenant}/members/{user}/suspensions/{commandId}",
-            new { reason = "Access is no longer required.", member_episode_id = episode, expected_member_revision = 1 });
+            new { reason = "Access is no longer required.", member_episode_id = episode, expected_member_revision = 1 }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -154,9 +154,9 @@ public sealed class MemberTransitionTransportTests
         var user = Uuid.CreateVersion4();
 
         // Act
-        using var suspend = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/members/{user}/suspensions", new { });
-        using var reinstate = await client.DeleteAsync($"/api/v1/tenants/{tenant}/members/{user}/suspensions");
-        using var deprovision = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/members/{user}/deprovisioning", new { });
+        using var suspend = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/members/{user}/suspensions", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var reinstate = await client.DeleteAsync($"/api/v1/tenants/{tenant}/members/{user}/suspensions", cancellationToken: TestContext.Current.CancellationToken);
+        using var deprovision = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/members/{user}/deprovisioning", new { }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, suspend.StatusCode);
@@ -173,10 +173,10 @@ public sealed class MemberTransitionTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
         // Act
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
 
         // Assert
         var listed = Assert.Single(tools, item => item.Name == tool);

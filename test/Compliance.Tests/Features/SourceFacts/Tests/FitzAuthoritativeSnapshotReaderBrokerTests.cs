@@ -29,14 +29,14 @@ public sealed class FitzAuthoritativeSnapshotReaderBrokerTests(BrokerStackFixtur
         await Append(events, stream, 0);
         await Append(events, stream, 1);
         await using var fitz = new FitzClient(new ClientConfig(new Uri(broker.WebSocketEndpoint, UriKind.Absolute)) { Timeout = TimeSpan.FromSeconds(10) });
-        await fitz.ConnectWhenReadyAsync(new ConnectWhenReadyOptions(TimeSpan.FromSeconds(15)));
+        await fitz.ConnectWhenReadyAsync(new ConnectWhenReadyOptions(TimeSpan.FromSeconds(15)), TestContext.Current.CancellationToken);
         var reader = new FitzAuthoritativeSnapshotReader(fitz.Stream,
             factory.Services.GetRequiredService<IDomainEventSerializer>());
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
         await Append(events, stream, 2);
 
         // Act
-        var result = await reader.ReadAtAsync(new SnapshotSelector("tenants", "acme"), realm, capture.Cut);
+        var result = await reader.ReadAtAsync(new SnapshotSelector("tenants", "acme"), realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([0UL, 1UL], result.Facts.Select(fact => fact.Locator.ResourcePosition));

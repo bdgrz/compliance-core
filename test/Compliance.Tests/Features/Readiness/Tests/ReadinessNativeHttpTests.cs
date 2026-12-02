@@ -88,7 +88,7 @@ public sealed class ReadinessNativeHttpTests
         var prefix = $"/api/v1/tenants/{tenant}/programs/{program}/readiness/gaps/{gap.GapId}/plan-readiness-gap";
         var route = $"{prefix}/{request.CommandId}";
         using var first = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
-        var original = await first.Content.ReadAsByteArrayAsync();
+        var original = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         var later = request with { CommandId = Uuid.CreateVersion4(), ExpectedRevision = 1, Action = "Later plan." };
         using var advanced = await PutAsync(client, $"{prefix}/{later.CommandId}", JsonSerializer.Serialize(later, ComplianceCoreJsonContext.Default.PlanReadinessGap));
 
@@ -99,19 +99,21 @@ public sealed class ReadinessNativeHttpTests
         using var denied = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
         using var anonymous = factory.CreateClient();
         using var unauthenticated = await PutAsync(anonymous, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
-        var owner = await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap.GapId, request.CommandId));
+        var owner = await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap.GapId, request.CommandId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, advanced.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal(original, await replay.Content.ReadAsByteArrayAsync());
+        Assert.Equal(original, await replay.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
         Assert.Equal(2, owner.Revision);
-        var descriptor = await FirstResponses.ReplayAsync(content, tenant.ToString(), owner.Acceptance.SelectedOperation!.FirstResponse!);
-        var stored = await content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content);
+        var descriptor = await FirstResponses.ReplayAsync(content, tenant.ToString(), owner.Acceptance.SelectedOperation!.FirstResponse!,
+            TestContext.Current.CancellationToken);
+        var stored = await content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content,
+            TestContext.Current.CancellationToken);
         Assert.Equal(stored.ToArray(), original);
         Assert.Equal(200, descriptor.HttpStatus);
     }
@@ -137,29 +139,32 @@ public sealed class ReadinessNativeHttpTests
         var request = new RunReadinessAssessment(Uuid.CreateVersion4(), tenant, program, 0);
         var route = $"/api/v1/tenants/{tenant}/programs/{program}/readiness/assessments/{request.AssessmentId}";
         using var first = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
-        var original = await first.Content.ReadAsByteArrayAsync();
+        var original = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
-        var completed = await ReadinessProcesses.RunRunAsync(source, tenant, program, request.AssessmentId);
+        var completed = await ReadinessProcesses.RunRunAsync(source, tenant, program, request.AssessmentId,
+            TestContext.Current.CancellationToken);
         Assert.Equal(Bdgrz.Compliance.Features.Processes.Processes.ProcessState.Completed, completed.State);
         await ReadinessSeed.AdoptAsync(reader, services.GetRequiredService<IAggregateExecutor>(), content, tenant,
             program, Uuid.CreateVersion4(), new ReadinessEvaluation([], [], [], new string('a', 64)), DateTimeOffset.UtcNow,
             Uuid.CreateVersion4(), DateTimeOffset.UtcNow);
-        var before = await reader.HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId));
+        var before = await reader.HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId), TestContext.Current.CancellationToken);
 
         // Act
         using var replay = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
         permissions.Allowed = false;
         using var denied = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
-        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId));
+        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
-        Assert.Equal(original, await replay.Content.ReadAsByteArrayAsync());
+        Assert.Equal(original, await replay.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(first.Headers.Location, replay.Headers.Location);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(before.CommittedStreamPosition, after.CommittedStreamPosition);
-        var descriptor = await FirstResponses.ReplayAsync(content, tenant.ToString(), after.Acceptance.SelectedOperation!.FirstResponse!);
-        var stored = await content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content);
+        var descriptor = await FirstResponses.ReplayAsync(content, tenant.ToString(), after.Acceptance.SelectedOperation!.FirstResponse!,
+            TestContext.Current.CancellationToken);
+        var stored = await content.ReadVerifiedAsync(tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content,
+            TestContext.Current.CancellationToken);
         Assert.Equal(stored.ToArray(), original);
         Assert.Equal(202, descriptor.HttpStatus);
     }

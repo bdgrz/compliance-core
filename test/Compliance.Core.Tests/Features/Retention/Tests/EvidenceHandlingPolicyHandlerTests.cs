@@ -56,7 +56,7 @@ public sealed class EvidenceHandlingPolicyHandlerTests : IAsyncDisposable
         // Act
         var result = await handler.HandleAsync(context, CancellationToken.None);
         var policy = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new EvidenceHandlingPolicy(_tenantId, _artifactId));
+            .HydrateAsync(new EvidenceHandlingPolicy(_tenantId, _artifactId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

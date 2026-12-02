@@ -116,7 +116,7 @@ public sealed class ComplianceCompositionTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await bus.SendAsync(new UnprotectedCompositionRequest(), RequestActor.Anonymous));
+            await bus.SendAsync(new UnprotectedCompositionRequest(), RequestActor.Anonymous, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains(nameof(UnprotectedCompositionRequest), failure.Message, StringComparison.Ordinal);

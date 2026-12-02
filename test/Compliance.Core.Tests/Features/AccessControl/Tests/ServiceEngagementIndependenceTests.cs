@@ -192,7 +192,8 @@ public sealed class ServiceEngagementIndependenceTests
         Assert.Equal("Revised scope", retriedAmend.Value!.Content.Scope);
         Assert.Equal(before, (await host.EventsAsync<DomainEvent>(stream)).Count);
         var change = (await host.EventsAsync<ServiceEngagementMutationRecorded>(stream))[1];
-        Assert.Equal(200, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), change.FirstResponse!))
+        Assert.Equal(200, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), change.FirstResponse!,
+            TestContext.Current.CancellationToken))
             .HttpStatus);
     }
 

@@ -74,14 +74,14 @@ public sealed class EvidenceIntakeRecoveryE2ETests(BrokerStackFixture broker)
             }
             await using var recovery = (worker?.Services ?? factory.Services).CreateAsyncScope();
             var reader = recovery.ServiceProvider.GetRequiredService<IAggregateReader>();
-            var pending = await reader.HydrateAsync(new EvidenceArtifact(tenantId, artifactId));
+            var pending = await reader.HydrateAsync(new EvidenceArtifact(tenantId, artifactId), Xunit.TestContext.Current.CancellationToken);
             var recovered = await Intake(recovery.ServiceProvider,
                     new Inspector(recovery.ServiceProvider.GetRequiredService<IArtifactContentStore>(), fail: false))
                 .CaptureAsync(tenantId, new MemoryStream(bytes), metadata with { Title = "Retry title" },
                     ActorReference.ForMember(Uuid.CreateVersion4(), "Retry collector"),
                     new RequestDispatchContext(RequestActor.System), CancellationToken.None);
-            var completed = await reader.HydrateAsync(new EvidenceArtifact(tenantId, artifactId));
-            var otherTenant = await reader.HydrateAsync(new EvidenceArtifact(Uuid.CreateVersion4(), artifactId));
+            var completed = await reader.HydrateAsync(new EvidenceArtifact(tenantId, artifactId), Xunit.TestContext.Current.CancellationToken);
+            var otherTenant = await reader.HydrateAsync(new EvidenceArtifact(Uuid.CreateVersion4(), artifactId), Xunit.TestContext.Current.CancellationToken);
 
             // Assert
             Assert.True(pending.IsCreated);

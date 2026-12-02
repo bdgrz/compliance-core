@@ -40,14 +40,14 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var reservationDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < reservationDeadline)
         {
-            using var response = await client.GetAsync(path);
+            using var response = await client.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
                 break;
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
 
         // Act
-        using var issued = await client.PutAsync($"{path}/challenges/{Guid.NewGuid()}", null);
+        using var issued = await client.PutAsync($"{path}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
         await WaitForDeliveryStatusAsync(client, path, "failed");
         delivery.AllowSuccess = true;
@@ -56,11 +56,11 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var laterId = await TenantInvitationTestSupport.LoginAsync(laterClient, laterEmail);
         var laterPath = $"/api/v1/users/{laterId}/email-addresses/{laterEmail}";
         await WaitForDeliveryStatusAsync(laterClient, laterPath, "not_issued");
-        using var laterIssued = await laterClient.PutAsync($"{laterPath}/challenges/{Guid.NewGuid()}", null);
+        using var laterIssued = await laterClient.PutAsync($"{laterPath}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, laterIssued.StatusCode);
         await WaitForDeliveryStatusAsync(laterClient, laterPath, "delivered");
         await WaitForDeliveryStatusAsync(client, path, "failed");
-        using var reissued = await client.PutAsync($"{path}/challenges/{Guid.NewGuid()}", null);
+        using var reissued = await client.PutAsync($"{path}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, reissued.StatusCode);
         await WaitForDeliveryStatusAsync(client, path, "delivered");
         var attempts = delivery.Attempts.ToArray();
@@ -71,7 +71,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         Assert.Equal(2, ownerAttempts.Select(attempt => attempt.ChallengeId).Distinct().Count());
         Assert.Single(attempts, attempt => attempt.EmailAddress == laterEmail);
         using var completed = await client.PutAsJsonAsync(
-            $"{path}/verifications/{ownerAttempts[1].ChallengeId}", new { token = ownerAttempts[1].Token });
+            $"{path}/verifications/{ownerAttempts[1].ChallengeId}", new { token = ownerAttempts[1].Token }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         await WaitForDeliveryStatusAsync(client, path, "verified");
     }
@@ -135,37 +135,37 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
 
         // Act
         using var firstLogin = await firstClient.PostAsJsonAsync("/api/v1/developer-user-sessions",
-            new RegistrationDocument(ownedEmail));
+            new RegistrationDocument(ownedEmail), Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, firstLogin.StatusCode);
-        using var firstSession = await firstClient.GetAsync("/auth/session");
-        var first = await firstSession.Content.ReadFromJsonAsync<SessionDocument>();
+        using var firstSession = await firstClient.GetAsync("/auth/session", TestContext.Current.CancellationToken);
+        var first = await firstSession.Content.ReadFromJsonAsync<SessionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(first);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         var reserved = false;
         while (DateTimeOffset.UtcNow < deadline)
         {
             using var response = await firstClient.GetAsync(
-                $"/api/v1/users/{first.Id}/email-addresses/{ownedEmail}");
+                $"/api/v1/users/{first.Id}/email-addresses/{ownedEmail}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 reserved = true;
                 break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(reserved);
 
         using var secondLogin = await secondClient.PostAsJsonAsync("/api/v1/developer-user-sessions",
-            new RegistrationDocument($"other-{Guid.NewGuid():N}@example.com"));
+            new RegistrationDocument($"other-{Guid.NewGuid():N}@example.com"), Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, secondLogin.StatusCode);
-        using var secondSession = await secondClient.GetAsync("/auth/session");
-        var second = await secondSession.Content.ReadFromJsonAsync<SessionDocument>();
+        using var secondSession = await secondClient.GetAsync("/auth/session", TestContext.Current.CancellationToken);
+        var second = await secondSession.Content.ReadFromJsonAsync<SessionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(second);
 
         using var conflict = await secondClient.PutAsJsonAsync(
-            $"/api/v1/users/{second.Id}/email-addresses/{ownedEmail}/{Guid.NewGuid()}", new { expected_revision = 0 });
+            $"/api/v1/users/{second.Id}/email-addresses/{ownedEmail}/{Guid.NewGuid()}", new { expected_revision = 0 }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
     }
 
@@ -179,12 +179,12 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
 
         // Act
         using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions",
-            new RegistrationDocument(email));
+            new RegistrationDocument(email), Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        using var session = await client.GetAsync("/auth/session");
-        var identity = await session.Content.ReadFromJsonAsync<SessionDocument>();
+        using var session = await client.GetAsync("/auth/session", TestContext.Current.CancellationToken);
+        var identity = await session.Content.ReadFromJsonAsync<SessionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(identity);
 
         var path = $"/api/v1/users/{identity.Id}/email-addresses/{email}";
@@ -193,29 +193,29 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         while (DateTimeOffset.UtcNow < deadline)
         {
             get?.Dispose();
-            get = await client.GetAsync(path);
+            get = await client.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
             if (get.StatusCode == HttpStatusCode.OK)
                 break;
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(get);
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        var reserved = await get.Content.ReadFromJsonAsync<EmailDocument>();
+        var reserved = await get.Content.ReadFromJsonAsync<EmailDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(reserved);
         Assert.False(reserved.Verified);
         get.Dispose();
 
         using var forbidden = await client.PutAsync(
-            $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/{Guid.NewGuid()}", null);
+            $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        using var forbiddenList = await client.GetAsync($"/api/v1/users/{Guid.NewGuid()}/email-addresses");
+        using var forbiddenList = await client.GetAsync($"/api/v1/users/{Guid.NewGuid()}/email-addresses", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenList.StatusCode);
         using var forbiddenStatus = await client.GetAsync(
-            $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/status");
+            $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/status", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenStatus.StatusCode);
 
         var challengeId = Guid.NewGuid();
-        using var issued = await client.PutAsync($"{path}/challenges/{challengeId}", null);
+        using var issued = await client.PutAsync($"{path}/challenges/{challengeId}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
         var delivery = factory.Services.GetRequiredService<MockEmailChallengeDelivery>();
         string? token = null;
@@ -223,65 +223,65 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         while (DateTimeOffset.UtcNow < deliveryDeadline &&
                !delivery.TryGetLatest(Uuid.Parse(identity.Id, CultureInfo.InvariantCulture),
                    email, out token))
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         Assert.NotNull(token);
 
-        using var status = await client.GetAsync($"{path}/challenges/status");
+        using var status = await client.GetAsync($"{path}/challenges/status", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
-        var statusBody = await status.Content.ReadAsStringAsync();
+        var statusBody = await status.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.DoesNotContain(token, statusBody, StringComparison.Ordinal);
         Assert.DoesNotContain(email, statusBody, StringComparison.Ordinal);
 
-        using var completed = await client.PutAsJsonAsync($"{path}/verifications/{challengeId}", new { token });
+        using var completed = await client.PutAsJsonAsync($"{path}/verifications/{challengeId}", new { token }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
 
         EmailDocument? verified = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync(path);
+            using var response = await client.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                verified = await response.Content.ReadFromJsonAsync<EmailDocument>();
+                verified = await response.Content.ReadFromJsonAsync<EmailDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 if (verified?.Verified == true)
                     break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(verified?.Verified);
-        using var verifiedSession = await client.GetAsync("/auth/session");
-        var sessionState = await verifiedSession.Content.ReadFromJsonAsync<VerifiedSessionDocument>();
+        using var verifiedSession = await client.GetAsync("/auth/session", TestContext.Current.CancellationToken);
+        var sessionState = await verifiedSession.Content.ReadFromJsonAsync<VerifiedSessionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.True(sessionState?.EmailAddressVerified);
 
         var secondEmail = $"second-{Guid.NewGuid():N}@example.com";
         var secondPath = $"/api/v1/users/{identity.Id}/email-addresses/{secondEmail}";
         using var reservedSecond = await client.PutAsJsonAsync($"{secondPath}/{Guid.NewGuid()}",
-            new { expected_revision = 0 });
+            new { expected_revision = 0 }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, reservedSecond.StatusCode);
         var secondChallengeId = Guid.NewGuid();
-        using var issuedSecond = await client.PutAsync($"{secondPath}/challenges/{secondChallengeId}", null);
+        using var issuedSecond = await client.PutAsync($"{secondPath}/challenges/{secondChallengeId}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, issuedSecond.StatusCode);
         string? secondToken = null;
         var secondDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < secondDeadline &&
                !delivery.TryGetLatest(Uuid.Parse(identity.Id, CultureInfo.InvariantCulture),
                    secondEmail, out secondToken))
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         Assert.NotNull(secondToken);
         using var completedSecond = await client.PutAsJsonAsync(
-            $"{secondPath}/verifications/{secondChallengeId}", new { token = secondToken });
+            $"{secondPath}/verifications/{secondChallengeId}", new { token = secondToken }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, completedSecond.StatusCode);
 
         EmailListDocument? addresses = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"/api/v1/users/{identity.Id}/email-addresses");
+            using var response = await client.GetAsync($"/api/v1/users/{identity.Id}/email-addresses", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                addresses = await response.Content.ReadFromJsonAsync<EmailListDocument>();
+                addresses = await response.Content.ReadFromJsonAsync<EmailListDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 if (addresses?.Items.Count == 2 && addresses.Items.All(item => item.Verified))
                     break;
             }
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(addresses);
         Assert.Equal(2, addresses.Items.Count);

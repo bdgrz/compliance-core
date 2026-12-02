@@ -112,7 +112,7 @@ public sealed class PracticeCommitmentNativeHistoryTests
             facts[2] = changed;
         }
         var events = new InMemoryEventStore();
-        await events.AppendAsync(original.Stream, 0, facts);
+        await events.AppendAsync(original.Stream, 0, facts, TestContext.Current.CancellationToken);
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(events);
         services.AddPortia();
@@ -124,7 +124,7 @@ public sealed class PracticeCommitmentNativeHistoryTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () => hydrated = await reader.HydrateAsync(
-            new PracticeIndependenceCommitment(host.Tenant, PracticeSubjectKind.Staff, subject)));
+            new PracticeIndependenceCommitment(host.Tenant, PracticeSubjectKind.Staff, subject), TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "valid")
@@ -177,7 +177,7 @@ public sealed class PracticeCommitmentNativeHistoryTests
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await PracticeCommitmentHistory.ReadAsync(new Records(owner.Stream, facts), owner));
+        var failure = await Record.ExceptionAsync(async () => _ = await PracticeCommitmentHistory.ReadAsync(new Records(owner.Stream, facts), owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -205,10 +205,10 @@ public sealed class PracticeCommitmentNativeHistoryTests
             subject, "attest", Uuid.CreateVersion4(), Uuid.CreateVersion4(), host.MemberReference, IndependenceHost.At);
 
         // Act
-        var original = await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), captured);
+        var original = await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), captured, TestContext.Current.CancellationToken);
         var current = await host.HydrateAsync(new PracticeIndependenceCommitment(host.Tenant,
             PracticeSubjectKind.Staff, subject, selectedReservation: key));
-        var history = await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), current);
+        var history = await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), current, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(original.Commitments);

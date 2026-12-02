@@ -76,21 +76,21 @@ public sealed class FitzNativeEventReceiptReaderBrokerTests(BrokerStackFixture b
         var cutoff = before.AddMinutes(-1);
         var value = new TenantRegistered(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "Acme", "acme");
         value.AttachMetadata(new(Uuid.CreateVersion4(), Uuid.CreateVersion4(), 1, cutoff.AddDays(-1)));
-        await events.AppendAsync(stream, 0, [value]);
+        await events.AppendAsync(stream, 0, [value], TestContext.Current.CancellationToken);
         var after = DateTimeOffset.UtcNow;
         var records = new List<DomainEventRecord>();
         await foreach (var record in events.ReadAsync(stream, 0, CancellationToken.None))
             records.Add(record);
         var source = Assert.Single(records);
         await using var fitz = new FitzClient(new ClientConfig(new Uri(broker.WebSocketEndpoint, UriKind.Absolute)) { Timeout = TimeSpan.FromSeconds(10) });
-        await fitz.ConnectWhenReadyAsync(new ConnectWhenReadyOptions(TimeSpan.FromSeconds(15)));
+        await fitz.ConnectWhenReadyAsync(new ConnectWhenReadyOptions(TimeSpan.FromSeconds(15)), TestContext.Current.CancellationToken);
         var reader = new FitzNativeEventReceiptReader(fitz.Stream, serializer);
 
         // Act
-        var recordedAt = await reader.RecordedAtAsync(source);
+        var recordedAt = await reader.RecordedAtAsync(source, TestContext.Current.CancellationToken);
         StreamReadBatch? raw = null;
         await foreach (var batch in fitz.Stream.ReadAsync(stream.ToString(), 0, StreamReadMode.Replay,
-                           new StreamReadOptions { BatchSize = 1 }))
+                           new StreamReadOptions { BatchSize = 1 }, TestContext.Current.CancellationToken))
         {
             raw = batch;
             break;

@@ -48,7 +48,7 @@ public sealed class RiskDraftActorProjectionTests
         await ProjectAsync(directory, directory.ApplyAsync, FitzRiskDraftDirectory.ProjectorName, await NativeCreatedAsync(native, LegacyCreated()));
 
         // Act
-        var view = await directory.GetAsync(TenantId, RiskId);
+        var view = await directory.GetAsync(TenantId, RiskId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ActorReference.ForMember(MemberId, "Legacy display"), view?.LastChangedBy);
@@ -64,7 +64,7 @@ public sealed class RiskDraftActorProjectionTests
             await NativeCreatedAsync(native, LegacyCreated() with { StoredActor = Process }));
 
         // Act
-        var view = await directory.GetAsync(TenantId, RiskId);
+        var view = await directory.GetAsync(TenantId, RiskId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(Process, view?.LastChangedBy);
@@ -79,7 +79,7 @@ public sealed class RiskDraftActorProjectionTests
         await ProjectAsync(directory, directory.ApplyAsync, FitzRiskDraftHistoryDirectoryV1.ProjectorName, await NativeCreatedAsync(native, LegacyCreated()));
 
         // Act
-        var view = await directory.GetRevisionAsync(TenantId, RiskId, 1);
+        var view = await directory.GetRevisionAsync(TenantId, RiskId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ActorReference.ForMember(MemberId, "Legacy display"), view?.Actor);
@@ -95,7 +95,7 @@ public sealed class RiskDraftActorProjectionTests
             await NativeCreatedAsync(native, LegacyCreated() with { StoredActor = Process }));
 
         // Act
-        var view = await directory.GetRevisionAsync(TenantId, RiskId, 1);
+        var view = await directory.GetRevisionAsync(TenantId, RiskId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(Process, view?.Actor);

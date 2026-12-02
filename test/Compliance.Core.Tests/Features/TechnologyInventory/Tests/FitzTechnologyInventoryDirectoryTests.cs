@@ -35,21 +35,21 @@ public sealed class FitzTechnologyInventoryDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(InventoryFacts.AssetFact(tenantId, assetId, 1,
-                first, Author, Now));
+                first, Author, Now), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(InventoryFacts.AssetFact(tenantId, assetId, 2,
-                second, Author, Now.AddMinutes(1)));
+                second, Author, Now.AddMinutes(1)), TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await directory.ApplyAsync(InventoryFacts.AssetFact(tenantId,
-                    assetId, 4, second, Author, Now)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                    assetId, 4, second, Author, Now), TestContext.Current.CancellationToken));
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAssetAsync(tenantId, assetId);
-        var history = await directory.ListAssetRevisionsAsync(tenantId, assetId, 50, null);
-        var listed = await directory.ListAssetsAsync(tenantId, 50, null);
-        var alien = await directory.ListAssetsAsync(Uuid.CreateVersion4(), 50, null);
+        var current = await directory.GetAssetAsync(tenantId, assetId, TestContext.Current.CancellationToken);
+        var history = await directory.ListAssetRevisionsAsync(tenantId, assetId, 50, null, TestContext.Current.CancellationToken);
+        var listed = await directory.ListAssetsAsync(tenantId, 50, null, TestContext.Current.CancellationToken);
+        var alien = await directory.ListAssetsAsync(Uuid.CreateVersion4(), 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);

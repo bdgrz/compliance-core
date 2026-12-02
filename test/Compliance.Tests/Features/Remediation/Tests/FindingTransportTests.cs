@@ -116,8 +116,8 @@ public sealed class FindingTransportTests
         };
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -163,39 +163,39 @@ public sealed class FindingTransportTests
         const string close = """{"expected_revision":2,"verification_rationale":"Verified.","resolution_evidence":[{"kind":"external","reference":"https://tickets.example/1"}],"rationale":"Closed."}""";
 
         // Act
-        using var raised = await lead.PutAsync(findingPath, Json(raise));
-        var raisedText = await raised.Content.ReadAsStringAsync();
-        using var raisedAgain = await lead.PutAsync(findingPath, Json(raise));
-        using var changedRaise = await lead.PutAsync(findingPath, Json(raise.Replace("Stale access", "Other", StringComparison.Ordinal)));
-        using var admitted = await lead.PutAsync(actionPath, Json(action));
-        var admittedText = await admitted.Content.ReadAsStringAsync();
-        using var admittedAgain = await lead.PutAsync(actionPath, Json(action));
+        using var raised = await lead.PutAsync(findingPath, Json(raise), cancellationToken: TestContext.Current.CancellationToken);
+        var raisedText = await raised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var raisedAgain = await lead.PutAsync(findingPath, Json(raise), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedRaise = await lead.PutAsync(findingPath, Json(raise.Replace("Stale access", "Other", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var admitted = await lead.PutAsync(actionPath, Json(action), cancellationToken: TestContext.Current.CancellationToken);
+        var admittedText = await admitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var admittedAgain = await lead.PutAsync(actionPath, Json(action), cancellationToken: TestContext.Current.CancellationToken);
         using var changedAction = await lead.PutAsync(actionPath,
-            Json(action.Replace("Remove access.", "Other.", StringComparison.Ordinal)));
-        using var closeBeforeWork = await reviewer.PutAsync(closePath, Json(close));
-        using var read = await lead.GetAsync(findingPath);
-        using var list = await lead.GetAsync($"{scope.ProgramPath}/findings");
+            Json(action.Replace("Remove access.", "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var closeBeforeWork = await reviewer.PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
+        using var read = await lead.GetAsync(findingPath, cancellationToken: TestContext.Current.CancellationToken);
+        using var list = await lead.GetAsync($"{scope.ProgramPath}/findings", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, raised.StatusCode);
-        Assert.Equal(raisedText, await raisedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(raisedText, await raisedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedRaise.StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, admitted.StatusCode);
-        Assert.Equal(admittedText, await admittedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(admittedText, await admittedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Accepted, admittedAgain.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, changedAction.StatusCode);
         Assert.Equal(actionId.ToString(), JsonElement.Parse(admittedText).GetProperty("operation_id").GetString());
         // The finding has no recorded action outcome, so closure is refused before admission.
         Assert.Equal(HttpStatusCode.Conflict, closeBeforeWork.StatusCode);
-        using var view = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
+        using var view = JsonDocument.Parse(await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Single(view.RootElement.GetProperty("corrective_actions").EnumerateArray());
         Assert.Equal(0, view.RootElement.GetProperty("corrective_actions")[0].GetProperty("revision").GetInt32());
-        Assert.Equal(1, JsonElement.Parse(await list.Content.ReadAsStringAsync()).GetProperty("items").GetArrayLength());
+        Assert.Equal(1, JsonElement.Parse(await list.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).GetProperty("items").GetArrayLength());
         await using var services = factory.Services.CreateAsyncScope();
         var owner = await services.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new FindingAggregate(
             Uuid.Parse(view.RootElement.GetProperty("tenant_id").GetString()!, CultureInfo.InvariantCulture),
             Uuid.Parse(view.RootElement.GetProperty("program_id").GetString()!, CultureInfo.InvariantCulture),
-            Uuid.Parse(findingId.ToString(), CultureInfo.InvariantCulture)));
+            Uuid.Parse(findingId.ToString(), CultureInfo.InvariantCulture)), TestContext.Current.CancellationToken);
         Assert.Equal(2, owner.Revision);
         Assert.Null(owner.PendingClosure);
         await foreach (var fact in services.ServiceProvider.GetRequiredService<IDomainEventReader>().ReadAsync(owner.Stream, 0))

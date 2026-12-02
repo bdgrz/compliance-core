@@ -109,7 +109,7 @@ public sealed class ClientServiceNativeHistoryTests
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await ClientServiceNativeHistory.ReadAsync(new Records(owner.Stream, facts), owner));
+        var failure = await Record.ExceptionAsync(async () => _ = await ClientServiceNativeHistory.ReadAsync(new Records(owner.Stream, facts), owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")

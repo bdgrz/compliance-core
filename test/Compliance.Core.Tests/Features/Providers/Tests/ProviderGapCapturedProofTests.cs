@@ -56,9 +56,9 @@ public sealed class ProviderGapCapturedProofTests
         await using var scope = host.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var source = await services.GetRequiredService<RiskEvaluationReader>().ReadAsync(host.Tenant,
-            ProviderAssuranceHost.ProgramId, other.RiskId);
+            ProviderAssuranceHost.ProgramId, other.RiskId, TestContext.Current.CancellationToken);
         var (proof, _, _) = await SourceFactProofs.BuildAsync<RiskAccepted>(services.GetRequiredService<ISourceFactResolver>(),
-            host.Content, host.Tenant.ToString(), NativeFactReference.Of(source.Stream, source.AcceptanceFact(other.AcceptanceId)!));
+            host.Content, host.Tenant.ToString(), NativeFactReference.Of(source.Stream, source.AcceptanceFact(other.AcceptanceId)!), TestContext.Current.CancellationToken);
         if (!anotherRisk)
             proof = proof with { GlobalPosition = proof.GlobalPosition + 1 };
         var request = new LinkProviderCoverageGapRiskAcceptance(Uuid.CreateVersion4(), host.Tenant,
@@ -70,18 +70,18 @@ public sealed class ProviderGapCapturedProofTests
             pair, (ulong)gap.Revision, AuthoredIntentDigest.Compute(request), now);
         var header = new DurableIntentHeader(request.CommandId, gap.Stream, gap.Stream, gap.Stream, actor, pair,
             (ulong)gap.Revision, operation.AuthoredIntentSha256, now);
-        var recorded = await host.Content.ReadJsonAsync<ProviderCoverageGapContent>(host.Tenant.ToString(), gap.Recorded!.ContentContent);
+        var recorded = await host.Content.ReadJsonAsync<ProviderCoverageGapContent>(host.Tenant.ToString(), gap.Recorded!.ContentContent, TestContext.Current.CancellationToken);
         var reference = await ProviderAssuranceContent.WriteAsync(host.Content, host.Tenant, ProviderRiskLinkIntent.Schema,
             new ProviderRiskLinkIntent(header, request.CommandId, host.ProviderId, gap.GapId, (ulong)gap.Revision + 1,
                 request.ProgramId, request.RiskId, request.AcceptanceId, proof, risk.ExpiresAt,
                 (ulong)gap.Recorded.ProviderRevision, recorded.ServiceId, now), CancellationToken.None);
         var acknowledgment = await ProviderAssuranceContent.AcceptedAsync(host.Content, host.Tenant, request.CommandId,
             now, CancellationToken.None);
-        var frozen = await FirstResponses.FreezeAsync(host.Content, host.Tenant.ToString(), acknowledgment);
+        var frozen = await FirstResponses.FreezeAsync(host.Content, host.Tenant.ToString(), acknowledgment, TestContext.Current.CancellationToken);
         var admitted = await services.GetRequiredService<IAggregateExecutor>().ExecuteAsync(new ProviderAssuranceGap(
                 host.Tenant, host.ProviderId, gap.GapId, request.CommandId, selectedPair: pair), owner =>
                 AggregateOutcome.Commit(owner.AdmitLink(operation, gap.Revision, request.RiskId, request.AcceptanceId, reference, frozen)),
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
         var root = await host.RootAsync(gap.Stream, request.CommandId);
         var frame = (ProviderCoverageGapRiskAcceptanceAdmitted)root.Event;

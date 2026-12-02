@@ -55,8 +55,8 @@ public sealed class ClientServiceNativeBoundaryTests
         // Act
         var bytes = DomainEventPayload.Size(fact);
         var complete = mutation == "retire"
-            ? (await ProductClientServiceReader.ReadRetirementAsync(fixture.Content, Assert.IsType<ClientServiceRetired>(fact))).Rationale
-            : (await ProductClientServiceReader.ReadContentAsync(fixture.Content, (IProductClientServiceFact)fact)).Name;
+            ? (await ProductClientServiceReader.ReadRetirementAsync(fixture.Content, Assert.IsType<ClientServiceRetired>(fact), TestContext.Current.CancellationToken)).Rationale
+            : (await ProductClientServiceReader.ReadContentAsync(fixture.Content, (IProductClientServiceFact)fact, TestContext.Current.CancellationToken)).Name;
 
         // Assert
         Assert.Equal(authored, complete);
@@ -77,16 +77,16 @@ public sealed class ClientServiceNativeBoundaryTests
         var programJson = $$"""{"program_id":"{{Uuid.CreateVersion4()}}","tenant_id":"{{tenant}}","name":"SOC 2","plan":{} }""";
         var programRequest = JsonSerializer.Deserialize(programJson, ComplianceCoreJsonContext.Default.CreateProgram)!;
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
-        var program = await bus.SendAsync(programRequest, actor);
+        var program = await bus.SendAsync(programRequest, actor, TestContext.Current.CancellationToken);
         Assert.True(program.IsSuccess, program.Error?.Message);
         // The selected ServiceId remains extra JSON against the old DTO, keeping this an existing-API regression.
         var json = $$"""{"service_id":"{{selectedService}}","tenant_id":"{{tenant}}","program_id":"{{program.Value.ProgramId}}","name":"Payroll","purpose":"Run payroll","owner_reference":"Operations"}""";
         var request = JsonSerializer.Deserialize(json, ComplianceCoreJsonContext.Default.CreateClientService)!;
-        var first = await bus.SendAsync(request, actor);
+        var first = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
 
         // Act
-        var replay = await bus.SendAsync(request, actor);
+        var replay = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

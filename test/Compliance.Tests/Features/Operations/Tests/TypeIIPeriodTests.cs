@@ -160,8 +160,8 @@ public sealed class TypeIIPeriodTests
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var content = TypeIIPeriodSeeds.NewContentStore();
-        await TypeIIPeriodSeeds.WriteAsync(scope.ServiceProvider.GetRequiredService<IAggregateWriter>(), content, period);
-        var saved = await new TypeIIPeriodReader(reader, events, content).ReadAsync(TenantId, ProgramId, PeriodId);
+        await TypeIIPeriodSeeds.WriteAsync(scope.ServiceProvider.GetRequiredService<IAggregateWriter>(), content, period, TestContext.Current.CancellationToken);
+        var saved = await new TypeIIPeriodReader(reader, events, content).ReadAsync(TenantId, ProgramId, PeriodId, TestContext.Current.CancellationToken);
         Assert.Equal(1000, saved.View!.OpeningSourceReferences.Count);
         await foreach (var record in events.ReadAsync(saved.Stream, 0))
             Assert.True(DomainEventPayload.Size(record.Event) <= DomainEventPayload.MaximumBytes);

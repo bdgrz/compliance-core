@@ -230,7 +230,7 @@ public sealed class FindingClosureWorkTests
     public async Task ShouldFenceClosureCountsGivenLaggingOrChangingSourceProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await ReadyAsync(fixture, fixture.OwnerUserId);
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
@@ -242,7 +242,7 @@ public sealed class FindingClosureWorkTests
         var pattern = directory.SourcePattern(fixture.TenantId);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity(CassieFindingClosureWorkItemDirectory.ProjectorName,
-                             pattern), ProjectionCheckpoint.Start)))
+                             pattern), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             var cursor = ProjectionCheckpoint.Start.Cursor;
             await foreach (var record in events.ReadAsync(pattern, cursor, CancellationToken.None))
@@ -250,7 +250,7 @@ public sealed class FindingClosureWorkTests
                 await directory.ApplyAsync(record.Event);
                 cursor = record.NextCursor;
             }
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
         var projected = await directory.LoadProjectedProgramAsync(
             fixture.TenantId,

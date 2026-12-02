@@ -195,7 +195,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         // Act
         var result = await CaptureAsync([], "Empty upload");
         await using var content = await _store.OpenVerifiedAsync(
-            new ArtifactContentReference(_tenantId, digest, 0));
+            new ArtifactContentReference(_tenantId, digest, 0), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -269,7 +269,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         var retry = await handler.HandleAsync(context, CancellationToken.None);
         var retained = await LoadAsync(captured.Value.ArtifactId);
         await using var available = await _store.OpenVerifiedAsync(new ArtifactContentReference(_tenantId,
-            _inspector.Last!.Sha256, _inspector.Last.Length));
+            _inspector.Last!.Sha256, _inspector.Last.Length), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(released.IsSuccess, released.Error?.Message);
@@ -279,7 +279,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.NotNull(available);
         Assert.Equal(2, _inspector.Calls);
         var events = new List<DomainEvent>();
-        await foreach (var record in _events.ReadAsync(retained.Stream))
+        await foreach (var record in _events.ReadAsync(retained.Stream, TestContext.Current.CancellationToken))
             events.Add(record.Event);
         var decision = Assert.IsType<EvidenceArtifactQuarantineReleased>(events[^1]);
         Assert.Equal(3, decision.Revision);
@@ -372,7 +372,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         var recovered = await CaptureAsync("infected"u8.ToArray(), store: store);
         Assert.True(recovered.Value.Duplicate);
         Assert.Equal(EvidenceArtifactStates.Quarantined, recovered.Value.State);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -397,8 +397,8 @@ public sealed class EvidenceIntakeTests : IDisposable
         var recovered = await CaptureAsync("rejected"u8.ToArray(), store: store);
         Assert.True(recovered.Value.Duplicate);
         Assert.Equal(EvidenceArtifactStates.Rejected, recovered.Value.State);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
-        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
+        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -417,8 +417,8 @@ public sealed class EvidenceIntakeTests : IDisposable
         // Assert
         Assert.True(recovered.Value.Duplicate);
         Assert.Equal(EvidenceArtifactStates.Quarantined, recovered.Value.State);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
-        await using var quarantined = await _store.OpenQuarantinedAsync(_inspector.Last!);
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
+        await using var quarantined = await _store.OpenQuarantinedAsync(_inspector.Last!, TestContext.Current.CancellationToken);
         Assert.NotNull(quarantined);
     }
 
@@ -444,8 +444,8 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.Equal(state == ArtifactInspectionState.SecretDetected
             ? EvidenceArtifactStates.SecretDetected
             : EvidenceArtifactStates.Invalid, recovered.Value.Reason);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
-        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
+        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -475,7 +475,7 @@ public sealed class EvidenceIntakeTests : IDisposable
     public async Task ShouldRecoverWithoutApplyingQuarantineGivenEventAppendFailure(bool failRegistration)
     {
         // Arrange
-        var written = await _store.StoreIfAbsentAsync(_tenantId, new MemoryStream("infected"u8.ToArray()));
+        var written = await _store.StoreIfAbsentAsync(_tenantId, new MemoryStream("infected"u8.ToArray()), TestContext.Current.CancellationToken);
         var id = EvidenceIntake.IdFor(_tenantId, written.Content.Sha256);
         _inspector.State = ArtifactInspectionState.Quarantined;
         _inspector.ContentStore = _store;
@@ -490,15 +490,15 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.Equal(!failRegistration, checkpoint.IsCreated);
         if (checkpoint.IsCreated)
             Assert.Equal(EvidenceArtifactStates.PendingInspection, checkpoint.State);
-        await using var available = await _store.OpenVerifiedAsync(written.Content);
+        await using var available = await _store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
-        Assert.Null(await _store.OpenQuarantinedAsync(written.Content));
+        Assert.Null(await _store.OpenQuarantinedAsync(written.Content, TestContext.Current.CancellationToken));
         _events.FailRegistration = false;
         _events.FailInspection = false;
         var recovered = await CaptureAsync("infected"u8.ToArray());
         Assert.Equal(EvidenceArtifactStates.Quarantined, recovered.Value.State);
         Assert.Equal(!failRegistration, recovered.Value.Duplicate);
-        Assert.Null(await _store.OpenVerifiedAsync(written.Content));
+        Assert.Null(await _store.OpenVerifiedAsync(written.Content, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -525,7 +525,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.Equal(expectedState, recovered.Value.State);
         Assert.True(recovered.Value.Duplicate);
         Assert.Equal(registered, await RegistrationAsync(id));
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -547,7 +547,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         store.RefuseDeletion = false;
         var recovered = await CaptureAsync("secret"u8.ToArray(), store: store);
         Assert.Equal(EvidenceArtifactStates.Rejected, recovered.Value.State);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -569,9 +569,9 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.Equal(EvidenceArtifactStates.Available, captured.Value.State);
         Assert.Equal(EvidenceArtifactStates.Available, (await LoadAsync(captured.Value.ArtifactId)).State);
         Assert.Null(captured.Value.Reason);
-        await using var available = await _store.OpenVerifiedAsync(_inspector.Last!);
+        await using var available = await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
-        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -594,7 +594,7 @@ public sealed class EvidenceIntakeTests : IDisposable
 
         // Act
         var stale = CaptureAsync("export"u8.ToArray());
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Result<EvidenceCapture> winner;
         try
         {
@@ -611,7 +611,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.Equal(EvidenceArtifactStates.Available, winner.Value.State);
         Assert.Equal(EvidenceArtifactStates.Available, (await LoadAsync(pending.Value.ArtifactId)).State);
         Assert.Equal(original, await RegistrationAsync(pending.Value.ArtifactId));
-        await using var available = await _store.OpenVerifiedAsync(_inspector.Last!);
+        await using var available = await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 
@@ -657,8 +657,8 @@ public sealed class EvidenceIntakeTests : IDisposable
         // Assert
         Assert.Equal(EvidenceArtifactStates.Quarantined, result.Value.State);
         Assert.Equal(EvidenceArtifactStates.Malware, result.Value.Reason);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
-        await using var held = await _store.OpenQuarantinedAsync(_inspector.Last!);
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
+        await using var held = await _store.OpenQuarantinedAsync(_inspector.Last!, TestContext.Current.CancellationToken);
         Assert.NotNull(held);
     }
 
@@ -674,8 +674,8 @@ public sealed class EvidenceIntakeTests : IDisposable
         // Assert
         Assert.Equal(EvidenceArtifactStates.Rejected, result.Value.State);
         Assert.Equal(EvidenceArtifactStates.SecretDetected, result.Value.Reason);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
-        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
+        Assert.Null(await _store.OpenQuarantinedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
         var tombstone = await LoadAsync(result.Value.ArtifactId);
         Assert.Equal(_inspector.Last!.Sha256, tombstone.ContentSha256);
     }
@@ -694,7 +694,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.True(second.Value.Duplicate);
         Assert.Equal(first.Value.ArtifactId, second.Value.ArtifactId);
         Assert.Equal(EvidenceArtifactStates.Rejected, second.Value.State);
-        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!));
+        Assert.Null(await _store.OpenVerifiedAsync(_inspector.Last!, TestContext.Current.CancellationToken));
     }
 
     [Fact]

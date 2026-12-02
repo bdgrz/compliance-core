@@ -44,7 +44,7 @@ public sealed class ProviderGapNativeBoundaryTests
         }
         await using var scope = host.Services.CreateAsyncScope();
         var gap = await scope.ServiceProvider.GetRequiredService<ProviderGapReader>()
-            .ReadAsync(host.Tenant, host.ProviderId, registration.GapId);
+            .ReadAsync(host.Tenant, host.ProviderId, registration.GapId, TestContext.Current.CancellationToken);
         var retained = gap.Owner.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(field => field.GetValue(gap.Owner) is ICollection { Count: > 2 }).ToArray();
 

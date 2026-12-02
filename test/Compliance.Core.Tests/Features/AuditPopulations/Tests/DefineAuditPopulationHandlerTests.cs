@@ -98,7 +98,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -132,7 +132,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);

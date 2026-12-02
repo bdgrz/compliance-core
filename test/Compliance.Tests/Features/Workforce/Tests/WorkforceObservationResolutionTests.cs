@@ -116,7 +116,7 @@ public sealed class WorkforceObservationResolutionTests
     public async Task ShouldProjectResolutionsPerTenantGivenResolvedObservations()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationResolutionDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var observationId = Uuid.CreateVersion4();
@@ -125,16 +125,16 @@ public sealed class WorkforceObservationResolutionTests
                          new CheckpointIdentity("WorkforceObservationResolutionsV1",
                              EventStreamPattern.ForPattern(tenantId.ToString(),
                                  "workforce-observation-resolutions")),
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new WorkforceObservationResolved(tenantId, observationId,
-                "dismissed", "Contractor tracked outside HR", Author, Now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "dismissed", "Contractor tracked outside HR", Author, Now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var found = await directory.GetManyAsync(tenantId, [observationId, open]);
-        var alien = await directory.GetManyAsync(Uuid.CreateVersion4(), [observationId]);
+        var found = await directory.GetManyAsync(tenantId, [observationId, open], TestContext.Current.CancellationToken);
+        var alien = await directory.GetManyAsync(Uuid.CreateVersion4(), [observationId], TestContext.Current.CancellationToken);
 
         // Assert
         var resolution = Assert.Single(found).Value;

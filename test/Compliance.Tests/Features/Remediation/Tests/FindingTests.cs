@@ -174,8 +174,8 @@ public sealed class FindingTests
         var now = DateTimeOffset.UtcNow;
 
         // Act
-        var during = await reader.ReadViewAsync(fixture.TenantId, fixture.ProgramId, finding.FindingId, now.AddDays(1));
-        var after = await reader.ReadViewAsync(fixture.TenantId, fixture.ProgramId, finding.FindingId, now.AddDays(31));
+        var during = await reader.ReadViewAsync(fixture.TenantId, fixture.ProgramId, finding.FindingId, now.AddDays(1), TestContext.Current.CancellationToken);
+        var after = await reader.ReadViewAsync(fixture.TenantId, fixture.ProgramId, finding.FindingId, now.AddDays(31), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("accepted", during!.ReadinessStatus);

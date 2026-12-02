@@ -31,13 +31,13 @@ public sealed class RiskAcceptanceWorkCompositionTests
         var work = Uuid.CreateVersion4();
 
         // Act
-        var list = await bus.SendAsync(new ListWork(tenant, program), RequestActor.Anonymous);
-        var get = await bus.SendAsync(new GetWorkItem(tenant, program, work), RequestActor.Anonymous);
+        var list = await bus.SendAsync(new ListWork(tenant, program), RequestActor.Anonymous, TestContext.Current.CancellationToken);
+        var get = await bus.SendAsync(new GetWorkItem(tenant, program, work), RequestActor.Anonymous, TestContext.Current.CancellationToken);
         var assign = await bus.SendAsync(new AssignWorkItem(Uuid.CreateVersion4(), tenant, program, work, 0, Uuid.CreateVersion4()),
-            RequestActor.Anonymous);
+            RequestActor.Anonymous, TestContext.Current.CancellationToken);
         var accept = await bus.SendAsync(new AcceptRisk(Uuid.CreateVersion4(), tenant, program, Uuid.CreateVersion4(), 3,
             Uuid.CreateVersion4(), "compliance_lead", DateTimeOffset.UtcNow.AddMonths(6), "Recorded rationale"),
-            RequestActor.Anonymous);
+            RequestActor.Anonymous, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Unauthorized, list.Error!.Kind);

@@ -66,17 +66,17 @@ public sealed class FitzTenantDirectoryReaderTests
         var identity = new CheckpointIdentity("TenantDirectory", EventStreamPattern.ForPattern("bdgrz", "tenants"));
 
         // Act
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await repository.ApplyAsync(new TenantRegistered(tenantId, creatorId, "Acme", "acme",
-                "Acme LLC", CreatorIsAdministrator: true, ActivationRequired: true));
-            await repository.ApplyAsync(TenantFacts.Confirmed(tenantId, "acme"));
-            await repository.ApplyAsync(new TenantActivated(tenantId, creatorId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Acme LLC", CreatorIsAdministrator: true, ActivationRequired: true), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Confirmed(tenantId, "acme"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(new TenantActivated(tenantId, creatorId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        var tenant = await repository.GetAsync(tenantId);
+        var tenant = await repository.GetAsync(tenantId, TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
         Assert.Equal("active", tenant.Status);
         Assert.Null(tenant.OperatorUserId);
@@ -94,24 +94,24 @@ public sealed class FitzTenantDirectoryReaderTests
         var identity = new CheckpointIdentity("TenantDirectory", EventStreamPattern.ForPattern("bdgrz", "tenants"));
 
         // Act
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await repository.ApplyAsync(new TenantRegistered(tenantId, operatorId, "Acme", "acme"));
-            await repository.ApplyAsync(TenantFacts.Confirmed(tenantId, "acme"));
-            await repository.ApplyAsync(new TenantSuspended(tenantId, operatorId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await repository.ApplyAsync(new TenantRegistered(tenantId, operatorId, "Acme", "acme"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Confirmed(tenantId, "acme"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(new TenantSuspended(tenantId, operatorId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.Equal("suspended", (await repository.GetAsync(tenantId))?.Status);
+        Assert.Equal("suspended", (await repository.GetAsync(tenantId, TestContext.Current.CancellationToken))?.Status);
 
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await repository.ApplyAsync(new TenantReactivated(tenantId, operatorId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await repository.ApplyAsync(new TenantReactivated(tenantId, operatorId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal("active", (await repository.GetAsync(tenantId))?.Status);
+        Assert.Equal("active", (await repository.GetAsync(tenantId, TestContext.Current.CancellationToken))?.Status);
     }
 
     [Fact]
@@ -127,22 +127,22 @@ public sealed class FitzTenantDirectoryReaderTests
 
         // Act
         await using (var batch = await repository.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await repository.ApplyAsync(new TenantRegistered(tenantId, creatorId,
-                "Acme", "acme", CreatorIsAdministrator: true, ActivationRequired: true));
-            await repository.ApplyAsync(TenantFacts.Confirmed(tenantId, "acme"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Acme", "acme", CreatorIsAdministrator: true, ActivationRequired: true), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Confirmed(tenantId, "acme"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.Equal("provisioning", (await repository.GetAsync(tenantId))?.Status);
 
         await using (var batch = await repository.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await repository.ApplyAsync(new TenantActivated(tenantId, creatorId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await repository.ApplyAsync(new TenantActivated(tenantId, creatorId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         Assert.Equal("active", (await repository.GetAsync(tenantId))?.Status);
     }
@@ -159,18 +159,18 @@ public sealed class FitzTenantDirectoryReaderTests
         var activeId = Uuid.CreateVersion4();
         var suspendedId = Uuid.CreateVersion4();
         var rejectedId = Uuid.CreateVersion4();
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await repository.ApplyAsync(new TenantRegistered(provisioningId, operatorId,
-                "Provisioning", "provisioning", FirstAdministratorEmail: "admin@example.com"));
-            await repository.ApplyAsync(new TenantRegistered(activeId, operatorId, "Active", "active"));
-            await repository.ApplyAsync(TenantFacts.Confirmed(activeId, "active"));
-            await repository.ApplyAsync(new TenantRegistered(suspendedId, operatorId, "Suspended", "suspended"));
-            await repository.ApplyAsync(TenantFacts.Confirmed(suspendedId, "suspended"));
-            await repository.ApplyAsync(new TenantSuspended(suspendedId, operatorId));
-            await repository.ApplyAsync(new TenantRegistered(rejectedId, operatorId, "Rejected", "rejected"));
-            await repository.ApplyAsync(TenantFacts.Rejected(rejectedId, "rejected"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Provisioning", "provisioning", FirstAdministratorEmail: "admin@example.com"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(new TenantRegistered(activeId, operatorId, "Active", "active"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Confirmed(activeId, "active"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(new TenantRegistered(suspendedId, operatorId, "Suspended", "suspended"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Confirmed(suspendedId, "suspended"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(new TenantSuspended(suspendedId, operatorId), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(new TenantRegistered(rejectedId, operatorId, "Rejected", "rejected"), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Rejected(rejectedId, "rejected"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
@@ -178,7 +178,7 @@ public sealed class FitzTenantDirectoryReaderTests
         string? cursor = null;
         do
         {
-            var page = await repository.ListAsync(1, cursor);
+            var page = await repository.ListAsync(1, cursor, TestContext.Current.CancellationToken);
             seen.AddRange(page.Items);
             cursor = page.NextCursor;
         } while (cursor is not null);
@@ -207,14 +207,14 @@ public sealed class FitzTenantDirectoryReaderTests
         var operation = TenantFacts.Provenance(owner, "ConfirmTenantSlug");
 
         // Act
-        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await repository.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await repository.ApplyAsync(new TenantRegistered(tenantId, creator, "Company", "company",
-                CreatorIsAdministrator: true, ActivationRequired: true));
-            await repository.ApplyAsync(TenantFacts.Rejected(tenantId, "company"));
+                CreatorIsAdministrator: true, ActivationRequired: true), TestContext.Current.CancellationToken);
+            await repository.ApplyAsync(TenantFacts.Rejected(tenantId, "company"), TestContext.Current.CancellationToken);
             await repository.ApplyAsync(new TenantSlugChanged(tenantId, "company", "company-next",
-                operation.LogicalId, operation, TenantFacts.Response()));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                operation.LogicalId, operation, TenantFacts.Response()), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var view = await repository.GetAsync(tenantId);
 

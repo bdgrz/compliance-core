@@ -111,7 +111,7 @@ public sealed class CriteriaLabelRefusalCommitterTests
         Assert.True(retry.IsSuccess);
         var refusal = Assert.Single(await fixture.RefusalsAsync());
         Assert.Equal(2, refusal.RequestedGeneration);
-        var current = await fixture.Reader.HydrateAsync(new EditionLabelClaim("edition_1"));
+        var current = await fixture.Reader.HydrateAsync(new EditionLabelClaim("edition_1"), TestContext.Current.CancellationToken);
         Assert.True(current.IsHeldBy(successorEdition, successorOperation, 2));
     }
 

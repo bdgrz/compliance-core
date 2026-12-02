@@ -74,8 +74,8 @@ public sealed class IndependenceCatalogNativeBoundaryTests
         await fixture.SeedAsync(pureDecisions);
 
         // Act
-        var rules = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog());
-        var decisions = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog());
+        var rules = await fixture.Reader.HydrateAsync(new IndependenceRuleCatalog(), TestContext.Current.CancellationToken);
+        var decisions = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog(), TestContext.Current.CancellationToken);
         var history = new object[] { rules, decisions }.SelectMany(owner => owner.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(field => field.GetValue(owner) is ICollection { Count: > 1 })).ToArray();
         var versions = await fixture.Rules.ReadVersionsAsync();
@@ -87,7 +87,7 @@ public sealed class IndependenceCatalogNativeBoundaryTests
         Assert.Equal(105, decisions.Sequence);
         Assert.Equal(105, versions.Count);
         Assert.Equal(105, ratifications.Count);
-        Assert.Equal(105, (await fixture.Ratifications.ReadAsync()).Active!.RuleVersion);
+        Assert.Equal(105, (await fixture.Ratifications.ReadAsync(TestContext.Current.CancellationToken)).Active!.RuleVersion);
         Assert.All(await fixture.FactsAsync(rules.Stream), fact => Assert.True(DomainEventPayload.Size(fact) < 12 * 1024));
         Assert.All(await fixture.FactsAsync(decisions.Stream), fact => Assert.True(DomainEventPayload.Size(fact) < 12 * 1024));
     }
@@ -107,7 +107,8 @@ public sealed class IndependenceCatalogNativeBoundaryTests
         var result = await fixture.Operations().ReviseAsync(IndependenceCatalogSourceFixture.Context(request, user), CancellationToken.None);
         var source = await fixture.Rules.ReadAsync();
         var fact = Assert.IsType<IndependenceRulesRevised>(Assert.Single(await fixture.FactsAsync(source.Owner.Stream)));
-        var response = await FirstResponses.ReplayAsync(fixture.Content, IndependenceCatalogContent.Realm, fact.FirstResponse);
+        var response = await FirstResponses.ReplayAsync(fixture.Content, IndependenceCatalogContent.Realm, fact.FirstResponse,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -135,7 +136,7 @@ public sealed class IndependenceCatalogNativeBoundaryTests
         await fixture.SeedAsync(pure);
         var command = Uuid.CreateVersion4();
         var ratificationId = reuse ? historicalId : Uuid.CreateVersion4();
-        var owner = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog(command));
+        var owner = await fixture.Reader.HydrateAsync(new IndependenceRuleRatificationCatalog(command), TestContext.Current.CancellationToken);
         var before = await fixture.Ratifications.ReadAsync(owner);
         var next = before.Rules;
         var accepted = next.Ratify(command, ratificationId, 3, 3, 2, new string('c', 64), "Third evidence", staff, duty, actor, DateTimeOffset.UtcNow);
@@ -146,8 +147,10 @@ public sealed class IndependenceCatalogNativeBoundaryTests
         { FirstOwner = owner.Stream };
         var node = new IndependenceRatificationContent(owner.Stream, command, 3, accepted.Value, owner.CurrentContent);
         var reference = await fixture.Content.WriteJsonAsync(IndependenceCatalogContent.Realm, Uuid.CreateVersion4(), IndependenceCatalogContent.RatificationSchema, node);
-        var result = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content, IndependenceCatalogContent.RatificationResultSchema, node.Ratification);
-        var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, result.Response);
+        var result = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content, IndependenceCatalogContent.RatificationResultSchema,
+            node.Ratification, TestContext.Current.CancellationToken);
+        var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, result.Response,
+            TestContext.Current.CancellationToken);
         var proof = await fixture.Ratifications.IdentityEvidenceAsync(before, ratificationId);
         var supplied = reuse ? proof : proof.Take(1).ToArray();
 
@@ -182,7 +185,8 @@ public sealed class IndependenceCatalogNativeBoundaryTests
         var changed = new IndependenceRuleVersionView(1, original with { SourceReference = "Different stored source" }, actor, now, false);
         var node = new IndependenceRuleVersionContent(owner.Stream, command, 1, changed, null);
         var reference = await fixture.Content.WriteJsonAsync(IndependenceCatalogContent.Realm, Uuid.CreateVersion4(), IndependenceCatalogContent.RuleSchema, node);
-        var response = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content, IndependenceCatalogContent.RuleResultSchema, changed);
+        var response = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content, IndependenceCatalogContent.RuleResultSchema,
+            changed, TestContext.Current.CancellationToken);
         var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, response.Response);
 
         // Act

@@ -95,7 +95,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyGraphExplanationAndPermissionGivenForeignStoredGraphTenant()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var user = Uuid.CreateVersion4();
         var member = RbacIds.Member(tenant, user);
@@ -103,27 +103,27 @@ public sealed class CassiePermissionAuthorizerTests
             new FixedMembershipDirectory(true), new InMemoryEventStore(), new FixedMemberAccessEligibility(true));
         await SeedActiveTeamGrantAsync(permissions, tenant, user, BuiltInRbac.AdministratorsTeamId(tenant),
             BuiltInRbac.TenantAdministrationRoleId(tenant));
-        Assert.True(await permissions.IsAllowedAsync(tenant, user, member, RbacPermissions.TenantAccess));
+        Assert.True(await permissions.IsAllowedAsync(tenant, user, member, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken));
         await ReplaceStoredGraphTenantAsync(database);
 
         // Act
-        var explanation = await permissions.ReadAsync(tenant, member);
-        var allowed = await permissions.IsAllowedAsync(tenant, user, member, RbacPermissions.TenantAccess);
+        var explanation = await permissions.ReadAsync(tenant, member, TestContext.Current.CancellationToken);
+        var allowed = await permissions.IsAllowedAsync(tenant, user, member, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(explanation);
         Assert.False(allowed);
-        await using var connection = await database.DataSource.OpenConnectionAsync();
+        await using var connection = await database.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT member_id FROM access_permission_grants";
-        Assert.Equal(member.ToString(), await command.ExecuteScalarAsync());
+        Assert.Equal(member.ToString(), await command.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task ShouldPreserveRowsAndCheckpointGivenForeignStoredGraphTenantDuringApply()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var user = Uuid.CreateVersion4();
         var member = RbacIds.Member(tenant, user);
@@ -133,42 +133,42 @@ public sealed class CassiePermissionAuthorizerTests
             BuiltInRbac.TenantAdministrationRoleId(tenant));
         var identity = new CheckpointIdentity("PermissionProjection", EventStreamPattern.ForPattern(tenant.ToString()));
         var originalCheckpoint = new ProjectionCheckpoint(new EventCursor("stored-graph-before-refusal"));
-        await using (var batch = await permissions.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
-            await batch.CommitAsync(originalCheckpoint);
+        await using (var batch = await permissions.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await batch.CommitAsync(originalCheckpoint, TestContext.Current.CancellationToken);
         var corruptedPayload = await ReplaceStoredGraphTenantAsync(database);
 
         // Act
         Exception? failure;
-        await using (await permissions.BeginAsync(new ProjectionBatchContext(identity, originalCheckpoint)))
+        await using (await permissions.BeginAsync(new ProjectionBatchContext(identity, originalCheckpoint), TestContext.Current.CancellationToken))
             failure = await Record.ExceptionAsync(async () =>
-                await permissions.ApplyAsync(RbacFacts.TeamDefinedFact(tenant, Uuid.CreateVersion4(), "Another team")));
+                await permissions.ApplyAsync(RbacFacts.TeamDefinedFact(tenant, Uuid.CreateVersion4(), "Another team"), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
-        Assert.Equal(originalCheckpoint, await permissions.LoadCheckpointAsync(identity));
-        await using var connection = await database.DataSource.OpenConnectionAsync();
+        Assert.Equal(originalCheckpoint, await permissions.LoadCheckpointAsync(identity, TestContext.Current.CancellationToken));
+        await using var connection = await database.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT payload FROM access_permission_states";
-        Assert.Equal(corruptedPayload, await command.ExecuteScalarAsync());
+        Assert.Equal(corruptedPayload, await command.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken));
         command.CommandText = "SELECT member_id FROM access_permission_grants";
-        Assert.Equal(member.ToString(), await command.ExecuteScalarAsync());
+        Assert.Equal(member.ToString(), await command.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     static async Task<string> ReplaceStoredGraphTenantAsync(CassieRepositoryTestDatabase database)
     {
-        await using var connection = await database.DataSource.OpenConnectionAsync();
+        await using var connection = await database.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         string projection;
         string payload;
         await using (var read = connection.CreateCommand())
         {
             read.CommandText = "SELECT projection_key, payload FROM access_permission_states";
-            await using var rows = await read.ExecuteReaderAsync();
-            Assert.True(await rows.ReadAsync());
+            await using var rows = await read.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+            Assert.True(await rows.ReadAsync(TestContext.Current.CancellationToken));
             projection = rows.GetString(0);
             var state = JsonSerializer.Deserialize(rows.GetString(1), ComplianceCoreJsonContext.Default.PermissionProjectionState)!;
             state.TenantId = Uuid.CreateVersion4();
             payload = JsonSerializer.Serialize(state, ComplianceCoreJsonContext.Default.PermissionProjectionState);
-            Assert.False(await rows.ReadAsync());
+            Assert.False(await rows.ReadAsync(TestContext.Current.CancellationToken));
         }
         await using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM access_permission_states WHERE projection_key = @scope";
@@ -176,13 +176,13 @@ public sealed class CassiePermissionAuthorizerTests
         scopeParameter.ParameterName = "scope";
         scopeParameter.Value = projection;
         _ = command.Parameters.Add(scopeParameter);
-        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         command.CommandText = "INSERT INTO access_permission_states (projection_key, payload) VALUES (@scope, @payload)";
         var payloadParameter = command.CreateParameter();
         payloadParameter.ParameterName = "payload";
         payloadParameter.Value = payload;
         _ = command.Parameters.Add(payloadParameter);
-        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         return payload;
     }
 
@@ -190,7 +190,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyGivenRevocationProjectsBetweenExplanationAndPendingScan()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
         var memberId = RbacIds.Member(tenantId, userId);
@@ -213,7 +213,7 @@ public sealed class CassiePermissionAuthorizerTests
         // Act: the read of explained access sees the old team grant, then the projector
         // removes its key just before the pending-event iterator is read.
         var allowed = await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess);
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(events.Interleaved);
@@ -224,7 +224,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyGivenSuspensionCommitsAfterPendingScanBeforeFinalGrantRead()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var sourceEvents = new InMemoryEventStore();
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(sourceEvents);
@@ -240,14 +240,14 @@ public sealed class CassiePermissionAuthorizerTests
         var roleId = BuiltInRbac.TenantAdministrationRoleId(tenantId);
         var member = new Member(tenantId, userId);
         Assert.True(member.Register().IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var projectedMembership = new FixedMembershipDirectory(true);
         var events = new SuspensionAfterScanReader(sourceEvents, async () =>
         {
-            var current = await reader.HydrateAsync(new Member(tenantId, userId));
+            var current = await reader.HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken);
             Assert.True(current.Suspend(RbacIds.Member(tenantId, Uuid.CreateVersion4()),
                 "Administrator", DateTimeOffset.UtcNow, "Access review.").IsSuccess);
-            await writer.SaveAsync(current, new RequestDispatchContext(RequestActor.System));
+            await writer.SaveAsync(current, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         });
         var permissions = new CassiePermissionAuthorizer(database.Database, projectedMembership, events,
             new EventSourcedMemberAccessEligibility(reader));
@@ -256,13 +256,13 @@ public sealed class CassiePermissionAuthorizerTests
         // Act: the scan has no suspension to return; it commits as that scan finishes,
         // before the materialized grant key is re-read.
         var allowed = await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess);
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(events.Interleaved);
-        Assert.True((await reader.HydrateAsync(new Member(tenantId, userId))).IsSuspended);
-        Assert.True(await projectedMembership.IsMemberAsync(tenantId.ToString(), userId));
-        Assert.NotEmpty(await permissions.ReadAsync(tenantId, memberId));
+        Assert.True((await reader.HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken)).IsSuspended);
+        Assert.True(await projectedMembership.IsMemberAsync(tenantId.ToString(), userId, TestContext.Current.CancellationToken));
+        Assert.NotEmpty(await permissions.ReadAsync(tenantId, memberId, TestContext.Current.CancellationToken));
         Assert.False(allowed);
     }
 
@@ -270,7 +270,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyGivenLegacyGrantKeyWithoutExplanationAndPendingSuspension()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
@@ -279,25 +279,25 @@ public sealed class CassiePermissionAuthorizerTests
             new FixedMemberAccessEligibility(true));
         await SeedActiveTeamGrantAsync(permissions, tenantId, userId,
             BuiltInRbac.AdministratorsTeamId(tenantId), BuiltInRbac.TenantAdministrationRoleId(tenantId));
-        await using (var connection = await database.DataSource.OpenConnectionAsync())
+        await using (var connection = await database.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken))
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = "DELETE FROM access_permission_states";
-            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         }
-        Assert.Empty(await permissions.ReadAsync(tenantId, memberId));
+        Assert.Empty(await permissions.ReadAsync(tenantId, memberId, TestContext.Current.CancellationToken));
         Assert.False(await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess));
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken));
         DomainEvent suspension = MemberFacts.Suspended(tenantId, memberId, userId, Uuid.CreateVersion4(),
             "Alex Admin", DateTimeOffset.UtcNow, "Employment ended.");
         suspension.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), memberId, 1,
             DateTimeOffset.UtcNow));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "rbac-members",
-            memberId.ToString()), 0, [suspension]);
+            memberId.ToString()), 0, [suspension], TestContext.Current.CancellationToken);
 
         // Act
         var allowed = await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess);
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -307,7 +307,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyGivenMemberSuspensionHasNotReachedPermissionProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
@@ -321,49 +321,49 @@ public sealed class CassiePermissionAuthorizerTests
         var identity = new CheckpointIdentity("PermissionProjection", pattern);
         await SeedActiveTeamGrantAsync(permissions, tenantId, userId, teamId, roleId);
         Assert.True(await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess));
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken));
         DomainEvent suspension = MemberFacts.Suspended(tenantId, memberId, userId, Uuid.CreateVersion4(),
             "Alex Admin", DateTimeOffset.UtcNow, "Employment ended.");
         suspension.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), memberId, 1,
             DateTimeOffset.UtcNow));
         var stream = new EventStreamAddress(tenantId.ToString(), "rbac-members", memberId.ToString());
-        await events.AppendAsync(stream, 0, [suspension]);
+        await events.AppendAsync(stream, 0, [suspension], TestContext.Current.CancellationToken);
 
         // Act
         var allowedWhileProjectionLags = await permissions.IsAllowedAsync(tenantId, userId,
-            memberId, RbacPermissions.TenantAccess);
+            memberId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
         var cursor = EventCursor.Start;
         await foreach (var record in events.ReadAsync(pattern, cursor, CancellationToken.None))
         {
             await using var batch = await permissions.BeginAsync(new ProjectionBatchContext(
-                identity, new ProjectionCheckpoint(cursor)));
-            await permissions.ApplyAsync(record.Event);
+                identity, new ProjectionCheckpoint(cursor)), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
             cursor = record.NextCursor;
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
         var deniedAfterProjection = await permissions.IsAllowedAsync(tenantId, userId,
-            memberId, RbacPermissions.TenantAccess);
+            memberId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         DomainEvent reinstatement = MemberFacts.Reinstated(tenantId, memberId, userId,
             "client_personnel",
             Uuid.CreateVersion4(), "Alex Admin", DateTimeOffset.UtcNow);
         reinstatement.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), memberId, 2,
             DateTimeOffset.UtcNow));
-        await events.AppendAsync(stream, 1, [reinstatement]);
+        await events.AppendAsync(stream, 1, [reinstatement], TestContext.Current.CancellationToken);
         var deniedWhileReinstatementLags = await permissions.IsAllowedAsync(tenantId, userId,
-            memberId, RbacPermissions.TenantAccess);
+            memberId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
         var restartedPermissions = new CassiePermissionAuthorizer(database.Database, membership, events,
             new FixedMemberAccessEligibility(true));
         await foreach (var record in events.ReadAsync(pattern, cursor, CancellationToken.None))
         {
             await using var batch = await restartedPermissions.BeginAsync(new ProjectionBatchContext(
-                identity, new ProjectionCheckpoint(cursor)));
-            await restartedPermissions.ApplyAsync(record.Event);
+                identity, new ProjectionCheckpoint(cursor)), TestContext.Current.CancellationToken);
+            await restartedPermissions.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
             cursor = record.NextCursor;
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
         var allowedAfterRecovery = await restartedPermissions.IsAllowedAsync(tenantId, userId,
-            memberId, RbacPermissions.TenantAccess);
+            memberId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowedWhileProjectionLags);
@@ -376,7 +376,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyGivenTeamMemberRemovalHasNotReachedPermissionProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
@@ -397,22 +397,22 @@ public sealed class CassiePermissionAuthorizerTests
         removal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), assignmentId, 2,
             DateTimeOffset.UtcNow));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "rbac-team-members",
-            assignmentId.ToString()), 0, [assigned, removal]);
+            assignmentId.ToString()), 0, [assigned, removal], TestContext.Current.CancellationToken);
 
         // Act
         var allowedWhileProjectionLags = await permissions.IsAllowedAsync(tenantId, userId,
-            memberId, RbacPermissions.TenantAccess);
+            memberId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
         var cursor = EventCursor.Start;
         await foreach (var record in events.ReadAsync(pattern, cursor, CancellationToken.None))
         {
             await using var batch = await permissions.BeginAsync(new ProjectionBatchContext(
-                identity, new ProjectionCheckpoint(cursor)));
-            await permissions.ApplyAsync(record.Event);
+                identity, new ProjectionCheckpoint(cursor)), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(record.Event, TestContext.Current.CancellationToken);
             cursor = record.NextCursor;
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
         var allowedAfterProjectionRecovers = await permissions.IsAllowedAsync(tenantId, userId,
-            memberId, RbacPermissions.TenantAccess);
+            memberId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowedWhileProjectionLags);
@@ -423,7 +423,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldAllowGivenAnotherMembersTeamRemovalHasNotReachedPermissionProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
@@ -440,11 +440,11 @@ public sealed class CassiePermissionAuthorizerTests
         removal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), assignmentId, 1,
             DateTimeOffset.UtcNow));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "rbac-team-members",
-            assignmentId.ToString()), 0, [removal]);
+            assignmentId.ToString()), 0, [removal], TestContext.Current.CancellationToken);
 
         // Act
         var allowed = await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess);
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -454,7 +454,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldAllowGivenUnprojectedProgramEventDoesNotChangePermissions()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
         var memberId = RbacIds.Member(tenantId, userId);
@@ -473,11 +473,11 @@ public sealed class CassiePermissionAuthorizerTests
         created.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), programId, 1,
             DateTimeOffset.UtcNow));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "programs",
-            programId.ToString()), 0, [created]);
+            programId.ToString()), 0, [created], TestContext.Current.CancellationToken);
 
         // Act
         var allowed = await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess);
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -487,7 +487,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldDenyFirmStaffGivenPersistedPreUpgradePermissionGrant()
     {
         // Arrange: an old permission projection has a grant, while membership says firm_staff.
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
         var memberId = RbacIds.Member(tenantId, userId);
@@ -499,29 +499,29 @@ public sealed class CassiePermissionAuthorizerTests
         var permissionIdentity = new CheckpointIdentity("PermissionProjection",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         await using (var batch = await permissions.BeginAsync(new ProjectionBatchContext(
-                         permissionIdentity, ProjectionCheckpoint.Start)))
+                         permissionIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await permissions.ApplyAsync(MemberFacts.Registered(tenantId, memberId, userId));
-            await permissions.ApplyAsync(RbacFacts.TeamDefinedFact(tenantId, teamId, "Administrators"));
-            await permissions.ApplyAsync(RbacFacts.RoleDefinedFact(tenantId, roleId, "Tenant Administration"));
-            await permissions.ApplyAsync(TeamMemberFacts.Assigned(tenantId, teamId, memberId));
-            await permissions.ApplyAsync(RbacTeamRoleFacts.Assigned(tenantId, teamId, roleId));
-            await permissions.ApplyAsync(RbacPermissionFacts.Assigned(tenantId, roleId, RbacPermissions.TenantAccess));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await permissions.ApplyAsync(MemberFacts.Registered(tenantId, memberId, userId), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(RbacFacts.TeamDefinedFact(tenantId, teamId, "Administrators"), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(RbacFacts.RoleDefinedFact(tenantId, roleId, "Tenant Administration"), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(TeamMemberFacts.Assigned(tenantId, teamId, memberId), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(RbacTeamRoleFacts.Assigned(tenantId, teamId, roleId), TestContext.Current.CancellationToken);
+            await permissions.ApplyAsync(RbacPermissionFacts.Assigned(tenantId, roleId, RbacPermissions.TenantAccess), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var membershipIdentity = new CheckpointIdentity("TenantMembership",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         await using (var batch = await memberships.BeginAsync(new ProjectionBatchContext(
-                         membershipIdentity, ProjectionCheckpoint.Start)))
+                         membershipIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await memberships.ApplyAsync(MemberFacts.Registered(tenantId, memberId, userId,
-                "firm_staff"));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "firm_staff"), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
         var allowed = await permissions.IsAllowedAsync(tenantId, userId, memberId,
-            RbacPermissions.TenantAccess);
+            RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -531,7 +531,7 @@ public sealed class CassiePermissionAuthorizerTests
     public async Task ShouldAuthorizeGivenEquivalentPermissionText()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var user = Uuid.CreateVersion4();
         await using var permissions = new CassiePermissionAuthorizer(database.Database,
@@ -540,8 +540,8 @@ public sealed class CassiePermissionAuthorizerTests
             BuiltInRbac.TenantAdministrationRoleId(tenant));
 
         // Act
-        var canonical = await permissions.IsAllowedAsync(tenant, user, RbacIds.Member(tenant, user), RbacPermissions.TenantAccess);
-        var equivalent = await permissions.IsAllowedAsync(tenant, user, RbacIds.Member(tenant, user), "  " + RbacPermissions.TenantAccess.ToUpperInvariant() + "  ");
+        var canonical = await permissions.IsAllowedAsync(tenant, user, RbacIds.Member(tenant, user), RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
+        var equivalent = await permissions.IsAllowedAsync(tenant, user, RbacIds.Member(tenant, user), "  " + RbacPermissions.TenantAccess.ToUpperInvariant() + "  ", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(canonical);

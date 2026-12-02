@@ -67,18 +67,19 @@ public sealed class BrowserE2EBridgeTests
                     $"{context.Request.Method} {context.Request.Path}{context.Request.QueryString}");
             }))).StartAsync();
         var testServer = testServerHost.GetTestServer();
-        await using var bridge = await LoopbackTestServerProxy.StartAsync(testServer.CreateHandler());
+        await using var bridge = await LoopbackTestServerProxy.StartAsync(testServer.CreateHandler(),
+            ct: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(IPAddress.Loopback, IPAddress.Parse(bridge.BaseUri.Host));
         using var client = new HttpClient { BaseAddress = bridge.BaseUri };
 
         // Act
-        using var response = await client.GetAsync("/bridge-check?value=forwarded");
+        using var response = await client.GetAsync("/bridge-check?value=forwarded", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("reached", response.Headers.GetValues("X-TestServer").Single());
         Assert.Equal("GET /bridge-check?value=forwarded",
-            await response.Content.ReadAsStringAsync());
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -117,7 +118,7 @@ public sealed class BrowserE2EBridgeTests
             var lateEmail = $"late-{Guid.NewGuid():N}@example.com";
             var pendingConsumption = ConsumeAsync(socketPath, "tenant_invitation", lateEmail,
                 Id.ToString());
-            await Task.Delay(50);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
             await ((ITenantInvitationDelivery)mailbox).SendAsync(Id, Id, lateEmail,
                 lateInvitationCode, CancellationToken.None);
             Assert.Equal(lateInvitationCode, await pendingConsumption);
@@ -313,7 +314,7 @@ public sealed class BrowserE2EBridgeTests
             var token = $"racing-token-{index}";
             var consume = ConsumeResponseAsync(mailbox.SocketPath, "email_verification", email,
                 timeoutMs: 5, scopeId: Id.ToString());
-            await Task.Delay(4);
+            await Task.Delay(4, TestContext.Current.CancellationToken);
             await delivery.SendAsync(Id, Id, email, token, CancellationToken.None);
             var response = await consume;
             using var document = JsonDocument.Parse(response);
@@ -352,7 +353,7 @@ public sealed class BrowserE2EBridgeTests
         var waitingEmail = $"waiting-{Guid.NewGuid():N}@example.com";
         var pending = ConsumeResponseAsync(mailbox.SocketPath, "email_verification", waitingEmail,
             timeoutMs: 5000, scopeId: Id.ToString());
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         // Act
         const string waitingToken = "delivered-to-waiter";
@@ -409,11 +410,12 @@ public sealed class BrowserE2EBridgeTests
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         await socket.ConnectAsync(new UnixDomainSocketEndPoint(mailbox.SocketPath));
         await using var stream = new NetworkStream(socket, ownsSocket: false);
-        await stream.WriteAsync(Encoding.UTF8.GetBytes("{\"op\":"));
+        await stream.WriteAsync(Encoding.UTF8.GetBytes("{\"op\":"),
+            cancellationToken: Xunit.TestContext.Current.CancellationToken);
         using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
 
         // Act
-        var response = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        var response = await reader.ReadLineAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(2));
 
         // Assert
         Assert.NotNull(response);
@@ -444,7 +446,7 @@ public sealed class BrowserE2EBridgeTests
         using var reader = new StreamReader(excessStream, Encoding.UTF8, leaveOpen: true);
 
         // Act
-        var response = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        var response = await reader.ReadLineAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(2));
 
         // Assert
         Assert.NotNull(response);
@@ -477,12 +479,14 @@ public sealed class BrowserE2EBridgeTests
         using var clientSocket = new Socket(AddressFamily.Unix, SocketType.Stream,
             ProtocolType.Unspecified);
         await clientSocket.ConnectAsync(new UnixDomainSocketEndPoint(mailbox.SocketPath));
-        var acceptedSocket = await acceptedSocketSource.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var acceptedSocket = await acceptedSocketSource.Task.WaitAsync(TimeSpan.FromSeconds(2),
+            cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         try
         {
             // Act
-            await mailbox.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            await mailbox.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2),
+                cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
             // Assert
             Assert.True(acceptedSocket.SafeHandle.IsClosed);

@@ -110,7 +110,7 @@ public sealed class WeeklyWorkDigestReceiverRecoveryTests
             WeeklyWorkDigestCommandHandlerTests.Fixture.DeliveryContext(noChange, source), CancellationToken.None);
         var replay = await fixture.DeliveryHandler().HandleAsync(
             WeeklyWorkDigestCommandHandlerTests.Fixture.DeliveryContext(noChange, source), CancellationToken.None);
-        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest);
+        var history = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recovered.IsSuccess, recovered.Error?.Message);
@@ -139,7 +139,7 @@ public sealed class WeeklyWorkDigestReceiverRecoveryTests
         var request = new DeliverWeeklyWorkDigest(Uuid.CreateVersion4(), fixture.TenantId,
             RbacIds.Member(fixture.TenantId, user), digest, source, 1, 1, WeeklyWorkDigest.DeliveryKeyFor(digest, 1));
         Assert.True((await fixture.DeliveryHandler().HandleAsync(WeeklyWorkDigestCommandHandlerTests.Fixture.DeliveryContext(request, source), CancellationToken.None)).IsSuccess);
-        var before = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest);
+        var before = await new WorkDigestHistoryReader(fixture.Reader, fixture.Events, fixture.Sources).ReadWeeklyAsync(fixture.TenantId, digest, TestContext.Current.CancellationToken);
         var fact = Assert.Single(before.Facts.OfType<WeeklyWorkDigestDeliveryRequested>());
         var changed = fault switch
         {
@@ -155,10 +155,10 @@ public sealed class WeeklyWorkDigestReceiverRecoveryTests
         };
         changed.AttachMetadata(fact.Metadata);
         var raw = new AlteredEvents(fixture.Events, record => record.Event.Metadata.EventId == fact.Metadata.EventId ? record with { Event = changed } : record);
-        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId, digest));
+        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId, digest), TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await WeeklyWorkDigestHistory.ReadAsync(raw, fixture.Sources, owner));
+        var failure = await Record.ExceptionAsync(async () => await WeeklyWorkDigestHistory.ReadAsync(raw, fixture.Sources, owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);

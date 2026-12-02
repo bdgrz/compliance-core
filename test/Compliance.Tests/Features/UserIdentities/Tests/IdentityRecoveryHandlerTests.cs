@@ -139,9 +139,9 @@ public sealed class IdentityRecoveryHandlerTests
         var first = Uuid.CreateVersion4();
         Assert.True((await host.StartAsync(first)).IsSuccess);
         var attempt = (await host.Ledger.OpenAttemptAsync(first, EmailChallengeDeliveryIntent.Recovery,
-            host.Clock.GetUtcNow())).Latest!;
+            host.Clock.GetUtcNow(), TestContext.Current.CancellationToken)).Latest!;
         await host.Ledger.RecordOutcomeAsync(first, attempt.AttemptId, EmailChallengeFailureCertainty.DefinitePermanent,
-            "smtp_permanent_rejection", Uuid.CreateVersion4(), host.Clock.GetUtcNow());
+            "smtp_permanent_rejection", Uuid.CreateVersion4(), host.Clock.GetUtcNow(), TestContext.Current.CancellationToken);
 
         // Act
         var second = Uuid.CreateVersion4();
@@ -162,9 +162,9 @@ public sealed class IdentityRecoveryHandlerTests
         var first = Uuid.CreateVersion4();
         Assert.True((await host.StartAsync(first)).IsSuccess);
         var attempt = (await host.Ledger.OpenAttemptAsync(first, EmailChallengeDeliveryIntent.Recovery,
-            host.Clock.GetUtcNow())).Latest!;
+            host.Clock.GetUtcNow(), TestContext.Current.CancellationToken)).Latest!;
         await host.Ledger.RecordOutcomeAsync(first, attempt.AttemptId, EmailChallengeFailureCertainty.Unknown,
-            "transport_ambiguous", Uuid.CreateVersion4(), host.Clock.GetUtcNow());
+            "transport_ambiguous", Uuid.CreateVersion4(), host.Clock.GetUtcNow(), TestContext.Current.CancellationToken);
 
         // Act
         var another = await host.StartAsync(Uuid.CreateVersion4());
@@ -335,7 +335,7 @@ public sealed class IdentityRecoveryHandlerTests
                 persisted.Append(JsonSerializer.Serialize(fact, fact.GetType(), ComplianceCoreJsonMetadata.Default.Options));
         var claimed = (IdentityRecoveryChallengeClaimed)(await host.ClaimRecordAsync(account)).Event;
         foreach (var reference in new[] { claimed.Intent, claimed.VerifiedEmailProof, claimed.VerifiedReplacementProof })
-            persisted.Append(Encoding.UTF8.GetString((await host.Content.ReadVerifiedAsync("bdgrz", reference)).Span));
+        persisted.Append(Encoding.UTF8.GetString((await host.Content.ReadVerifiedAsync("bdgrz", reference, TestContext.Current.CancellationToken)).Span));
 
         // Assert
         Assert.DoesNotContain(token, persisted.ToString(), StringComparison.Ordinal);

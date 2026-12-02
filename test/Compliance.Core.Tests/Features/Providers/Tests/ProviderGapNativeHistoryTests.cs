@@ -64,7 +64,7 @@ public sealed class ProviderGapNativeHistoryTests
         var gap = await host.GapAsync(seed.Request.GapId);
         var malformed = Malformed(host, gap, seed.Admitted, duplicatePair);
         DomainEventSeed.Attach(malformed, gap.Id, gap.Version + 1);
-        await host.Events.AppendAsync(gap.Stream, gap.Version, [malformed]);
+        await host.Events.AppendAsync(gap.Stream, gap.Version, [malformed], TestContext.Current.CancellationToken);
         await using var scope = host.Services.CreateAsyncScope();
         var entered = false;
 
@@ -74,9 +74,9 @@ public sealed class ProviderGapNativeHistoryTests
             var selected = new ProviderAssuranceGap(host.Tenant, host.ProviderId, gap.GapId);
             if (execute)
                 await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(selected, _ =>
-                { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
             else
-                await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(selected);
+                await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(selected, TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -94,7 +94,7 @@ public sealed class ProviderGapNativeHistoryTests
         var gap = await host.GapAsync(seed.Request.GapId);
         var malformed = Malformed(host, gap, seed.Admitted, duplicatePair: true);
         DomainEventSeed.Attach(malformed, gap.Id, gap.Version + 1);
-        await host.Events.AppendAsync(gap.Stream, gap.Version, [malformed]);
+        await host.Events.AppendAsync(gap.Stream, gap.Version, [malformed], TestContext.Current.CancellationToken);
 
         // Act
         var replay = await host.SendAsync(seed.Request);
@@ -131,7 +131,7 @@ public sealed class ProviderGapNativeHistoryTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () => await reader.HydrateAsync(
-            new ProviderAssuranceGap(host.Tenant, host.ProviderId, gap.GapId)));
+            new ProviderAssuranceGap(host.Tenant, host.ProviderId, gap.GapId), TestContext.Current.CancellationToken));
 
         // Assert
         if (truncate)
@@ -166,7 +166,7 @@ public sealed class ProviderGapNativeHistoryTests
             new ProviderAssuranceGap(host.Tenant, host.ProviderId, gap.GapId, request.CommandId,
                 selectedPair: alreadySeen ? pair : null), owner => AggregateOutcome.Commit(owner.AdmitLink(operation,
                     gap.Revision, request.RiskId, request.AcceptanceId, seed.Admitted.Intent, seed.Admitted.FirstResponse!)),
-            new RequestDispatchContext(RequestActor.System));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

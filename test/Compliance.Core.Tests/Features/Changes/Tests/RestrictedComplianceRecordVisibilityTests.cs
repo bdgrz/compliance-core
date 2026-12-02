@@ -21,7 +21,7 @@ public sealed class RestrictedComplianceRecordVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAsync(tenantId, RequestActor.System,
-            "confidential", []);
+            "confidential", [], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -40,7 +40,7 @@ public sealed class RestrictedComplianceRecordVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAsync(tenantId, Actor(userId),
-            "restricted", [memberId]);
+            "restricted", [memberId], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -58,7 +58,7 @@ public sealed class RestrictedComplianceRecordVisibilityTests
 
         // Act
         var allowed = await visibility.CanReadAsync(tenantId, Actor(userId),
-            "restricted", []);
+            "restricted", [], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -75,9 +75,9 @@ public sealed class RestrictedComplianceRecordVisibilityTests
 
         // Act
         var anonymous = await visibility.CanReadAsync(Uuid.CreateVersion4(),
-            RequestActor.System, "restricted", []);
+            RequestActor.System, "restricted", [], TestContext.Current.CancellationToken);
         var invalid = await visibility.CanReadAsync(Uuid.CreateVersion4(),
-            RequestActor.System, "unknown", []);
+            RequestActor.System, "unknown", [], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(anonymous);

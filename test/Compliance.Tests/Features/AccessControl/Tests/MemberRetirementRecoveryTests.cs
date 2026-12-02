@@ -103,7 +103,7 @@ public sealed class MemberRetirementRecoveryTests
             : new RetiredTeamAssignmentReactor(fixture.Cuts, scenario.Requests, fixture.Reader);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(scenario.SentRequests);
@@ -133,7 +133,7 @@ public sealed class MemberRetirementRecoveryTests
         Assert.True(member.SelectedCleanupCompleted);
         Assert.True(member.IsDeprovisionCleanupComplete);
         Assert.False((await fixture.AssignmentAsync(team)).IsAssigned);
-        Assert.True((await fixture.Reader.HydrateAsync(new AccessGrant(TenantId, grant))).IsRevoked);
+        Assert.True((await fixture.Reader.HydrateAsync(new AccessGrant(TenantId, grant), TestContext.Current.CancellationToken)).IsRevoked);
         Assert.Equal(member.TerminationProof!.EventId, removed.TerminationEventId);
         Assert.Equal(episode, removed.MembershipEpisodeId);
         Assert.Equal(ActorId.ToString(), revoked.RevokedBy.Id);
@@ -215,8 +215,8 @@ public sealed class MemberRetirementRecoveryTests
         Assert.Equal(newEpisode, current.MembershipEpisodeId);
         Assert.True((await fixture.AssignmentAsync(currentTeam)).IsAssigned);
         Assert.False((await fixture.AssignmentAsync(lateTeam)).IsAssigned);
-        Assert.True((await fixture.Reader.HydrateAsync(new AccessGrant(TenantId, oldGrant))).IsRevoked);
-        Assert.False((await fixture.Reader.HydrateAsync(new AccessGrant(TenantId, currentGrant))).IsRevoked);
+        Assert.True((await fixture.Reader.HydrateAsync(new AccessGrant(TenantId, oldGrant), TestContext.Current.CancellationToken)).IsRevoked);
+        Assert.False((await fixture.Reader.HydrateAsync(new AccessGrant(TenantId, currentGrant), TestContext.Current.CancellationToken)).IsRevoked);
     }
 
     [Fact]
@@ -232,13 +232,13 @@ public sealed class MemberRetirementRecoveryTests
         var terminationId = (await fixture.MemberAsync(episode)).TerminationProof!.EventId;
         var request = MemberRetirementEffects.Team(Assert.IsType<TeamMemberAssigned>(first.Event), first.ResourceOffset,
             terminationId);
-        Assert.True((await fixture.Bus.SendAsync(request, RequestActor.System)).IsSuccess);
+        Assert.True((await fixture.Bus.SendAsync(request, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
         await fixture.AssignAsync(team, episode);
         var later = await fixture.AssignmentAsync(team);
         var count = (await fixture.RecordsAsync("rbac-team-members")).Count;
 
         // Act
-        var retried = await fixture.Bus.SendAsync(request, RequestActor.System);
+        var retried = await fixture.Bus.SendAsync(request, RequestActor.System, TestContext.Current.CancellationToken);
         var current = await fixture.AssignmentAsync(team);
         var records = await fixture.RecordsAsync("rbac-team-members");
 
@@ -249,7 +249,7 @@ public sealed class MemberRetirementRecoveryTests
         Assert.Equal(count, records.Count);
         var latest = Assert.IsType<TeamMemberAssigned>(records[^1].Event);
         Assert.True((await fixture.Bus.SendAsync(MemberRetirementEffects.Team(latest,
-            records[^1].ResourceOffset, terminationId), RequestActor.System)).IsSuccess);
+            records[^1].ResourceOffset, terminationId), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
         Assert.False((await fixture.AssignmentAsync(team)).IsAssigned);
     }
 
@@ -279,7 +279,7 @@ public sealed class MemberRetirementRecoveryTests
         // Act
         foreach (var changed in changes)
         {
-            var result = await fixture.Bus.SendAsync(changed, RequestActor.System);
+            var result = await fixture.Bus.SendAsync(changed, RequestActor.System, TestContext.Current.CancellationToken);
             // Assert
             Assert.False(result.IsSuccess);
         }
@@ -297,7 +297,7 @@ public sealed class MemberRetirementRecoveryTests
         var request = MemberRetirementEffects.Complete(member.TerminationProof!);
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, RequestActor.Anonymous);
+        var result = await fixture.Bus.SendAsync(request, RequestActor.Anonymous, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -396,7 +396,7 @@ public sealed class MemberRetirementRecoveryTests
             Uuid.CreateVersion4());
 
         // Act
-        var result = await fixture.Bus.SendAsync(request, RequestActor.System);
+        var result = await fixture.Bus.SendAsync(request, RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -471,13 +471,13 @@ public sealed class MemberRetirementRecoveryTests
         public IProjectionCheckpointStore Cuts { get; }
         public IAggregateReader Reader { get; }
         public IRequestBus Bus { get; }
-        public ValueTask<Member> MemberAsync(Uuid episode) => Reader.HydrateAsync(new Member(TenantId, UserId, episode));
+        public ValueTask<Member> MemberAsync(Uuid episode) => Reader.HydrateAsync(new Member(TenantId, UserId, episode), TestContext.Current.CancellationToken);
         public ValueTask<TeamMember> AssignmentAsync(Uuid team) => Reader.HydrateAsync(new TeamMember(TenantId, team,
-            RbacIds.Member(TenantId, UserId)));
+            RbacIds.Member(TenantId, UserId)), TestContext.Current.CancellationToken);
         public async Task<Uuid> RegisterAsync()
         {
             await SeedAsync(new Member(TenantId, UserId), member => member.Register());
-            return (await Reader.HydrateAsync(new Member(TenantId, UserId))).MembershipEpisodeId;
+            return (await Reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken)).MembershipEpisodeId;
         }
         public Task AssignAsync(Uuid team, Uuid episode) => SeedAsync(new TeamMember(TenantId, team,
             RbacIds.Member(TenantId, UserId)), assignment => assignment.Assign(episode));

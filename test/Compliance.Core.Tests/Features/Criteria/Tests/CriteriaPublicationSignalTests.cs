@@ -21,7 +21,7 @@ public sealed class CriteriaPublicationSignalTests
         var edition = new CriteriaEdition(Uuid.CreateVersion4());
         var started = Started(edition.Id);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [started]);
+        await events.AppendAsync(edition.Stream, 0, [started], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var content = new MemoryContent();
         var intake = new CriteriaPublicationSignalIntake(events, content, records, TimeProvider.System);
@@ -46,7 +46,7 @@ public sealed class CriteriaPublicationSignalTests
         var edition = new CriteriaEdition(Uuid.CreateVersion4());
         var start = Started(edition.Id);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [start]);
+        await events.AppendAsync(edition.Stream, 0, [start], TestContext.Current.CancellationToken);
         var records = new MemoryRecords { LoseFirstAcknowledgement = true };
         var intake = new CriteriaPublicationSignalIntake(events, new MemoryContent(), records, TimeProvider.System);
 
@@ -73,9 +73,9 @@ public sealed class CriteriaPublicationSignalTests
         var other = new CriteriaEdition(Uuid.CreateVersion4());
         var second = Started(other.Id);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [first]);
-        await events.AppendAsync(witness.Stream, 0, [refusal]);
-        await events.AppendAsync(other.Stream, 0, [second]);
+        await events.AppendAsync(edition.Stream, 0, [first], TestContext.Current.CancellationToken);
+        await events.AppendAsync(witness.Stream, 0, [refusal], TestContext.Current.CancellationToken);
+        await events.AppendAsync(other.Stream, 0, [second], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var intake = new CriteriaPublicationSignalIntake(events, new MemoryContent(), records, TimeProvider.System);
 

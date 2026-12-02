@@ -123,9 +123,9 @@ public sealed class RbacMcpScenarioTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
-        _ = await scenario.ListTools().ExpectExactly(
+        _ = await scenario.ListTools(TestContext.Current.CancellationToken).ExpectExactly(
             "bdgrz.boundary.create",
             "bdgrz.boundary.draft.revise",
             "bdgrz.boundary.draft.discard",
@@ -527,7 +527,7 @@ public sealed class RbacMcpScenarioTests
             "bdgrz.waiver.get",
             "bdgrz.waiver.request",
             "bdgrz.work.digest.dispatch.status.get");
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
         Assert.True(Assert.Single(tools, tool =>
             tool.Name == "bdgrz.access_review.responsibility.reassign").Idempotent);
         Assert.True(Assert.Single(tools, tool => tool.Name == "bdgrz.workforce.source.get").ReadOnly);
@@ -719,20 +719,20 @@ public sealed class RbacMcpScenarioTests
             ["name"] = "MCP organization",
             ["slug"] = $"mcp-tenant-{Guid.NewGuid():N}"[..24],
         };
-        _ = await scenario.When("bdgrz.tenant.register", registration).ExpectSuccess();
+        _ = await scenario.When("bdgrz.tenant.register", registration, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // No permission grant exists for this actor, so a call must fail the same way a direct
         // HTTP request would: TenantAccessAuthorizer denies before the handler ever runs.
         _ = await scenario.When(
                 "bdgrz.rbac.team.list",
-                new Dictionary<string, object?> { ["tenant_id"] = Uuid.CreateVersion4().ToString() })
+                new Dictionary<string, object?> { ["tenant_id"] = Uuid.CreateVersion4().ToString() }, TestContext.Current.CancellationToken)
             .ExpectFailure();
         _ = await scenario.When("bdgrz.application.boundary_references.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = Uuid.CreateVersion4().ToString(),
                     ["application_id"] = Uuid.CreateVersion4().ToString(),
-                }).ExpectFailure();
+                }, TestContext.Current.CancellationToken).ExpectFailure();
         _ = await scenario.When("bdgrz.application.change.preview",
                 new Dictionary<string, object?>
                 {
@@ -740,14 +740,14 @@ public sealed class RbacMcpScenarioTests
                     ["application_id"] = Uuid.CreateVersion4().ToString(),
                     ["expected_application_revision"] = 1,
                     ["change_kind"] = "retire",
-                }).ExpectFailure();
+                }, TestContext.Current.CancellationToken).ExpectFailure();
         _ = await scenario.When("bdgrz.system_instance.boundary_references.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = Uuid.CreateVersion4().ToString(),
                     ["application_id"] = Uuid.CreateVersion4().ToString(),
                     ["system_instance_id"] = Uuid.CreateVersion4().ToString(),
-                }).ExpectFailure();
+                }, TestContext.Current.CancellationToken).ExpectFailure();
     }
 
     static WebApplicationFactory<Program> CreateFactory() =>

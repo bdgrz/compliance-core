@@ -30,10 +30,10 @@ public sealed class AccessExpectationHistoryTests
         await using var scope = fixture.Provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var owner = await services.GetRequiredService<IAggregateReader>().HydrateAsync(new AccessExpectation(
-            fixture.TenantId, first.ExpectationId, Uuid.Empty, first.ExpectationId));
+            fixture.TenantId, first.ExpectationId, Uuid.Empty, first.ExpectationId), TestContext.Current.CancellationToken);
 
         // Act
-        var history = await AccessExpectationHistory.ReadAsync(services.GetRequiredService<IDomainEventReader>(), owner);
+        var history = await AccessExpectationHistory.ReadAsync(services.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken);
         var line = await AccessExpectationLine.ReadAsync(owner, services.GetRequiredService<IDomainEventReader>(),
             services.GetRequiredService<IImmutableContentStore>(), fixture.TenantId, CancellationToken.None);
 

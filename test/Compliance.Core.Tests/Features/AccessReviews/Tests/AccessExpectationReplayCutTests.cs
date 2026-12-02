@@ -90,7 +90,7 @@ public sealed class AccessExpectationReplayCutTests
         await using var scope = fixture.Provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var owner = await services.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new AccessExpectation(fixture.TenantId, first.ExpectationId));
+            new AccessExpectation(fixture.TenantId, first.ExpectationId), TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         await foreach (var record in services.GetRequiredService<IDomainEventReader>().ReadAsync(owner.Stream, 0,
                            CancellationToken.None))
@@ -102,7 +102,7 @@ public sealed class AccessExpectationReplayCutTests
 
         // Act
         var error = await Record.ExceptionAsync(async () => _ = await AccessExpectationHistory.ReadAsync(
-            new Records(owner.Stream, facts.ToArray()), owner));
+            new Records(owner.Stream, facts.ToArray()), owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);

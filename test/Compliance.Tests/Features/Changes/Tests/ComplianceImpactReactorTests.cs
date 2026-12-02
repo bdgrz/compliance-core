@@ -47,7 +47,7 @@ public sealed class ComplianceImpactReactorTests
 
         // Act
         await scenario.RunAsync(reactor, deadline.Token);
-        var after = await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern));
+        var after = await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(TypedReactionBus.Sent(scenario).OfType<LinkImpactReviewWork>());
@@ -73,7 +73,7 @@ public sealed class ComplianceImpactReactorTests
         var before = await checkpoints.LoadAsync(identity, deadline.Token);
         TypedReactionBus.Succeed<LinkImpactReviewWork>(scenario);
         await scenario.RunAsync(reactor, deadline.Token);
-        var afterRecovery = await checkpoints.LoadAsync(identity);
+        var afterRecovery = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(failure.InnerException);

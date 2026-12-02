@@ -104,7 +104,7 @@ public sealed class ComplianceIncidentOwnerTests
         // Arrange
         await using var fixture = new IncidentNativeFixture();
         await fixture.SeedAsync();
-        var snapshot = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident);
+        var snapshot = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken);
         var owner = snapshot.Owner;
         var again = await PrepareAsync(fixture, fixture.Program, null);
 
@@ -132,7 +132,7 @@ public sealed class ComplianceIncidentOwnerTests
             .HandleAsync(fixture.Context(revise), CancellationToken.None)).IsSuccess);
 
         // Act
-        var snapshot = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident);
+        var snapshot = await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, snapshot.Owner.Revision);

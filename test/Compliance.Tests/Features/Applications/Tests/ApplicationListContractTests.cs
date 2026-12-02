@@ -222,7 +222,7 @@ public sealed class ApplicationListContractTests
         await ProjectAsync(directory, secondTenantId,
             new ApplicationDeclared(secondTenantId, Uuid.CreateVersion4(), "Finance",
                 "Close books", null, actorId, "Manager", now, ApplicationFacts.Application(secondTenantId, Uuid.CreateVersion4()), null));
-        var firstPage = await directory.ListAsync(firstTenantId, 1, null);
+        var firstPage = await directory.ListAsync(firstTenantId, 1, null, TestContext.Current.CancellationToken);
         var visibility = RestrictedApplicationVisibilityFixture.Create(
             new SourceReader(new DeclaredApplication(secondTenantId, Uuid.CreateVersion4())));
         var handler = new ListApplicationsHandler(directory, visibility);

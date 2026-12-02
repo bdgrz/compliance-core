@@ -72,7 +72,7 @@ public sealed class ControlDraftActorSnapshotTests
         Assert.Equal(At.AddMinutes(2), discarded.DiscardedAt);
         Assert.Equal(ActorReference.ForMember(MemberId, "Third display"), discarded.StoredActor);
         Assert.Equal(nameof(DiscardControlDraft), discarded.Operation.CommandKind);
-        var retained = await source.Reader.HydrateAsync(new ControlDraft(TenantId, controlId));
+        var retained = await source.Reader.HydrateAsync(new ControlDraft(TenantId, controlId), TestContext.Current.CancellationToken);
         Assert.Equal(rules.SourcePhysicalPosition, retained.CommittedStreamPosition);
         Assert.False(retained.IsVisible);
     }
@@ -104,7 +104,7 @@ public sealed class ControlDraftActorSnapshotTests
             nameof(DiscardControlDraft), Uuid.CreateVersion4(), MemberId, At.AddMinutes(2)));
 
         // Act
-        var replayed = await source.Reader.HydrateAsync(new ControlDraft(TenantId, controlId));
+        var replayed = await source.Reader.HydrateAsync(new ControlDraft(TenantId, controlId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, replayed.Revision);

@@ -97,7 +97,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -117,7 +117,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await reader.GetAsync(fixture.TenantId, fixture.ProgramId, handoffId,
-            selected);
+            selected, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -139,7 +139,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -157,7 +157,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -175,7 +175,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -191,7 +191,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -209,7 +209,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -227,7 +227,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -252,7 +252,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver(boundaries: reader).RequireCurrentAsync(
-            fixture.TenantId, fixture.ProgramId, [selection]);
+            fixture.TenantId, fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -277,7 +277,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver(boundaries: reader).RequireCurrentAsync(
-            fixture.TenantId, fixture.ProgramId, [selection]);
+            fixture.TenantId, fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -311,7 +311,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver(boundaries: reader).RequireCurrentAsync(
-            fixture.TenantId, fixture.ProgramId, [selection]);
+            fixture.TenantId, fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -334,7 +334,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver(readiness: reader).RequireCurrentAsync(
-            fixture.TenantId, fixture.ProgramId, [selection]);
+            fixture.TenantId, fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -358,7 +358,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver(readiness: reader).RequireCurrentAsync(
-            fixture.TenantId, fixture.ProgramId, [selection]);
+            fixture.TenantId, fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -379,11 +379,11 @@ public sealed class AdvisorRecordVersionResolverTests
             EvidenceSupport.IdFor(request));
         Assert.Null(support.Link(request, linkedArtifactRevision, artifact.ContentSha256!,
             ActorReference.ForMember(fixture.MemberId, "Lead"), Now));
-        await fixture.Writer.SaveAsync(support, fixture.SystemDispatch);
+        await fixture.Writer.SaveAsync(support, fixture.SystemDispatch, TestContext.Current.CancellationToken);
         Assert.Null(artifact.RecordDownload(linkedArtifactRevision, Uuid.CreateVersion4(),
             "Advisor review", ActorReference.ForMember(fixture.MemberId, "Lead"),
             Now.AddMinutes(1), artifact.ContentSha256!, artifact.ContentLength!.Value));
-        await fixture.Writer.SaveAsync(artifact, fixture.SystemDispatch);
+        await fixture.Writer.SaveAsync(artifact, fixture.SystemDispatch, TestContext.Current.CancellationToken);
         var metadata = await fixture.Metadata.GetAsync(fixture.TenantId, artifact.Id,
             CancellationToken.None);
         Assert.True(metadata.IsSuccess, metadata.Error?.Message);
@@ -392,7 +392,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -408,12 +408,12 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selected]);
+            fixture.ProgramId, [selected], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         var retained = await fixture.Reader.HydrateAsync(EvidenceSupport.ForVerification(
-            fixture.TenantId, support.Id));
+            fixture.TenantId, support.Id), TestContext.Current.CancellationToken);
         Assert.NotNull(retained.Current);
         Assert.NotNull(retained.Withdrawal);
         Assert.Equal(2, retained.Revision);
@@ -430,11 +430,11 @@ public sealed class AdvisorRecordVersionResolverTests
             foreignTenant ? Uuid.CreateVersion4() : fixture.TenantId,
             foreignTenant ? fixture.ProgramId : Uuid.CreateVersion4());
         Assert.NotNull((await fixture.Reader.HydrateAsync(EvidenceSupport.ForVerification(
-            support.Current!.TenantId, support.Id))).Current);
+            support.Current!.TenantId, support.Id), TestContext.Current.CancellationToken)).Current);
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selected]);
+            fixture.ProgramId, [selected], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
@@ -451,7 +451,7 @@ public sealed class AdvisorRecordVersionResolverTests
             handoffId, [selected], "Exact evidence", AdvisorHost.Expiry);
         Assert.True((await fixture.CreateHandler.HandleAsync(fixture.Http(original),
             CancellationToken.None)).IsSuccess);
-        var prior = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId);
+        var prior = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId, TestContext.Current.CancellationToken);
         var newHandoffId = Uuid.CreateVersion4();
         await fixture.WithdrawAsync(support);
 
@@ -467,8 +467,8 @@ public sealed class AdvisorRecordVersionResolverTests
             fixture.SharedSources, fixture.Clock).HandleAsync(fixture.Http(new PreviewAdvisorHandoff(
             fixture.TenantId, fixture.ProgramId, handoffId)), CancellationToken.None);
         var retry = await fixture.CreateHandler.HandleAsync(fixture.Http(original), CancellationToken.None);
-        var after = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId);
-        var absent = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, newHandoffId);
+        var after = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId, TestContext.Current.CancellationToken);
+        var absent = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, newHandoffId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, create.Error?.Kind);
@@ -501,14 +501,14 @@ public sealed class AdvisorRecordVersionResolverTests
             selected.SourceFamily, selected.RecordId);
         var before = await handler.HandleAsync(fixture.Http(query), CancellationToken.None);
         Assert.True(before.IsSuccess, before.Error?.Message);
-        var handoffBefore = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId);
+        var handoffBefore = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId, TestContext.Current.CancellationToken);
         await fixture.WithdrawAsync(support);
 
         // Act
         var retained = await handler.HandleAsync(fixture.Http(query), CancellationToken.None);
         var newReliance = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selected]);
-        var handoffAfter = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId);
+            fixture.ProgramId, [selected], TestContext.Current.CancellationToken);
+        var handoffAfter = await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retained.IsSuccess, retained.Error?.Message);
@@ -544,7 +544,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        Assert.Equal(1, (await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId)).Revision);
+        Assert.Equal(1, (await fixture.Handoffs.ReadAsync(fixture.TenantId, fixture.ProgramId, handoffId, TestContext.Current.CancellationToken)).Revision);
     }
 
     [Fact]
@@ -556,7 +556,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -572,7 +572,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         // Act
         var result = await fixture.Resolver().RequireCurrentAsync(fixture.TenantId,
-            fixture.ProgramId, [selection]);
+            fixture.ProgramId, [selection], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);

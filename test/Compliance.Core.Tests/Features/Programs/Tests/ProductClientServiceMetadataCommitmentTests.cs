@@ -93,7 +93,7 @@ public sealed class ProductClientServiceMetadataCommitmentTests
         Assert.Null(rules.Revise(1, "Second", "Purpose", "Owner", member, "Author", at.AddMinutes(1)));
         Assert.Null(rules.Revise(2, "Third", "Purpose", "Owner", member, "Author", at.AddMinutes(2)));
         await original.PublishAsync(rules);
-        var history = await original.Services.HistoryAsync(tenant, service);
+        var history = await original.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
         var facts = history.Facts.ToArray();
         var second = Assert.IsType<ClientServiceRevised>(facts[1]);
         var changed = second with { };
@@ -120,7 +120,7 @@ public sealed class ProductClientServiceMetadataCommitmentTests
                     return AggregateOutcome.Discard(Result.Success);
                 }, new RequestDispatchContext(RequestActor.System), CancellationToken.None);
             else
-                _ = await fixture.Reader.HydrateAsync(new ClientService(tenant, service));
+                _ = await fixture.Reader.HydrateAsync(new ClientService(tenant, service), TestContext.Current.CancellationToken);
         });
 
         // Assert

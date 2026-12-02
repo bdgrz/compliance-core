@@ -24,19 +24,19 @@ public sealed class FitzEmailAddressDirectoryTests
         var owner = Uuid.CreateVersion4();
         var other = Uuid.CreateVersion4();
         var identity = new CheckpointIdentity("EmailAddressDirectory", EventStreamPattern.ForPattern("bdgrz"));
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(EmailAddressFacts.ReservedFact(owner, "first@example.com"));
-            await directory.ApplyAsync(EmailAddressFacts.ReservedFact(owner, "second@example.com"));
-            await directory.ApplyAsync(EmailAddressFacts.ReservedFact(other, "other@example.com"));
-            await directory.ApplyAsync(EmailAddressFacts.VerifiedFact(owner, "first@example.com", Uuid.CreateVersion4()));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(EmailAddressFacts.ReservedFact(owner, "first@example.com"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(EmailAddressFacts.ReservedFact(owner, "second@example.com"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(EmailAddressFacts.ReservedFact(other, "other@example.com"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(EmailAddressFacts.VerifiedFact(owner, "first@example.com", Uuid.CreateVersion4()), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
-        var first = await directory.GetAsync("first@example.com");
+        var first = await directory.GetAsync("first@example.com", TestContext.Current.CancellationToken);
 
         // Act
-        var page = await directory.ListAsync(owner, null, null);
+        var page = await directory.ListAsync(owner, null, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first?.Verified);

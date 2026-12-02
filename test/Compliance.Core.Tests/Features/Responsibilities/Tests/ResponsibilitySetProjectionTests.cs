@@ -42,15 +42,15 @@ public sealed class ResponsibilitySetProjectionTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(assigned);
-            await directory.ApplyAsync(assigned);
-            await directory.ApplyAsync(revoked);
-            await directory.ApplyAsync(revoked);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(assigned, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(assigned, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var view = await directory.GetAsync(tenantId, scope);
+        var view = await directory.GetAsync(tenantId, scope, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -78,16 +78,16 @@ public sealed class ResponsibilitySetProjectionTests
         var identity = new CheckpointIdentity("ResponsibilitySetsV1",
             EventStreamPattern.ForPattern(tenantA.ToString()));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(ev);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(ev, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var sameTenant = await directory.GetAsync(tenantA, scope);
-        var otherTenant = await directory.GetAsync(tenantB, scope);
-        var nextRevision = await directory.GetAsync(tenantA, scope with { Revision = 2 });
+        var sameTenant = await directory.GetAsync(tenantA, scope, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.GetAsync(tenantB, scope, TestContext.Current.CancellationToken);
+        var nextRevision = await directory.GetAsync(tenantA, scope with { Revision = 2 }, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(sameTenant);

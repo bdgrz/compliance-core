@@ -39,20 +39,20 @@ public sealed class ControlApplicabilityReferenceValidatorTests
         // Act
         var application = await validator.ValidateAsync(tenantId,
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "application",
-                "GitHub", applicationId, "Access control operates here.", false)));
+                "GitHub", applicationId, "Access control operates here.", false)), TestContext.Current.CancellationToken);
         var instance = await validator.ValidateAsync(tenantId,
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "system_instance",
-                "GitHub production", instanceId, "This is the reviewed instance.", false)));
+                "GitHub production", instanceId, "This is the reviewed instance.", false)), TestContext.Current.CancellationToken);
         var foreignApplication = await validator.ValidateAsync(Uuid.CreateVersion4(),
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "application",
-                "GitHub", applicationId, "Access control operates here.", false)));
+                "GitHub", applicationId, "Access control operates here.", false)), TestContext.Current.CancellationToken);
         var foreignInstance = await validator.ValidateAsync(Uuid.CreateVersion4(),
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "system_instance",
-                "GitHub production", instanceId, "This is the reviewed instance.", false)));
+                "GitHub production", instanceId, "This is the reviewed instance.", false)), TestContext.Current.CancellationToken);
         activity.InstanceProjected = false;
         var laggedInstance = await validator.ValidateAsync(tenantId,
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "system_instance",
-                "GitHub production", instanceId, "This is the reviewed instance.", false)));
+                "GitHub production", instanceId, "This is the reviewed instance.", false)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(application.IsSuccess);
@@ -76,10 +76,10 @@ public sealed class ControlApplicabilityReferenceValidatorTests
         // Act
         var governedRisk = await validator.ValidateAsync(tenantId,
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "risk",
-                "Privileged access", Uuid.CreateVersion4(), "This control reduces exposure.", false)));
+                "Privileged access", Uuid.CreateVersion4(), "This control reduces exposure.", false)), TestContext.Current.CancellationToken);
         var unresolvedRisk = await validator.ValidateAsync(tenantId,
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "risk",
-                "Privileged access", null, "Treatment is not approved yet.", true)));
+                "Privileged access", null, "Treatment is not approved yet.", true)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation,
@@ -100,10 +100,10 @@ public sealed class ControlApplicabilityReferenceValidatorTests
         // Act
         var recorded = await validator.ValidateAsync(tenantId,
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "commitment",
-                "SC-01", commitmentId, "The control fulfils this commitment.", false)));
+                "SC-01", commitmentId, "The control fulfils this commitment.", false)), TestContext.Current.CancellationToken);
         var foreign = await validator.ValidateAsync(Uuid.CreateVersion4(),
             Content(new ControlApplicabilityReference(Uuid.CreateVersion4(), "commitment",
-                "SC-01", commitmentId, "The control fulfils this commitment.", false)));
+                "SC-01", commitmentId, "The control fulfils this commitment.", false)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recorded.IsSuccess);

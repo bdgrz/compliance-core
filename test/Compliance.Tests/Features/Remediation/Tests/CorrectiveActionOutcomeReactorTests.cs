@@ -25,7 +25,7 @@ public sealed class CorrectiveActionOutcomeReactorTests
         await using var scope = provider.CreateAsyncScope();
         var reactor = new CorrectiveActionOutcomeReactor(new InMemoryProjectionCheckpointStore(), scenario.Requests,
             scope.ServiceProvider.GetRequiredService<ISourceFactResolver>(), fixture.Content);
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Act
         var first = outcome == "completed"
@@ -56,7 +56,7 @@ public sealed class CorrectiveActionOutcomeReactorTests
         await using var scope = provider.CreateAsyncScope();
         var reactor = new CorrectiveActionOutcomeReactor(new InMemoryProjectionCheckpointStore(), scenario.Requests,
             scope.ServiceProvider.GetRequiredService<ISourceFactResolver>(), fixture.Content);
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Act
         var result = await reactor.HandleAsync(AdministratorTransitionHost.ReactionOf<CorrectiveActionCompletedV2>(source),

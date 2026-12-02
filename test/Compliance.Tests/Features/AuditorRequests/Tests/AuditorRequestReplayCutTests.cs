@@ -93,7 +93,7 @@ public sealed class AuditorRequestReplayCutTests
         var split = new Records(state.Owner.Stream, facts);
 
         // Act
-        var error = await Record.ExceptionAsync(async () => _ = await AuditorRequestHistory.ReadAsync(split, state.Owner));
+        var error = await Record.ExceptionAsync(async () => _ = await AuditorRequestHistory.ReadAsync(split, state.Owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -122,7 +122,7 @@ public sealed class AuditorRequestReplayCutTests
         await using var scope = provider.CreateAsyncScope();
         var alternateReader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var alternate = await alternateReader.HydrateAsync(new AuditorRequest(fixture.TenantId, fixture.ProgramId,
-            state.Record.RequestId));
+            state.Record.RequestId), TestContext.Current.CancellationToken);
         var native = new NativeOperationExecutor(fixture.Reader,
             scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), fixture.Content);
         var handler = ActivatorUtilities.CreateInstance<ReviseAuditorRequestHandler>(fixture.Services, native);
@@ -133,7 +133,7 @@ public sealed class AuditorRequestReplayCutTests
         // Act
         var result = await handler.HandleAsync(fixture.Context(command), CancellationToken.None);
         var after = await alternateReader.HydrateAsync(new AuditorRequest(fixture.TenantId, fixture.ProgramId,
-            state.Record.RequestId));
+            state.Record.RequestId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(state.Owner.Version, alternate.Version);
@@ -158,7 +158,7 @@ public sealed class AuditorRequestReplayCutTests
             CancellationToken.None)).IsSuccess);
 
         // Act
-        var history = await AuditorRequestHistory.ReadAsync(fixture.Events, captured);
+        var history = await AuditorRequestHistory.ReadAsync(fixture.Events, captured, TestContext.Current.CancellationToken);
         var current = await fixture.RequestAsync(state.Record.RequestId);
 
         // Assert

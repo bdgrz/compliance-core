@@ -103,8 +103,8 @@ public sealed class WorkDigestNativeHistoryTests
                 fixture.Worker, fixture.At.AddMinutes(attempt * 2 + 1)).IsSuccess);
         }
         await WorkDigestFacts.WeeklyAsync(fixture.Provider, fixture.Tenant, rules.Id, rules);
-        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.Tenant, rules.Id, selectedAttempt: 1));
-        var original = await fixture.Histories.ReadWeeklyAsync(fixture.Tenant, rules.Id);
+        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.Tenant, rules.Id, selectedAttempt: 1), TestContext.Current.CancellationToken);
+        var original = await fixture.Histories.ReadWeeklyAsync(fixture.Tenant, rules.Id, TestContext.Current.CancellationToken);
         var request = original.Facts.OfType<WeeklyWorkDigestDeliveryRequested>().Single(fact => fact.AttemptNumber == 1).Authored;
         var result = original.Facts.OfType<WeeklyWorkDigestDeliveryRecorded>().Single(fact => fact.AttemptNumber == 1).Authored;
 
@@ -112,7 +112,7 @@ public sealed class WorkDigestNativeHistoryTests
         var requested = await WeeklyDigestFacts.ReplayAsync(fixture.Services, request);
         var recorded = await WeeklyDigestFacts.ReplayAsync(fixture.Services, result);
         var changed = await WeeklyDigestFacts.ReplayAsync(fixture.Services, result with { FailureCode = "another_failure" });
-        var history = await fixture.Histories.ReadWeeklyAsync(fixture.Tenant, rules.Id);
+        var history = await fixture.Histories.ReadWeeklyAsync(fixture.Tenant, rules.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(requested.IsSuccess);
@@ -138,7 +138,7 @@ public sealed class WorkDigestNativeHistoryTests
         Assert.True(rules.StartAttempt(firstWeek, firstAt));
         Assert.True(rules.RecordUnknown(firstWeek, firstAt.AddMinutes(1), "ambiguous"));
         await WorkDigestFacts.AppendAsync(fixture.Provider, new WorkDigestDispatch(fixture.Tenant, fixture.Member), rules.PendingEvents);
-        var captured = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, firstWeek));
+        var captured = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, firstWeek), TestContext.Current.CancellationToken);
         var nextAt = new DateTimeOffset(2026, 10, 12, 9, 0, 0, TimeSpan.Zero);
         var nextWeek = new DateOnly(2026, 10, 12);
         Assert.True(rules.Schedule(new WorkDigestScheduleWindow(nextWeek, "UTC", nextAt), Uuid.CreateVersion4(),
@@ -148,9 +148,9 @@ public sealed class WorkDigestNativeHistoryTests
         await WorkDigestFacts.AppendAsync(fixture.Provider, new WorkDigestDispatch(fixture.Tenant, fixture.Member), rules.PendingEvents);
 
         // Act
-        var capturedHistory = await WorkDigestDispatchHistory.ReadAsync(fixture.Events, captured);
-        var current = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, firstWeek));
-        var history = await fixture.Histories.ReadDispatchAsync(fixture.Tenant, fixture.Member);
+        var capturedHistory = await WorkDigestDispatchHistory.ReadAsync(fixture.Events, captured, TestContext.Current.CancellationToken);
+        var current = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, firstWeek), TestContext.Current.CancellationToken);
+        var history = await fixture.Histories.ReadDispatchAsync(fixture.Tenant, fixture.Member, TestContext.Current.CancellationToken);
         var claimed = current.StartAttempt(firstWeek, nextAt.AddMinutes(2));
 
         // Assert
@@ -183,8 +183,8 @@ public sealed class WorkDigestNativeHistoryTests
         await WorkDigestFacts.AppendAsync(fixture.Provider, new WorkDigestDispatch(fixture.Tenant, fixture.Member), rules.PendingEvents);
 
         // Act
-        var owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, fixture.Week));
-        var history = await fixture.Histories.ReadDispatchAsync(fixture.Tenant, fixture.Member);
+        var owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, fixture.Week), TestContext.Current.CancellationToken);
+        var history = await fixture.Histories.ReadDispatchAsync(fixture.Tenant, fixture.Member, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(WorkDigestDispatch.RetryPending, owner.Read(fixture.Week).Status);
@@ -218,14 +218,14 @@ public sealed class WorkDigestNativeHistoryTests
             Assert.True(rules.RequestDelivery(3, 2, WeeklyWorkDigest.DeliveryKeyFor(rules.Id, 2), fixture.Worker,
                 fixture.At.AddMinutes(3)).IsSuccess);
             await WorkDigestFacts.WeeklyAsync(fixture.Provider, fixture.Tenant, rules.Id, rules);
-            owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.Tenant, rules.Id));
+            owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.Tenant, rules.Id), TestContext.Current.CancellationToken);
         }
         else
         {
             await WorkDigestFacts.DispatchAsync(fixture.Provider, fixture.Tenant, fixture.Member, rules =>
                 rules.Schedule(new WorkDigestScheduleWindow(fixture.Week, "UTC", fixture.At), Uuid.CreateVersion4(),
                     TimeSpan.FromDays(1), fixture.At) && rules.StartAttempt(fixture.Week, fixture.At.AddMinutes(1)));
-            owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member));
+            owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member), TestContext.Current.CancellationToken);
         }
         var raw = new AlteredEvents(fixture.Events, record => fault switch
         {
@@ -241,9 +241,9 @@ public sealed class WorkDigestNativeHistoryTests
         var failure = await Record.ExceptionAsync(async () =>
         {
             if (owner is WeeklyWorkDigest digest)
-                _ = await WeeklyWorkDigestHistory.ReadAsync(raw, fixture.Sources, digest);
+                _ = await WeeklyWorkDigestHistory.ReadAsync(raw, fixture.Sources, digest, TestContext.Current.CancellationToken);
             else
-                _ = await WorkDigestDispatchHistory.ReadAsync(raw, (WorkDigestDispatch)owner);
+                _ = await WorkDigestDispatchHistory.ReadAsync(raw, (WorkDigestDispatch)owner, TestContext.Current.CancellationToken);
         });
 
         // Assert

@@ -108,7 +108,7 @@ public sealed class ProvisionGuestProgramAccessHandlerTests
         var member = new Member(tenantId, userId);
         Assert.True(member.Register("guest", expiresOn, programIds: [programId]).IsSuccess);
         var membershipEpisodeId = member.MembershipEpisodeId;
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var handler = new ProvisionGuestProgramAccessHandler(
             scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), reader,
             new ExistingProgramScopes(tenantId, programId), new FixedTimeProvider(now));
@@ -158,8 +158,7 @@ public sealed class ProvisionGuestProgramAccessHandlerTests
         await using var scope = provider.CreateAsyncScope();
         var member = new Member(tenantId, userId);
         Assert.True(member.Register("guest", expiresOn, programIds: [programId]).IsSuccess);
-        await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(member,
-            new RequestDispatchContext(RequestActor.System));
+        await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var handler = new ProvisionGuestProgramAccessHandler(
             scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(),
             scope.ServiceProvider.GetRequiredService<IAggregateReader>(),

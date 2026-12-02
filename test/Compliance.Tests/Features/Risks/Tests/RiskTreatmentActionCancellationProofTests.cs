@@ -96,7 +96,7 @@ public sealed class RiskTreatmentActionCancellationProofTests
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
         var reader = services.GetRequiredService<IAggregateReader>();
         var action = await reader.HydrateAsync(new RiskTreatmentAction(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, request.ActionId, selectedReviewRoot: firstReview.CommandId));
+            fixture.RiskId, request.ActionId, selectedReviewRoot: firstReview.CommandId), TestContext.Current.CancellationToken);
         var oldAdmission = action.AcceptedReview(firstReview.CommandId)!;
         var accepted = action.PendingReview!;
         var source = NativeFactReference.Of(action.Stream, accepted);
@@ -133,7 +133,7 @@ public sealed class RiskTreatmentActionCancellationProofTests
         // Act
         var refused = await bus.DispatchAsync(command, new RequestDispatchContext(RequestActor.System), CancellationToken.None);
         var after = await fixture.ActionAsync(request.ActionId);
-        var retainedEvidence = await reader.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId, evidence));
+        var retainedEvidence = await reader.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId, evidence), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);

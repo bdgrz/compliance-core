@@ -31,7 +31,7 @@ public sealed class PrimaryOrgAdminsReadTests
         Assert.True(primaries.Designate(firstDesignation, firstUser, firstEpisode).IsSuccess);
         Assert.True(primaries.RecordOutcome(firstDesignation, firstUser, firstEpisode, null).IsSuccess);
         Assert.True(primaries.Designate(secondDesignation, secondUser, secondEpisode).IsSuccess);
-        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var handler = new GetPrimaryOrgAdminsHandler(reader);
 
         // Act
@@ -66,7 +66,7 @@ public sealed class PrimaryOrgAdminsReadTests
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var primaries = new PrimaryOrgAdmins(tenant);
         Assert.True(primaries.Designate(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4()).IsSuccess);
-        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var handler = new GetPrimaryOrgAdminsHandler(reader);
 
         // Act

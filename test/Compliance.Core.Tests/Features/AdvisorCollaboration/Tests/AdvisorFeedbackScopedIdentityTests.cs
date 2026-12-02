@@ -47,22 +47,22 @@ public sealed class AdvisorFeedbackScopedIdentityTests
 
         // Act
         await OwnerScopedProjectionScenario.ProjectAsync(directory, directory.ApplyAsync, identity, await source.ReadAsync(tenant, AdvisorFeedbackThread.Area));
-        var firstPending = await directory.LoadProgramAsync(tenant, firstProgram);
-        var secondPending = sameProgram ? firstPending : await directory.LoadProgramAsync(tenant, secondProgram);
+        var firstPending = await directory.LoadProgramAsync(tenant, firstProgram, TestContext.Current.CancellationToken);
+        var secondPending = sameProgram ? firstPending : await directory.LoadProgramAsync(tenant, secondProgram, TestContext.Current.CancellationToken);
         var manager = ActorReference.ForMember(Uuid.CreateVersion4(), "Manager");
         var (response, result) = await AdvisorContent.FreezeUnitAsync(source.Content, tenant, CancellationToken.None);
-        var firstResponse = await FirstResponses.FreezeAsync(source.Content, tenant.ToString(), response);
+        var firstResponse = await FirstResponses.FreezeAsync(source.Content, tenant.ToString(), response, TestContext.Current.CancellationToken);
         var commandId = Uuid.CreateVersion4();
-        first = await source.Reader.HydrateAsync(new AdvisorFeedbackThread(tenant, firstProgram, firstHandoff, shared, commandId));
+        first = await source.Reader.HydrateAsync(new AdvisorFeedbackThread(tenant, firstProgram, firstHandoff, shared, commandId), TestContext.Current.CancellationToken);
         _ = await AdvisorNativeHistory.ReadAsync(first, source.Events, CancellationToken.None);
         var operation = OwnerProvenance.For(first, commandId, "ResolveAdvisorFeedback", manager, "initial", 1,
             new string('a', 64), Now.AddMinutes(1));
         Assert.True(first.Resolve(operation, manager, Now.AddMinutes(1), firstResponse, result).IsSuccess);
-        await source.Writer.SaveAsync(first, new RequestDispatchContext(RequestActor.System));
+        await source.Writer.SaveAsync(first, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var resolved = Assert.Single((await source.ReadAsync(tenant, AdvisorFeedbackThread.Area)).OfType<AdvisorFeedbackResolved>());
         await OwnerScopedProjectionScenario.ProjectAsync(directory, directory.ApplyAsync, identity, [resolved]);
-        var remainingFirst = await directory.LoadProgramAsync(tenant, firstProgram);
-        var remainingSecond = sameProgram ? remainingFirst : await directory.LoadProgramAsync(tenant, secondProgram);
+        var remainingFirst = await directory.LoadProgramAsync(tenant, firstProgram, TestContext.Current.CancellationToken);
+        var remainingSecond = sameProgram ? remainingFirst : await directory.LoadProgramAsync(tenant, secondProgram, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(firstPending.IsSuccess, firstPending.Error?.Message);

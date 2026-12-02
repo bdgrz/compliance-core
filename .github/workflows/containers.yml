@@ -53,7 +53,12 @@ jobs:
         run: |
           dotnet restore Compliance.slnx
           dotnet build Compliance.slnx --configuration Release --no-restore
-          dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+          for project in Common Core Host.Api Host.Mcp Host.Worker E2E; do
+            dotnet test --test-modules "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" -- \
+              --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
+          done
+          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll -- \
+            --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
 
       - name: Stop Cassie test service
         if: ${{ always() }}

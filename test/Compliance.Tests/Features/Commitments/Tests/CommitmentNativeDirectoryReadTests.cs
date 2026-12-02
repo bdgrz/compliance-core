@@ -101,9 +101,9 @@ public sealed class CommitmentNativeDirectoryReadTests
         // Act
         await native.ProjectAsync(directory, directory.ApplyAsync, FitzCommitmentDraftDirectory.ProjectorName, tenant, facts);
         await native.ProjectAsync(history, history.ApplyAsync, FitzCommitmentDraftHistoryDirectoryV1.ProjectorName, tenant, facts);
-        var current = await directory.GetAsync(tenant, draft);
-        var original = await history.GetRevisionAsync(tenant, draft, 1);
-        var page = await directory.ListProgramAsync(tenant, program, 1, null);
+        var current = await directory.GetAsync(tenant, draft, TestContext.Current.CancellationToken);
+        var original = await history.GetRevisionAsync(tenant, draft, 1, TestContext.Current.CancellationToken);
+        var page = await directory.ListProgramAsync(tenant, program, 1, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(text, current!.Statement);
@@ -164,15 +164,15 @@ public sealed class CommitmentNativeDirectoryReadTests
         var directory = new FitzCommitmentDraftDirectory(native.Kv, native.Commitments);
         await native.ProjectAsync(directory, directory.ApplyAsync, FitzCommitmentDraftDirectory.ProjectorName, tenant,
             [.. first, .. second]);
-        var page = await directory.ListProgramAsync(tenant, program, 1, null);
+        var page = await directory.ListProgramAsync(tenant, program, 1, null, TestContext.Current.CancellationToken);
 
         // Act
         var rejected = await Record.ExceptionAsync(async () => await directory.ListProgramAsync(
             changed == "tenant" ? Uuid.CreateVersion4() : tenant,
-            changed == "program" ? Uuid.CreateVersion4() : program, 1, page.NextCursor));
-        var continued = await directory.ListProgramAsync(tenant, program, 1, page.NextCursor);
+            changed == "program" ? Uuid.CreateVersion4() : program, 1, page.NextCursor, TestContext.Current.CancellationToken));
+        var continued = await directory.ListProgramAsync(tenant, program, 1, page.NextCursor, TestContext.Current.CancellationToken);
         var foreign = await directory.GetAsync(Uuid.CreateVersion4(),
-            CommitmentDraft.IdFor(tenant, program, "service_commitment", "SC-01"));
+            CommitmentDraft.IdFor(tenant, program, "service_commitment", "SC-01"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(page.NextCursor);

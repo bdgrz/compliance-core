@@ -99,17 +99,17 @@ public sealed class AdvisorNativeHttpTests
         using var denied = await SendAsync(request);
         var stream = new AdvisorHandoff(source.TenantId, source.ProgramId, handoffId).Stream;
         var closed = Assert.Single(await source.EventsAsync<AdvisorHandoffClosed>(stream));
-        var original = await FirstResponses.ReplayAsync(source.Content, source.TenantId.ToString(), closed.FirstResponse!);
-        var bytes = await source.Content.ReadVerifiedAsync(source.TenantId.ToString(), Assert.IsType<StandardResponseBody>(original.Body).Content);
+        var original = await FirstResponses.ReplayAsync(source.Content, source.TenantId.ToString(), closed.FirstResponse!, TestContext.Current.CancellationToken);
+        var bytes = await source.Content.ReadVerifiedAsync(source.TenantId.ToString(), Assert.IsType<StandardResponseBody>(original.Body).Content, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(first.StatusCode == HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
+        Assert.True(first.StatusCode == HttpStatusCode.OK, await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal(bytes.ToArray(), await first.Content.ReadAsByteArrayAsync());
-        Assert.Equal(bytes.ToArray(), await retry.Content.ReadAsByteArrayAsync());
+        Assert.Equal(bytes.ToArray(), await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(bytes.ToArray(), await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-        Assert.Equal(3, (await source.Handoffs.ReadAsync(source.TenantId, source.ProgramId, handoffId)).Revision);
+        Assert.Equal(3, (await source.Handoffs.ReadAsync(source.TenantId, source.ProgramId, handoffId, TestContext.Current.CancellationToken)).Revision);
     }
 
     sealed class CurrentPermission : IPermissionAuthorizer

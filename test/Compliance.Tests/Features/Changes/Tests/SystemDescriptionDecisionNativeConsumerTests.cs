@@ -63,8 +63,8 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
             fixture.Descriptions, fixture.Content, assessments);
 
         // Act
-        await scenario.RunAsync(reactor);
-        var after = await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern));
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        var after = await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0, trigger.ChangeCount);
@@ -87,8 +87,8 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
             fixture.Descriptions, fixture.Content, new UnusedAssessments());
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
-        var after = await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var after = await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure.InnerException);

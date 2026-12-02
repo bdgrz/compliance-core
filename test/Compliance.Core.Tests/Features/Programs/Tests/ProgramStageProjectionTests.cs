@@ -96,11 +96,11 @@ public sealed class ProgramStageProjectionTests
         await DeferAsync(fixture, content, tenantId, deferredProgram);
         var approvedDecision = await ApproveWithExceptionsAsync(fixture, content, tenantId,
             approvedProgram);
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieProgramSchema.Statements, TestContext.Current.CancellationToken);
         using var replay = BuildReplayWorker(fixture.Store, content, database.Database, tenantId);
 
         // Act
-        await replay.StartAsync();
+        await replay.StartAsync(TestContext.Current.CancellationToken);
         ProgramView? approved = null;
         ProgramView? deferred = null;
         try
@@ -110,8 +110,8 @@ public sealed class ProgramStageProjectionTests
             {
                 await using var scope = replay.Services.CreateAsyncScope();
                 var directory = scope.ServiceProvider.GetRequiredService<IProgramDirectoryReader>();
-                approved = await directory.GetAsync(tenantId, approvedProgram);
-                deferred = await directory.GetAsync(tenantId, deferredProgram);
+                approved = await directory.GetAsync(tenantId, approvedProgram, TestContext.Current.CancellationToken);
+                deferred = await directory.GetAsync(tenantId, deferredProgram, TestContext.Current.CancellationToken);
                 if (approved?.Stage == "type_i" && deferred is not null)
                     break;
                 await Task.Delay(50);
@@ -119,7 +119,7 @@ public sealed class ProgramStageProjectionTests
         }
         finally
         {
-            await replay.StopAsync();
+            await replay.StopAsync(TestContext.Current.CancellationToken);
         }
 
         // Assert

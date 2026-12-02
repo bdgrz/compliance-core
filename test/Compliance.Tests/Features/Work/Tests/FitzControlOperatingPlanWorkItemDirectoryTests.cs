@@ -59,19 +59,19 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ControlOperatingEvents.ProposedAsync(fixture.Content, plan));
-            await batch.CommitAsync(proposedCheckpoint);
+            await batch.CommitAsync(proposedCheckpoint, TestContext.Current.CancellationToken);
         }
         var pending = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
             CancellationToken.None);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         proposedCheckpoint)))
+                         proposedCheckpoint), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ControlOperatingEvents.ApprovedAsync(fixture.Content, plan, plan.Revision + 1,
                 fixture.ApproverMemberId, plan.ProposedAt.AddMinutes(1), []));
-            await batch.CommitAsync(approvedCheckpoint);
+            await batch.CommitAsync(approvedCheckpoint, TestContext.Current.CancellationToken);
         }
         var approved = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
             CancellationToken.None);
@@ -96,9 +96,9 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
             fixture.ControlId, plan.PlanVersionId), item.WorkItemId);
         Assert.True(approved.IsSuccess);
         Assert.Empty(approved.Value);
-        Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(approvedCheckpoint,
-            await directory.LoadCheckpointAsync(fixture.TenantId));
+            await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -115,10 +115,10 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
             EventStreamPattern.ForPattern(fixture.TenantId.ToString(), ControlOperatingPlan.Area));
         var checkpoint = new ProjectionCheckpoint(new EventCursor("plan-proposed"));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ControlOperatingEvents.ProposedAsync(fixture.Content, plan));
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
         await fixture.RetireControlAsync(fixture.Today);
 
@@ -147,10 +147,10 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ControlOperatingEvents.ProposedAsync(fixture.Content, stalePlan));
-            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor("stale-plan")));
+            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor("stale-plan")), TestContext.Current.CancellationToken);
         }
         var work = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
             CancellationToken.None);
@@ -173,10 +173,10 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
         var identity = new CheckpointIdentity(FitzControlOperatingPlanWorkItemDirectory.ProjectorName,
             EventStreamPattern.ForPattern(fixture.TenantId.ToString(), ControlOperatingPlan.Area));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(await ControlOperatingEvents.ProposedAsync(fixture.Content, plan));
-            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor("plan-proposed")));
+            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor("plan-proposed")), TestContext.Current.CancellationToken);
         }
 
         // Act
@@ -207,7 +207,7 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
         var skipped = plan with { Revision = 2 };

@@ -63,7 +63,7 @@ public sealed class AuditorResolutionReplayTests
         var failure = await fixture.Content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
             AuditorContent.FailureSchema, new AuditorRequestFailureProof(fixture.ProgramId, id,
                 "The exact selected response cannot be materialized.", responseId, admission.CommandId,
-                pending.Generation, NativeFactReference.Of(owner.Stream, pending), pending.Intent));
+                pending.Generation, NativeFactReference.Of(owner.Stream, pending), pending.Intent), TestContext.Current.CancellationToken);
         var command = new AbortAuditorRequestResolution(Uuid.CreateVersion4(), admission.CommandId, owner.Stream,
             pending.Generation, 0, failure);
         var context = new Cntryl.Portia.RequestContext<AbortAuditorRequestResolution>(command,

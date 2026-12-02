@@ -85,7 +85,7 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
         string heldUserId;
         using (var verificationWorker = BuildWorker(applicationName))
         {
-            await verificationWorker.StartAsync();
+            await verificationWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             var delivery = verificationWorker.Services.GetRequiredService<MockEmailChallengeDelivery>();
             heldUserId = await TenantInvitationTestSupport.LoginAsync(heldCreator, heldEmail);
             await TenantInvitationTestSupport.VerifyEmailAsync(factory, heldCreator, heldUserId, heldEmail,
@@ -93,14 +93,14 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
             var otherUserId = await TenantInvitationTestSupport.LoginAsync(otherCreator, otherEmail);
             await TenantInvitationTestSupport.VerifyEmailAsync(factory, otherCreator, otherUserId,
                 otherEmail, delivery);
-            await verificationWorker.StopAsync();
+            await verificationWorker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         var lag = new TransientTenantAccessPermissionLag();
         lag.TargetUser(heldUserId);
         using var logs = new CapturingLoggerProvider();
         using var worker = BuildWorker(applicationName, lag, logs);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         var lifetime = worker.Services.GetRequiredService<IHostApplicationLifetime>();
         var heldTenantId = await RegisterAsync(heldCreator, "Held Activation");
         int DeferredPasses() => logs.Records.Count(record =>
@@ -114,29 +114,29 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DeferredPasses() <= FormerFailedPassLimit && !lifetime.ApplicationStopping.IsCancellationRequested &&
                DateTimeOffset.UtcNow < deadline)
-            await Task.Delay(250);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         var heldPasses = DeferredPasses();
         var stoppingWhileHeld = lifetime.ApplicationStopping.IsCancellationRequested;
         await using var checkpointScope = worker.Services.CreateAsyncScope();
         var checkpointStore = checkpointScope.ServiceProvider.GetRequiredService<IProjectionCheckpointStore>();
         var activationCheckpoint = new CheckpointIdentity("TenantSelfServiceActivationV1",
             EventStreamPattern.ForPattern(heldTenantId.ToString(), "rbac-team-members"));
-        var checkpointWhileHeld = await checkpointStore.LoadAsync(activationCheckpoint);
-        using var heldView = await heldCreator.GetAsync($"/api/v1/tenants/{heldTenantId}");
+        var checkpointWhileHeld = await checkpointStore.LoadAsync(activationCheckpoint, Xunit.TestContext.Current.CancellationToken);
+        using var heldView = await heldCreator.GetAsync($"/api/v1/tenants/{heldTenantId}", Xunit.TestContext.Current.CancellationToken);
         var workloadFaults = logs.Records.Count(record =>
             record.ExceptionText?.Contains(nameof(WorkloadFailureException), StringComparison.Ordinal) == true);
         lag.Release();
         var recovered = await WaitForStatusAsync(heldCreator, heldTenantId, "active");
-        var checkpointAfterRelease = await checkpointStore.LoadAsync(activationCheckpoint);
+        var checkpointAfterRelease = await checkpointStore.LoadAsync(activationCheckpoint, Xunit.TestContext.Current.CancellationToken);
         var checkpointDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (checkpointAfterRelease == checkpointWhileHeld && DateTimeOffset.UtcNow < checkpointDeadline)
         {
-            await Task.Delay(250);
-            checkpointAfterRelease = await checkpointStore.LoadAsync(activationCheckpoint);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
+            checkpointAfterRelease = await checkpointStore.LoadAsync(activationCheckpoint, Xunit.TestContext.Current.CancellationToken);
         }
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         string? afterRestart;
         try
         {
@@ -144,7 +144,7 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
 
         // Assert

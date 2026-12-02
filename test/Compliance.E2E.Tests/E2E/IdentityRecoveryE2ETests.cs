@@ -142,7 +142,7 @@ public sealed class IdentityRecoveryE2ETests(BrokerStackFixture broker)
         // Act: the API writes the challenge; the independent worker delivers it.
         var challengeId = Uuid.CreateVersion4();
         using var started = await owner.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
-            new { email_address = email });
+            new { email_address = email }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
         var challenge = await WaitForRecoveryAsync(delivery);
         Assert.Equal(challengeId, challenge.ChallengeId);
@@ -162,7 +162,7 @@ public sealed class IdentityRecoveryE2ETests(BrokerStackFixture broker)
             "Bearer", providerToken);
         using var options = await SendUntilSuccessAsync(owner, optionsRequest,
             [HttpStatusCode.Conflict]);
-        var optionsBody = await options.Content.ReadFromJsonAsync<RecoveryOptionsDocument>();
+        var optionsBody = await options.Content.ReadFromJsonAsync<RecoveryOptionsDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, options.StatusCode);
         Assert.True(optionsBody!.ProjectionRevision > 0);
         Assert.Equal(oldIdentity.Id.ToString(), Assert.Single(optionsBody.Identities.Items).UserIdentityId);
@@ -180,17 +180,17 @@ public sealed class IdentityRecoveryE2ETests(BrokerStackFixture broker)
         completionRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
             "Bearer", providerToken);
         using var retryRequest = await CloneAsync(completionRequest);
-        using var completed = await owner.SendAsync(completionRequest);
+        using var completed = await owner.SendAsync(completionRequest, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         // The claim is accepted with the fixed acknowledgment. The swap itself completes in the identity recovery
         // process, which reads its source facts through the broker stream client; that end to end proof belongs to the
         // later validation phase, and the in-memory process tests prove every stage.
         Assert.Equal(HttpStatusCode.Accepted, completed.StatusCode);
-        var acknowledgment = await completed.Content.ReadAsStringAsync();
-        using var retry = await owner.SendAsync(retryRequest);
+        var acknowledgment = await completed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retry = await owner.SendAsync(retryRequest, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, retry.StatusCode);
-        Assert.Equal(acknowledgment, await retry.Content.ReadAsStringAsync());
+        Assert.Equal(acknowledgment, await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var document = JsonDocument.Parse(acknowledgment);
         Assert.Equal(challenge.ChallengeId.ToString(), document.RootElement.GetProperty("operation_id").GetString());
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();

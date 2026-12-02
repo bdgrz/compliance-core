@@ -45,15 +45,15 @@ public sealed class FitzAccessGrantDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(issued);
-            await directory.ApplyAsync(issued);
-            await directory.ApplyAsync(revoked);
-            await directory.ApplyAsync(revoked);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(issued, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(issued, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var view = await directory.ListAsync(tenantId);
+        var view = await directory.ListAsync(tenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, view.Revision);
@@ -62,8 +62,8 @@ public sealed class FitzAccessGrantDirectoryTests
         Assert.Equal(ActorReference.ForMember(memberId, "Organization Admin"), grant.RevokedBy);
         Assert.Equal(revoked.RevokedAt, grant.RevokedAt);
         Assert.Equal(membershipEpisodeId,
-            await directory.GetMembershipEpisodeIdAsync(tenantId, grantId));
-        Assert.Null(await directory.GetAsync(tenantId, Uuid.CreateVersion4()));
+            await directory.GetMembershipEpisodeIdAsync(tenantId, grantId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetAsync(tenantId, Uuid.CreateVersion4(), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -87,16 +87,16 @@ public sealed class FitzAccessGrantDirectoryTests
         var identity = new CheckpointIdentity(AccessGrantProjectionKeys.Projector,
             EventStreamPattern.ForPattern(tenantA.ToString()));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(new AccessGrantIssued(tenantA, grantId, terms));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(new AccessGrantIssued(tenantA, grantId, terms), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var sameTenant = await directory.GetAsync(tenantA, grantId);
-        var otherTenant = await directory.GetAsync(tenantB, grantId);
-        var emptyTenant = await directory.ListAsync(tenantB);
+        var sameTenant = await directory.GetAsync(tenantA, grantId, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.GetAsync(tenantB, grantId, TestContext.Current.CancellationToken);
+        var emptyTenant = await directory.ListAsync(tenantB, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(sameTenant);
@@ -119,18 +119,18 @@ public sealed class FitzAccessGrantDirectoryTests
         var identity = new CheckpointIdentity(AccessGrantProjectionKeys.Projector, pattern);
         var directory = new FitzAccessGrantDirectory(client, events);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
 
         DomainEvent revoked = new AccessGrantRevoked(tenantId, grantId,
             ActorReference.ForMember(memberId, "Organization Admin"), EffectiveFrom);
         revoked.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), grantId, 1,
             EffectiveFrom));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "access-grants",
-            grantId.ToString()), 0, [revoked]);
+            grantId.ToString()), 0, [revoked], TestContext.Current.CancellationToken);
 
         // Act
-        var pending = await directory.FindPendingRevocationsAsync(tenantId, new HashSet<Uuid> { grantId });
+        var pending = await directory.FindPendingRevocationsAsync(tenantId, new HashSet<Uuid> { grantId }, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains(grantId, pending);

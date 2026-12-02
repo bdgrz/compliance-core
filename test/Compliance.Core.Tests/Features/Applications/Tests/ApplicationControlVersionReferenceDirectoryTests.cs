@@ -59,9 +59,9 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
         await ApplyAsync(directory, identity, await Approved(tenantId, programId, controlId,
             versionId, 1, content, new DateOnly(2026, 1, 1)));
         var applicationReferences = await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null);
+            applicationId, 20, null, TestContext.Current.CancellationToken);
         var instanceReferences = await directory.ListAsync(tenantId, "system_instance",
-            instanceId, 20, null);
+            instanceId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         var applicationReference = Assert.Single(applicationReferences.Items);
@@ -98,11 +98,11 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
             programId, controlId, successorId, predecessorId, 2, Uuid.CreateVersion4(),
             "Author", DateTimeOffset.UtcNow)));
         var proposed = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, identity, await Approved(tenantId, programId, controlId,
             successorId, 2, successorContent, new DateOnly(2027, 1, 1), predecessorId));
         var versions = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(Assert.Single(proposed.Items).HasPendingSuccessor);
@@ -143,13 +143,13 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
             "The control is no longer required.", Uuid.CreateVersion4(), "Author",
             DateTimeOffset.UtcNow)));
         var pending = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
         await ApplyAsync(directory, identity, await _controlFacts.FreezeAsync(new ControlProposalWithdrawnContent(tenantId,
             programId, controlId, Uuid.CreateVersion4(), "retirement", retirementId,
             versionId, 2, "Keep the control active.", Uuid.CreateVersion4(),
             ActorReference.ForMember(Uuid.CreateVersion4(), "Author"), DateTimeOffset.UtcNow)));
         var withdrawn = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
         var finalRetirementId = Uuid.CreateVersion4();
         await ApplyAsync(directory, identity, await _controlFacts.FreezeAsync(new ControlRetirementProposedContent(tenantId,
             programId, controlId, finalRetirementId, versionId, 3, effectiveUntil,
@@ -159,7 +159,7 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
             Uuid.CreateVersion4(), effectiveUntil, "impact-digest", Uuid.CreateVersion4(),
             "Approver", "Retirement approved.", DateTimeOffset.UtcNow)));
         var retired = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
 
         // Assert
         Assert.Equal(effectiveUntil, pending.PendingRetirementEffectiveUntil);
@@ -185,11 +185,11 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
         var foreignApproval = await Approved(foreignTenantId, programId, controlId,
             Uuid.CreateVersion4(), 1, Content(), new DateOnly(2026, 1, 1));
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(foreignApproval));
+            await directory.ApplyAsync(foreignApproval, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("tenant projection batch", exception.Message, StringComparison.Ordinal);
@@ -214,7 +214,7 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
         DomainEvent created = await Created(tenantId, programId, controlId, Content());
         created.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), controlId, 1,
             now));
-        await events.AppendAsync(stream, 0, [created]);
+        await events.AppendAsync(stream, 0, [created], TestContext.Current.CancellationToken);
 
         // Act
         var lagged = await consistency.CaptureAsync(tenantId, CancellationToken.None);
@@ -224,16 +224,16 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
         {
             Assert.True(await source.MoveNextAsync());
             await using var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                identity, ProjectionCheckpoint.Start));
-            await directory.ApplyAsync(created);
-            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor));
+                identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var caughtUp = await consistency.CaptureAsync(tenantId, CancellationToken.None);
         DomainEvent revised = await _controlFacts.FreezeAsync(new ControlDraftRevisedContent(tenantId, programId, controlId, 2,
             Content(), Uuid.CreateVersion4(), "Author", now.AddMinutes(1)));
         revised.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), controlId, 2,
             now.AddMinutes(1)));
-        await events.AppendAsync(stream, 1, [revised]);
+        await events.AppendAsync(stream, 1, [revised], TestContext.Current.CancellationToken);
         var changed = await consistency.ConfirmUnchangedAndCaughtUpAsync(tenantId,
             caughtUp.Value, CancellationToken.None);
 
@@ -270,21 +270,21 @@ public sealed class ApplicationControlVersionReferenceDirectoryTests
 
         // Act
         await using (var failedBatch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(proposal);
+            await directory.ApplyAsync(proposal, TestContext.Current.CancellationToken);
             var invalidWithdrawal = await _controlFacts.FreezeAsync(new ControlProposalWithdrawnContent(tenantId, programId,
                 controlId, Uuid.CreateVersion4(), "successor", Uuid.CreateVersion4(),
                 predecessorId, 2, "Wrong proposal.", Uuid.CreateVersion4(),
                 ActorReference.ForMember(Uuid.CreateVersion4(), "Author"), DateTimeOffset.UtcNow));
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(invalidWithdrawal));
+                await directory.ApplyAsync(invalidWithdrawal, TestContext.Current.CancellationToken));
         }
         var rolledBack = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
         await ApplyAsync(directory, identity, proposal);
         var replayed = Assert.Single((await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null)).Items);
+            applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
 
         // Assert
         Assert.False(rolledBack.HasPendingSuccessor);

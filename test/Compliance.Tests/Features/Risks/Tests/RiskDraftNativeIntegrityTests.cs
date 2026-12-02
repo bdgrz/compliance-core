@@ -112,9 +112,9 @@ public sealed class RiskDraftNativeIntegrityTests
             "actor" => original.Operation with { Actor = original.Operation.Actor with { Display = "Another author" } },
             _ => original.Operation,
         };
-        var body = (await fixture.Drafts.ReadAsync(tenant, program, id)).Current!;
+        var body = (await fixture.Drafts.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken)).Current!;
         var reference = malformed == "native_payload" ? await NativeContent.WriteAsync(fixture.Content, tenant, RiskDraftFactContent.Schema,
-            body with { Content = body.Content with { Title = "Forged native payload" } }) : original.Content;
+            body with { Content = body.Content with { Title = "Forged native payload" } }, TestContext.Current.CancellationToken) : original.Content;
         var invalid = original with { Operation = operation, Content = reference };
         invalid.AttachMetadata(original.Metadata with { AggregateId = malformed == "aggregate" ? Uuid.CreateVersion4() : id });
         var current = new FitzRiskDraftDirectory(new InMemoryKvClient(), fixture.Content, fixture.Drafts);
@@ -123,23 +123,23 @@ public sealed class RiskDraftNativeIntegrityTests
         var historyIdentity = Identity(FitzRiskDraftHistoryDirectoryV1.ProjectorName, tenant);
 
         // Act
-        await using (var batch = await current.BeginAsync(new ProjectionBatchContext(currentIdentity, ProjectionCheckpoint.Start)))
+        await using (var batch = await current.BeginAsync(new ProjectionBatchContext(currentIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await current.ApplyAsync(facts[0]);
-            await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () => await current.ApplyAsync(invalid));
+            await current.ApplyAsync(facts[0], TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () => await current.ApplyAsync(invalid, TestContext.Current.CancellationToken));
         }
-        await using (var batch = await history.BeginAsync(new ProjectionBatchContext(historyIdentity, ProjectionCheckpoint.Start)))
+        await using (var batch = await history.BeginAsync(new ProjectionBatchContext(historyIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await history.ApplyAsync(facts[0]);
-            await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () => await history.ApplyAsync(invalid));
+            await history.ApplyAsync(facts[0], TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () => await history.ApplyAsync(invalid, TestContext.Current.CancellationToken));
         }
 
         // Assert
-        Assert.Null(await current.GetAsync(tenant, id));
-        Assert.Null(await current.GetRevisionAsync(tenant, id, 1));
-        Assert.Null(await history.GetRevisionAsync(tenant, id, 1));
-        Assert.Equal(ProjectionCheckpoint.Start, await current.LoadCheckpointAsync(currentIdentity));
-        Assert.Equal(ProjectionCheckpoint.Start, await history.LoadCheckpointAsync(historyIdentity));
+        Assert.Null(await current.GetAsync(tenant, id, TestContext.Current.CancellationToken));
+        Assert.Null(await current.GetRevisionAsync(tenant, id, 1, TestContext.Current.CancellationToken));
+        Assert.Null(await history.GetRevisionAsync(tenant, id, 1, TestContext.Current.CancellationToken));
+        Assert.Equal(ProjectionCheckpoint.Start, await current.LoadCheckpointAsync(currentIdentity, TestContext.Current.CancellationToken));
+        Assert.Equal(ProjectionCheckpoint.Start, await history.LoadCheckpointAsync(historyIdentity, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -167,11 +167,11 @@ public sealed class RiskDraftNativeIntegrityTests
 
         // Act
         var failure = await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () =>
-            await reader.ReadRevisionsAsync(tenant, program, id));
+            await reader.ReadRevisionsAsync(tenant, program, id, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("owner", failure.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(2, (await fixture.Drafts.ReadRevisionsAsync(tenant, program, id)).Count);
+        Assert.Equal(2, (await fixture.Drafts.ReadRevisionsAsync(tenant, program, id, TestContext.Current.CancellationToken)).Count);
     }
 
     [Theory]
@@ -188,12 +188,12 @@ public sealed class RiskDraftNativeIntegrityTests
             Uuid.CreateVersion4(), "Author", DateTimeOffset.UtcNow).IsSuccess);
         var original = Assert.IsType<RiskDraftCreated>(Assert.Single(await fixture.PublishAsync(rules)));
         var malformed = missingIdentifier ? rules.Current! with { Identifier = null! } : rules.Current! with { Content = null! };
-        var reference = await NativeContent.WriteAsync(fixture.Content, tenant, RiskDraftFactContent.Schema, malformed);
+        var reference = await NativeContent.WriteAsync(fixture.Content, tenant, RiskDraftFactContent.Schema, malformed, TestContext.Current.CancellationToken);
         var invalid = original with { Header = missingIdentifier ? original.Header with { Identifier = null! } : original.Header, Content = reference };
 
         // Act
         var failure = await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () =>
-            await RiskDraftFactContent.ReadAsync(fixture.Content, invalid));
+            await RiskDraftFactContent.ReadAsync(fixture.Content, invalid, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("risk draft", failure.Message, StringComparison.OrdinalIgnoreCase);

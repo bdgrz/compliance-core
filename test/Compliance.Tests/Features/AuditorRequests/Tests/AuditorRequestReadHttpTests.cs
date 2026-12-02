@@ -45,8 +45,8 @@ public sealed class AuditorRequestReadHttpTests
         var route = $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/auditor-requests/{requestId}";
 
         // Act
-        using var response = await client.GetAsync(route);
-        var body = await response.Content.ReadAsStringAsync();
+        using var response = await client.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(response.StatusCode == HttpStatusCode.OK, body);

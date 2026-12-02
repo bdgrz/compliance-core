@@ -68,7 +68,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Arrange
         await using var fixture = new Fixture();
         var request = await SeedNativeRevisionAsync(fixture);
-        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
         var fact = Assert.IsType<AuditPopulationDefinitionRevisedV2>(complete.Facts[^1]);
         var fault = new PopulationReadFault(fixture.PeriodContent, fact.SourceProofs, missing, null);
         var handler = new ReviseAuditPopulationDefinitionHandler(fixture.MutationsFor(fault));
@@ -76,7 +76,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
 
         // Act
         var result = await handler.HandleAsync(context, CancellationToken.None);
-        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(fault.Reads > 0);
@@ -106,7 +106,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Act
         var result = await new ReviseAuditPopulationDefinitionHandler(fixture.MutationsFor(fault)).HandleAsync(
             PopulationContext(fixture, Revision(fixture), RequestMetadata.Create()), CancellationToken.None);
-        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(fault.Reads > 0);
@@ -123,7 +123,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Arrange
         await using var fixture = new Fixture();
         var request = await SeedNativeRevisionAsync(fixture);
-        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
         var fact = Assert.IsType<AuditPopulationDefinitionRevisedV2>(complete.Facts[^1]);
         using var cancellation = new CancellationTokenSource();
         var fault = new PopulationReadFault(fixture.PeriodContent, fact.SourceProofs, true, cancellation);
@@ -137,7 +137,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         Assert.True(fault.Reads > 0);
         Assert.True(cancellation.IsCancellationRequested);
         Assert.Equal(cancellation.Token, error.CancellationToken);
-        Assert.Equal(2, (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId)).View!.Revision);
+        Assert.Equal(2, (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken)).View!.Revision);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Act
         var result = await new ReviseAuditPopulationDefinitionHandler(fixture.MutationsFor(fault))
             .HandleAsync(PopulationContext(fixture, request, metadata), CancellationToken.None);
-        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(fault.Triggered);
@@ -173,14 +173,14 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Arrange
         await using var fixture = new Fixture();
         await SeedNativeRevisionAsync(fixture);
-        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
         var fact = Assert.IsType<AuditPopulationDefinitionRevisedV2>(complete.Facts[^1]);
-        var sources = await NativeContent.ReadAsync<AuditPopulationDecisionSource>(fixture.PeriodContent, fixture.TenantId, fact.SourceProofs);
+        var sources = await NativeContent.ReadAsync<AuditPopulationDecisionSource>(fixture.PeriodContent, fixture.TenantId, fact.SourceProofs, TestContext.Current.CancellationToken);
         var resolver = new EventStoreSourceFactResolver(fixture.PeriodEvents);
 
         // Act
-        var predecessor = await resolver.ResolveAsync(sources.Predecessor.Source, sources.Predecessor.ResourcePosition);
-        var close = await resolver.ResolveAsync(sources.CloseFact.Source, sources.CloseFact.ResourcePosition);
+        var predecessor = await resolver.ResolveAsync(sources.Predecessor.Source, sources.Predecessor.ResourcePosition, TestContext.Current.CancellationToken);
+        var close = await resolver.ResolveAsync(sources.CloseFact.Source, sources.CloseFact.ResourcePosition, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(complete.Owner.Stream, predecessor.Locator.Source);
@@ -217,7 +217,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
             PopulationContext(fixture, request, RequestMetadata.Create()), CancellationToken.None);
         var retry = await new ReviseAuditPopulationDefinitionHandler(fixture.Mutations).HandleAsync(
             PopulationContext(fixture, request, RequestMetadata.Create()), CancellationToken.None);
-        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var after = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(fault.Triggered);

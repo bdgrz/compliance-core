@@ -354,7 +354,7 @@ public sealed class ApplicationOwnerTests
             var person = new PersonRules(Uuid.CreateVersion4(), invalidOwner);
             Assert.True(person.Record("Foreign Owner", null,
                 ActorReference.ForMember(Uuid.CreateVersion4(), "Manager"), Now).IsSuccess);
-            await PersonSeeds.AppendAsync(scenario.Services, person);
+            await PersonSeeds.AppendAsync(scenario.Services, person, TestContext.Current.CancellationToken);
         }
         var applicationId = Uuid.CreateVersion4();
         var request = new DeclareApplication(Uuid.CreateVersion4(), scenario.TenantId, "Payroll", "Run payroll",
@@ -421,20 +421,20 @@ public sealed class ApplicationOwnerTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, actorId, "Manager", Now, ApplicationFacts.Application(tenantId, applicationId), null, null, systemOwner));
+                "Payroll", "Run payroll", null, actorId, "Manager", Now, ApplicationFacts.Application(tenantId, applicationId), null, null, systemOwner), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new ApplicationRevised(tenantId, applicationId, 2,
                 "Payroll", "Run payroll", null, actorId, "Manager", Now.AddMinutes(1), ApplicationFacts.Application(tenantId, applicationId), null, null,
-                systemOwner, accessOwner));
+                systemOwner, accessOwner), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, legacyId,
-                "Legacy", "Declared before owners", "Operations", actorId, "Manager", Now, ApplicationFacts.Application(tenantId, legacyId), null));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                "Legacy", "Declared before owners", "Operations", actorId, "Manager", Now, ApplicationFacts.Application(tenantId, legacyId), null), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, applicationId);
-        var first = await directory.GetRevisionAsync(tenantId, applicationId, 1);
-        var legacy = await directory.GetAsync(tenantId, legacyId);
+        var current = await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var first = await directory.GetRevisionAsync(tenantId, applicationId, 1, TestContext.Current.CancellationToken);
+        var legacy = await directory.GetAsync(tenantId, legacyId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);
@@ -468,7 +468,7 @@ public sealed class ApplicationOwnerTests
         var foreignOwner = new PersonRules(foreignTenantId, foreignOwnerId);
         Assert.True(foreignOwner.Record("Ada Lovelace", null,
             ActorReference.ForMember(Uuid.CreateVersion4(), "Manager"), Now).IsSuccess);
-        await PersonSeeds.AppendAsync(scenario.Services, foreignOwner);
+        await PersonSeeds.AppendAsync(scenario.Services, foreignOwner, TestContext.Current.CancellationToken);
         var requestId = Uuid.CreateVersion4();
         // Act
         RequestError? error;

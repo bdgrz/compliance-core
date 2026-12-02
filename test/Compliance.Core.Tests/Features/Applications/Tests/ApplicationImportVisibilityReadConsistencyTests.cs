@@ -100,7 +100,7 @@ public sealed class ApplicationImportVisibilityReadConsistencyTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>()
-            .SendAsync(new ListApplications(tenant), RequestActor.System);
+            .SendAsync(new ListApplications(tenant), RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

@@ -67,11 +67,11 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create();
         Append(streams, serializer, Realm, "acme", 0);
         Append(streams, serializer, Realm, "beta", 0);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
         Append(streams, serializer, Realm, "late", 0);
 
         // Act
-        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2UL, capture.Cut.GlobalWatermarkExclusive);
@@ -87,12 +87,12 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         // Arrange
         var (reader, streams, serializer) = Create();
         Append(streams, serializer, Realm, "acme", 0);
-        var capture = await reader.CaptureAsync();
-        var first = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
+        var first = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
         var before = streams.Requests.Count;
 
         // Act
-        var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Other, Realm, capture.Cut, first.Cursor));
+        var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Other, Realm, capture.Cut, first.Cursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);
@@ -106,12 +106,12 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create();
         Append(streams, serializer, Realm, "acme", 0);
         Append(streams, serializer, "tenant-b", "acme", 0);
-        var capture = await reader.CaptureAsync();
-        var first = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
+        var first = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Tenants, "tenant-b", capture.Cut,
-            first.Cursor));
+            first.Cursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);
@@ -123,14 +123,14 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         // Arrange
         var (reader, streams, serializer) = Create();
         Append(streams, serializer, Realm, "acme", 0);
-        var earlier = await reader.CaptureAsync();
+        var earlier = await reader.CaptureAsync(TestContext.Current.CancellationToken);
         Append(streams, serializer, Realm, "acme", 1);
-        var later = await reader.CaptureAsync();
-        var first = await reader.ReadAtAsync(Tenants, Realm, later.Cut);
+        var later = await reader.CaptureAsync(TestContext.Current.CancellationToken);
+        var first = await reader.ReadAtAsync(Tenants, Realm, later.Cut, ct: TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Tenants, Realm, earlier.Cut,
-            first.Cursor));
+            first.Cursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);
@@ -143,10 +143,10 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create();
         streams.Append(new EventStreamAddress("tenant-b", "tenants", "acme"), Array.Empty<byte>(), skipResource: 3);
         Append(streams, serializer, Realm, "acme", 0);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsComplete);
@@ -161,10 +161,10 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create();
         streams.Append(new EventStreamAddress("tenant-b", "tenants", "acme"), Array.Empty<byte>(), filtered: true);
         Append(streams, serializer, Realm, "acme", 0);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsComplete);
@@ -179,11 +179,11 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create(pageSize: 1);
         Append(streams, serializer, Realm, "acme", 0);
         Append(streams, serializer, Realm, "acme", 1);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
 
         // Act
-        await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
-        await reader.ReadAtAsync(Other, Realm, capture.Cut);
+        await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
+        await reader.ReadAtAsync(Other, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         var anchor = streams.Requests[0];
@@ -201,11 +201,11 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
     {
         // Arrange
         var (reader, streams, serializer) = Create();
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
         Append(streams, serializer, Realm, "acme", 0);
 
         // Act
-        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0UL, capture.Cut.GlobalWatermarkExclusive);
@@ -222,11 +222,11 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create(pageSize: 2);
         for (ulong i = 0; i < 5; i++)
             Append(streams, serializer, Realm, "acme", i);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
         Append(streams, serializer, Realm, "acme", 5);
 
         // Act
-        var result = await reader.ReadAtAsync(Other, Realm, capture.Cut);
+        var result = await reader.ReadAtAsync(Other, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         var selectorReads = streams.Requests.Skip(1).ToList();
@@ -245,12 +245,12 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create(pageSize: 2);
         for (ulong i = 0; i < 4; i++)
             Append(streams, serializer, Realm, "acme", i);
-        var capture = await reader.CaptureAsync();
-        var full = await reader.ReadAtAsync(Other, Realm, capture.Cut);
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
+        var full = await reader.ReadAtAsync(Other, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
         var resume = full.Cursor with { NextGlobalOffset = 2 };
 
         // Act
-        var result = await reader.ReadAtAsync(Other, Realm, capture.Cut, resume);
+        var result = await reader.ReadAtAsync(Other, Realm, capture.Cut, resume, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([2UL, 3UL], result.Facts.Select(fact => fact.Locator.GlobalPosition));
@@ -264,10 +264,10 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         Append(streams, serializer, "tenant-b", "acme", 0);
         Append(streams, serializer, Realm, "acme", 0);
         Append(streams, serializer, "tenant-b", "beta", 0);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut);
+        var result = await reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken);
 
         // Assert
         var fact = Assert.Single(result.Facts);
@@ -284,10 +284,10 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         var (reader, streams, serializer) = Create();
         Append(streams, serializer, Realm, "acme", 0);
         streams.Append(new EventStreamAddress(Realm, "tenants", "acme"), Array.Empty<byte>(), filtered: true);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Tenants, Realm, capture.Cut));
+        var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);
@@ -299,10 +299,10 @@ public sealed class FitzAuthoritativeSnapshotReaderTests
         // Arrange
         var (reader, streams, serializer) = Create();
         streams.Append(new EventStreamAddress(Realm, "tenants", "acme"), Body(serializer, Realm, "acme", 3), skipResource: 3);
-        var capture = await reader.CaptureAsync();
+        var capture = await reader.CaptureAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Tenants, Realm, capture.Cut));
+        var failure = await Record.ExceptionAsync(() => reader.ReadAtAsync(Tenants, Realm, capture.Cut, ct: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<SourceFactVerificationException>(failure);

@@ -110,10 +110,10 @@ public sealed class CriteriaWitnessRefusalTests
         var refusal = new AggregateScenario<CriteriaEntry>(refusalOwner).PendingEvents.ToArray();
         var proposal = new AggregateScenario<CriteriaEntry>(proposalOwner).PendingEvents.ToArray();
         var store = new InMemoryEventStore();
-        await store.AppendAsync(proposalOwner.Stream, 0, proposal);
+        await store.AppendAsync(proposalOwner.Stream, 0, proposal, TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(refusalOwner.Stream, 0, refusal));
+        var failure = await Record.ExceptionAsync(async () => await store.AppendAsync(refusalOwner.Stream, 0, refusal, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventStreamConcurrencyException>(failure);

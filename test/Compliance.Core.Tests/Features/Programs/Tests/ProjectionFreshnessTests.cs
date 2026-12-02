@@ -95,7 +95,7 @@ public sealed class ProjectionFreshnessTests
             new BoundaryContent("Scope", "readiness", ["security"], []),
             Uuid.CreateVersion4(), "Lead", DateTimeOffset.UtcNow).IsSuccess);
         await native.PublishAsync(boundaryRules);
-        var boundary = await native.Reader.HydrateAsync(new SystemBoundary(tenantId, boundaryId));
+        var boundary = await native.Reader.HydrateAsync(new SystemBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
         var program = new ProgramView(tenantId, programId, "SOC 2", "readiness", "type_i",
             1, new ProgramPlan(null, null, null, null, null, null), Uuid.CreateVersion4(),
             "Lead", DateTimeOffset.UtcNow, []);

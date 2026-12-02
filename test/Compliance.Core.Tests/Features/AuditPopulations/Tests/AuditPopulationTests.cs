@@ -269,7 +269,7 @@ public sealed class AuditPopulationTests
         await using var scope = provider.CreateAsyncScope();
         await AuditPopulationSeeds.AppendLegacyAsync(events, population);
         var complete = await new AuditPopulationReader(scope.ServiceProvider.GetRequiredService<IAggregateReader>(),
-            events, content, new EventStoreSourceFactResolver(events)).ReadAsync(TenantId, ProgramId, PopulationId);
+            events, content, new EventStoreSourceFactResolver(events)).ReadAsync(TenantId, ProgramId, PopulationId, TestContext.Current.CancellationToken);
         var replay = complete.Rules;
 
         // Assert

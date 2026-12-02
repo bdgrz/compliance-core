@@ -68,7 +68,7 @@ public sealed class TenantManagerNativeHistoryTests
         Assert.True(reinstated.IsSuccess, reinstated.Error?.Message);
         Assert.Equal(ProcessState.Completed, (await host.DriveAsync(reinstated.Value!.OperationId)).State);
         var owner = await host.GuardAsync();
-        var baseline = await host.Content.ReadJsonAsync<GuardBaseline>(host.TenantId.ToString(), owner.BaselineRef!);
+        var baseline = await host.Content.ReadJsonAsync<GuardBaseline>(host.TenantId.ToString(), owner.BaselineRef!, TestContext.Current.CancellationToken);
         var facts = (await host.GuardFactsAsync()).ToArray();
         if (fault == "truncate")
             facts = facts[..^1];
@@ -90,7 +90,7 @@ public sealed class TenantManagerNativeHistoryTests
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await TenantManagerGuardHistory.ReadAsync(new Records(owner.Stream, facts), owner, baseline));
+        var failure = await Record.ExceptionAsync(async () => _ = await TenantManagerGuardHistory.ReadAsync(new Records(owner.Stream, facts), owner, baseline, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -119,7 +119,7 @@ public sealed class TenantManagerNativeHistoryTests
         var current = await host.GuardAsync();
         var selected = await host.GuardAsync(target.EpisodeId);
         var baseline = await host.Content.ReadJsonAsync<GuardBaseline>(host.TenantId.ToString(), current.BaselineRef!);
-        var complete = await TenantManagerGuardHistory.ReadAsync(host.Events, current, baseline);
+        var complete = await TenantManagerGuardHistory.ReadAsync(host.Events, current, baseline, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(current.HasContribution(target.EpisodeId));
@@ -146,7 +146,7 @@ public sealed class TenantManagerNativeHistoryTests
         Assert.Equal(2, earlier.Contributions.Count);
 
         // Act
-        var captured = await host.Reader.HydrateAsync(new TenantManagerGuard(host.TenantId, baseline: earlier));
+        var captured = await host.Reader.HydrateAsync(new TenantManagerGuard(host.TenantId, baseline: earlier), TestContext.Current.CancellationToken);
         var pinned = await host.Content.ReadJsonAsync<GuardBaseline>(host.TenantId.ToString(), captured.BaselineRef!);
 
         // Assert

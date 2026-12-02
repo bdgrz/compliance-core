@@ -88,7 +88,7 @@ public sealed class RiskActionWorkIdentityTests
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var untouched = await reader.HydrateAsync(new RiskTreatmentAction(fixture.TenantId, fixture.ProgramId,
-            fixture.RiskId, second.ActionId));
+            fixture.RiskId, second.ActionId), TestContext.Current.CancellationToken);
         Assert.Equal(2, untouched.Revision);
         Assert.Null(untouched.PendingReview);
     }
@@ -148,7 +148,7 @@ public sealed class RiskActionWorkIdentityTests
             1, WorkItemAssignment.Assign, reviewer.MemberId, null, "Old unscoped assignment.",
             ActorReference.ForMember(RbacIds.Member(fixture.TenantId, fixture.AssessorUserId), "Lead"), DateTimeOffset.UtcNow),
             oldOwner.Id, 1);
-        await provider.GetRequiredService<IEventStore>().AppendAsync(oldOwner.Stream, 0, [oldAssignment]);
+        await provider.GetRequiredService<IEventStore>().AppendAsync(oldOwner.Stream, 0, [oldAssignment], TestContext.Current.CancellationToken);
 
         // Act
         var refused = await PersonalRiskSignoffTransportTests.HttpAsync(provider, reviewer.UserId,

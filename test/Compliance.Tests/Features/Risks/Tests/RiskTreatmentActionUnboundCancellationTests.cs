@@ -100,7 +100,7 @@ public sealed class RiskTreatmentActionUnboundCancellationTests
         // Act
         var refused = await bus.DispatchAsync(command, new RequestDispatchContext(RequestActor.System), CancellationToken.None);
         var after = await fixture.ActionAsync(request.ActionId);
-        var retainedEvidence = await reader.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId, evidence));
+        var retainedEvidence = await reader.HydrateAsync(new EvidenceRequest(fixture.TenantId, fixture.ProgramId, evidence), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);

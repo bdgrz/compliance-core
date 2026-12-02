@@ -54,21 +54,22 @@ public sealed class WorkforceSourceE2ETests(BrokerStackFixture broker) : IClassF
         var otherTenantRoot = await CreateTenantRootAsync(otherTenantOwner);
         var otherTenantPersonId = await RecordPersonAsync(otherTenantOwner, otherTenantRoot);
         using var otherTenantRecorded = await otherTenantOwner.PostAsJsonAsync(
-            $"{otherTenantRoot}/workforce-source-observations", Source(otherTenantPersonId));
+            $"{otherTenantRoot}/workforce-source-observations", Source(otherTenantPersonId),
+            Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, otherTenantRecorded.StatusCode);
         var otherTenantObservationId = (await ReadAsync(otherTenantRecorded))
             .GetProperty("observation_id").GetString();
         var otherTenantPath = $"{otherTenantRoot}/workforce-source-observations/{otherTenantObservationId}";
         _ = await WaitAsync(otherTenantOwner, $"{otherTenantPath}?minimum_revision=1");
-        using var recorded = await owner.PostAsJsonAsync($"{root}/workforce-source-observations", Source(personId));
+        using var recorded = await owner.PostAsJsonAsync($"{root}/workforce-source-observations", Source(personId), Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
         var observationId = (await ReadAsync(recorded)).GetProperty("observation_id").GetString();
         var path = $"{root}/workforce-source-observations/{observationId}";
         _ = await WaitAsync(owner, $"{path}?minimum_revision=1");
 
         // Act
-        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"));
-        using var previewResponse = await owner.GetAsync($"{path}/preview");
+        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
+        using var previewResponse = await owner.GetAsync($"{path}/preview", Xunit.TestContext.Current.CancellationToken);
         var preview = await ReadAsync(previewResponse);
         await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(async () =>
             await mcp.When("bdgrz.workforce.source.reconcile", new Dictionary<string, object?>
@@ -79,18 +80,18 @@ public sealed class WorkforceSourceE2ETests(BrokerStackFixture broker) : IClassF
                 ["expected_target_revision"] = 1,
                 ["outcome"] = "accepted",
                 ["note"] = "HRIS source checked",
-            }).ExpectSuccess());
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess());
         await AssertConcurrentDecisionReplayAsync(owner, path);
         var reconciled = await WaitAsync(owner, $"{path}?minimum_revision=2");
-        using var crossTenantRead = await owner.GetAsync(otherTenantPath);
-        using var crossTenantPreview = await owner.GetAsync($"{otherTenantPath}/preview");
-        using var crossTenantDecision = await owner.PutAsJsonAsync($"{otherTenantPath}/decision", Decision());
-        using var otherTenantRead = await otherTenantOwner.GetAsync(otherTenantPath);
+        using var crossTenantRead = await owner.GetAsync(otherTenantPath, Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantPreview = await owner.GetAsync($"{otherTenantPath}/preview", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantDecision = await owner.PutAsJsonAsync($"{otherTenantPath}/decision", Decision(), Xunit.TestContext.Current.CancellationToken);
+        using var otherTenantRead = await otherTenantOwner.GetAsync(otherTenantPath, Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.workforce.source.preview", new Dictionary<string, object?>
         {
             ["tenant_id"] = root.Split('/')[4],
             ["observation_id"] = observationId,
-        }).ExpectSuccess();
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
@@ -111,7 +112,7 @@ public sealed class WorkforceSourceE2ETests(BrokerStackFixture broker) : IClassF
         // Arrange
         var applicationName = $"compliance-source-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var previousMode = TestHostMode.Current;
         HttpClient client;
@@ -133,31 +134,31 @@ public sealed class WorkforceSourceE2ETests(BrokerStackFixture broker) : IClassF
             $"source-split-other-{Guid.NewGuid():N}@example.com");
         var otherTenantRoot = await CreateTenantRootAsync(otherTenantOwner);
         var otherTenantPersonId = await RecordPersonAsync(otherTenantOwner, otherTenantRoot);
-        await worker.StopAsync();
+        await worker.StopAsync(Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var recorded = await owner.PostAsJsonAsync($"{root}/workforce-source-observations", Source(personId));
+        using var recorded = await owner.PostAsJsonAsync($"{root}/workforce-source-observations", Source(personId), Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
         var observationId = (await ReadAsync(recorded)).GetProperty("observation_id").GetString();
         var path = $"{root}/workforce-source-observations/{observationId}";
-        using var lagged = await owner.GetAsync($"{path}?minimum_revision=1");
+        using var lagged = await owner.GetAsync($"{path}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(Xunit.TestContext.Current.CancellationToken);
         try
         {
             _ = await WaitAsync(owner, $"{path}?minimum_revision=1");
             await AssertConcurrentDecisionReplayAsync(owner, path);
             using var otherTenantRecorded = await otherTenantOwner.PostAsJsonAsync(
-                $"{otherTenantRoot}/workforce-source-observations", Source(otherTenantPersonId));
+                $"{otherTenantRoot}/workforce-source-observations", Source(otherTenantPersonId), Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, otherTenantRecorded.StatusCode);
             var otherTenantObservationId = (await ReadAsync(otherTenantRecorded))
                 .GetProperty("observation_id").GetString();
             var otherTenantPath = $"{otherTenantRoot}/workforce-source-observations/{otherTenantObservationId}";
             _ = await WaitAsync(otherTenantOwner, $"{otherTenantPath}?minimum_revision=1");
-            using var crossTenantRead = await owner.GetAsync(otherTenantPath);
-            using var crossTenantPreview = await owner.GetAsync($"{otherTenantPath}/preview");
-            using var crossTenantDecision = await owner.PutAsJsonAsync($"{otherTenantPath}/decision", Decision());
-            using var otherTenantRead = await otherTenantOwner.GetAsync(otherTenantPath);
+            using var crossTenantRead = await owner.GetAsync(otherTenantPath, Xunit.TestContext.Current.CancellationToken);
+            using var crossTenantPreview = await owner.GetAsync($"{otherTenantPath}/preview", Xunit.TestContext.Current.CancellationToken);
+            using var crossTenantDecision = await owner.PutAsJsonAsync($"{otherTenantPath}/decision", Decision(), Xunit.TestContext.Current.CancellationToken);
+            using var otherTenantRead = await otherTenantOwner.GetAsync(otherTenantPath, Xunit.TestContext.Current.CancellationToken);
             var recovered = await WaitAsync(owner, $"{path}?minimum_revision=2");
 
             // Assert
@@ -172,7 +173,7 @@ public sealed class WorkforceSourceE2ETests(BrokerStackFixture broker) : IClassF
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

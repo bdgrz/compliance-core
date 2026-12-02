@@ -110,12 +110,12 @@ public sealed class PersonNativeIdentityTests
         await using var scope = fixture.Provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(fixture.UserId);
-        var first = await bus.SendAsync(request, actor);
+        var first = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
         var before = await FactsAsync(fixture.Provider, new Person(fixture.TenantId, fixture.PersonId).Stream);
 
         // Act
-        var retry = await bus.SendAsync(request, actor);
+        var retry = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -138,12 +138,12 @@ public sealed class PersonNativeIdentityTests
         await using var scope = fixture.Provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(fixture.UserId);
-        var first = await bus.SendAsync(request, actor);
+        var first = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
         var before = await FactsAsync(fixture.Provider, new Person(fixture.TenantId, fixture.PersonId).Stream);
 
         // Act
-        var retry = await bus.SendAsync(request, actor);
+        var retry = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

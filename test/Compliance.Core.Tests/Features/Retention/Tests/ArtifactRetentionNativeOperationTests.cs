@@ -97,7 +97,7 @@ public sealed class ArtifactRetentionNativeOperationTests
 
         // Act
         var result = await retry.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var held = await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, request.HoldId));
+        var held = await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, request.HoldId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -120,7 +120,7 @@ public sealed class ArtifactRetentionNativeOperationTests
         // Act
         var result = await new RecordArtifactRetentionBasisHandler(fixture.Mutation(noSource))
             .HandleAsync(fixture.Context(request), CancellationToken.None);
-        var basis = await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source));
+        var basis = await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -188,10 +188,10 @@ public sealed class ArtifactRetentionNativeOperationTests
         // Assert
         Assert.All(results, result => Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind));
         if (operation == "basis")
-            Assert.Equal(1UL, (await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source))).CommittedStreamPosition);
+            Assert.Equal(1UL, (await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source), TestContext.Current.CancellationToken)).CommittedStreamPosition);
         else
             Assert.Equal(operation == "release" ? 2UL : 1UL,
-                (await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, place.HoldId))).CommittedStreamPosition);
+                (await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, place.HoldId), TestContext.Current.CancellationToken)).CommittedStreamPosition);
     }
 
     [Theory]
@@ -218,8 +218,8 @@ public sealed class ArtifactRetentionNativeOperationTests
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
-        Assert.Equal(0UL, (await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source))).CommittedStreamPosition);
-        Assert.Equal(0UL, (await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, holdId))).CommittedStreamPosition);
+        Assert.Equal(0UL, (await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source), TestContext.Current.CancellationToken)).CommittedStreamPosition);
+        Assert.Equal(0UL, (await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, holdId), TestContext.Current.CancellationToken)).CommittedStreamPosition);
     }
 
     [Theory]
@@ -250,10 +250,10 @@ public sealed class ArtifactRetentionNativeOperationTests
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         if (operation == "basis")
-            Assert.Equal(1UL, (await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source))).CommittedStreamPosition);
+            Assert.Equal(1UL, (await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(source), TestContext.Current.CancellationToken)).CommittedStreamPosition);
         else
             Assert.Equal(operation == "release" ? 2UL : 1UL,
-                (await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, place.HoldId))).CommittedStreamPosition);
+                (await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, place.HoldId), TestContext.Current.CancellationToken)).CommittedStreamPosition);
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class ArtifactRetentionNativeOperationTests
         // Act
         var results = await Task.WhenAll(handler.HandleAsync(fixture.Context(request), CancellationToken.None).AsTask(),
             handler.HandleAsync(fixture.Context(request), CancellationToken.None).AsTask());
-        var hold = await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, request.HoldId));
+        var hold = await fixture.Reader.HydrateAsync(new ArtifactLegalHold(fixture.Tenant, request.HoldId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.All(results, result => Assert.True(result.IsSuccess, result.Error?.Message));
@@ -288,7 +288,7 @@ public sealed class ArtifactRetentionNativeOperationTests
             source.SourceKind, source.SourceId, CancellationToken.None);
 
         // Act
-        var snapshot = await new ArtifactRetentionReader(fixture.Reader, fixture.Events).ReadAsync(captured.Value);
+        var snapshot = await new ArtifactRetentionReader(fixture.Reader, fixture.Events).ReadAsync(captured.Value, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(snapshot.IsSuccess, snapshot.Error?.Message);

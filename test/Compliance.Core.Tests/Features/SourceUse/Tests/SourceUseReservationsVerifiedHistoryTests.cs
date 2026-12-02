@@ -87,7 +87,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await reader.HydrateAsync(new ReservationOwner(stream)));
+            await reader.HydrateAsync(new ReservationOwner(stream), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains(lateGrant ? "never after its fence" : "settled at most once", failure.Message,
@@ -106,7 +106,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
             Settled(stream, fence));
 
         // Act
-        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(key, fence));
+        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(key, fence), TestContext.Current.CancellationToken);
         var original = owner.Uses.GrantOf(key)!;
         var closed = owner.Uses.Find(key)!;
         var fenced = owner.Uses.Find(fence)!;
@@ -135,7 +135,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         var facts = Attach(stream, Granted(stream, first), Granted(stream, other), Settled(stream, first));
 
         // Act
-        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(first, absent));
+        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(first, absent), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(owner.Uses.Find(first)!.IsSettled);
@@ -157,7 +157,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
 
         // Act
         var failure = await Assert.ThrowsAsync<ImmutableContentUnavailableException>(async () =>
-            await reader.HydrateAsync(owner));
+            await reader.HydrateAsync(owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("exact hydrated history cut", failure.Message, StringComparison.Ordinal);
@@ -177,7 +177,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await reader.HydrateAsync(new ReservationOwner(stream)));
+            await reader.HydrateAsync(new ReservationOwner(stream), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("verified exact native history", failure.Message, StringComparison.Ordinal);
@@ -199,7 +199,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         var facts = Attach(stream, values.ToArray());
 
         // Act
-        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(fence));
+        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(fence), TestContext.Current.CancellationToken);
         var retained = typeof(SourceUseReservations).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(field => field.GetValue(owner.Uses) is ICollection { Count: > 1 }).ToArray();
 
@@ -217,7 +217,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         var stream = Stream();
         var key = Key(stream);
         var facts = Attach(stream, Settled(stream, key));
-        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(key));
+        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(key), TestContext.Current.CancellationToken);
 
         // Act
         var failure = Assert.Throws<InvalidOperationException>(() => owner.Grant(key));
@@ -237,7 +237,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         var reader = new SourceUseAggregateReader(new ReplayReader([]), records);
 
         // Act
-        var owner = await reader.HydrateAsync(new ReservationOwner(stream).ForSourceUses(key));
+        var owner = await reader.HydrateAsync(new ReservationOwner(stream).ForSourceUses(key), TestContext.Current.CancellationToken);
         var granted = owner.Grant(key);
 
         // Assert
@@ -261,12 +261,12 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         // Act
         var granted = await executor.ExecuteAsync(new FirmStaffRecord(staff.StaffMemberId, operation.LogicalId).ForSourceUses(key),
             owner => AggregateOutcome.Commit(owner.AuthorizeProfessionalDutyUse(operation,
-                NativeFacts.Ref(SourceUseAuthorizationIntent.Schema), (long)key.SourceGeneration)), context);
+                NativeFacts.Ref(SourceUseAuthorizationIntent.Schema), (long)key.SourceGeneration)), context, TestContext.Current.CancellationToken);
         var settlement = operation with { LogicalId = Uuid.CreateVersion4() };
         var settled = await executor.ExecuteAsync(new FirmStaffRecord(staff.StaffMemberId, settlement.LogicalId).ForSourceUses(key),
             owner => AggregateOutcome.Commit(owner.SettleProfessionalDutyUse(settlement,
-                NativeFacts.Ref(SourceUseAuthorizationIntent.Schema), (long)key.SourceGeneration)), context);
-        var selected = await reader.HydrateAsync(new FirmStaffRecord(staff.StaffMemberId).ForSourceUses(key));
+                NativeFacts.Ref(SourceUseAuthorizationIntent.Schema), (long)key.SourceGeneration)), context, TestContext.Current.CancellationToken);
+        var selected = await reader.HydrateAsync(new FirmStaffRecord(staff.StaffMemberId).ForSourceUses(key), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<AggregateExecutor>(executor);
@@ -293,7 +293,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         var reader = new SourceUseAggregateReader(new ReplayReader(facts), store);
 
         // Act
-        var owner = await reader.HydrateAsync(new ReservationOwner(stream).ForSourceUses(key));
+        var owner = await reader.HydrateAsync(new ReservationOwner(stream).ForSourceUses(key), TestContext.Current.CancellationToken);
         var auditRecords = new List<DomainEventRecord>();
         await foreach (var record in store.ReadAsync(auditStream, 0, CancellationToken.None))
             auditRecords.Add(record);
@@ -322,7 +322,7 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await reader.HydrateAsync(new ReservationOwner(stream).ForSourceUses(key)));
+            await reader.HydrateAsync(new ReservationOwner(stream).ForSourceUses(key), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("actual replayed native metadata", failure.Message, StringComparison.Ordinal);

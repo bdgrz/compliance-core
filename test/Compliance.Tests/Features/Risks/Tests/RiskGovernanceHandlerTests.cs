@@ -176,7 +176,7 @@ public sealed class RiskGovernanceHandlerTests
         var personId = await fixture.SeedPersonAsync(fixture.ApproverUserId);
         await fixture.Scenario(fixture.AssessorUserId)
             .When(new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, fixture.RiskId, 0,
-                personId, "Owns the provider relationship."))
+                personId, "Owns the provider relationship."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
         var residual = await fixture.Scenario(fixture.AssessorUserId)
             .When(fixture.Residual(2))
@@ -204,18 +204,18 @@ public sealed class RiskGovernanceHandlerTests
         var raise = new RaiseRiskReassessmentTriggers(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             "boundary_changed", source, DateTimeOffset.UtcNow, null, fixture.RiskId);
         await fixture.Scenario(fixture.AssessorUserId)
-            .When(raise)
+            .When(raise, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Forbidden);
 
         // Act
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
-            .When(raise).ExpectSuccess();
+            .When(raise, TestContext.Current.CancellationToken).ExpectSuccess();
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
-            .When(raise).ExpectSuccess();
+            .When(raise, TestContext.Current.CancellationToken).ExpectSuccess();
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
             .When(new RaiseRiskReassessmentTriggers(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 "method_changed", fixture.MethodVersionId.ToString(), DateTimeOffset.UtcNow,
-                fixture.MethodVersionId, fixture.RiskId))
+                fixture.MethodVersionId, fixture.RiskId), TestContext.Current.CancellationToken)
             .ExpectSuccess();
 
         // Assert
@@ -277,7 +277,7 @@ public sealed class RiskGovernanceHandlerTests
             revisedOwner.MemberId, [evidenceId]);
 
         // Act
-        await fixture.Scenario(fixture.AssessorUserId).When(revise).ExpectSuccess();
+        await fixture.Scenario(fixture.AssessorUserId).When(revise, TestContext.Current.CancellationToken).ExpectSuccess();
         var governance = await fixture.GovernanceAsync();
 
         // Assert
@@ -313,9 +313,9 @@ public sealed class RiskGovernanceHandlerTests
                 .AddDays(30), Uuid.CreateVersion4());
 
         // Act
-        await fixture.Scenario(fixture.AssessorUserId).When(foreignEvidenceEdit)
+        await fixture.Scenario(fixture.AssessorUserId).When(foreignEvidenceEdit, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Validation);
-        await fixture.Scenario(fixture.AssessorUserId).When(inactiveMemberEdit)
+        await fixture.Scenario(fixture.AssessorUserId).When(inactiveMemberEdit, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Validation);
         var governance = await fixture.GovernanceAsync();
 
@@ -343,7 +343,7 @@ public sealed class RiskGovernanceHandlerTests
             .When(new ReviseRiskTreatmentAction(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 fixture.RiskId, Uuid.CreateVersion4(), 0, "Updated action", "Updated state",
                 "Updated evidence", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30),
-                Uuid.CreateVersion4()))
+                Uuid.CreateVersion4()), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Forbidden);
         await PersonalRiskSignoffTransportTests.HttpAsync(fixture.Provider, fixture.ApproverUserId, fixture.ReviewAction(Uuid.CreateVersion4(), 1, "accept"), RequestErrorKind.Forbidden);
 

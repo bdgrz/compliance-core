@@ -149,7 +149,7 @@ public sealed class SystemDescriptionTests
         Assert.Equal(72000, description.CurrentVersion!.Content.Sections.Sum(section => section.Content.Length));
         await using var fixture = new SystemDescriptionNativeFixture();
         await DescriptionSeeds.WriteAsync(fixture.Writer, fixture.Content, description);
-        var read = await fixture.Descriptions.ReadAsync(TenantId, ProgramId, DescriptionId);
+        var read = await fixture.Descriptions.ReadAsync(TenantId, ProgramId, DescriptionId, TestContext.Current.CancellationToken);
         Assert.Equal(72000, read.CurrentVersion!.Content.Sections.Sum(section => section.Content.Length));
         await foreach (var record in fixture.Events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString(), "system-descriptions", DescriptionId.ToString()), EventCursor.Start, CancellationToken.None))
             if (!record.Event.Metadata.IsAudit)

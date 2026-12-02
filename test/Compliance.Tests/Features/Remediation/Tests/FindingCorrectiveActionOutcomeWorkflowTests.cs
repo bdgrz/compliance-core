@@ -25,7 +25,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
         var command = Report(fixture, finding, source, outcome);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken).ExpectSuccess();
         var after = await fixture.FindingStreamAsync(finding.FindingId);
         var history = await fixture.FindingHistoryAsync(finding.FindingId);
 
@@ -49,11 +49,11 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
         await using var provider = fixture.Provider;
         var (finding, source) = await TerminalAsync(fixture, "completed");
         var command = Report(fixture, finding, source, "completed");
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken).ExpectSuccess();
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken).ExpectSuccess();
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Assert
@@ -73,7 +73,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
 
         // Act
         await RequestScenario.For(provider).GivenActor(RequestActor.System)
-            .When(Report(fixture, finding, source, "completed")).ExpectFailure(RequestErrorKind.Conflict);
+            .When(Report(fixture, finding, source, "completed"), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Assert
@@ -103,7 +103,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command)
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Validation);
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 
@@ -129,7 +129,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command)
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 
@@ -147,7 +147,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
         var (finding, source) = await TerminalAsync(fixture, "completed");
 
         // Act
-        await fixture.Scenario(fixture.LeadUserId).When(Report(fixture, finding, source, "completed"))
+        await fixture.Scenario(fixture.LeadUserId).When(Report(fixture, finding, source, "completed"), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Forbidden);
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 
@@ -166,7 +166,7 @@ public sealed class FindingCorrectiveActionOutcomeWorkflowTests
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command)
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(command, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 

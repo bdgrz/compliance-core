@@ -58,7 +58,7 @@ public sealed class ProviderMalformedInputTests
         Assert.Equal(RequestErrorKind.Validation, revision.Error!.Kind);
         Assert.Equal(RequestErrorKind.Validation, resolved.Error!.Kind);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new Provider(tenantId, id));
+            .HydrateAsync(new Provider(tenantId, id), TestContext.Current.CancellationToken);
         Assert.Equal(0UL, owner.CommittedStreamPosition);
     }
 }

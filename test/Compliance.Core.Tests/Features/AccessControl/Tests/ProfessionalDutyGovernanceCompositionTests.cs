@@ -88,15 +88,15 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
         var designated = await bus.DispatchAsync(new RecordFirmProfessionalDutyDesignation(
             Uuid.CreateVersion4(), Uuid.CreateVersion4(), "synthetic invalid assertion", 0), http, CancellationToken.None);
         var deniedTransport = await bus.SendAsync(new RecordFirmProfessionalDutyDesignation(
-            Uuid.CreateVersion4(), Uuid.CreateVersion4(), "synthetic invalid assertion", 0), Actor);
+            Uuid.CreateVersion4(), Uuid.CreateVersion4(), "synthetic invalid assertion", 0), Actor, ct: TestContext.Current.CancellationToken);
         var rules = new IndependenceRuleContent(12,
             [new IndependenceServiceRuleContent("readiness", "conditionally_compatible", "impairing")],
             "Synthetic authored rules");
-        var draft = await bus.SendAsync(new ReviseIndependenceRules(Uuid.CreateVersion4(), 0, rules), Actor);
+        var draft = await bus.SendAsync(new ReviseIndependenceRules(Uuid.CreateVersion4(), 0, rules), Actor, ct: TestContext.Current.CancellationToken);
         var ratification = await bus.DispatchAsync(new RatifyIndependenceRuleVersion(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
             1, 1, 0, IndependenceSourceDigest.RuleContent(rules), "Synthetic ratification evidence", 0),
             http, CancellationToken.None);
-        var versions = await bus.SendAsync(new GetIndependenceRuleVersions(), Actor);
+        var versions = await bus.SendAsync(new GetIndependenceRuleVersions(), Actor, ct: TestContext.Current.CancellationToken);
         var duties = await bus.DispatchAsync(new GetFirmProfessionalDutyCatalog(), http, CancellationToken.None);
 
         // Assert
@@ -128,7 +128,7 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
         var active = ProfessionalDutyAssertionTestIssuer.Issue(designationId, User,
             FirmProfessionalDuty.RuleRatifier, null, 1, "active", null, issuedAt, issuedAt.AddMinutes(30));
         var directDenied = await bus.SendAsync(new RecordFirmProfessionalDutyDesignation(designationId,
-            active.Evidence.AssertionId, active.Token, 0), Actor);
+            active.Evidence.AssertionId, active.Token, 0), Actor, ct: TestContext.Current.CancellationToken);
         var mcpDenied = await bus.DispatchAsync(new RecordFirmProfessionalDutyDesignation(designationId,
             active.Evidence.AssertionId, active.Token, 0), new RequestDispatchContext(Actor, new McpInvocation("synthetic.duty.record")),
             CancellationToken.None);
@@ -308,13 +308,13 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
             "Synthetic rules");
         await ProgramManagementServices.SeedAsync(provider, new IndependenceRuleCatalogRules(), catalog =>
             catalog.ReviseRules(Uuid.CreateVersion4(), catalog.Sequence, content, operatorActor, Now));
-        var seededRules = await scope.ServiceProvider.GetRequiredService<IndependenceRuleCatalogReader>().ReadAsync();
+        var seededRules = await scope.ServiceProvider.GetRequiredService<IndependenceRuleCatalogReader>().ReadAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(seededRules.Current);
         var ratificationId = Uuid.CreateVersion4();
         await ProgramManagementServices.SeedAsync(provider, new IndependenceRuleRatificationRules(), catalog =>
             catalog.Ratify(Uuid.CreateVersion4(), ratificationId, 1, 1, catalog.Sequence, IndependenceSourceDigest.RuleContent(content),
                 "Synthetic ratification evidence", staff, seededDuty.Value!, ActorReference.ForFirmStaff(User, "Synthetic ratifier"), Now));
-        var seededRatification = await scope.ServiceProvider.GetRequiredService<IndependenceRuleRatificationReader>().ReadAsync();
+        var seededRatification = await scope.ServiceProvider.GetRequiredService<IndependenceRuleRatificationReader>().ReadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(ratificationId, seededRatification.Active!.RatificationId);
         var rulesReader = scope.ServiceProvider.GetRequiredService<CurrentRatifiedIndependenceRulesReader>();
         Assert.NotNull(await rulesReader.ReadActiveAsync(CancellationToken.None));
@@ -331,7 +331,7 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
         var currentOwner = await reader.HydrateAsync(
             new FirmProfessionalDutyDesignation(User, FirmProfessionalDuty.RuleRatifier, null), CancellationToken.None);
         var currentDesignation = await scope.ServiceProvider.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<FirmProfessionalDutyDesignationView>("bdgrz", currentOwner.LatestContent!);
+            .ReadJsonAsync<FirmProfessionalDutyDesignationView>("bdgrz", currentOwner.LatestContent!, ct: TestContext.Current.CancellationToken);
         Assert.Equal(2, currentDesignation.Revision);
         Assert.True(scope.ServiceProvider.GetRequiredService<IFirmProfessionalDutyAssertionVerifier>()
             .TryVerify(currentOwner.LatestSignedAssertion, DateTimeOffset.UtcNow, out _));
@@ -361,7 +361,7 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
             "Second version for retry proof");
         await ProgramManagementServices.SeedAsync(seeded.Services, new IndependenceRuleCatalogRules(), current =>
             current.ReviseRules(Uuid.CreateVersion4(), 1, rules, seeded.OperatorActor, at));
-        Assert.Equal(2, (await seeded.Services.GetRequiredService<IndependenceRuleCatalogReader>().ReadAsync()).Current!.Version);
+        Assert.Equal(2, (await seeded.Services.GetRequiredService<IndependenceRuleCatalogReader>().ReadAsync(TestContext.Current.CancellationToken)).Current!.Version);
         var request = new RatifyIndependenceRuleVersion(Uuid.CreateVersion4(), Uuid.CreateVersion4(), 2, 2, 1,
             IndependenceSourceDigest.RuleContent(rules), "Original retry decision", 1);
         var context = new Cntryl.Portia.RequestContext<RatifyIndependenceRuleVersion>(request,
@@ -380,7 +380,7 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
             request with { ExpectedRevision = request.ExpectedRevision + 1 }, context), CancellationToken.None);
         Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
         var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new IndependenceRuleRatificationCatalog());
+            .HydrateAsync(new IndependenceRuleRatificationCatalog(), TestContext.Current.CancellationToken);
         Assert.Equal(2, current.Sequence);
     }
 
@@ -393,7 +393,7 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
         await using var scope = provider.CreateAsyncScope();
         var source = await SeedRatifiedRulesAsync(scope.ServiceProvider, at, at.AddMinutes(59));
         var ratifications = scope.ServiceProvider.GetRequiredService<IndependenceRuleRatificationReader>();
-        var initial = await ratifications.ReadAsync();
+        var initial = await ratifications.ReadAsync(TestContext.Current.CancellationToken);
         var node = initial.Content!;
         var view = initial.Active!;
         var original = new RatifyIndependenceRuleVersion(node.RequestId, view.RatificationId, view.RuleVersion,
@@ -428,7 +428,7 @@ public sealed class ProfessionalDutyGovernanceCompositionTests
         Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
         Assert.True(revoked.IsSuccess, revoked.Error?.Message);
         Assert.Equal(RequestErrorKind.Forbidden, denied.Error?.Kind);
-        Assert.Equal(2, (await ratifications.ReadAsync()).Sequence);
+        Assert.Equal(2, (await ratifications.ReadAsync(TestContext.Current.CancellationToken)).Sequence);
     }
 
     static async Task<SeededRuleSource> SeedRatifiedRulesAsync(IServiceProvider services, DateTimeOffset at,

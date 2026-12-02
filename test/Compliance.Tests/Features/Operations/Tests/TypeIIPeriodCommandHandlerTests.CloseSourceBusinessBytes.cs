@@ -125,7 +125,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
             var reconciliation = new TypeIIPeriodCloseReconciliation(fixture.Reader, fixture.Events, fixture.Host.Content, operating,
                 fixture.Host.Services.GetRequiredService<FindingReader>(), families, history, publisher,
                 new RecordedSourceReceiptCutFactory(fixture.Events, fixture.Host.Services.GetRequiredService<INativeEventReceiptReader>()));
-            var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId);
+            var period = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
             var request = await CloseRequestAsync(fixture);
             var operation = RootOperation.Provenance(request.CommandId, nameof(RecordTypeIIPeriodCloseValidation),
                 period.Stream, ActorReference.ForMember(fixture.ActorMemberId, "Close validator"), period.Revision,
@@ -148,11 +148,11 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
                 CancellationToken.None);
             Assert.True(built.IsSuccess, built.Error?.Message);
             await using var archive = await artifacts.OpenVerifiedAsync(new ArtifactContentReference(fixture.TenantId,
-                built.Value.ArchiveSha256!, built.Value.ArchiveBytes!.Value));
+                built.Value.ArchiveSha256!, built.Value.ArchiveBytes!.Value), TestContext.Current.CancellationToken);
             using var zip = new ZipArchive(archive!, ZipArchiveMode.Read);
             var entry = Assert.Single(zip.Entries);
             await using var payload = entry.Open();
-            using var envelope = await JsonDocument.ParseAsync(payload);
+            using var envelope = await JsonDocument.ParseAsync(payload, cancellationToken: TestContext.Current.CancellationToken);
             var proof = Convert.FromBase64String(envelope.RootElement.GetProperty("source_base64").GetString()!);
             var recovered = new List<string>();
             foreach (var blob in envelope.RootElement.GetProperty("content_blobs").EnumerateArray())
@@ -161,7 +161,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
                 var bytes = Convert.FromBase64String(blob.GetProperty("base64").GetString()!);
                 Assert.Equal(reference.Bytes, bytes.LongLength);
                 Assert.Equal(reference.Sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-                Assert.Equal((await fixture.Host.Content.ReadVerifiedAsync(fixture.TenantId.ToString(), reference)).ToArray(), bytes);
+                Assert.Equal((await fixture.Host.Content.ReadVerifiedAsync(fixture.TenantId.ToString(), reference, TestContext.Current.CancellationToken)).ToArray(), bytes);
                 recovered.Add(Encoding.UTF8.GetString(bytes));
             }
 

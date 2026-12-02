@@ -94,7 +94,7 @@ public sealed class MethodologyTemplateCommandHandlerTests
         // Act
         var result = await new ProposeDeidentifiedTemplateContributionHandler(scenario.ContributionOperations())
             .HandleAsync(Scenario.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
-        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, contribution));
+        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, contribution), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -129,7 +129,7 @@ public sealed class MethodologyTemplateCommandHandlerTests
             .HandleAsync(Scenario.Context(approve, approver), CancellationToken.None)).IsSuccess);
         Assert.True((await new RetireMethodologyTemplateHandler(scenario.TemplateOperations())
             .HandleAsync(Scenario.Context(retire, approver), CancellationToken.None)).IsSuccess);
-        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplate(TemplateId));
+        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplate(TemplateId), TestContext.Current.CancellationToken);
         var later = new FixedTimeProvider(Now.AddHours(1));
 
         // Act
@@ -147,7 +147,7 @@ public sealed class MethodologyTemplateCommandHandlerTests
             .HandleAsync(Scenario.Context(revise with { ExpectedRevision = 2 }, author), CancellationToken.None);
         var changedActor = await new ReviewMethodologyTemplateHandler(scenario.TemplateOperations(later))
             .HandleAsync(Scenario.Context(review, approver), CancellationToken.None);
-        var after = await scenario.Reader.HydrateAsync(new MethodologyTemplate(TemplateId));
+        var after = await scenario.Reader.HydrateAsync(new MethodologyTemplate(TemplateId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(creationReplay.IsSuccess, creationReplay.Error?.Message);
@@ -176,7 +176,7 @@ public sealed class MethodologyTemplateCommandHandlerTests
         var acceptance = await new AcceptTemplateContributionHandler(scenario.ContributionOperations())
             .HandleAsync(Scenario.Context(new AcceptTemplateContribution(Uuid.CreateVersion4(), tenant,
                 contribution, "Accepted"), actor), CancellationToken.None);
-        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, contribution));
+        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, contribution), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, review.Error?.Kind);
@@ -217,7 +217,7 @@ public sealed class MethodologyTemplateCommandHandlerTests
         var retired = await retire.HandleAsync(Scenario.Context(new RetireMethodologyTemplate(Uuid.CreateVersion4(),
             TemplateId, 4, new DateOnly(2026, 10, 31), "Replaced by the current methodology."), approver),
             CancellationToken.None);
-        var aggregate = await scenario.Reader.HydrateAsync(new MethodologyTemplate(TemplateId));
+        var aggregate = await scenario.Reader.HydrateAsync(new MethodologyTemplate(TemplateId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(created.IsSuccess, created.Error?.Message);
@@ -257,7 +257,7 @@ public sealed class MethodologyTemplateCommandHandlerTests
         var changed = await handler.HandleAsync(Scenario.Context(request with
         { DeidentificationRationale = "Another rationale" }, Uuid.CreateVersion4()), CancellationToken.None);
         var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant,
-            request.ContributionId));
+            request.ContributionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, first.Error?.Kind);

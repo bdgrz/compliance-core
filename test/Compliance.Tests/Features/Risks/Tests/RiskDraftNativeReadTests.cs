@@ -93,10 +93,10 @@ public sealed class RiskDraftNativeReadTests
         var kv = new InMemoryKvClient();
         var projection = new FitzRiskDraftDirectory(kv, fixture.Content, fixture.Drafts);
         await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(FitzRiskDraftDirectory.ProjectorName,
-            EventStreamPattern.ForPattern(tenant.ToString(), RiskDraft.Area)), ProjectionCheckpoint.Start)))
+            EventStreamPattern.ForPattern(tenant.ToString(), RiskDraft.Area)), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await projection.ApplyAsync(Assert.Single(await fixture.FactsAsync(tenant, id)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await projection.ApplyAsync(Assert.Single(await fixture.FactsAsync(tenant, id)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var failing = new FitzRiskDraftDirectory(kv, new FaultingContent(fixture.Content, unavailable), fixture.Drafts);
         var consistency = new RiskDraftReadConsistency(failing, fixture.Reader);
@@ -107,10 +107,10 @@ public sealed class RiskDraftNativeReadTests
         Assert.True((await new ReviseRiskDraftHandler(fixture.Operations()).HandleAsync(RiskDraftSourceFixture.Context(
             new ReviseRiskDraft(Uuid.CreateVersion4(), tenant, program, id, 1, "Current revision", "Current scenario", "Effect"), user), CancellationToken.None)).IsSuccess);
         await using (var batch = await projection.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(FitzRiskDraftDirectory.ProjectorName,
-            EventStreamPattern.ForPattern(tenant.ToString(), RiskDraft.Area)), ProjectionCheckpoint.Start)))
+            EventStreamPattern.ForPattern(tenant.ToString(), RiskDraft.Area)), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await projection.ApplyAsync((await fixture.FactsAsync(tenant, id))[^1]);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await projection.ApplyAsync((await fixture.FactsAsync(tenant, id))[^1], TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var historicalFailure = new FitzRiskDraftDirectory(kv, new FaultingContent(fixture.Content, unavailable, first.Content), fixture.Drafts);
         var historicalConsistency = new RiskDraftReadConsistency(historicalFailure, fixture.Reader);
@@ -185,7 +185,7 @@ public sealed class RiskDraftNativeReadTests
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.True(result.Error!.IsTransient);
-        Assert.Equal(2, (await fixture.Drafts.ReadAsync(tenant, program, id)).Owner.Revision);
+        Assert.Equal(2, (await fixture.Drafts.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken)).Owner.Revision);
     }
 
     static async Task ProjectAllAsync(RiskDraftSourceFixture fixture, FitzRiskDraftDirectory projection, Uuid tenant, int skip = 0)

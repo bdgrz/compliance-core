@@ -75,7 +75,7 @@ public sealed class ProviderPagingHttpMcpTests
         // Arrange
         await using var factory = ProviderHttpMcpTests.CreateFactory();
         using var client = factory.CreateClient();
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = "provider-pages@example.com" });
+        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = "provider-pages@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Uuid[] tenants = [Uuid.CreateVersion4(), Uuid.CreateVersion4()];
         var identities = new Dictionary<Uuid, List<Uuid>>();
@@ -93,7 +93,8 @@ public sealed class ProviderPagingHttpMcpTests
             }
             await CatchUpAsync(factory.Services, tenant);
         }
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"),
+            TestContext.Current.CancellationToken) : null;
 
         // Act
         foreach (var tenant in tenants)

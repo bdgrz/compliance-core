@@ -95,24 +95,24 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
         var reviewer = Uuid.CreateVersion4();
         Assert.True(rules.Create(programId, firstVersion, Content(applicationEntry, instanceEntry), author, "Author", now).IsSuccess);
         await PublishProjectAsync(native, rules, directory, identity);
-        Assert.Single((await directory.ListAsync(tenantId, "application", applicationId, 20, null)).Items);
-        Assert.Single((await directory.ListAsync(tenantId, "system_instance", instanceId, 20, null)).Items);
+        Assert.Single((await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken)).Items);
+        Assert.Single((await directory.ListAsync(tenantId, "system_instance", instanceId, 20, null, TestContext.Current.CancellationToken)).Items);
 
         // Act
         Assert.Null(rules.Revise(firstVersion, 1, Content(instanceEntry), author, "Author", now.AddMinutes(1)));
         await PublishProjectAsync(native, rules, directory, identity);
-        var removedDraft = await directory.ListAsync(tenantId, "application", applicationId, 20, null);
+        var removedDraft = await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
         Approve(rules, firstVersion, 2, reviewer, new DateOnly(2026, 9, 20), now.AddMinutes(2));
         await PublishProjectAsync(native, rules, directory, identity);
         Assert.Null(rules.ProposeSuccessor(firstVersion, successorVersion, Content(applicationEntry), author, "Author", now.AddMinutes(3),
             commandId: native.SuccessorCommand(successorVersion)));
         await PublishProjectAsync(native, rules, directory, identity);
-        var proposed = await directory.ListAsync(tenantId, "application", applicationId, 20, null);
+        var proposed = await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
         Approve(rules, successorVersion, 1, reviewer, new DateOnly(2026, 9, 21), now.AddMinutes(4));
         await PublishProjectAsync(native, rules, directory, identity);
-        var current = await directory.ListAsync(tenantId, "application", applicationId, 20, null);
-        var historical = await directory.ListAsync(tenantId, "system_instance", instanceId, 20, null);
-        var otherTenant = await directory.ListAsync(otherTenantId, "application", applicationId, 20, null);
+        var current = await directory.ListAsync(tenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
+        var historical = await directory.ListAsync(tenantId, "system_instance", instanceId, 20, null, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.ListAsync(otherTenantId, "application", applicationId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(removedDraft.Items);
@@ -142,32 +142,32 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
         Assert.Null(rules.Revise(versionId, 1, Content(), author, "Author", now));
         var valid = Assert.IsType<BoundaryDraftRevisedContent>(Assert.Single(rules.PendingChanges));
         var malformed = valid with { DraftVersionId = Uuid.CreateVersion4() };
-        var owner = await native.Reader.HydrateAsync(new SystemBoundary(tenantId, boundaryId));
+        var owner = await native.Reader.HydrateAsync(new SystemBoundary(tenantId, boundaryId), TestContext.Current.CancellationToken);
         var operation = OwnerProvenance.For(owner, Uuid.CreateVersion4(), nameof(ReviseBoundaryDraft),
             ActorReference.ForMember(author, "Author"), boundaryId.ToString(), 1, AuthoredIntentDigest.Compute(malformed), now);
-        var invalid = await BoundarySeeds.FreezeAsync(native.Content, rules, [malformed], operation, owner.NativeSequence + 1);
+        var invalid = await BoundarySeeds.FreezeAsync(native.Content, rules, [malformed], operation, owner.NativeSequence + 1, TestContext.Current.CancellationToken);
         var directory = new FitzApplicationBoundaryReferenceDirectory(native.Kv, native.Content);
         var identity = Identity(tenantId);
 
         // Act
         await using (var failed = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await directory.ApplyAsync(invalid));
+                await directory.ApplyAsync(invalid, TestContext.Current.CancellationToken));
         }
         var afterFailure = await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null);
+            applicationId, 20, null, TestContext.Current.CancellationToken);
         await ApplyAsync(directory, identity, created);
         var afterRetry = await directory.ListAsync(tenantId, "application",
-            applicationId, 20, null);
+            applicationId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(afterFailure.Items);
         Assert.Single(afterRetry.Items);
         Assert.Equal(ProjectionCheckpoint.Start,
-            await directory.LoadCheckpointAsync(tenantId));
+            await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
         Assert.Null(rules.DiscardDraft(successorVersion, 1, "Discarded", author, "Author", now));
         await PublishProjectAsync(native, rules, directory, identity);
         var result = await directory.ListAsync(tenantId, "application", applicationId,
-            20, null);
+            20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("approved", Assert.Single(result.Items).Status);
@@ -221,17 +221,17 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
 
         // Act
         var noSource = await consistency.EnsureCaughtUpAsync(tenantId, CancellationToken.None);
-        await events.AppendAsync(stream, 0, [created]);
+        await events.AppendAsync(stream, 0, [created], TestContext.Current.CancellationToken);
         var lagged = await consistency.EnsureCaughtUpAsync(tenantId, CancellationToken.None);
         await using var source = events.ReadAsync(
             EventStreamPattern.ForPattern(tenantId.ToString(), "boundaries"),
             EventCursor.Start, CancellationToken.None).GetAsyncEnumerator();
         Assert.True(await source.MoveNextAsync());
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
-            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor));
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var caughtUp = await consistency.EnsureCaughtUpAsync(tenantId,
             CancellationToken.None);
@@ -243,7 +243,7 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
         Assert.True(lagged.Error.IsTransient);
         Assert.True(caughtUp.IsSuccess);
         Assert.Empty((await directory.ListAsync(tenantId, "application",
-            Uuid.CreateVersion4(), 20, null)).Items);
+            Uuid.CreateVersion4(), 20, null, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -263,8 +263,8 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
             Content(Entry("component", componentId), Entry("information", assetId), Entry("process", Uuid.CreateVersion4())),
             Uuid.CreateVersion4(), "Author", DateTimeOffset.UtcNow).IsSuccess);
         await PublishProjectAsync(native, rules, directory, Identity(tenantId));
-        var components = await directory.ListAsync(tenantId, "component", componentId, 20, null);
-        var assets = await directory.ListAsync(tenantId, "information", assetId, 20, null);
+        var components = await directory.ListAsync(tenantId, "component", componentId, 20, null, TestContext.Current.CancellationToken);
+        var assets = await directory.ListAsync(tenantId, "information", assetId, 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("draft", Assert.Single(components.Items).Status);

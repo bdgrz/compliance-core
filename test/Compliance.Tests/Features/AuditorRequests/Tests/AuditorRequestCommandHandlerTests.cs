@@ -113,7 +113,7 @@ public sealed class AuditorRequestCommandHandlerTests
         var assigned = await fixture.Handler<AssignAuditorRequestHandler>().HandleAsync(fixture.Context(assignment), CancellationToken.None);
         var admitted = await fixture.Handler<RecordAuditorRequestCommentHandler>().HandleAsync(fixture.Context(comment), CancellationToken.None);
         var materialized = await fixture.MaterializeAsync(comment.CommentId);
-        var thread = await fixture.Reader.HydrateAsync(new AuditorFeedbackThread(fixture.TenantId, fixture.ProgramId, id, comment.CommentId));
+        var thread = await fixture.Reader.HydrateAsync(new AuditorFeedbackThread(fixture.TenantId, fixture.ProgramId, id, comment.CommentId), TestContext.Current.CancellationToken);
         var intent = await fixture.ReadAsync<ChildAdmissionIntent>(thread.Recorded!.Change);
         var authored = await fixture.ReadAsync<AuditorCommentContent>(intent.CanonicalAuthoredContent);
 

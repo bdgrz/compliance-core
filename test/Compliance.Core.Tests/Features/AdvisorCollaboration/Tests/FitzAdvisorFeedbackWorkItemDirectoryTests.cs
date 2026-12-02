@@ -104,15 +104,15 @@ public sealed class FitzAdvisorFeedbackWorkItemDirectoryTests
 
         // Act
         await ApplyAsync(directory, tenantId, feedback);
-        var recorded = await directory.LoadProgramAsync(tenantId, programId);
+        var recorded = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
         var respondedEvent = WithMetadata(await AdvisorEvents.Responded(content, tenantId, programId, handoffId, feedbackId,
             "We updated the control draft.", Manager, Now.AddMinutes(3)), tenantId, programId, handoffId, feedbackId, 2);
         await ApplyAsync(directory, tenantId, respondedEvent);
-        var responded = await directory.LoadProgramAsync(tenantId, programId);
+        var responded = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
         var resolvedEvent = WithMetadata(AdvisorEvents.Resolved(tenantId, programId, handoffId, feedbackId, Manager,
             Now.AddMinutes(4)), tenantId, programId, handoffId, feedbackId, 3);
         await ApplyAsync(directory, tenantId, resolvedEvent);
-        var resolved = await directory.LoadProgramAsync(tenantId, programId);
+        var resolved = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
 
         // Assert
         var candidate = Assert.Single(recorded.Value);
@@ -146,7 +146,7 @@ public sealed class FitzAdvisorFeedbackWorkItemDirectoryTests
             await Recorded(content, tenantId, programId, handoffId, Uuid.CreateVersion4(), source, "comment", "Clarify ownership."),
             await Recorded(content, tenantId, programId, handoffId, Uuid.CreateVersion4(), source, "validated",
                 "The control is well designed."));
-        var page = await directory.LoadProgramAsync(tenantId, programId);
+        var page = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
 
         // Assert
         var candidate = Assert.Single(page.Value);
@@ -172,7 +172,7 @@ public sealed class FitzAdvisorFeedbackWorkItemDirectoryTests
             WithMetadata(await AdvisorEvents.Corrected(content, tenantId, programId, handoffId, feedbackId,
                 "Clarify the control owner.", "The first wording was unclear.", Author, Now.AddMinutes(3)),
                 tenantId, programId, handoffId, feedbackId, 2));
-        var work = await directory.LoadProgramAsync(tenantId, programId);
+        var work = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
 
         // Assert
         var candidate = Assert.Single(work.Value);
@@ -199,7 +199,7 @@ public sealed class FitzAdvisorFeedbackWorkItemDirectoryTests
         var conflictingReplay = await Recorded(content, tenantId, programId, handoffId, feedbackId, source, "comment",
             "Different event at the same revision.");
         await Assert.ThrowsAsync<InvalidOperationException>(() => ApplyAsync(directory, tenantId, conflictingReplay));
-        var work = await directory.LoadProgramAsync(tenantId, programId);
+        var work = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
 
         // Assert
         var candidate = Assert.Single(work.Value);
@@ -225,10 +225,10 @@ public sealed class FitzAdvisorFeedbackWorkItemDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(foreign).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(foreign, TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -252,10 +252,10 @@ public sealed class FitzAdvisorFeedbackWorkItemDirectoryTests
 
         // Act
         await using var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start));
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(foreignFollowUp).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => directory.ApplyAsync(foreignFollowUp, TestContext.Current.CancellationToken).AsTask());
     }
 
     static async Task ApplyAsync(FitzAdvisorFeedbackWorkItemDirectory directory, Uuid tenantId,

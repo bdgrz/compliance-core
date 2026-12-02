@@ -61,7 +61,7 @@ public sealed class RbacManagementRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RequestActor.System)
             // Act
-            .When(new RegisterMember(Uuid.CreateVersion4(), TenantId, Uuid.CreateVersion4()))
+            .When(new RegisterMember(Uuid.CreateVersion4(), TenantId, Uuid.CreateVersion4()), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()
@@ -78,7 +78,7 @@ public sealed class RbacManagementRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new RegisterMember(Uuid.CreateVersion4(), TenantId, Uuid.CreateVersion4()))
+            .When(new RegisterMember(Uuid.CreateVersion4(), TenantId, Uuid.CreateVersion4()), TestContext.Current.CancellationToken)
             // Assert
             .ExpectDenied(RequestErrorKind.Forbidden)
             .ExpectNotHandled();
@@ -94,7 +94,7 @@ public sealed class RbacManagementRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new RegisterMember(Uuid.CreateVersion4(), TenantId, Uuid.CreateVersion4()))
+            .When(new RegisterMember(Uuid.CreateVersion4(), TenantId, Uuid.CreateVersion4()), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()

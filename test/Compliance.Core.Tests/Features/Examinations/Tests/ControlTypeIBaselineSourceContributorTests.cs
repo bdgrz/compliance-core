@@ -103,7 +103,7 @@ public sealed class ControlTypeIBaselineSourceContributorTests
         // Arrange
         var control = ApprovedControl("AC-UNREADABLE", new DateOnly(2026, 9, 1));
         await using var source = await NativeSource.CreateAsync(control);
-        var before = await source.Controls.ReadAsync(TenantId, ProgramId, control.Id);
+        var before = await source.Controls.ReadAsync(TenantId, ProgramId, control.Id, TestContext.Current.CancellationToken);
         var contributor = Contributor(new Directory([control]), source, source.WithReadFailure(unavailable));
 
         // Act
@@ -113,7 +113,7 @@ public sealed class ControlTypeIBaselineSourceContributorTests
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error.Kind);
         Assert.Equal(unavailable, result.Error.IsTransient);
-        var retained = await source.Controls.ReadAsync(TenantId, ProgramId, control.Id);
+        var retained = await source.Controls.ReadAsync(TenantId, ProgramId, control.Id, TestContext.Current.CancellationToken);
         Assert.Equal(before.Owner.CommittedStreamPosition, retained.Owner.CommittedStreamPosition);
     }
 

@@ -196,7 +196,7 @@ public sealed class ApplicationSuccessorApprovalTests
         // Act
         var result = await handler.HandleAsync(context, CancellationToken.None);
         var persisted = await reader.HydrateAsync(
-            new DeclaredApplication(tenantId, predecessorId));
+            new DeclaredApplication(tenantId, predecessorId), TestContext.Current.CancellationToken);
         var records = new List<DomainEventRecord>();
         await foreach (var record in events.ReadAsync(new EventStreamAddress(
                            tenantId.ToString(), "applications", predecessorId.ToString()), 0,

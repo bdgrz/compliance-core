@@ -217,7 +217,8 @@ public sealed class ApplicationImportPreparationSafetyTests
             CompleteApplicationImportCancellation value => value with
             {
                 TargetFenceManifest = await host.Content.WriteJsonAsync<IReadOnlyList<ApplicationImportFenceProof>>(
-                    host.TenantId.ToString(), Uuid.CreateVersion4(), "import-fence-manifest.v1", []),
+                    host.TenantId.ToString(), Uuid.CreateVersion4(), "import-fence-manifest.v1", [],
+                    TestContext.Current.CancellationToken),
             },
             _ => throw new ArgumentException("The receiver has no irreversible proof-set receipt.", nameof(receiver)),
         };

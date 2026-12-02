@@ -28,15 +28,15 @@ public sealed class WorkforceLifecycleObservationTests
         string after)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded(before);
         await ApplyAsync(directory, recorded.TenantId, recorded);
 
         // Act
         await ApplyAsync(directory, recorded.TenantId, Fact(kind, recorded, 2));
-        var statuses = await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId);
-        var observations = await directory.ListAsync(recorded.TenantId, null, 50, null);
+        var statuses = await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId, TestContext.Current.CancellationToken);
+        var observations = await directory.ListAsync(recorded.TenantId, null, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([after], statuses);
@@ -59,7 +59,7 @@ public sealed class WorkforceLifecycleObservationTests
     public async Task ShouldAcceptLaterRevisionGivenAllNamedLifecycleFacts()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded("pending");
         await ApplyAsync(directory, recorded.TenantId, recorded);
@@ -70,8 +70,8 @@ public sealed class WorkforceLifecycleObservationTests
             Fact("end", recorded, 5),
             new WorkRelationshipRevised(recorded.TenantId, recorded.RelationshipId, 6,
                 recorded.Terms with { LifecycleStatus = "ended", EndDate = Start.AddMonths(2) }, Author, Now));
-        var statuses = await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId);
-        var leavers = await directory.ListAsync(recorded.TenantId, "leaver", 50, null);
+        var statuses = await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId, TestContext.Current.CancellationToken);
+        var leavers = await directory.ListAsync(recorded.TenantId, "leaver", 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["ended"], statuses);
@@ -86,7 +86,7 @@ public sealed class WorkforceLifecycleObservationTests
     public async Task ShouldRefuseWithoutChangingOwnershipStatusGivenMissingPredecessor(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded("active");
         await ApplyAsync(directory, recorded.TenantId, recorded);
@@ -97,7 +97,7 @@ public sealed class WorkforceLifecycleObservationTests
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
-        Assert.Equal(["active"], await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId));
+        Assert.Equal(["active"], await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -106,7 +106,7 @@ public sealed class WorkforceLifecycleObservationTests
     public async Task ShouldRefuseWithoutChangingOwnershipStatusGivenMismatchedFactIdentity(bool tenantMismatch)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded("active");
         await ApplyAsync(directory, recorded.TenantId, recorded);
@@ -118,7 +118,7 @@ public sealed class WorkforceLifecycleObservationTests
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
-        Assert.Equal(["active"], await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId));
+        Assert.Equal(["active"], await directory.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId, TestContext.Current.CancellationToken));
     }
 
     static WorkRelationshipRecorded Recorded(string status)

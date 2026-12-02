@@ -86,13 +86,13 @@ public sealed class UserIdentityObservationTests
         var identity = new UserIdentity("issuer", "subject");
         var userId = Uuid.CreateVersion4();
         Assert.True(identity.Register(userId, null).IsSuccess);
-        await fixture.Repository.SaveAsync(identity, context);
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
         var registration = Assert.IsType<UserIdentityRegistered>((await Records(fixture.Store))[0].Event);
-        identity = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        identity = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
 
         // Act
         Assert.True(identity.ObserveAuthenticatedProfile("  Ada  ", DateTimeOffset.UtcNow).IsSuccess);
-        await fixture.Repository.SaveAsync(identity, context);
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
         var record = Assert.Single(await Records(fixture.Store), record => record.Event is UserIdentityProfileObserved);
         var observed = Assert.IsType<UserIdentityProfileObserved>(serializer.Deserialize(serializer.Serialize(record.Event)));
 
@@ -122,16 +122,16 @@ public sealed class UserIdentityObservationTests
         var context = Context();
         var identity = new UserIdentity("issuer", "subject");
         Assert.True(identity.Register(Uuid.CreateVersion4(), null).IsSuccess);
-        await fixture.Repository.SaveAsync(identity, context);
-        var observation = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
+        var observation = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
         Assert.True(observation.ObserveAuthenticatedProfile("Admitted before revocation", DateTimeOffset.UtcNow).IsSuccess);
-        var retirement = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        var retirement = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
 
         // Act
         Assert.True(retirement.Revoke(Uuid.CreateVersion4(), DateTimeOffset.UtcNow).IsSuccess);
-        await fixture.Repository.SaveAsync(retirement, context);
-        await fixture.Repository.SaveAsync(observation, context);
-        var current = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        await fixture.Repository.SaveAsync(retirement, context, TestContext.Current.CancellationToken);
+        await fixture.Repository.SaveAsync(observation, context, TestContext.Current.CancellationToken);
+        var current = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
         var records = await Records(fixture.Store);
         var admitted = Assert.IsType<UserIdentityProfileObserved>(records[^1].Event);
 
@@ -155,7 +155,7 @@ public sealed class UserIdentityObservationTests
         var identity = new UserIdentity("issuer", "subject");
         Assert.True(identity.Register(Uuid.CreateVersion4(), null).IsSuccess);
         Assert.True(identity.Revoke(Uuid.CreateVersion4(), DateTimeOffset.UtcNow).IsSuccess);
-        await fixture.Repository.SaveAsync(identity, context);
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
         var continuation = new UserIdentityContinuation(fixture.Repository);
 
         // Act
@@ -187,7 +187,7 @@ public sealed class UserIdentityObservationTests
             null, null, context, CancellationToken.None, observeProfile: true, displayName: "Ada").AsTask());
         var retry = await continuation.ContinueAsync("issuer", "subject", null, null,
             context, CancellationToken.None, observeProfile: true, displayName: "Ada");
-        var current = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        var current = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
         var records = await Records(store);
 
         // Assert
@@ -213,9 +213,9 @@ public sealed class UserIdentityObservationTests
         var identity = new UserIdentity("issuer", "subject");
         var userId = Uuid.CreateVersion4();
         Assert.True(identity.Register(userId, null).IsSuccess);
-        await fixture.Repository.SaveAsync(identity, context);
-        var earlier = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
-        var later = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
+        var earlier = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
+        var later = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
         var now = DateTimeOffset.UtcNow;
         Assert.True(earlier.ObserveAuthenticatedProfile("Old provider name", now).IsSuccess);
         Assert.True(later.ObserveAuthenticatedProfile(null, now.AddSeconds(1)).IsSuccess);
@@ -223,13 +223,14 @@ public sealed class UserIdentityObservationTests
         var projector = new PlatformUserDirectoryProjector(directory);
 
         // Act
-        await fixture.Repository.SaveAsync(later, context);
-        await fixture.Repository.SaveAsync(earlier, context);
-        await new ProjectorRunner(fixture.Store).RunAsync(projector, ProjectionCheckpoint.Start);
+        await fixture.Repository.SaveAsync(later, context, TestContext.Current.CancellationToken);
+        await fixture.Repository.SaveAsync(earlier, context, TestContext.Current.CancellationToken);
+        await new ProjectorRunner(fixture.Store).RunAsync(projector, ProjectionCheckpoint.Start,
+            ct: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Null(await directory.ReadAsync(userId));
-        Assert.True(await directory.ExistsAsync(userId));
+        Assert.Null(await directory.ReadAsync(userId, TestContext.Current.CancellationToken));
+        Assert.True(await directory.ExistsAsync(userId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -241,14 +242,14 @@ public sealed class UserIdentityObservationTests
         var identity = new UserIdentity("issuer", "subject");
         var userId = Uuid.CreateVersion4();
         Assert.True(identity.Register(userId, null).IsSuccess);
-        await fixture.Repository.SaveAsync(identity, context);
-        var earlier = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
-        var later = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
+        var earlier = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
+        var later = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
         var now = DateTimeOffset.UtcNow;
         Assert.True(earlier.ObserveAuthenticatedProfile("Ada", now).IsSuccess);
         Assert.True(later.ObserveAuthenticatedProfile(null, now).IsSuccess);
-        await fixture.Repository.SaveAsync(earlier, context);
-        await fixture.Repository.SaveAsync(later, context);
+        await fixture.Repository.SaveAsync(earlier, context, TestContext.Current.CancellationToken);
+        await fixture.Repository.SaveAsync(later, context, TestContext.Current.CancellationToken);
         var records = await Records(fixture.Store);
         var registration = records[0].Event;
         var observations = records.Select(record => record.Event).OfType<UserIdentityProfileObserved>()
@@ -260,26 +261,27 @@ public sealed class UserIdentityObservationTests
 
         // Act
         await using (var batch = await forward.BeginAsync(new ProjectionBatchContext(checkpoint,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await forward.ApplyAsync(Assert.IsType<UserIdentityRegistered>(registration));
+            await forward.ApplyAsync(Assert.IsType<UserIdentityRegistered>(registration), TestContext.Current.CancellationToken);
             foreach (var observation in observations)
-                await forward.ApplyAsync(observation);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await forward.ApplyAsync(observation, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         await using (var batch = await reverse.BeginAsync(new ProjectionBatchContext(checkpoint,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reverse.ApplyAsync(Assert.IsType<UserIdentityRegistered>(registration));
+            await reverse.ApplyAsync(Assert.IsType<UserIdentityRegistered>(registration), TestContext.Current.CancellationToken);
             foreach (var observation in observations.Reverse())
-                await reverse.ApplyAsync(observation);
-            await reverse.ApplyAsync(observations[^1]);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                await reverse.ApplyAsync(observation, TestContext.Current.CancellationToken);
+            await reverse.ApplyAsync(observations[^1], TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
-        Assert.Equal(observations[^1].DisplayName, await forward.ReadAsync(userId));
-        Assert.Equal(await forward.ReadAsync(userId), await reverse.ReadAsync(userId));
+        Assert.Equal(observations[^1].DisplayName, await forward.ReadAsync(userId, TestContext.Current.CancellationToken));
+        Assert.Equal(await forward.ReadAsync(userId, TestContext.Current.CancellationToken),
+            await reverse.ReadAsync(userId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -295,29 +297,33 @@ public sealed class UserIdentityObservationTests
         var directory = new FitzPlatformUserDirectory(new InMemoryKvClient());
         var projector = new PlatformUserDirectoryProjector(directory);
         var runner = new ProjectorRunner(fixture.Store);
-        var firstCheckpoint = await runner.RunAsync(projector, ProjectionCheckpoint.Start);
+        var firstCheckpoint = await runner.RunAsync(projector, ProjectionCheckpoint.Start,
+            ct: TestContext.Current.CancellationToken);
 
         // Act
         Assert.True((await continuation.ContinueAsync("issuer", "subject", null, null, context,
             CancellationToken.None, observeProfile: true, displayName: "Ada King")).IsSuccess);
-        var secondCheckpoint = await runner.RunAsync(projector, firstCheckpoint);
-        var renamed = await directory.ReadAsync(first.Value.UserId);
+        var secondCheckpoint = await runner.RunAsync(projector, firstCheckpoint,
+            ct: TestContext.Current.CancellationToken);
+        var renamed = await directory.ReadAsync(first.Value.UserId, TestContext.Current.CancellationToken);
         Assert.True((await continuation.ContinueAsync("issuer", "subject", null, null, context,
             CancellationToken.None, observeProfile: true, displayName: null)).IsSuccess);
-        var finalCheckpoint = await runner.RunAsync(projector, secondCheckpoint);
+        var finalCheckpoint = await runner.RunAsync(projector, secondCheckpoint,
+            ct: TestContext.Current.CancellationToken);
         var rebuilt = new FitzPlatformUserDirectory(new InMemoryKvClient());
         var rebuiltCheckpoint = await runner.RunAsync(new PlatformUserDirectoryProjector(rebuilt),
-            ProjectionCheckpoint.Start);
+            ProjectionCheckpoint.Start, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEqual(firstCheckpoint, secondCheckpoint);
         Assert.Equal("Ada King", renamed);
         Assert.Equal(finalCheckpoint, rebuiltCheckpoint);
-        Assert.Equal(finalCheckpoint, await runner.RunAsync(projector, finalCheckpoint));
-        Assert.Null(await directory.ReadAsync(first.Value.UserId));
-        Assert.Null(await rebuilt.ReadAsync(first.Value.UserId));
-        Assert.True(await directory.ExistsAsync(first.Value.UserId));
-        Assert.True(await rebuilt.ExistsAsync(first.Value.UserId));
+        Assert.Equal(finalCheckpoint, await runner.RunAsync(projector, finalCheckpoint,
+            ct: TestContext.Current.CancellationToken));
+        Assert.Null(await directory.ReadAsync(first.Value.UserId, TestContext.Current.CancellationToken));
+        Assert.Null(await rebuilt.ReadAsync(first.Value.UserId, TestContext.Current.CancellationToken));
+        Assert.True(await directory.ExistsAsync(first.Value.UserId, TestContext.Current.CancellationToken));
+        Assert.True(await rebuilt.ExistsAsync(first.Value.UserId, TestContext.Current.CancellationToken));
     }
 
     static RequestContext<ContinueWithOidcProvider> Context() => new(new ContinueWithOidcProvider(),

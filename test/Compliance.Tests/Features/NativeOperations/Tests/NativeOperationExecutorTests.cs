@@ -348,8 +348,9 @@ public sealed class NativeOperationExecutorTests
         var replay = Assert.IsType<AcceptedAppendResult.Replayed>(result.Value);
         var winner = Assert.IsType<AcceptedAppendResult.Committed>(state.Winner());
         var body = Assert.IsType<StandardResponseBody>(replay.Response.Body);
-        var typed = await state.Content.ReadJsonAsync<OperationAcceptedResponse>(Owner.Realm, body.Content);
-        var exact = await state.Content.ReadVerifiedAsync(Owner.Realm, body.Content);
+        var typed = await state.Content.ReadJsonAsync<OperationAcceptedResponse>(Owner.Realm, body.Content,
+            TestContext.Current.CancellationToken);
+        var exact = await state.Content.ReadVerifiedAsync(Owner.Realm, body.Content, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(winner.Response, replay.Response);
@@ -357,7 +358,8 @@ public sealed class NativeOperationExecutorTests
         Assert.Equal(winner.FirstFact, replay.FirstFact);
         Assert.Equal(202, replay.Response.HttpStatus);
         Assert.Equal(new OperationAcceptedResponse(Logical, "/winner", At), typed);
-        Assert.Equal((await state.Content.ReadVerifiedAsync(Owner.Realm, state.WinnerBody)).ToArray(), exact.ToArray());
+        Assert.Equal((await state.Content.ReadVerifiedAsync(Owner.Realm, state.WinnerBody,
+            TestContext.Current.CancellationToken)).ToArray(), exact.ToArray());
         Assert.Equal(1, await CountAsync(state.Events));
         Assert.Equal(0, state.Transport.Classifications);
         Assert.Same(replay, state.Transport.Observed);

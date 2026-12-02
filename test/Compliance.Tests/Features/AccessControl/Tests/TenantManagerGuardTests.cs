@@ -647,7 +647,7 @@ public sealed class TenantManagerGuardTests
         var accepted = await host.SubmitAsync(first, await host.SuspendRequestAsync(second));
         var later = await host.SubmitAsync(second, await host.SuspendRequestAsync(first));
         var facts = (await host.GuardFactsAsync()).OfType<ITenantManagerGuardFact>().ToArray();
-        var baseline = await host.Content.ReadJsonAsync<GuardBaseline>(host.TenantId.ToString(), facts[0].SourceProofs!);
+        var baseline = await host.Content.ReadJsonAsync<GuardBaseline>(host.TenantId.ToString(), facts[0].SourceProofs!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepted.IsSuccess);

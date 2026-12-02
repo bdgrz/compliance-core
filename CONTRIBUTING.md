@@ -67,7 +67,7 @@ dotnet build Compliance.slnx --configuration Release --no-restore
 docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
 export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
-dotnet test Compliance.slnx --configuration Release --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=FullStackE2E)]'
 ```
 
 This repository's feature CI checks formatting, build, backend units and integration lanes. Native

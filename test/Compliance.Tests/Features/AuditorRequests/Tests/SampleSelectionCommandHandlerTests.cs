@@ -55,7 +55,7 @@ public sealed class SampleSelectionCommandHandlerTests
         var retry = await fixture.Handler<RecordSampleSelectionHandler>().HandleAsync(fixture.Context(command), CancellationToken.None);
         var intent = await SelectionAsync(fixture, requestId, command.SelectionId);
         var population = await fixture.ReadAsync<AuditPopulationVersionView>(intent.PopulationContent);
-        var rows = await ImmutableSelectionManifests.ReadAsync<Uuid>(fixture.Content, fixture.TenantId.ToString(), intent.PopulationRowIds);
+        var rows = await ImmutableSelectionManifests.ReadAsync<Uuid>(fixture.Content, fixture.TenantId.ToString(), intent.PopulationRowIds, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

@@ -116,7 +116,7 @@ public sealed partial class EvidenceRedactionCompositionTests
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,
             new RequestDispatchContext(ProgramManagementServices.Actor(fixture.UserId),
-                new HttpInvocation("POST", "/test", "/test", "test")));
+                new HttpInvocation("POST", "/test", "/test", "test")), TestContext.Current.CancellationToken);
         var retained = await ProgramManagementServices.HydrateAsync(fixture.Provider,
             new EvidenceRedaction(fixture.TenantId, request.RedactionId));
 
@@ -523,7 +523,8 @@ public sealed partial class EvidenceRedactionCompositionTests
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
             new ApproveEvidenceRedaction(Uuid.CreateVersion4(), fixture.TenantId, prepared.Value.RedactionId, 1, preparation.PreparationId, 1, recorded.Value!.Value.WaiverId),
-            new RequestDispatchContext(ProgramManagementServices.Actor(lead), new HttpInvocation("POST", "/test", "/test", "test")));
+            new RequestDispatchContext(ProgramManagementServices.Actor(lead), new HttpInvocation("POST", "/test", "/test", "test")),
+            TestContext.Current.CancellationToken);
         var after = await ProgramManagementServices.HydrateAsync(fixture.Provider, new EvidenceRedaction(fixture.TenantId, prepared.Value.RedactionId));
 
         // Assert
@@ -646,9 +647,9 @@ public sealed partial class EvidenceRedactionCompositionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var result = preparationRetry ? await bus.DispatchAsync(preparationRequest,
             new RequestDispatchContext(ProgramManagementServices.Actor(fixture.UserId),
-                new HttpInvocation("POST", "/test", "/test", "test"), preparationMetadata)) :
+                new HttpInvocation("POST", "/test", "/test", "test"), preparationMetadata), TestContext.Current.CancellationToken) :
             await bus.DispatchAsync(new GetEvidenceRedaction(fixture.TenantId, prepared.Value.RedactionId),
-                new RequestDispatchContext(ProgramManagementServices.Actor(lead), new HttpInvocation("GET", "/test", "/test", "test")));
+                new RequestDispatchContext(ProgramManagementServices.Actor(lead), new HttpInvocation("GET", "/test", "/test", "test")), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

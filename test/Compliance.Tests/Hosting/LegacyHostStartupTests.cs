@@ -32,9 +32,9 @@ public sealed class LegacyHostStartupTests
         using var client = factory.CreateClient();
 
         // Act
-        using var health = await client.GetAsync("/health/live");
-        using var api = await client.GetAsync("/v1/application-relationships?application_id=123");
-        using var mcp = await client.GetAsync("/mcp");
+        using var health = await client.GetAsync("/health/live", cancellationToken: TestContext.Current.CancellationToken);
+        using var api = await client.GetAsync("/v1/application-relationships?application_id=123", cancellationToken: TestContext.Current.CancellationToken);
+        using var mcp = await client.GetAsync("/mcp", cancellationToken: TestContext.Current.CancellationToken);
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
 

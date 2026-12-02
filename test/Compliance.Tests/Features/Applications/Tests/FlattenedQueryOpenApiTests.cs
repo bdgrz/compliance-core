@@ -45,8 +45,8 @@ public sealed class FlattenedQueryOpenApiTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

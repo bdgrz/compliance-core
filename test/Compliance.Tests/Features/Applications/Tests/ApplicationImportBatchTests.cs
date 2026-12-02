@@ -362,11 +362,11 @@ public sealed class ApplicationImportBatchTests
         var accepted = await host.AcceptAsync(batch.Id, revision);
         var sealedBatch = await host.BatchAsync(batch.Id);
         var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(host.Content, host.TenantId,
-            sealedBatch.Plan!.FrozenPlan);
+            sealedBatch.Plan!.FrozenPlan, TestContext.Current.CancellationToken);
         var planned = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportPlannedRow>(host.Content,
-            host.TenantId, plan.Rows);
+            host.TenantId, plan.Rows, TestContext.Current.CancellationToken);
         var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(host.Content,
-            host.TenantId, plan.TargetGroups);
+            host.TenantId, plan.TargetGroups, TestContext.Current.CancellationToken);
 
         // Assert: row order, explicit decisions, every initial baseline and the frozen actors.
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
@@ -418,7 +418,7 @@ public sealed class ApplicationImportBatchTests
         var revised = await host.ApplicationAsync(target);
         Assert.Null(revised.Revise(1, "Seeded", "Edited elsewhere", null, host.ActorMemberId, "Import manager",
             host.Clock.GetUtcNow()));
-        await host.Writer.SaveAsync(revised, new RequestDispatchContext(RequestActor.System));
+        await host.Writer.SaveAsync(revised, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Act
         var accepted = await host.AcceptAsync(batch.Id, 2);
@@ -500,7 +500,7 @@ public sealed class ApplicationImportBatchTests
             "Reviewed omission")), CancellationToken.None);
         var sealedProposal = await host.BatchAsync(batch.Id);
         var proposal = await ApplicationImportContent.ReadAsync<ApplicationImportOmissionProposalContent>(host.Content,
-            host.TenantId, sealedProposal.Proposal!.Proposal);
+            host.TenantId, sealedProposal.Proposal!.Proposal, TestContext.Current.CancellationToken);
         var row = (await host.RowsAsync(batch)).Single().RowId;
         Assert.True((await host.CorrelateAsync(batch.Id, row, 2, "create_new")).IsSuccess);
         var afterChange = await host.BatchAsync(batch.Id);

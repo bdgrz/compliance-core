@@ -41,7 +41,7 @@ public sealed class CorrectiveActionChangeBaselineTests
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(capture.TryGet(Assert.Single(result.Value.Sources).ContentSha256, out var material));
-        using var envelope = JsonDocument.Parse(await File.ReadAllBytesAsync(material!.Path));
+        using var envelope = JsonDocument.Parse(await File.ReadAllBytesAsync(material!.Path, cancellationToken: TestContext.Current.CancellationToken));
         var bytes = Convert.FromBase64String(envelope.RootElement.GetProperty("source_base64").GetString()!);
         var snapshot = JsonSerializer.Deserialize(bytes.AsSpan(Array.IndexOf(bytes, (byte)0) + 1),
             ComplianceCoreJsonContext.Default.FindingTypeIBaselineSourceContent)!;

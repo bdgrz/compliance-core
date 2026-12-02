@@ -83,12 +83,12 @@ public sealed class ResponsibilityScopedIdentityTests
 
         // Act
         await ProjectAsync(index, identity, assigned);
-        var before = await index.GetAsync(tenant, member);
+        var before = await index.GetAsync(tenant, member, TestContext.Current.CancellationToken);
         var firstScope = assigned.Single(fact => fact.Scope.RecordId == drafts[0].Id).Scope;
         Assert.Null(drafts[0].RevokeResponsibility(firstScope, shared, administrator, "Administrator", now.AddMinutes(1), "Transferred"));
         var revoked = Assert.Single((await native.PublishAsync(drafts[0])).OfType<ResponsibilityRevoked>());
         await ProjectAsync(index, identity, [revoked]);
-        var after = await index.GetAsync(tenant, member);
+        var after = await index.GetAsync(tenant, member, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, before.Count);
@@ -97,7 +97,7 @@ public sealed class ResponsibilityScopedIdentityTests
         Assert.Equal(2, after.Count);
         Assert.NotNull(after.Single(assignment => assignment.Scope == firstScope).RevokedAt);
         Assert.Null(after.Single(assignment => assignment.Scope != firstScope).RevokedAt);
-        Assert.Empty(await index.GetAsync(Uuid.CreateVersion4(), member));
+        Assert.Empty(await index.GetAsync(Uuid.CreateVersion4(), member, TestContext.Current.CancellationToken));
     }
 
     static async Task ProjectAsync(FitzMemberResponsibilityIndex index, CheckpointIdentity identity,

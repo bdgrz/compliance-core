@@ -126,7 +126,7 @@ public sealed class SnapshotSourcePublicationTests
         // Arrange
         await using var fixture = new Fixture();
         await fixture.SeedAsync();
-        var preview = await fixture.Previews.ReadAsync(fixture.Engagement!, fixture.UserId);
+        var preview = await fixture.Previews.ReadAsync(fixture.Engagement!, fixture.UserId, TestContext.Current.CancellationToken);
         Assert.True(preview.IsSuccess, preview.Error?.Message);
         var request = new FreezeTypeIBaseline(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
             fixture.BaselineId, fixture.Engagement!.Revision, "Confirmed actual source bodies", preview.Value.ContentSha256);
@@ -138,15 +138,15 @@ public sealed class SnapshotSourcePublicationTests
         Assert.Equal(preview.Value.Sources.Single(source => source.Kind == "approved_boundary").ContentSha256, sha);
         Assert.Equal(preview.Value.Sources.Single(source => source.Kind == "approved_boundary").ContentSha256, sha);
         await using var bytes = await fixture.Artifacts.OpenVerifiedAsync(
-            new ArtifactContentReference(fixture.TenantId, sha, expected.Length));
+            new ArtifactContentReference(fixture.TenantId, sha, expected.Length), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(frozen.IsSuccess, frozen.Error?.Message);
         Assert.NotNull(bytes);
         using var received = new MemoryStream();
-        await bytes.CopyToAsync(received);
+        await bytes.CopyToAsync(received, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(expected, received.ToArray());
-        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var saved = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId, TestContext.Current.CancellationToken);
         Assert.NotNull(saved.Baseline!.SourceContentManifest);
         Assert.All(saved.Baseline.Sources, source => Assert.Null(source.Content));
     }
@@ -161,11 +161,13 @@ public sealed class SnapshotSourcePublicationTests
         await fixture.SeedAsync();
         var reader = new PublishedTypeIBaselinePreviewReader(fixture.Sources, fixture.Artifacts,
             new UnreadablePublicationContent(fixture.Content, unavailable));
-        var before = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var before = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Act
-        var result = await reader.ReadAsync(fixture.Engagement!, fixture.UserId);
-        var after = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId);
+        var result = await reader.ReadAsync(fixture.Engagement!, fixture.UserId, TestContext.Current.CancellationToken);
+        var after = await fixture.Examinations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -182,8 +184,8 @@ public sealed class SnapshotSourcePublicationTests
         await fixture.SeedAsync();
 
         // Act
-        var first = await fixture.Previews.ReadAsync(fixture.Engagement!, fixture.UserId);
-        var second = await fixture.Previews.ReadAsync(fixture.Engagement!, fixture.UserId);
+        var first = await fixture.Previews.ReadAsync(fixture.Engagement!, fixture.UserId, TestContext.Current.CancellationToken);
+        var second = await fixture.Previews.ReadAsync(fixture.Engagement!, fixture.UserId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);
@@ -227,8 +229,8 @@ public sealed class SnapshotSourcePublicationTests
             new RequestAuditPackageBuild(fixture.TenantId, fixture.ProgramId, fixture.ExaminationId,
                 packageId, "type_i", "canonical-rows", 1, 1)), CancellationToken.None);
         Assert.True(requested.IsSuccess, requested.Error?.Message);
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, packageId));
-        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner)).Facts.OfType<AuditPackageBuildRequested>());
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, packageId), TestContext.Current.CancellationToken);
+        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner, TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageBuildRequested>());
         var proof = NativeFactReference.Of(owner.Stream, admitted);
         var outputs = new FitzKvAuditPackageBuildOutputs(fixture.Kv);
         var start = new StartAuditPackageBuild(EffectIdentity.CommandId(proof.EventId,
@@ -243,13 +245,13 @@ public sealed class SnapshotSourcePublicationTests
         Assert.True(built.IsSuccess, built.Error?.Message);
         var outputProof = await outputs.ReadAsync(fixture.TenantId, start.BuildId, CancellationToken.None);
         var output = await fixture.Content.ReadJsonAsync<AuditPackageBuildOutput>(fixture.TenantId.ToString(),
-            outputProof!.VerifiedOutput);
+            outputProof!.VerifiedOutput, TestContext.Current.CancellationToken);
         await using var stored = await fixture.Artifacts.OpenVerifiedAsync(new ArtifactContentReference(fixture.TenantId,
-            output.ArchiveSha256!, output.ArchiveBytes!.Value));
+            output.ArchiveSha256!, output.ArchiveBytes!.Value), TestContext.Current.CancellationToken);
         using var zip = new ZipArchive(stored!, ZipArchiveMode.Read);
         var entry = Assert.Single(zip.Entries);
         await using var payload = entry.Open();
-        using var json = await JsonDocument.ParseAsync(payload);
+        using var json = await JsonDocument.ParseAsync(payload, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var rows = json.RootElement.GetProperty("rows");

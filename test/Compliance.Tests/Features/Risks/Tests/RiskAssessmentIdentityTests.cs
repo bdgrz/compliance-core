@@ -40,7 +40,7 @@ public sealed class RiskAssessmentIdentityTests
         await using var source = new RiskEvaluationSourceFixture();
         await source.SeedAsync(evaluation);
         var facts = await source.FactsAsync(tenant, risk);
-        var replay = await source.Evaluations.ReadAsync(tenant, program, risk);
+        var replay = await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken);
 
         // Act
         var result = await source.Operations().RecordAssessmentAsync(RiskEvaluationSourceFixture.Context(request, user),

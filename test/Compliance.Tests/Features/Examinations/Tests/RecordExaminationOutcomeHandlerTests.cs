@@ -79,7 +79,7 @@ public sealed class RecordExaminationOutcomeHandlerTests
         var result = await handler.HandleAsync(Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new AuditOutcome(fixture.TenantId,
-            fixture.ProgramId, request.OutcomeId));
+            fixture.ProgramId, request.OutcomeId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -112,7 +112,7 @@ public sealed class RecordExaminationOutcomeHandlerTests
         var result = await Handler(fixture, new FixedTimeProvider(Now.AddMinutes(8)))
             .HandleAsync(Context(fixture.UserId, request), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new AuditOutcome(fixture.TenantId,
-            fixture.ProgramId, request.OutcomeId));
+            fixture.ProgramId, request.OutcomeId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -134,7 +134,7 @@ public sealed class RecordExaminationOutcomeHandlerTests
         var result = await Handler(fixture, new FixedTimeProvider(Now.AddMinutes(8)))
             .HandleAsync(Context(fixture.UserId, request), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new AuditOutcome(fixture.TenantId,
-            fixture.ProgramId, request.OutcomeId));
+            fixture.ProgramId, request.OutcomeId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -212,7 +212,7 @@ public sealed class RecordExaminationOutcomeHandlerTests
         var retry = await Handler(fixture, new FixedTimeProvider(Now.AddMinutes(10)))
             .HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new AuditOutcome(fixture.TenantId,
-            fixture.ProgramId, request.OutcomeId));
+            fixture.ProgramId, request.OutcomeId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

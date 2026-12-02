@@ -109,9 +109,9 @@ public sealed class MultipleTrustedIssuerWebTests
         // Assert
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK),
             (firm.StatusCode, clientIssuer.StatusCode, firmAgain.StatusCode));
-        var firmUser = await firm.Content.ReadFromJsonAsync<IdentityDocument>();
-        var clientUser = await clientIssuer.Content.ReadFromJsonAsync<IdentityDocument>();
-        var firmReplay = await firmAgain.Content.ReadFromJsonAsync<IdentityDocument>();
+        var firmUser = await firm.Content.ReadFromJsonAsync<IdentityDocument>(TestContext.Current.CancellationToken);
+        var clientUser = await clientIssuer.Content.ReadFromJsonAsync<IdentityDocument>(TestContext.Current.CancellationToken);
+        var firmReplay = await firmAgain.Content.ReadFromJsonAsync<IdentityDocument>(TestContext.Current.CancellationToken);
         Assert.NotNull(firmUser);
         Assert.NotNull(clientUser);
         Assert.NotEqual(firmUser.UserId, clientUser.UserId);

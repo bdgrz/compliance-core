@@ -338,7 +338,7 @@ public sealed class ReadinessAssessmentHandlerTests
             foreignTenantId, fixture.ProgramId, foreignAssessmentId, evaluation, asOf,
             RbacIds.Member(foreignTenantId, Uuid.CreateVersion4()), DateTimeOffset.UtcNow);
         Assert.NotNull(await new ReadinessReader(reader, content, scope.ServiceProvider.GetRequiredService<IDomainEventReader>()).ReadViewAsync(foreignTenantId,
-            fixture.ProgramId, foreignAssessmentId));
+            fixture.ProgramId, foreignAssessmentId, TestContext.Current.CancellationToken));
 
         // Act
         await PersonalTypeIEntryTransportTests.DecideHttpAsync(fixture.Provider,
@@ -351,9 +351,9 @@ public sealed class ReadinessAssessmentHandlerTests
         var foreignAfter = await ProgramManagementServices.HydrateAsync(fixture.Provider,
             new ProgramReadiness(foreignTenantId, fixture.ProgramId));
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<ReadinessReader>()
-            .ReadEntryDecisionsAsync(fixture.TenantId, localAfter));
+            .ReadEntryDecisionsAsync(fixture.TenantId, localAfter, TestContext.Current.CancellationToken));
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<ReadinessReader>()
-            .ReadEntryDecisionsAsync(foreignTenantId, foreignAfter));
+            .ReadEntryDecisionsAsync(foreignTenantId, foreignAfter, TestContext.Current.CancellationToken));
     }
 
     [Fact]

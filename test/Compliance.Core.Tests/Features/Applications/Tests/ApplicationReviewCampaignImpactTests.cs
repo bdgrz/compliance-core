@@ -140,7 +140,7 @@ public sealed class ApplicationReviewCampaignImpactTests
         domainEvent.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), campaignId,
             1, launched.LaunchedAt));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(),
-            AccessReviewCampaign.Area, campaignId.ToString()), 0, [domainEvent]);
+            AccessReviewCampaign.Area, campaignId.ToString()), 0, [domainEvent], TestContext.Current.CancellationToken);
 
         // Act
         var result = await consistency.CaptureAsync(tenantId, CancellationToken.None);
@@ -172,7 +172,7 @@ public sealed class ApplicationReviewCampaignImpactTests
         domainEvent.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), campaignId,
             1, launchedAt));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(),
-            AccessReviewCampaign.Area, campaignId.ToString()), 0, [domainEvent]);
+            AccessReviewCampaign.Area, campaignId.ToString()), 0, [domainEvent], TestContext.Current.CancellationToken);
 
         // Act
         var result = await consistency.ConfirmUnchangedAndCaughtUpAsync(tenantId,

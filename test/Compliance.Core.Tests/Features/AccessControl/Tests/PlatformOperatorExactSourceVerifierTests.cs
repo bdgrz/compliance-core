@@ -15,8 +15,7 @@ public sealed class PlatformOperatorExactSourceVerifierTests
         var verifier = new PlatformOperatorExactSourceVerifier();
 
         // Act
-        var result = await verifier.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address,
-            PrimaryPlatformOperators.OwnerId, Uuid.CreateVersion4());
+        var result = await verifier.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(result);
@@ -31,8 +30,7 @@ public sealed class PlatformOperatorExactSourceVerifierTests
         var verifier = new PlatformOperatorExactSourceVerifier(new Source(session));
 
         // Act
-        var result = await verifier.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address,
-            PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId);
+        var result = await verifier.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Same(fact, result);
@@ -49,9 +47,9 @@ public sealed class PlatformOperatorExactSourceVerifierTests
         var truncated = new PlatformOperatorExactSourceVerifier(new Source(new Session([Record(fact, 0)], 2, true)));
 
         // Act
-        var gapResult = await gap.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId);
-        var staleResult = await stale.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId);
-        var truncatedResult = await truncated.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId);
+        var gapResult = await gap.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId, TestContext.Current.CancellationToken);
+        var staleResult = await stale.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId, TestContext.Current.CancellationToken);
+        var truncatedResult = await truncated.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(gapResult);
@@ -69,10 +67,8 @@ public sealed class PlatformOperatorExactSourceVerifierTests
         var duplicate = new PlatformOperatorExactSourceVerifier(new Source(new Session([Record(fact, 0), Record(fact, 1)], 2, true)));
 
         // Act
-        var ownerResult = await wrong.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address,
-            Uuid.CreateVersion4(), wrongOwner.Metadata.EventId);
-        var duplicateResult = await duplicate.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address,
-            PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId);
+        var ownerResult = await wrong.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, Uuid.CreateVersion4(), wrongOwner.Metadata.EventId, TestContext.Current.CancellationToken);
+        var duplicateResult = await duplicate.FindAsync<PrimaryPlatformOperatorSeatReserved>(PrimaryPlatformOperators.Address, PrimaryPlatformOperators.OwnerId, fact.Metadata.EventId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(ownerResult);

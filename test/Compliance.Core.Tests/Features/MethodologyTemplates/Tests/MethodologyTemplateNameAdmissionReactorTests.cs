@@ -30,10 +30,10 @@ public sealed class MethodologyTemplateNameAdmissionReactorTests
 
         // Act
         var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
-        var held = await checkpoints.LoadAsync(identity);
+        var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<CreateMethodologyTemplateLine>(Result.Success);
         await runner.RunAsync(reactor);
-        var done = await checkpoints.LoadAsync(identity);
+        var done = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         var commands = scenario.SentRequests.OfType<CreateMethodologyTemplateLine>().ToArray();
 
         // Assert
@@ -60,8 +60,8 @@ public sealed class MethodologyTemplateNameAdmissionReactorTests
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
 
         // Act
-        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
-        var held = await checkpoints.LoadAsync(identity);
+        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<InvalidOperationException>(rejected.InnerException);

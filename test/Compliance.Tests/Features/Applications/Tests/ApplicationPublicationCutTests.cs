@@ -115,18 +115,18 @@ public sealed class ApplicationPublicationCutTests
         await CopyAsync(host, streams, serializer, host.NewApplication(b).Stream);
         var copied = await CopyAsync(host, streams, serializer, batchStream);
         var publication = new ApplicationPublicationReader(new FitzAuthoritativeSnapshotReader(streams, serializer));
-        var first = await publication.BeginAsync();
+        var first = await publication.BeginAsync(TestContext.Current.CancellationToken);
 
         // Act: the batch publishes after the cut, between two pages of one logical read.
         var commit = await host.SendAsync((await host.StepAsync(record, "publish",
             nameof(CommitApplicationImportBatch)))!);
         await CopyAsync(host, streams, serializer, batchStream, skip: copied);
-        var pageOne = await first.ReadAsync(host.TenantId, a);
-        var resumed = await publication.ResumeAsync(first.Cut.GlobalWatermarkExclusive);
-        var pageTwo = await resumed.ReadAsync(host.TenantId, b);
-        var next = await publication.BeginAsync();
-        var freshA = await next.ReadAsync(host.TenantId, a);
-        var freshB = await next.ReadAsync(host.TenantId, b);
+        var pageOne = await first.ReadAsync(host.TenantId, a, TestContext.Current.CancellationToken);
+        var resumed = await publication.ResumeAsync(first.Cut.GlobalWatermarkExclusive, TestContext.Current.CancellationToken);
+        var pageTwo = await resumed.ReadAsync(host.TenantId, b, TestContext.Current.CancellationToken);
+        var next = await publication.BeginAsync(TestContext.Current.CancellationToken);
+        var freshA = await next.ReadAsync(host.TenantId, a, TestContext.Current.CancellationToken);
+        var freshB = await next.ReadAsync(host.TenantId, b, TestContext.Current.CancellationToken);
 
         // Assert: neither page sees the later publication; the next logical read sees it for every target.
         Assert.True(commit.IsSuccess, commit.Error?.Message);
@@ -148,7 +148,7 @@ public sealed class ApplicationPublicationCutTests
         var tenantId = Uuid.CreateVersion4();
         var applicationId = Uuid.CreateVersion4();
         var publication = new ApplicationPublicationReader(new FitzAuthoritativeSnapshotReader(streams, serializer));
-        var empty = await publication.BeginAsync();
+        var empty = await publication.BeginAsync(TestContext.Current.CancellationToken);
         var declared = new DeclaredApplication(tenantId, applicationId);
         Assert.True(declared.Declare("Payroll", "Run payroll", null, Uuid.CreateVersion4(), "Manager",
             DateTimeOffset.UtcNow).IsSuccess);
@@ -156,8 +156,9 @@ public sealed class ApplicationPublicationCutTests
             new AggregateScenario<DeclaredApplication>(declared).PendingEvents.Single()).ToArray());
 
         // Act
-        var original = await empty.ReadAsync(tenantId, applicationId);
-        var later = await (await publication.BeginAsync()).ReadAsync(tenantId, applicationId);
+        var original = await empty.ReadAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var later = await (await publication.BeginAsync(TestContext.Current.CancellationToken)).ReadAsync(tenantId,
+            applicationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0UL, empty.Cut.GlobalWatermarkExclusive);
@@ -175,10 +176,11 @@ public sealed class ApplicationPublicationCutTests
         streams.Append(new EventStreamAddress(tenantId.ToString(), DeclaredApplication.Area, applicationId.ToString()),
             Array.Empty<byte>(), filtered: true);
         var cut = await new ApplicationPublicationReader(new FitzAuthoritativeSnapshotReader(streams, serializer))
-            .BeginAsync();
+            .BeginAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await cut.ReadAsync(tenantId, applicationId));
+        var failure = await Record.ExceptionAsync(async () =>
+            await cut.ReadAsync(tenantId, applicationId, TestContext.Current.CancellationToken));
 
         // Assert: a withheld page is a failed read, never an absent application.
         Assert.IsType<SourceFactVerificationException>(failure);

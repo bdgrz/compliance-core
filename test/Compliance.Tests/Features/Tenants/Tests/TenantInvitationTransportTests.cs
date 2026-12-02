@@ -143,7 +143,7 @@ public sealed class TenantInvitationTransportTests
             BuiltInRbac.ComplianceManagementRole + "\"" + duplicate + "}", Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/tenants/{tenant}/member-invitations/{invitationId}", body);
+        using var response = await client.PutAsync($"/api/v1/tenants/{tenant}/member-invitations/{invitationId}", body, cancellationToken: TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         if (Uuid.TryParse(invitationId, System.Globalization.CultureInfo.InvariantCulture, out var parsed) &&
             parsed != Uuid.Empty)
@@ -178,7 +178,7 @@ public sealed class TenantInvitationTransportTests
         var path = $"/api/v1/tenants/{Uuid.CreateVersion4()}/{collection}";
 
         // Act
-        using var post = await client.PostAsJsonAsync(path, new { email_address = "retired@example.com" });
+        using var post = await client.PostAsJsonAsync(path, new { email_address = "retired@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(post.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, post.StatusCode.ToString());
@@ -194,9 +194,9 @@ public sealed class TenantInvitationTransportTests
 
         // Act
         using var post = await client.PostAsJsonAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/invitations/acceptance",
-            new { email_address = "retired@example.com", token = "token" });
+            new { email_address = "retired@example.com", token = "token" }, cancellationToken: TestContext.Current.CancellationToken);
         using var put = await client.PutAsJsonAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/invitations/acceptance",
-            new { email_address = "retired@example.com", token = "token" });
+            new { email_address = "retired@example.com", token = "token" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(post.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, post.StatusCode.ToString());
@@ -216,7 +216,7 @@ public sealed class TenantInvitationTransportTests
         // Act
         using var response = await client.PutAsJsonAsync(
             $"/api/v1/tenants/{Uuid.CreateVersion4()}/invitations/{invitationId}/acceptance",
-            new { email_address = "route@example.com", token = "token" });
+            new { email_address = "route@example.com", token = "token" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

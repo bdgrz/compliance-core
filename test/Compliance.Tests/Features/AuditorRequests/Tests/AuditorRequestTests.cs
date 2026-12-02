@@ -253,8 +253,8 @@ public sealed class AuditorRequestTests
         var reader = new AuditorRequestWorkStatusReader(fixture.Requests);
 
         // Act
-        var overdue = await reader.ReadAsync(fixture.TenantId, fixture.ProgramId, requestId, terms.DueOn.AddDays(1));
-        var due = await reader.ReadAsync(fixture.TenantId, fixture.ProgramId, requestId, terms.DueOn);
+        var overdue = await reader.ReadAsync(fixture.TenantId, fixture.ProgramId, requestId, terms.DueOn.AddDays(1), TestContext.Current.CancellationToken);
+        var due = await reader.ReadAsync(fixture.TenantId, fixture.ProgramId, requestId, terms.DueOn, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(overdue.IsSuccess, overdue.Error?.Message);

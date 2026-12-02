@@ -101,14 +101,14 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
                 "Payroll", "Run payroll", null, actorId, "Declarer", now, ApplicationFacts.Application(tenantId, applicationId), null, "internal",
                 ownerId, ownerId, true, "service", "critical")
             {
                 StoredActor = declaredActor,
-            });
+            }, TestContext.Current.CancellationToken);
             var oldPayload = JsonSerializer.SerializeToNode(new ApplicationRevised(tenantId, applicationId, 2,
                 "Payroll", "Run monthly payroll", null, actorId, "Editor", now.AddMinutes(1), ApplicationFacts.Application(tenantId, applicationId), null)
             {
@@ -116,16 +116,16 @@ public sealed class FitzApplicationDirectoryTests
             }, ComplianceCoreJsonContext.Default.ApplicationRevised)!.AsObject();
             oldPayload.Remove("application_kind");
             oldPayload.Remove("criticality");
-            await directory.ApplyAsync(oldPayload.Deserialize(ComplianceCoreJsonContext.Default.ApplicationRevised)!);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(oldPayload.Deserialize(ComplianceCoreJsonContext.Default.ApplicationRevised)!, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, applicationId);
-        var declared = await directory.GetRevisionAsync(tenantId, applicationId, 1);
-        var revised = await directory.GetRevisionAsync(tenantId, applicationId, 2);
-        var applications = await directory.ListAsync(tenantId, 1, null);
-        var firstPage = await directory.ListRevisionsAsync(tenantId, applicationId, 1, null);
+        var current = await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var declared = await directory.GetRevisionAsync(tenantId, applicationId, 1, TestContext.Current.CancellationToken);
+        var revised = await directory.GetRevisionAsync(tenantId, applicationId, 2, TestContext.Current.CancellationToken);
+        var applications = await directory.ListAsync(tenantId, 1, null, TestContext.Current.CancellationToken);
+        var firstPage = await directory.ListRevisionsAsync(tenantId, applicationId, 1, null, TestContext.Current.CancellationToken);
         var nextPage = await directory.ListRevisionsAsync(tenantId, applicationId, 1,
-            firstPage?.NextCursor);
+            firstPage?.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("service", current?.ApplicationKind);
@@ -189,20 +189,20 @@ public sealed class FitzApplicationDirectoryTests
         var identity = new CheckpointIdentity("ApplicationDirectoryV2",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
                 "Payroll", "Run payroll", "Operations", actorId, "Original", now, ApplicationFacts.Application(tenantId, applicationId), null,
-                IsRestricted: true));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                IsRestricted: true), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var writesBeforeRead = client.Writes;
 
         // Act
-        var current = await directory.GetAsync(tenantId, applicationId);
-        var exact = await directory.GetRevisionAsync(tenantId, applicationId, 1);
-        var applications = await directory.ListAsync(tenantId, 1, null);
-        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 1, null);
+        var current = await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var exact = await directory.GetRevisionAsync(tenantId, applicationId, 1, TestContext.Current.CancellationToken);
+        var applications = await directory.ListAsync(tenantId, 1, null, TestContext.Current.CancellationToken);
+        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 1, null, TestContext.Current.CancellationToken);
         var storedPayloads = await client.ReadStoredRowsAsync();
 
         // Assert
@@ -266,19 +266,19 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
                 "Payroll", "Run payroll", null, actorId, "Org Admin", now, ApplicationFacts.Application(tenantId, applicationId), null,
-                IsRestricted: true));
+                IsRestricted: true), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new ApplicationRevised(tenantId, applicationId, 2,
                 "Payroll", "Run payroll", null, actorId, "Org Admin", now.AddMinutes(1), ApplicationFacts.Application(tenantId, applicationId), null,
-                IsRestricted: false));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                IsRestricted: false), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var current = await directory.GetAsync(tenantId, applicationId);
-        var restrictedRevision = await directory.GetRevisionAsync(tenantId, applicationId, 1);
-        var publicRevision = await directory.GetRevisionAsync(tenantId, applicationId, 2);
+        var current = await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var restrictedRevision = await directory.GetRevisionAsync(tenantId, applicationId, 1, TestContext.Current.CancellationToken);
+        var publicRevision = await directory.GetRevisionAsync(tenantId, applicationId, 2, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(current?.IsRestricted);
@@ -310,34 +310,34 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
                 "Payroll", "Run payroll", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, applicationId), null)
             {
                 StoredActor = declaredSnapshot,
-            });
+            }, TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId,
                 applicationId, legacyId, 2, "Legacy", "production", null,
-                "legacy-source", legacyActor, "Legacy actor", now.AddMinutes(1)));
+                "legacy-source", legacyActor, "Legacy actor", now.AddMinutes(1)), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new ApplicationRevised(tenantId, applicationId,
                 3, "Payroll", "Run monthly payroll", null, metadataActor,
                 "Metadata actor", now.AddMinutes(2), ApplicationFacts.Application(tenantId, applicationId), null)
             {
                 StoredActor = revisedSnapshot,
-            });
+            }, TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceRegistered(tenantId,
                 applicationId, newId, 1, "New", "staging", null,
                 "new-source", instanceActor, "Instance actor", now.AddMinutes(3), ApplicationFacts.SystemInstance(tenantId, newId), null)
             {
                 StoredActor = instanceSnapshot,
-            });
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            }, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var application = await directory.GetAsync(tenantId, applicationId);
-        var legacy = await directory.GetInstanceAsync(tenantId, legacyId);
-        var current = await directory.GetInstanceAsync(tenantId, newId);
-        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 10, null);
+        var application = await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var legacy = await directory.GetInstanceAsync(tenantId, legacyId, TestContext.Current.CancellationToken);
+        var current = await directory.GetInstanceAsync(tenantId, newId, TestContext.Current.CancellationToken);
+        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 10, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3, application?.Revision);
@@ -358,7 +358,7 @@ public sealed class FitzApplicationDirectoryTests
         Assert.Equal(instanceSnapshot, current?.DeclaredBy);
         Assert.Equal(1, current?.Revision);
         Assert.Null(current?.LegacyApplicationRevision);
-        Assert.Null(await directory.GetInstanceAsync(Uuid.CreateVersion4(), newId));
+        Assert.Null(await directory.GetInstanceAsync(Uuid.CreateVersion4(), newId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -377,23 +377,23 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, applicationId), null));
+                "Payroll", "Run payroll", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, applicationId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId, applicationId,
                 instanceId, 2, "Production", "production", null, "payroll-prod",
-                legacyActor, "Legacy actor", now));
+                legacyActor, "Legacy actor", now), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceRegistered(tenantId, applicationId,
                 instanceId, 1, "Production", "production", null, "payroll-prod",
-                Uuid.CreateVersion4(), "New writer", now.AddMinutes(1), ApplicationFacts.SystemInstance(tenantId, instanceId), null));
+                Uuid.CreateVersion4(), "New writer", now.AddMinutes(1), ApplicationFacts.SystemInstance(tenantId, instanceId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceRegistered(tenantId, applicationId,
                 laterId, 1, "Staging", "staging", null, null,
-                Uuid.CreateVersion4(), "New writer", now.AddMinutes(2), ApplicationFacts.SystemInstance(tenantId, laterId), null));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                Uuid.CreateVersion4(), "New writer", now.AddMinutes(2), ApplicationFacts.SystemInstance(tenantId, laterId), null), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var instance = await directory.GetInstanceAsync(tenantId, instanceId);
-        var later = await directory.GetInstanceAsync(tenantId, laterId);
+        var instance = await directory.GetInstanceAsync(tenantId, instanceId, TestContext.Current.CancellationToken);
+        var later = await directory.GetInstanceAsync(tenantId, laterId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(legacyActor, instance?.DeclaredByMemberId);
@@ -416,14 +416,14 @@ public sealed class FitzApplicationDirectoryTests
         var identity = new CheckpointIdentity("ApplicationDirectoryV2",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, declaredBy, "Owner", now, ApplicationFacts.Application(tenantId, applicationId), null));
+                "Payroll", "Run payroll", null, declaredBy, "Owner", now, ApplicationFacts.Application(tenantId, applicationId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceRegistered(tenantId, applicationId,
                 instanceId, 1, "Production", "production", "Boundary v1", "payroll-prod",
-                declaredBy, "Owner", now, ApplicationFacts.SystemInstance(tenantId, instanceId), null));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                declaredBy, "Owner", now, ApplicationFacts.SystemInstance(tenantId, instanceId), null), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var projector = new ApplicationDirectoryProjector(directory, new AggregateReader(),
             new Bdgrz.Compliance.Features.Content.Persistence.FitzKvImmutableContentStore(new InMemoryKvClient()));
@@ -436,16 +436,16 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             var source = new DomainEventRecord(new EventStreamAddress(tenantId.ToString(), "applications",
                 applicationId.ToString()), revised, 0, new EventCursor("1"));
             var result = await revisionHandler.HandleAsync(new ProjectorContext<SystemInstanceRevised>(
                 revised, source, new ProjectionContext(identity)), CancellationToken.None);
             Assert.True(result.IsSuccess);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var instance = await directory.GetInstanceAsync(tenantId, instanceId);
+        var instance = await directory.GetInstanceAsync(tenantId, instanceId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, instance?.Revision);
@@ -486,28 +486,28 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, applicationId), null));
+                "Payroll", "Run payroll", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, applicationId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, otherApplicationId,
-                "Benefits", "Run benefits", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, otherApplicationId), null));
+                "Benefits", "Run benefits", null, legacyActor, "Original", now, ApplicationFacts.Application(tenantId, otherApplicationId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId, applicationId,
                 instanceId, 2, "Production", "production", null, "payroll-prod",
-                legacyActor, "Legacy actor", now));
+                legacyActor, "Legacy actor", now), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceRegistered(tenantId,
                 otherApplicationId, instanceId, 1, "Other", "production", null, null,
-                Uuid.CreateVersion4(), "New writer", now.AddMinutes(1), ApplicationFacts.SystemInstance(tenantId, instanceId), null));
+                Uuid.CreateVersion4(), "New writer", now.AddMinutes(1), ApplicationFacts.SystemInstance(tenantId, instanceId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId, applicationId,
                 instanceId, 3, "Renamed", "production", null, "payroll-prod",
-                legacyActor, "Legacy actor", now.AddMinutes(2)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                legacyActor, "Legacy actor", now.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var instance = await directory.GetInstanceAsync(tenantId, instanceId);
-        var other = await directory.GetAsync(tenantId, otherApplicationId);
+        var instance = await directory.GetInstanceAsync(tenantId, instanceId, TestContext.Current.CancellationToken);
+        var other = await directory.GetAsync(tenantId, otherApplicationId, TestContext.Current.CancellationToken);
         var otherInstances = await directory.ListInstancesAsync(tenantId, otherApplicationId,
-            10, null);
-        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 10, null);
+            10, null, TestContext.Current.CancellationToken);
+        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 10, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(applicationId, instance?.ApplicationId);
@@ -535,23 +535,23 @@ public sealed class FitzApplicationDirectoryTests
         var identity = new CheckpointIdentity("ApplicationDirectoryV2",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null, "internal"));
+                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null, "internal"), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId, applicationId,
                 instanceId, 2, "Production", "production", null, "payroll-prod",
-                actorId, "Manager", now));
+                actorId, "Manager", now), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId, applicationId,
                 missingSourceInstanceId, 3, "Staging", "staging", null, null,
-                actorId, "Manager", now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                actorId, "Manager", now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var application = await directory.GetAsync(tenantId, applicationId);
-        var instance = await directory.GetInstanceAsync(tenantId, instanceId);
-        var page = await directory.ListInstancesAsync(tenantId, applicationId, 10, null);
+        var application = await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken);
+        var instance = await directory.GetInstanceAsync(tenantId, instanceId, TestContext.Current.CancellationToken);
+        var page = await directory.ListInstancesAsync(tenantId, applicationId, 10, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3, application?.Revision);
@@ -565,11 +565,11 @@ public sealed class FitzApplicationDirectoryTests
         Assert.Contains("access_boundary_missing", instance!.Unresolved);
         Assert.Contains("source_identifier_unverified", instance.Unresolved);
         Assert.Equal(2, page.Items.Count);
-        var missingSource = await directory.GetInstanceAsync(tenantId, missingSourceInstanceId);
+        var missingSource = await directory.GetInstanceAsync(tenantId, missingSourceInstanceId, TestContext.Current.CancellationToken);
         Assert.Contains("source_identifier_missing", missingSource!.Unresolved);
-        Assert.Null(await directory.GetAsync(otherTenantId, applicationId));
-        Assert.Null(await directory.GetInstanceAsync(otherTenantId, instanceId));
-        Assert.Empty((await directory.ListAsync(otherTenantId, 10, null)).Items);
+        Assert.Null(await directory.GetAsync(otherTenantId, applicationId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetInstanceAsync(otherTenantId, instanceId, TestContext.Current.CancellationToken));
+        Assert.Empty((await directory.ListAsync(otherTenantId, 10, null, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -586,27 +586,27 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null));
+                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null), TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await directory.ApplyAsync(new ApplicationRevised(tenantId, Uuid.CreateVersion4(),
-                    2, "Wrong", "Wrong", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, Uuid.CreateVersion4()), null)));
+                    2, "Wrong", "Wrong", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, Uuid.CreateVersion4()), null), TestContext.Current.CancellationToken));
         }
 
         // Assert
-        Assert.Null(await directory.GetAsync(tenantId, applicationId));
-        Assert.Null(await directory.GetRevisionAsync(tenantId, applicationId, 1));
+        Assert.Null(await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetRevisionAsync(tenantId, applicationId, 1, TestContext.Current.CancellationToken));
         await using (var retry = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null));
-            await retry.CommitAsync(ProjectionCheckpoint.Start);
+                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null), TestContext.Current.CancellationToken);
+            await retry.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        Assert.NotNull(await directory.GetAsync(tenantId, applicationId));
-        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 10, null);
+        Assert.NotNull(await directory.GetAsync(tenantId, applicationId, TestContext.Current.CancellationToken));
+        var history = await directory.ListRevisionsAsync(tenantId, applicationId, 10, null, TestContext.Current.CancellationToken);
         Assert.Single(history!.Items);
     }
 
@@ -626,24 +626,24 @@ public sealed class FitzApplicationDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null));
+                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new ApplicationRevised(tenantId, applicationId, 2,
                 "Payroll", "Run monthly payroll", "Finance", actorId, "Manager",
-                now.AddMinutes(1), ApplicationFacts.Application(tenantId, applicationId), null, "internal"));
+                now.AddMinutes(1), ApplicationFacts.Application(tenantId, applicationId), null, "internal"), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new SystemInstanceDeclared(tenantId, applicationId,
                 instanceId, 3, "Production", "production", null, "payroll-prod",
-                actorId, "Manager", now.AddMinutes(2)));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                actorId, "Manager", now.AddMinutes(2)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var first = await directory.GetRevisionAsync(tenantId, applicationId, 1);
-        var second = await directory.GetRevisionAsync(tenantId, applicationId, 2);
-        var third = await directory.GetRevisionAsync(tenantId, applicationId, 3);
-        var firstPage = await directory.ListRevisionsAsync(tenantId, applicationId, 2, null);
+        var first = await directory.GetRevisionAsync(tenantId, applicationId, 1, TestContext.Current.CancellationToken);
+        var second = await directory.GetRevisionAsync(tenantId, applicationId, 2, TestContext.Current.CancellationToken);
+        var third = await directory.GetRevisionAsync(tenantId, applicationId, 3, TestContext.Current.CancellationToken);
+        var firstPage = await directory.ListRevisionsAsync(tenantId, applicationId, 2, null, TestContext.Current.CancellationToken);
         var nextPage = await directory.ListRevisionsAsync(tenantId, applicationId, 2,
-            firstPage?.NextCursor);
+            firstPage?.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("Run payroll", first?.Purpose);
@@ -659,8 +659,8 @@ public sealed class FitzApplicationDirectoryTests
         Assert.Equal([1L, 2L], firstPage?.Items.Select(item => item.Revision));
         Assert.NotNull(firstPage?.NextCursor);
         Assert.Equal([3L], nextPage?.Items.Select(item => item.Revision));
-        Assert.Null(await directory.GetRevisionAsync(otherTenantId, applicationId, 1));
-        Assert.Null(await directory.ListRevisionsAsync(otherTenantId, applicationId, 2, null));
+        Assert.Null(await directory.GetRevisionAsync(otherTenantId, applicationId, 1, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.ListRevisionsAsync(otherTenantId, applicationId, 2, null, TestContext.Current.CancellationToken));
     }
 
     sealed class LegacyRowsClient(IKvClient inner) : IKvClient

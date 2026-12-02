@@ -16,7 +16,7 @@ public sealed class CassieReadModelSchemaTests
     {
         // Arrange
         var poolName = Guid.NewGuid().ToString("N");
-        var broken = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
+        var broken = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName, ct: TestContext.Current.CancellationToken);
         var previousConnection = broken.ConnectionString;
         var previousDatabase = new CassieConnectionStringBuilder(previousConnection).Database;
         await CassieRepositoryTestDatabase.WithSchemaSetupAsync(async () =>
@@ -25,15 +25,15 @@ public sealed class CassieReadModelSchemaTests
             await using var command = connection.CreateCommand();
             command.CommandText = "DROP TABLE workforce_people";
             _ = await command.ExecuteNonQueryAsync();
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Act
         await broken.DisposeAsync();
-        await using var current = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
-        await using var read = await current.DataSource.OpenConnectionAsync();
+        await using var current = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName, ct: TestContext.Current.CancellationToken);
+        await using var read = await current.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var query = read.CreateCommand();
         query.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_name = 'workforce_people'";
-        var table = await query.ExecuteScalarAsync();
+        var table = await query.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken);
         var discardedDatabase = await FindDatabaseAsync(current, previousDatabase);
 
         // Assert
@@ -206,26 +206,26 @@ public sealed class CassieReadModelSchemaTests
     {
         // Arrange
         var poolName = Guid.NewGuid().ToString("N");
-        var previous = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
+        var previous = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName, ct: TestContext.Current.CancellationToken);
         var connectionString = previous.ConnectionString;
-        await using (var connection = await previous.DataSource.OpenConnectionAsync())
+        await using (var connection = await previous.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken))
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = "INSERT INTO workforce_people (row_key, projection_key, model_id, row_json, sort_key, correlated_user_id) VALUES ('old', 'old', 'old', '{}', 'old', '')";
-            _ = await command.ExecuteNonQueryAsync();
+            _ = await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
             command.CommandText = "INSERT INTO portia_projection_checkpoints (identity, cursor, revision) VALUES ('old', 'committed', 1)";
-            _ = await command.ExecuteNonQueryAsync();
+            _ = await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
         }
 
         // Act
         await previous.DisposeAsync();
-        await using var current = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
-        await using var read = await current.DataSource.OpenConnectionAsync();
+        await using var current = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName, ct: TestContext.Current.CancellationToken);
+        await using var read = await current.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var query = read.CreateCommand();
         query.CommandText = "SELECT row_key FROM workforce_people WHERE row_key = 'old'";
-        var row = await query.ExecuteScalarAsync();
+        var row = await query.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken);
         query.CommandText = "SELECT cursor FROM portia_projection_checkpoints WHERE identity = 'old'";
-        var checkpoint = await query.ExecuteScalarAsync();
+        var checkpoint = await query.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(connectionString, current.ConnectionString);
@@ -237,7 +237,7 @@ public sealed class CassieReadModelSchemaTests
     public async Task ShouldCreateRequiredReadModelTablesGivenApplicationSchemaStartup()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         string[] required = ["workforce_people", "workforce_work_relationships", "workforce_service_identities",
             "workforce_source_observations", "workforce_relationship_snapshots", "workforce_observations",
             "workforce_observation_resolutions", "methodology_template_catalog", "methodology_template_versions",
@@ -247,15 +247,15 @@ public sealed class CassieReadModelSchemaTests
             "program_directory", "program_revisions", "client_service_directory", "client_service_revisions",
             "boundary_current_identities", "boundary_version_identities", "boundary_decision_identities",
             "scope_snapshots", "population_snapshots"];
-        await using var connection = await database.DataSource.OpenConnectionAsync();
+        await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'";
 
         // Act
         var actual = new HashSet<string>(StringComparer.Ordinal);
-        await using (var reader = await command.ExecuteReaderAsync())
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken: TestContext.Current.CancellationToken))
         {
-            while (await reader.ReadAsync())
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
                 actual.Add(reader.GetString(0));
         }
 
@@ -268,20 +268,20 @@ public sealed class CassieReadModelSchemaTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            ["CREATE TABLE schema_startup_probe (id TEXT PRIMARY KEY, value TEXT NOT NULL)"]);
-        await using var connection = await database.DataSource.OpenConnectionAsync();
+            ["CREATE TABLE schema_startup_probe (id TEXT PRIMARY KEY, value TEXT NOT NULL)"], ct: TestContext.Current.CancellationToken);
+        await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO schema_startup_probe (id, value) VALUES ('kept', 'original')";
-        _ = await command.ExecuteNonQueryAsync();
+        _ = await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
         await CassieRepositoryTestDatabase.WithSchemaSetupAsync(async () =>
         {
             await CassieReadModelSchema.InitializeAsync(database.DataSource);
             await CassieReadModelSchema.InitializeAsync(database.DataSource);
-        });
+        }, TestContext.Current.CancellationToken);
         command.CommandText = "SELECT value FROM schema_startup_probe WHERE id = 'kept'";
-        var value = await command.ExecuteScalarAsync();
+        var value = await command.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("original", value);
@@ -292,18 +292,18 @@ public sealed class CassieReadModelSchemaTests
     {
         // Arrange
         const string table = "CREATE TABLE isolated_probe (id TEXT PRIMARY KEY, value TEXT NOT NULL)";
-        await using var first = await CassieRepositoryTestDatabase.OpenAsync([table]);
-        await using var second = await CassieRepositoryTestDatabase.OpenAsync([table]);
-        await using var firstConnection = await first.DataSource.OpenConnectionAsync();
-        await using var secondConnection = await second.DataSource.OpenConnectionAsync();
+        await using var first = await CassieRepositoryTestDatabase.OpenAsync([table], ct: TestContext.Current.CancellationToken);
+        await using var second = await CassieRepositoryTestDatabase.OpenAsync([table], ct: TestContext.Current.CancellationToken);
+        await using var firstConnection = await first.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await using var secondConnection = await second.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var write = firstConnection.CreateCommand();
         await using var read = secondConnection.CreateCommand();
         write.CommandText = "INSERT INTO isolated_probe (id, value) VALUES ('same', 'first')";
         read.CommandText = "SELECT value FROM isolated_probe WHERE id = 'same'";
 
         // Act
-        _ = await write.ExecuteNonQueryAsync();
-        var value = await read.ExecuteScalarAsync();
+        _ = await write.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var value = await read.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEqual(first.ConnectionString, second.ConnectionString);
@@ -315,17 +315,17 @@ public sealed class CassieReadModelSchemaTests
     {
         // Arrange
         const string table = "CREATE TABLE disposal_probe (id TEXT PRIMARY KEY, value TEXT NOT NULL)";
-        await using var retained = await CassieRepositoryTestDatabase.OpenAsync([table]);
-        await using var connection = await retained.DataSource.OpenConnectionAsync();
+        await using var retained = await CassieRepositoryTestDatabase.OpenAsync([table], ct: TestContext.Current.CancellationToken);
+        await using var connection = await retained.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO disposal_probe (id, value) VALUES ('kept', 'retained')";
-        _ = await command.ExecuteNonQueryAsync();
+        _ = await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
-        var discarded = await CassieRepositoryTestDatabase.OpenAsync([table]);
+        var discarded = await CassieRepositoryTestDatabase.OpenAsync([table], ct: TestContext.Current.CancellationToken);
         await discarded.DisposeAsync();
         command.CommandText = "SELECT value FROM disposal_probe WHERE id = 'kept'";
-        var value = await command.ExecuteScalarAsync();
+        var value = await command.ExecuteScalarAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("retained", value);

@@ -21,13 +21,12 @@ public sealed class PlatformPrimaryParticipantTests
         fixture.Store.LoseNextAcknowledgement = true;
 
         // Act
-        var unknown = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext);
-        var retry = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext);
-        var changedHead = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 1, 1, SystemContext);
+        var unknown = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext, TestContext.Current.CancellationToken);
+        var retry = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext, TestContext.Current.CancellationToken);
+        var changedHead = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 1, 1, SystemContext, TestContext.Current.CancellationToken);
         var target = Assert.IsType<PlatformOperatorBootstrapGrantAndMarkAccepted>(fixture.Store.At(
             PlatformOperator.AddressOf(reservation.UserId), 0));
-        var confirmed = await fixture.Service.RecordOutcomeAsync(reservation.UserId, 0, target.Metadata.EventId,
-            0, reservation.Metadata.EventId, SystemContext);
+        var confirmed = await fixture.Service.RecordOutcomeAsync(reservation.UserId, 0, target.Metadata.EventId, 0, reservation.Metadata.EventId, SystemContext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(unknown.IsSuccess);
@@ -45,7 +44,7 @@ public sealed class PlatformPrimaryParticipantTests
         var reservation = fixture.ReserveInitial();
 
         // Act
-        var result = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 1, 0, 0, SystemContext);
+        var result = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 1, 0, 0, SystemContext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -66,10 +65,9 @@ public sealed class PlatformPrimaryParticipantTests
         fixture.Store.Append(target.Stream, scenario.PendingEvents);
 
         // Act
-        var recovered = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext);
+        var recovered = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext, TestContext.Current.CancellationToken);
         var fence = Assert.IsType<PlatformOperatorPrimaryMarkFenced>(fixture.Store.At(target.Stream, 1));
-        var refused = await fixture.Service.RecordOutcomeAsync(reservation.UserId, 1, fence.Metadata.EventId,
-            0, reservation.Metadata.EventId, SystemContext);
+        var refused = await fixture.Service.RecordOutcomeAsync(reservation.UserId, 1, fence.Metadata.EventId, 0, reservation.Metadata.EventId, SystemContext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recovered.IsSuccess);
@@ -91,7 +89,7 @@ public sealed class PlatformPrimaryParticipantTests
         fixture.Store.Append(target, [audit]);
 
         // Act
-        var result = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext);
+        var result = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 0, 0, SystemContext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -119,10 +117,9 @@ public sealed class PlatformPrimaryParticipantTests
         fixture.Store.Append(seats.Stream, seatScenario.PendingEvents);
 
         // Act
-        var marked = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 1, 1, SystemContext);
+        var marked = await fixture.Service.ApplyReservationAsync(reservation.Metadata.EventId, 0, 1, 1, SystemContext, TestContext.Current.CancellationToken);
         var mark = Assert.IsType<PlatformOperatorPrimaryMarkAccepted>(fixture.Store.At(target.Stream, 1));
-        var confirmed = await fixture.Service.RecordOutcomeAsync(user, 1, mark.Metadata.EventId,
-            0, reservation.Metadata.EventId, SystemContext);
+        var confirmed = await fixture.Service.RecordOutcomeAsync(user, 1, mark.Metadata.EventId, 0, reservation.Metadata.EventId, SystemContext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(marked.IsSuccess);
@@ -136,10 +133,9 @@ public sealed class PlatformPrimaryParticipantTests
         // Arrange
         var fixture = new Fixture();
         var first = fixture.ReserveInitial();
-        Assert.True((await fixture.Service.ApplyReservationAsync(first.Metadata.EventId, 0, 0, 0, SystemContext)).IsSuccess);
+        Assert.True((await fixture.Service.ApplyReservationAsync(first.Metadata.EventId, 0, 0, 0, SystemContext, TestContext.Current.CancellationToken)).IsSuccess);
         var firstTarget = fixture.Store.At(PlatformOperator.AddressOf(first.UserId), 0)!;
-        Assert.True((await fixture.Service.RecordOutcomeAsync(first.UserId, 0, firstTarget.Metadata.EventId, 0,
-            first.Metadata.EventId, SystemContext)).IsSuccess);
+        Assert.True((await fixture.Service.RecordOutcomeAsync(first.UserId, 0, firstTarget.Metadata.EventId, 0, first.Metadata.EventId, SystemContext, TestContext.Current.CancellationToken)).IsSuccess);
         var secondUser = Uuid.CreateVersion4();
         var secondGrant = Uuid.CreateVersion4();
         var actorId = Uuid.CreateVersion4();
@@ -149,29 +145,26 @@ public sealed class PlatformPrimaryParticipantTests
         Assert.True(grantOwner.Grant(secondGrant, 0, actorId, actor, "rotation").IsSuccess);
         fixture.Store.Append(grantOwner.Stream, grant.PendingEvents);
         var secondOp = Uuid.CreateVersion4();
-        var seats = await fixture.Store.HydrateAsync(new PrimaryPlatformOperators(secondOp));
+        var seats = await fixture.Store.HydrateAsync(new PrimaryPlatformOperators(secondOp), TestContext.Current.CancellationToken);
         var pending = new AggregateScenario<PrimaryPlatformOperators>(seats);
         Assert.True(seats.ReservePrimary(secondOp, 2, secondUser, secondGrant, actorId, actor).IsSuccess);
         var second = Assert.IsType<PrimaryPlatformOperatorSeatReserved>(Assert.Single(pending.PendingEvents));
         fixture.Store.Append(seats.Stream, pending.PendingEvents);
-        Assert.True((await fixture.Service.ApplyReservationAsync(second.Metadata.EventId, 2, 1, 1, SystemContext)).IsSuccess);
+        Assert.True((await fixture.Service.ApplyReservationAsync(second.Metadata.EventId, 2, 1, 1, SystemContext, TestContext.Current.CancellationToken)).IsSuccess);
         var secondTarget = fixture.Store.At(PlatformOperator.AddressOf(secondUser), 1)!;
-        Assert.True((await fixture.Service.RecordOutcomeAsync(secondUser, 1, secondTarget.Metadata.EventId, 2,
-            second.Metadata.EventId, SystemContext)).IsSuccess);
+        Assert.True((await fixture.Service.RecordOutcomeAsync(secondUser, 1, secondTarget.Metadata.EventId, 2, second.Metadata.EventId, SystemContext, TestContext.Current.CancellationToken)).IsSuccess);
         var releaseOp = Uuid.CreateVersion4();
-        var releasing = await fixture.Store.HydrateAsync(new PrimaryPlatformOperators(releaseOp));
+        var releasing = await fixture.Store.HydrateAsync(new PrimaryPlatformOperators(releaseOp), TestContext.Current.CancellationToken);
         var releaseScenario = new AggregateScenario<PrimaryPlatformOperators>(releasing);
         Assert.True(releasing.Release(releaseOp, 4, first.UserId, first.Generation, actorId, actor, "rotation").IsSuccess);
         var release = Assert.IsType<PrimaryPlatformOperatorSeatReleased>(Assert.Single(releaseScenario.PendingEvents));
         fixture.Store.Append(releasing.Stream, releaseScenario.PendingEvents);
 
         // Act
-        var unmark = await fixture.Service.ApplyReleaseAsync(release.Metadata.EventId, 4, 1, 1, SystemContext);
+        var unmark = await fixture.Service.ApplyReleaseAsync(release.Metadata.EventId, 4, 1, 1, SystemContext, TestContext.Current.CancellationToken);
         var target = Assert.IsType<PlatformOperatorPrimaryUnmarked>(fixture.Store.At(PlatformOperator.AddressOf(first.UserId), 1));
-        var wrong = await fixture.Service.RecordOutcomeAsync(first.UserId, 1, target.Metadata.EventId, 4,
-            Uuid.CreateVersion4(), SystemContext);
-        var vacated = await fixture.Service.RecordOutcomeAsync(first.UserId, 1, target.Metadata.EventId, 4,
-            release.Metadata.EventId, SystemContext);
+        var wrong = await fixture.Service.RecordOutcomeAsync(first.UserId, 1, target.Metadata.EventId, 4, Uuid.CreateVersion4(), SystemContext, TestContext.Current.CancellationToken);
+        var vacated = await fixture.Service.RecordOutcomeAsync(first.UserId, 1, target.Metadata.EventId, 4, release.Metadata.EventId, SystemContext, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(unmark.IsSuccess);

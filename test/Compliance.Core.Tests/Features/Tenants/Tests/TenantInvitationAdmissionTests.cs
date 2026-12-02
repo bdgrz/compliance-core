@@ -434,9 +434,9 @@ public sealed class TenantInvitationAdmissionTests
             Uuid.CreateVersion4());
         var acceptedFact = (await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAccepted>().Single();
         var offeredScope = await host.Content.ReadJsonAsync<IReadOnlyList<Uuid>>(host.TenantId.ToString(),
-            fact.GuestProgramIdsManifest!);
+            fact.GuestProgramIdsManifest!, TestContext.Current.CancellationToken);
         var acceptedScope = await host.Content.ReadJsonAsync<IReadOnlyList<Uuid>>(host.TenantId.ToString(),
-            acceptedFact.GuestProgramIdsManifest!);
+            acceptedFact.GuestProgramIdsManifest!, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(invited.IsSuccess, invited.Error?.Message);

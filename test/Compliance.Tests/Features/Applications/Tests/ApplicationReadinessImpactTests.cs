@@ -254,7 +254,7 @@ public sealed class ApplicationReadinessImpactTests
         sourceEvent.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), tenantId, 1,
             now));
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "programs",
-            programId.ToString()), 0, [sourceEvent]);
+            programId.ToString()), 0, [sourceEvent], TestContext.Current.CancellationToken);
         await using var readinessHost = await CreateReaderAsync(new StubProgramDirectory([Program(tenantId, programId)]),
             new SeededAssessment(programId, Assessment(tenantId, programId)), events);
         var reader = readinessHost.Reader;
@@ -320,14 +320,16 @@ public sealed class ApplicationReadinessImpactTests
         await using (var batch = await applications.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity("ApplicationDirectoryV2",
                              EventStreamPattern.ForPattern(tenantId.ToString())),
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await applications.ApplyAsync(new ApplicationDeclared(tenantId, applicationId,
-                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null));
+                "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null),
+                TestContext.Current.CancellationToken);
             await applications.ApplyAsync(new SystemInstanceRegistered(tenantId, applicationId,
                 systemInstanceId, 1, "Payroll production", "production", null, null,
-                actorId, "Manager", now, ApplicationFacts.SystemInstance(tenantId, systemInstanceId), null));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                actorId, "Manager", now, ApplicationFacts.SystemInstance(tenantId, systemInstanceId), null),
+                TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var program = Program(tenantId, programId);
         var actor = ActorReference.ForMember(actorId, "Manager");

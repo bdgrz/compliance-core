@@ -104,7 +104,7 @@ public sealed class ObservationPeriodReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(periodId.ToString(), body.RootElement.GetProperty("observation_period_id").GetString());
         Assert.Equal(fixture.Tenant.ToString(), body.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Program.ToString(), body.RootElement.GetProperty("program_id").GetString());
@@ -122,7 +122,7 @@ public sealed class ObservationPeriodReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var summary = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(periodId.ToString(), summary.GetProperty("observation_period_id").GetString());
         Assert.Equal("active", summary.GetProperty("status").GetString());
@@ -199,7 +199,7 @@ public sealed class ObservationPeriodReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(periodId.ToString(), body.RootElement.GetProperty("period_id").GetString());
         Assert.Equal(fixture.CloseId.Value.ToString(), body.RootElement.GetProperty("observation_period_close_id").GetString());
         Assert.Equal(fixture.CloseId.Value.ToString(), body.RootElement.GetProperty("snapshot").GetProperty("close_snapshot_id").GetString());
@@ -234,10 +234,10 @@ public sealed class ObservationPeriodReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Assert.Equal("{}", await first.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal("{}", await retry.Content.ReadAsStringAsync());
-        using var body = JsonDocument.Parse(await current.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var body = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, body.RootElement.GetProperty("revision").GetInt64());
     }
 

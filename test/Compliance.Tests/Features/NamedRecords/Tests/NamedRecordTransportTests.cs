@@ -72,7 +72,7 @@ public sealed class NamedRecordTransportTests
         var owner = await SeedOwnerAsync(factory, tenant);
         var (recordId, revisedId, command) = (Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4());
         await SeedAsync(factory, kind, tenant, revisedId, owner);
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
 
         // Act
         var record = await PutAsync(client, scenario, kind, tenant, recordId, null, owner);
@@ -102,12 +102,12 @@ public sealed class NamedRecordTransportTests
         var tenant = Uuid.CreateVersion4();
 
         // Act
-        using var malformedRecord = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/{area}/not-a-uuid", new { });
+        using var malformedRecord = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/{area}/not-a-uuid", new { }, cancellationToken: TestContext.Current.CancellationToken);
         using var emptyRecord = await client.PutAsJsonAsync(
-            $"/api/v1/tenants/{tenant}/{area}/00000000-0000-0000-0000-000000000000", new { });
+            $"/api/v1/tenants/{tenant}/{area}/00000000-0000-0000-0000-000000000000", new { }, cancellationToken: TestContext.Current.CancellationToken);
         using var malformedRevision = await client.PutAsJsonAsync(
-            $"/api/v1/tenants/{tenant}/{area}{reviseSegment}not-a-uuid", new { });
-        using var oldCreate = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/{area}", new { });
+            $"/api/v1/tenants/{tenant}/{area}{reviseSegment}not-a-uuid", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var oldCreate = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/{area}", new { }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, malformedRecord.StatusCode);
@@ -129,10 +129,10 @@ public sealed class NamedRecordTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
         // Act
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
 
         // Assert
         var listed = Assert.Single(tools, item => item.Name == tool);

@@ -84,9 +84,9 @@ public sealed class FitzControlDraftDirectoryV2Tests
             tenantId, checkpoint: checkpoint);
 
         // Assert
-        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(checkpoint, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
         Assert.Equal(ProjectionCheckpoint.Start, await new LegacyCheckpointRepository(source.Kv).LoadCheckpointAsync(new CheckpointIdentity(
-            "ControlDraftDirectoryV2", EventStreamPattern.ForPattern(tenantId.ToString(), ControlDraft.Area))));
+            "ControlDraftDirectoryV2", EventStreamPattern.ForPattern(tenantId.ToString(), ControlDraft.Area)), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -108,10 +108,10 @@ public sealed class FitzControlDraftDirectoryV2Tests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName, tenantId);
 
         // Act
-        var first = await directory.ListProgramAsync(tenantId, programId, 200, null);
-        var second = await directory.ListProgramAsync(tenantId, programId, 200, first.NextCursor);
-        var otherProgram = await directory.ListProgramAsync(tenantId, otherProgramId, 200, null);
-        var alienProgram = await directory.ListProgramAsync(otherTenantId, programId, 200, null);
+        var first = await directory.ListProgramAsync(tenantId, programId, 200, null, TestContext.Current.CancellationToken);
+        var second = await directory.ListProgramAsync(tenantId, programId, 200, first.NextCursor, TestContext.Current.CancellationToken);
+        var otherProgram = await directory.ListProgramAsync(tenantId, otherProgramId, 200, null, TestContext.Current.CancellationToken);
+        var alienProgram = await directory.ListProgramAsync(otherTenantId, programId, 200, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(200, first.Items.Count);
@@ -119,8 +119,8 @@ public sealed class FitzControlDraftDirectoryV2Tests
         Assert.Equal(expected, first.Items.Concat(second.Items).Select(item => item.Identifier));
         Assert.Equal("OTHER", Assert.Single(otherProgram.Items).Identifier);
         Assert.Empty(alienProgram.Items);
-        Assert.Null(await directory.GetAsync(otherTenantId, otherControlId));
-        Assert.Null(await directory.GetRevisionAsync(otherTenantId, otherControlId, 1));
+        Assert.Null(await directory.GetAsync(otherTenantId, otherControlId, TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetRevisionAsync(otherTenantId, otherControlId, 1, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -141,9 +141,9 @@ public sealed class FitzControlDraftDirectoryV2Tests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName, tenantId);
 
         // Act
-        var current = await directory.GetAsync(tenantId, created.ControlId);
-        var first = await directory.GetRevisionAsync(tenantId, created.ControlId, 1);
-        var second = await directory.GetRevisionAsync(tenantId, created.ControlId, 2);
+        var current = await directory.GetAsync(tenantId, created.ControlId, TestContext.Current.CancellationToken);
+        var first = await directory.GetRevisionAsync(tenantId, created.ControlId, 1, TestContext.Current.CancellationToken);
+        var second = await directory.GetRevisionAsync(tenantId, created.ControlId, 2, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, current?.Revision);
@@ -175,14 +175,14 @@ public sealed class FitzControlDraftDirectoryV2Tests
             created.ControlId, 3, Content(), created.ActorMemberId, "Author", now.AddMinutes(1)));
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(invalid));
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(invalid, TestContext.Current.CancellationToken));
         }
-        var missing = await directory.GetAsync(tenantId, created.ControlId);
-        var missingRevision = await directory.GetRevisionAsync(tenantId, created.ControlId, 1);
-        var checkpoint = await directory.LoadCheckpointAsync(identity);
+        var missing = await directory.GetAsync(tenantId, created.ControlId, TestContext.Current.CancellationToken);
+        var missingRevision = await directory.GetRevisionAsync(tenantId, created.ControlId, 1, TestContext.Current.CancellationToken);
+        var checkpoint = await directory.LoadCheckpointAsync(identity, TestContext.Current.CancellationToken);
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName,
             tenantId, [created]);
 
@@ -190,7 +190,7 @@ public sealed class FitzControlDraftDirectoryV2Tests
         Assert.Null(missing);
         Assert.Null(missingRevision);
         Assert.Equal(ProjectionCheckpoint.Start, checkpoint);
-        Assert.Equal(1, (await directory.GetAsync(tenantId, created.ControlId))?.Revision);
+        Assert.Equal(1, (await directory.GetAsync(tenantId, created.ControlId, TestContext.Current.CancellationToken))?.Revision);
     }
 
     [Fact]
@@ -211,8 +211,8 @@ public sealed class FitzControlDraftDirectoryV2Tests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName, tenantId);
 
         // Assert
-        Assert.Null(await directory.GetAsync(tenantId, rules.Id));
-        Assert.Empty((await directory.ListProgramAsync(tenantId, programId, 20, null)).Items);
+        Assert.Null(await directory.GetAsync(tenantId, rules.Id, TestContext.Current.CancellationToken));
+        Assert.Empty((await directory.ListProgramAsync(tenantId, programId, 20, null, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -245,7 +245,7 @@ public sealed class FitzControlDraftDirectoryV2Tests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName, tenantId);
 
         // Assert
-        var draft = Assert.IsType<ControlDraftView>(await directory.GetAsync(tenantId, rules.Id));
+        var draft = Assert.IsType<ControlDraftView>(await directory.GetAsync(tenantId, rules.Id, TestContext.Current.CancellationToken));
         Assert.Equal(successorId, draft.DraftVersionId);
         Assert.Equal(2, draft.Revision);
         Assert.Equal("Successor", draft.Content.Title);

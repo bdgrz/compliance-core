@@ -92,7 +92,7 @@ public sealed class IndependenceRuleCatalogHttpTests
         await fixture.LoginAsync();
         var original = new ReviseIndependenceRules(Uuid.CreateVersion4(), 0, Rules("Original source"));
         using var first = await fixture.ReviseAsync(original);
-        var body = await first.Content.ReadAsStringAsync();
+        var body = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var later = await fixture.ReviseAsync(new(Uuid.CreateVersion4(), 1, Rules("Later source")));
 
         // Act
@@ -105,7 +105,7 @@ public sealed class IndependenceRuleCatalogHttpTests
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal(body, await replay.Content.ReadAsStringAsync());
+        Assert.Equal(body, await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         var history = await fixture.HistoryAsync();

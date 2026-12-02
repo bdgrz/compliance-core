@@ -53,7 +53,8 @@ public sealed class ReadinessProjectionReadTests
             new ListReadinessAssessments(fixture.TenantId, fixture.ProgramId));
 
         // Act
-        var process = await ReadinessProcesses.RunRunAsync(provider, fixture.TenantId, fixture.ProgramId, assessmentId);
+        var process = await ReadinessProcesses.RunRunAsync(provider, fixture.TenantId, fixture.ProgramId, assessmentId,
+            TestContext.Current.CancellationToken);
         var after = await fixture.QueryAsync<ListReadinessAssessments, Page<ReadinessAssessmentSummaryView>>(
             new ListReadinessAssessments(fixture.TenantId, fixture.ProgramId));
 

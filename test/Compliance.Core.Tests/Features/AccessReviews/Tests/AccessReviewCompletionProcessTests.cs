@@ -124,7 +124,7 @@ public sealed class AccessReviewCompletionProcessTests
         var closed = Assert.IsType<AccessReviewCampaignCompleted>((await fixture.CampaignHistoryAsync(campaign)).Facts[2]);
         var proofs = await fixture.Provider.GetRequiredService<IImmutableContentStore>()
             .ReadJsonAsync<IReadOnlyList<AccessReviewItemCompletionProof>>(fixture.TenantId.ToString(),
-                closed.ItemCompletionProofs);
+                closed.ItemCompletionProofs, TestContext.Current.CancellationToken);
         var settled = new List<AccessReviewItemCampaignCompletionUseSettled>();
         foreach (var itemId in itemIds)
         {
@@ -389,7 +389,7 @@ public sealed class AccessReviewCompletionProcessTests
         Assert.False(aggregate.IsCompleted);
         var canceled = Assert.IsType<AccessReviewCampaignCompletionCanceled>((await fixture.CampaignHistoryAsync(aggregate)).Facts[^1]);
         var proof = await fixture.Provider.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<AccessReviewCompletionFailure>(fixture.TenantId.ToString(), canceled.SourceProofs!);
+            .ReadJsonAsync<AccessReviewCompletionFailure>(fixture.TenantId.ToString(), canceled.SourceProofs!, TestContext.Current.CancellationToken);
         Assert.Equal(botDeploy, proof.ItemId);
         Assert.Contains("requires verified remediation", proof.Reason, StringComparison.Ordinal);
     }

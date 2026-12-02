@@ -137,8 +137,8 @@ public sealed class CriteriaEvaluationTransportTests
         };
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -176,18 +176,18 @@ public sealed class CriteriaEvaluationTransportTests
         const string body = """{"identifier":"CC6.1","expected_revision":0,"content":{"text":"Supplied wording.","supplier":"Supplier","license_reference":"License 1","usage_flags":{"display":true,"export":false}}}""";
 
         // Act
-        using var first = await editor.PutAsync(path, Json(body));
-        var firstText = await first.Content.ReadAsStringAsync();
-        using var again = await editor.PutAsync(path, Json(body));
+        using var first = await editor.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var again = await editor.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
         using var changed = await editor.PutAsync(path, Json(body.Replace("Supplied wording.", "Other wording.",
-            StringComparison.Ordinal)));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         using var stale = await editor.PutAsync(
             $"/api/v1/tenants/{tenant}/criteria-editions/{EditionId}/overlays/set-criteria-text-overlay/{Guid.NewGuid()}",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Assert.Equal(firstText, await again.Content.ReadAsStringAsync());
+        Assert.Equal(firstText, await again.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         using var document = JsonDocument.Parse(firstText);
@@ -211,40 +211,40 @@ public sealed class CriteriaEvaluationTransportTests
         var decision = $$"""{"edition_id":"{{EditionId}}","criterion_identifier":"CC6.2","expected_revision":0,"rationale":"No accounts are approved."}""";
 
         // Act
-        using var proposed = await author.PutAsync(mappingPath, Json(mapping));
-        var proposedText = await proposed.Content.ReadAsStringAsync();
-        using var proposedAgain = await author.PutAsync(mappingPath, Json(mapping));
+        using var proposed = await author.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
+        var proposedText = await proposed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var proposedAgain = await author.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
         using var changedProposal = await author.PutAsync(mappingPath, Json(mapping.Replace("restrict access.",
-            "restrict everything.", StringComparison.Ordinal)));
+            "restrict everything.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var reviewPath = $"{mappingPath}/reviews/{Guid.NewGuid()}";
         const string review = """{"expected_revision":1,"outcome":"accept","rationale":"The rationale matches the criterion."}""";
-        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review));
-        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review));
+        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
         using var changedReview = await reviewer.PutAsync(reviewPath, Json(review.Replace("matches", "differs",
-            StringComparison.Ordinal)));
-        using var proposedAfterReview = await author.PutAsync(mappingPath, Json(mapping));
-        using var decided = await author.PutAsync(decisionPath, Json(decision));
-        var decidedText = await decided.Content.ReadAsStringAsync();
-        using var decidedAgain = await author.PutAsync(decisionPath, Json(decision));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposedAfterReview = await author.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
+        using var decided = await author.PutAsync(decisionPath, Json(decision), cancellationToken: TestContext.Current.CancellationToken);
+        var decidedText = await decided.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var decidedAgain = await author.PutAsync(decisionPath, Json(decision), cancellationToken: TestContext.Current.CancellationToken);
         using var changedDecision = await author.PutAsync(decisionPath, Json(decision.Replace("approved",
-            "allowed", StringComparison.Ordinal)));
+            "allowed", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var decisionReviewPath = $"{decisionPath}/reviews/{Guid.NewGuid()}";
-        using var decisionReviewed = await reviewer.PutAsync(decisionReviewPath, Json(review));
+        using var decisionReviewed = await reviewer.PutAsync(decisionReviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
         using var withdrawn = await author.PutAsync($"{decisionPath}/withdrawals/{Guid.NewGuid()}",
-            Json("""{"expected_revision":2,"rationale":"The service now approves accounts."}"""));
+            Json("""{"expected_revision":2,"rationale":"The service now approves accounts."}"""), cancellationToken: TestContext.Current.CancellationToken);
         using var retired = await reviewer.PutAsync($"{mappingPath}/retirements/{Guid.NewGuid()}",
-            Json("""{"expected_revision":2,"rationale":"The control no longer addresses access."}"""));
+            Json("""{"expected_revision":2,"rationale":"The control no longer addresses access."}"""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, proposed.StatusCode);
-        Assert.Equal(proposedText, await proposedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(proposedText, await proposedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedProposal.StatusCode);
         Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
         Assert.Equal(HttpStatusCode.OK, reviewedAgain.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, changedReview.StatusCode);
-        Assert.Equal(proposedText, await proposedAfterReview.Content.ReadAsStringAsync());
+        Assert.Equal(proposedText, await proposedAfterReview.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
-        Assert.Equal(decidedText, await decidedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(decidedText, await decidedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedDecision.StatusCode);
         Assert.Equal(HttpStatusCode.OK, decisionReviewed.StatusCode);
         Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
@@ -264,68 +264,68 @@ public sealed class CriteriaEvaluationTransportTests
         var arranged = await ArrangeAsync(factory, owner, reviewer, selectEdition: false);
         var steps = """[{"assertion":"design","method":"inspection","inspected_items":[{"kind":"policy","reference":"policy/access-review","version":"v3"}],"expected_condition":"Policy requires a review."},{"assertion":"implementation","method":"reperformance","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}],"expected_condition":"Every leaver was removed."},{"assertion":"evidence_sufficiency","method":"inspection","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}],"expected_condition":"The export is complete."}]""";
         using var plan = await owner.PostAsync($"{arranged.ControlPath}/evaluation-plan/versions", Json(
-            $$"""{"control_version_id":"{{ControlVersionIds.Initial(arranged.ControlId)}}","expected_version":0,"objective":"Evaluate the control.","steps":{{steps}},"tester_independence_required":false}"""));
+            $$"""{"control_version_id":"{{ControlVersionIds.Initial(arranged.ControlId)}}","expected_version":0,"objective":"Evaluate the control.","steps":{{steps}},"tester_independence_required":false}"""), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, plan.StatusCode);
-        var planVersion = JsonElement.Parse(await plan.Content.ReadAsStringAsync())
+        var planVersion = JsonElement.Parse(await plan.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .GetProperty("plan_version_id").GetString();
         var evaluationId = Guid.NewGuid();
         var evaluationPath = $"{arranged.ControlPath}/evaluations/{evaluationId}";
         var start = $$"""{"plan_version_id":"{{planVersion}}"}""";
 
         // Act
-        using var started = await owner.PutAsync(evaluationPath, Json(start));
-        var startedText = await started.Content.ReadAsStringAsync();
-        using var startedAgain = await owner.PutAsync(evaluationPath, Json(start));
+        using var started = await owner.PutAsync(evaluationPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
+        var startedText = await started.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var startedAgain = await owner.PutAsync(evaluationPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
         using var changedStart = await owner.PutAsync(evaluationPath,
-            Json($$"""{"plan_version_id":"{{planVersion}}","retest_of_evaluation_id":"{{Guid.NewGuid()}}"}"""));
+            Json($$"""{"plan_version_id":"{{planVersion}}","retest_of_evaluation_id":"{{Guid.NewGuid()}}"}"""), cancellationToken: TestContext.Current.CancellationToken);
         var stepIds = JsonElement.Parse(startedText).GetProperty("steps").EnumerateArray()
             .Select(static step => step.GetProperty("step_id").GetString()!).ToArray();
         var texts = new List<string>();
         var first = $$"""{"expected_revision":1,"result":"met","rationale":"Inspected the exact items.","inspected_items":[{"kind":"policy","reference":"policy/access-review","version":"v3"}]}""";
         var firstStepPath = $"{evaluationPath}/steps/{stepIds[0]}/results/{Guid.NewGuid()}";
-        using var recorded = await owner.PutAsync(firstStepPath, Json(first));
-        texts.Add(await recorded.Content.ReadAsStringAsync());
-        using var recordedAgain = await owner.PutAsync(firstStepPath, Json(first));
+        using var recorded = await owner.PutAsync(firstStepPath, Json(first), cancellationToken: TestContext.Current.CancellationToken);
+        texts.Add(await recorded.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var recordedAgain = await owner.PutAsync(firstStepPath, Json(first), cancellationToken: TestContext.Current.CancellationToken);
         using var changedStep = await owner.PutAsync(firstStepPath, Json(first.Replace("exact", "other",
-            StringComparison.Ordinal)));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var revision = 2;
         foreach (var index in new[] { 1, 2 })
         {
             using var step = await owner.PutAsync($"{evaluationPath}/steps/{stepIds[index]}/results/{Guid.NewGuid()}",
-                Json($$"""{"expected_revision":{{revision}},"result":"met","rationale":"Inspected.","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}]}"""));
+                Json($$"""{"expected_revision":{{revision}},"result":"met","rationale":"Inspected.","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}]}"""), cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, step.StatusCode);
             revision++;
         }
 
         var submitPath = $"{evaluationPath}/submissions/{Guid.NewGuid()}";
         var submit = $$"""{"expected_revision":{{revision}},"conclusions":[{"assertion":"design","conclusion":"effective","rationale":"Design."},{"assertion":"implementation","conclusion":"effective","rationale":"Implementation."},{"assertion":"evidence_sufficiency","conclusion":"effective","rationale":"Evidence."}]}""";
-        using var submitted = await owner.PutAsync(submitPath, Json(submit));
-        var submittedText = await submitted.Content.ReadAsStringAsync();
-        using var submittedAgain = await owner.PutAsync(submitPath, Json(submit));
+        using var submitted = await owner.PutAsync(submitPath, Json(submit), cancellationToken: TestContext.Current.CancellationToken);
+        var submittedText = await submitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var submittedAgain = await owner.PutAsync(submitPath, Json(submit), cancellationToken: TestContext.Current.CancellationToken);
         using var changedSubmit = await owner.PutAsync(submitPath, Json(submit.Replace("Design.", "Other.",
-            StringComparison.Ordinal)));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var reviewPath = $"{evaluationPath}/reviews/{Guid.NewGuid()}";
         var review = $$"""{"expected_revision":{{revision + 1}},"decision":"accepted","rationale":"Independent review."}""";
-        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review));
-        var reviewedText = await reviewed.Content.ReadAsStringAsync();
-        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review));
+        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        var reviewedText = await reviewed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
         using var changedReview = await reviewer.PutAsync(reviewPath, Json(review.Replace("Independent",
-            "Hasty", StringComparison.Ordinal)));
-        using var startedLast = await owner.PutAsync(evaluationPath, Json(start));
+            "Hasty", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var startedLast = await owner.PutAsync(evaluationPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
-        Assert.Equal(startedText, await startedAgain.Content.ReadAsStringAsync());
-        Assert.Equal(startedText, await startedLast.Content.ReadAsStringAsync());
+        Assert.Equal(startedText, await startedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(startedText, await startedLast.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedStart.StatusCode);
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
-        Assert.Equal(texts[0], await recordedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(texts[0], await recordedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedStep.StatusCode);
         Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
-        Assert.Equal(submittedText, await submittedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(submittedText, await submittedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedSubmit.StatusCode);
         Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
-        Assert.Equal(reviewedText, await reviewedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(reviewedText, await reviewedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedReview.StatusCode);
         using var final = JsonDocument.Parse(reviewedText);
         Assert.Equal("accepted", final.RootElement.GetProperty("state").GetString());

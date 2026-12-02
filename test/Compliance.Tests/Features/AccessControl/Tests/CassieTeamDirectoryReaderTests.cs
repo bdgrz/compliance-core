@@ -82,7 +82,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldReturnStoredTeamGivenMatchingId()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var teamId = Uuid.CreateVersion4();
         await SeedAsync(database.Database, teamId, "Reviewers");
         await using var reader = new CassieTeamDirectoryReader(database.Database);
@@ -99,7 +99,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldReturnNullGivenNoSuchTeam()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var reader = new CassieTeamDirectoryReader(database.Database);
 
         // Act
@@ -113,7 +113,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldReturnTeamsInNameOrderGivenTenantQuery()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Beta");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Alpha");
         await using var reader = new CassieTeamDirectoryReader(database.Database);
@@ -131,7 +131,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldPaginateResultsGivenReturnedCursor()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var first = Uuid.CreateVersion4();
         var second = Uuid.CreateVersion4();
         await SeedAsync(database.Database, first, "Alpha");
@@ -157,7 +157,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldFilterTeamsGivenNamePrefix()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Reviewers");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Administrators");
         await using var reader = new CassieTeamDirectoryReader(database.Database);
@@ -177,7 +177,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldFilterTeamsGivenNameSubstring()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Site Reviewers");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Administrators");
         await using var reader = new CassieTeamDirectoryReader(database.Database);
@@ -195,7 +195,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldPaginateSearchResultsGivenReturnedCursor()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Alpha Reviewers");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Beta");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Gamma Reviewers");
@@ -219,7 +219,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldSortTeamsDescendingGivenNameOrder()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Alpha");
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Beta");
         await using var reader = new CassieTeamDirectoryReader(database.Database);
@@ -235,7 +235,7 @@ public sealed class CassieTeamDirectoryReaderTests
     public async Task ShouldReturnTeamsOnlyGivenRequestedTenant()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var otherTenantId = Uuid.CreateVersion4();
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Mine", TenantId);
         await SeedAsync(database.Database, Uuid.CreateVersion4(), "Theirs", otherTenantId);

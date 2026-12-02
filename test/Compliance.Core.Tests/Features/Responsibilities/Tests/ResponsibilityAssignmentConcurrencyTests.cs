@@ -46,7 +46,7 @@ public sealed class ResponsibilityAssignmentConcurrencyTests
                 ResponsibilityType.ControlOwner, now),
             RaceAsync(native, gate, tenantId, boundaryId, scope, memberId,
                 ResponsibilityType.AssignedReviewer, now));
-        var resultingBoundary = await native.Boundaries.ReadAsync(tenantId, boundaryId);
+        var resultingBoundary = await native.Boundaries.ReadAsync(tenantId, boundaryId, TestContext.Current.CancellationToken);
         var assignments = resultingBoundary.GetResponsibilitySet(scope).ReadAssignments();
 
         // Assert

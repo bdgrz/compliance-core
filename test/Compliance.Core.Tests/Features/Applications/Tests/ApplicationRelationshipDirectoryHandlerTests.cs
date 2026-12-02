@@ -95,22 +95,22 @@ public sealed class ApplicationRelationshipDirectoryHandlerTests
 
         await ApplyAsync(directory, identity, recorded);
         await ApplyAsync(directory, identity, recorded);
-        var outgoing = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null);
-        var incoming = await directory.ListAsync(tenantId, targetId, "incoming", 20, null);
+        var outgoing = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null, TestContext.Current.CancellationToken);
+        var incoming = await directory.ListAsync(tenantId, targetId, "incoming", 20, null, TestContext.Current.CancellationToken);
 
         // Act
         var approved = new ApplicationRelationshipApproved(tenantId, relationshipId,
             sourceId, targetId, 2, 2, 3, new string('a', 64), Uuid.CreateVersion4(),
             "Approver", now.AddMinutes(1));
         await ApplyAsync(directory, identity, approved);
-        var afterApproval = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null);
+        var afterApproval = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null, TestContext.Current.CancellationToken);
         var removed = new ApplicationRelationshipGovernedRemoved(tenantId, relationshipId,
             sourceId, targetId, "replaces", 3, "No longer needed", Uuid.CreateVersion4(),
             "Remover", now.AddMinutes(2));
         await ApplyAsync(directory, identity, removed);
-        var afterRemoval = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null);
+        var afterRemoval = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null, TestContext.Current.CancellationToken);
         var isolated = await directory.ListAsync(Uuid.CreateVersion4(), sourceId,
-            "outgoing", 20, null);
+            "outgoing", 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(relationshipId, Assert.Single(outgoing.Items).RelationshipId);
@@ -137,9 +137,9 @@ public sealed class ApplicationRelationshipDirectoryHandlerTests
             now.AddMinutes(1)));
 
         // Act
-        var firstPage = await directory.ListAsync(tenantId, sourceId, "outgoing", 1, null);
+        var firstPage = await directory.ListAsync(tenantId, sourceId, "outgoing", 1, null, TestContext.Current.CancellationToken);
         var secondPage = await directory.ListAsync(tenantId, sourceId, "outgoing", 1,
-            firstPage.NextCursor);
+            firstPage.NextCursor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(firstPage.Items);
@@ -274,7 +274,7 @@ public sealed class ApplicationRelationshipDirectoryHandlerTests
         // Act
         var caughtUpInitially = await consistency.EnsureCaughtUpAsync(tenantId,
             CancellationToken.None);
-        await events.AppendAsync(stream, 0, [recorded]);
+        await events.AppendAsync(stream, 0, [recorded], TestContext.Current.CancellationToken);
         var lagged = await consistency.EnsureCaughtUpAsync(tenantId,
             CancellationToken.None);
         await using var source = events.ReadAsync(
@@ -282,14 +282,14 @@ public sealed class ApplicationRelationshipDirectoryHandlerTests
             EventCursor.Start, CancellationToken.None).GetAsyncEnumerator();
         Assert.True(await source.MoveNextAsync());
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start)))
+                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(source.Current.Event);
-            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor));
+            await directory.ApplyAsync(source.Current.Event, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(source.Current.NextCursor), TestContext.Current.CancellationToken);
         }
         var recovered = await consistency.EnsureCaughtUpAsync(tenantId,
             CancellationToken.None);
-        var rows = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null);
+        var rows = await directory.ListAsync(tenantId, sourceId, "outgoing", 20, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(caughtUpInitially.IsSuccess);

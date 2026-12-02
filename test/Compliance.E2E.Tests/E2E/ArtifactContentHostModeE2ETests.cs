@@ -47,9 +47,9 @@ public sealed class ArtifactContentHostModeE2ETests(BrokerStackFixture broker)
         var bytes = "standalone evidence"u8.ToArray();
 
         // Act
-        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes));
-        var inspection = await inspector.InspectAsync(written.Content);
-        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
+        var written = await store.StoreIfAbsentAsync(tenantId, new MemoryStream(bytes), ct: Xunit.TestContext.Current.CancellationToken);
+        var inspection = await inspector.InspectAsync(written.Content, ct: Xunit.TestContext.Current.CancellationToken);
+        var delivery = await store.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), ct: Xunit.TestContext.Current.CancellationToken);
         await using var delivered = await Assert.IsType<LocalArtifactContentStore>(store)
             .OpenDeliveryAsync(delivery!.Location);
 
@@ -76,7 +76,7 @@ public sealed class ArtifactContentHostModeE2ETests(BrokerStackFixture broker)
         builder.Configuration["Artifacts:LocalDeliveryKey"] = DeliveryKey;
         builder.Services.AddCompliance(builder.Configuration, developerAuthentication: true).AddWorkers();
         using var worker = builder.Build();
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = Configure(E2EAppFactory.Create(broker, applicationName));
@@ -102,13 +102,13 @@ public sealed class ArtifactContentHostModeE2ETests(BrokerStackFixture broker)
             var bytes = "split-host evidence"u8.ToArray();
 
             // Act
-            var written = await apiStore.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes));
-            await using var workerRead = await workerStore.OpenVerifiedAsync(written.Content);
+            var written = await apiStore.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes), ct: Xunit.TestContext.Current.CancellationToken);
+            await using var workerRead = await workerStore.OpenVerifiedAsync(written.Content, ct: Xunit.TestContext.Current.CancellationToken);
             await using var crossTenant = await workerStore.OpenVerifiedAsync(
-                written.Content with { TenantId = tenantB });
-            var repeated = await workerStore.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes));
-            var tenantBWrite = await workerStore.StoreIfAbsentAsync(tenantB, new MemoryStream(bytes));
-            var delivery = await apiStore.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1));
+                written.Content with { TenantId = tenantB }, ct: Xunit.TestContext.Current.CancellationToken);
+            var repeated = await workerStore.StoreIfAbsentAsync(tenantA, new MemoryStream(bytes), ct: Xunit.TestContext.Current.CancellationToken);
+            var tenantBWrite = await workerStore.StoreIfAbsentAsync(tenantB, new MemoryStream(bytes), ct: Xunit.TestContext.Current.CancellationToken);
+            var delivery = await apiStore.IssueDeliveryAsync(written.Content, TimeSpan.FromMinutes(1), ct: Xunit.TestContext.Current.CancellationToken);
             await using var delivered = await Assert.IsType<LocalArtifactContentStore>(workerStore)
                 .OpenDeliveryAsync(delivery!.Location);
 
@@ -123,7 +123,7 @@ public sealed class ArtifactContentHostModeE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await worker.StopAsync();
+            await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

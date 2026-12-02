@@ -111,13 +111,13 @@ public sealed partial class DefineAuditPopulationHandlerTests
         var first = await ExecutePopulationAsync(fixture, request, metadata);
         Assert.True(first.IsSuccess, first.Error?.Message);
         var before = await fixture.Reader.HydrateAsync(new AuditPopulationAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PopulationId));
+            fixture.ProgramId, fixture.PopulationId), TestContext.Current.CancellationToken);
         fixture.AdvanceClock();
 
         // Act
         var retry = await ExecutePopulationAsync(fixture, request, metadata);
         var after = await fixture.Reader.HydrateAsync(new AuditPopulationAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PopulationId));
+            fixture.ProgramId, fixture.PopulationId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -145,11 +145,11 @@ public sealed partial class DefineAuditPopulationHandlerTests
 
         // Act
         var owner = await fixture.Reader.HydrateAsync(new AuditPopulationAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PopulationId));
+            fixture.ProgramId, fixture.PopulationId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(24, owner.Revision);
-        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId);
+        var complete = await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, fixture.PopulationId, TestContext.Current.CancellationToken);
         Assert.Equal(24, complete.View!.DefinitionVersions.Count);
         Assert.Equal(24, owner.Header!.DefinitionVersion);
         Assert.All(typeof(AuditPopulationAggregate).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic |

@@ -321,10 +321,10 @@ public sealed class WorkDigestNativeAuthorizationTests
         } : fact.Metadata);
         var raw = new AlteredEvents(fixture.Events, record => record.Event.Metadata.EventId == fact.Metadata.EventId ?
             record with { Event = changed } : record);
-        var owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, fixture.Week, request.CommandId));
+        var owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, fixture.Week, request.CommandId), TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await WorkDigestDispatchHistory.ReadAsync(raw, owner));
+        var failure = await Record.ExceptionAsync(async () => await WorkDigestDispatchHistory.ReadAsync(raw, owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);

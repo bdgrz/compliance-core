@@ -288,7 +288,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         // Arrange: prepare two tenants and stop the worker before new source events are written.
         var applicationName = $"program-replay-{Guid.NewGuid():N}";
         var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             await using var factory = E2EAppFactory.Create(broker, applicationName);
@@ -312,7 +312,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 var tenantB = await CreateTenantAsync(owner, "Program replay B");
                 var scopeA = await SeedAsync(owner, tenantA, "Replay-A");
                 var scopeB = await SeedAsync(owner, tenantB, "Replay-B");
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 var pending = new[] { scopeA, scopeB };
                 foreach (var scope in pending)
@@ -337,9 +337,9 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     Assert.Equal(HttpStatusCode.OK, serviceRevision.StatusCode);
 
                     using var staleProgram = await owner.GetAsync(tenantPath + "/programs/" +
-                        scope.ProgramIds[0] + "?minimum_revision=3");
+                        scope.ProgramIds[0] + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     using var staleService = await owner.GetAsync(tenantPath +
-                        "/client-services/" + scope.ServiceIds[0] + "?minimum_revision=3");
+                        "/client-services/" + scope.ServiceIds[0] + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, staleProgram.StatusCode);
                     Assert.Equal(HttpStatusCode.Conflict, staleService.StatusCode);
                 }
@@ -347,11 +347,11 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 // Act: restart the same worker application so it resumes from its saved checkpoints.
                 worker.Dispose();
                 worker = BuildWorker(applicationName);
-                await worker.StartAsync();
+                await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
                 // Assert: both tenants see only their own revisions after the projections catch up.
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in pending)
                 {
                     var tenantPath = TenantPath(scope.TenantId);
@@ -418,7 +418,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await worker.StopAsync();
+            await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             worker.Dispose();
         }
     }

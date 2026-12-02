@@ -80,7 +80,7 @@ public sealed class RecordManagementRepresentationLetterHandlerTests
         var result = await handler.HandleAsync(AmendAuditPackageHandlerTests.Fixture.Context(
             fixture.UserId, request), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementRepresentationLetter(
-            fixture.TenantId, fixture.ProgramId, request.LetterId));
+            fixture.TenantId, fixture.ProgramId, request.LetterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -112,7 +112,7 @@ public sealed class RecordManagementRepresentationLetterHandlerTests
         var result = await Handler(fixture).HandleAsync(AmendAuditPackageHandlerTests.Fixture.Context(
             fixture.UserId, request), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementRepresentationLetter(
-            fixture.TenantId, fixture.ProgramId, request.LetterId));
+            fixture.TenantId, fixture.ProgramId, request.LetterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -148,7 +148,7 @@ public sealed class RecordManagementRepresentationLetterHandlerTests
         var result = await Handler(fixture).HandleAsync(AmendAuditPackageHandlerTests.Fixture.Context(
             fixture.UserId, request), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementRepresentationLetter(
-            fixture.TenantId, fixture.ProgramId, request.LetterId));
+            fixture.TenantId, fixture.ProgramId, request.LetterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -238,7 +238,7 @@ public sealed class RecordManagementRepresentationLetterHandlerTests
                 fixture.Reader, fixture.Packages, new FixedTimeProvider(Now.AddMinutes(14)))
             .HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementRepresentationLetter(
-            fixture.TenantId, fixture.ProgramId, request.LetterId));
+            fixture.TenantId, fixture.ProgramId, request.LetterId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

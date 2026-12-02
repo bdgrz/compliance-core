@@ -51,7 +51,7 @@ public sealed class ControlDraftActorProjectionTests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName, TenantId);
 
         // Act
-        var view = await directory.GetAsync(TenantId, ControlId);
+        var view = await directory.GetAsync(TenantId, ControlId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ActorReference.ForMember(MemberId, "Legacy display"), view?.LastChangedBy);
@@ -67,7 +67,7 @@ public sealed class ControlDraftActorProjectionTests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftDirectoryV2.ProjectorName, TenantId);
 
         // Act
-        var view = await directory.GetAsync(TenantId, ControlId);
+        var view = await directory.GetAsync(TenantId, ControlId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(Process, view?.LastChangedBy);
@@ -83,7 +83,7 @@ public sealed class ControlDraftActorProjectionTests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftHistoryDirectoryV1.ProjectorName, TenantId);
 
         // Act
-        var view = await directory.GetRevisionAsync(TenantId, ControlId, 1);
+        var view = await directory.GetRevisionAsync(TenantId, ControlId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ActorReference.ForMember(MemberId, "Legacy display"), view?.Actor);
@@ -99,7 +99,7 @@ public sealed class ControlDraftActorProjectionTests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftHistoryDirectoryV1.ProjectorName, TenantId);
 
         // Act
-        var view = await directory.GetRevisionAsync(TenantId, ControlId, 1);
+        var view = await directory.GetRevisionAsync(TenantId, ControlId, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(Process, view?.Actor);

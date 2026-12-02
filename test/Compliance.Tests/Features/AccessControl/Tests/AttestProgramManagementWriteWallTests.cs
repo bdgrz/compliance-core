@@ -118,7 +118,7 @@ public sealed class AttestProgramManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database);
         await ProgramManagementServices.SeedAsync(provider, new ProgramRules(Tenant, Program), source =>
         {
@@ -171,7 +171,7 @@ public sealed class AttestProgramManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database, readOnly: true);
         await SeedProgramAsync(provider);
         var personId = Uuid.CreateVersion4();
@@ -223,7 +223,7 @@ public sealed class AttestProgramManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database);
         await AttestAssignmentHistoryFixture.SeedAsync(provider, sameClient ? Tenant : Uuid.CreateVersion4(),
             User, revoked: true, practice: practice);
@@ -232,7 +232,7 @@ public sealed class AttestProgramManagementWriteWallTests
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
             new CreateProgram(Uuid.CreateVersion4(), Tenant, "New program", new ProgramPlan(null, null, null, null, null, null), Uuid.CreateVersion4()),
-            ProgramManagementServices.Actor(User));
+            ProgramManagementServices.Actor(User), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -243,20 +243,20 @@ public sealed class AttestProgramManagementWriteWallTests
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync(
-            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements], ct: TestContext.Current.CancellationToken);
         await using var provider = Compose(database);
         await SeedProgramAsync(provider);
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(User);
         var created = await bus.SendAsync(new CreateBoundary(Uuid.CreateVersion4(), Tenant, Program,
-            new BoundaryContent("Client boundary", "readiness", ["security"], [])), actor);
+            new BoundaryContent("Client boundary", "readiness", ["security"], [])), actor, TestContext.Current.CancellationToken);
         Assert.True(created.IsSuccess, created.Error?.Message);
         await ProjectBoundariesAsync(scope.ServiceProvider);
         await AttestAssignmentHistoryFixture.SeedAsync(provider, Tenant, User, revoked: true);
 
         // Act
-        var read = await bus.SendAsync(new GetBoundary(Tenant, created.Value!.BoundaryId), actor);
+        var read = await bus.SendAsync(new GetBoundary(Tenant, created.Value!.BoundaryId), actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(read.IsSuccess, read.Error?.Message);

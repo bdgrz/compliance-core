@@ -132,7 +132,7 @@ public sealed class RiskEvaluationNativeSourceTests
         Assert.Null(rules.RecordAssessment(program, 0, Uuid.CreateVersion4(), method.Current!, "inherent", 2, 2,
             "Original assessment", actor, "Assessor", source.Clock.Now));
         var before = new RiskEvaluationRules(tenant, risk).ToView();
-        var frozen = await RiskEvaluationContent.FreezeAsync(source.Content, before, rules, nameof(RecordRiskAssessment));
+        var frozen = await RiskEvaluationContent.FreezeAsync(source.Content, before, rules, nameof(RecordRiskAssessment), TestContext.Current.CancellationToken);
         var original = Assert.IsType<RiskAssessmentRecordedBody>(frozen.Mutation);
         var bad = frozen with { Mutation = original with { RiskId = Uuid.CreateVersion4() } };
         var owner = new RiskEvaluation(tenant, risk);
@@ -141,8 +141,8 @@ public sealed class RiskEvaluationNativeSourceTests
             with
         { FirstOwner = owner.Stream };
         var response = await Bdgrz.Compliance.Features.NativeOperations.Services.NativeContent.FreezeAsync(source.Content, tenant,
-            RiskEvaluationContent.AssessmentResultSchema, original.Assessment);
-        var first = await Bdgrz.Compliance.Features.NativeOperations.Services.FirstResponses.FreezeAsync(source.Content, tenant.ToString(), response.Response);
+            RiskEvaluationContent.AssessmentResultSchema, original.Assessment, TestContext.Current.CancellationToken);
+        var first = await Bdgrz.Compliance.Features.NativeOperations.Services.FirstResponses.FreezeAsync(source.Content, tenant.ToString(), response.Response, TestContext.Current.CancellationToken);
         var fact = RiskEvaluationContent.Fact(bad, 1, operation, first, response.Result);
 
         // Act
@@ -169,21 +169,21 @@ public sealed class RiskEvaluationNativeSourceTests
             EventStreamPattern.ForPattern(tenant.ToString(), RiskEvaluation.Area));
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(facts[0]);
+            await directory.ApplyAsync(facts[0], TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () =>
-                await directory.ApplyAsync(Alter(facts[1], change)));
+                await directory.ApplyAsync(Alter(facts[1], change), TestContext.Current.CancellationToken));
         }
-        var current = await directory.GetAsync(tenant, risk);
-        var history = await directory.ListHistoryAsync(tenant, risk, 10, null);
-        var checkpoint = await directory.LoadCheckpointAsync(identity);
+        var current = await directory.GetAsync(tenant, risk, TestContext.Current.CancellationToken);
+        var history = await directory.ListHistoryAsync(tenant, risk, 10, null, TestContext.Current.CancellationToken);
+        var checkpoint = await directory.LoadCheckpointAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(current);
         Assert.Empty(history.Items);
         Assert.Equal(ProjectionCheckpoint.Start, checkpoint);
-        Assert.Equal(program, (await source.Evaluations.ReadAsync(tenant, program, risk)).ProgramId);
+        Assert.Equal(program, (await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken)).ProgramId);
     }
 
     [Theory]
@@ -201,7 +201,7 @@ public sealed class RiskEvaluationNativeSourceTests
             new AlteredEvents(source.Events, value => value is IRiskEvaluationFact { Revision: 1 } ? Alter(value, change) : value), source.Content);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await reader.ReadAsync(tenant, program, risk));
+        var failure = await Record.ExceptionAsync(async () => await reader.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -215,13 +215,13 @@ public sealed class RiskEvaluationNativeSourceTests
         await using var source = new RiskEvaluationSourceFixture();
         var (tenant, _, _, facts) = await HistoryAsync(source);
         var original = Assert.IsType<RiskAssessmentRecorded>(facts[0]);
-        var body = Assert.IsType<RiskAssessmentRecordedBody>(await RiskEvaluationContent.ReadMutationAsync(source.Content, original));
+        var body = Assert.IsType<RiskAssessmentRecordedBody>(await RiskEvaluationContent.ReadMutationAsync(source.Content, original, TestContext.Current.CancellationToken));
         var reference = await NativeContent.WriteAsync(source.Content, tenant, RiskEvaluationContent.AssessmentSchema,
-            body with { Assessment = null! });
+            body with { Assessment = null! }, TestContext.Current.CancellationToken);
         var malformed = original with { ChangeContent = reference };
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await RiskEvaluationContent.ReadMutationAsync(source.Content, malformed));
+        var failure = await Record.ExceptionAsync(async () => await RiskEvaluationContent.ReadMutationAsync(source.Content, malformed, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -234,16 +234,16 @@ public sealed class RiskEvaluationNativeSourceTests
         // Arrange
         await using var source = new RiskEvaluationSourceFixture();
         var (tenant, program, risk, _) = await HistoryAsync(source);
-        var before = await source.Evaluations.ReadAsync(tenant, program, risk);
-        var probe = await source.Reader.HydrateAsync(new AuditProbe(tenant, risk));
+        var before = await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken);
+        var probe = await source.Reader.HydrateAsync(new AuditProbe(tenant, risk), TestContext.Current.CancellationToken);
 
         // Act
         probe.RecordAudit();
-        await source.Writer.SaveAsync(probe, new RequestDispatchContext(RequestActor.System));
+        await source.Writer.SaveAsync(probe, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var records = new List<DomainEventRecord>();
         await foreach (var record in source.Events.ReadAsync(EventStreamPattern.ForPattern(tenant.ToString(), RiskEvaluation.Area), EventCursor.Start, CancellationToken.None))
             records.Add(record);
-        var after = await source.Evaluations.ReadAsync(tenant, program, risk);
+        var after = await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken);
 
         // Assert
         var audit = Assert.Single(records, record => record.Event.Metadata.IsAudit);

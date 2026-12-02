@@ -62,7 +62,7 @@ public sealed class TypeIICalendarNativeHistoryTests
         var period = await fixture.PeriodAsync(pending);
         var accepted = period.AcceptedFor(pending)!;
         var intentReference = TypeIIPeriod.IntentOf(accepted)!;
-        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference);
+        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference, TestContext.Current.CancellationToken);
         var commandId = TypeIIRangeEffects.ReceiverCommandId(accepted.Metadata.EventId, nameof(AcquireTypeIIPeriodRange), intent.Header.Episode);
         var command = new AcquireTypeIIPeriodRange(commandId, NativeFactReference.Of(period.Owner.Stream, accepted),
             fixture.CalendarStream, pending, TypeIIRangeEffects.Generation, null, intentReference, pending, intent.OldRange, intent.NewRange);
@@ -76,7 +76,7 @@ public sealed class TypeIICalendarNativeHistoryTests
                 new RequestDispatchContext(RequestActor.System), command, CancellationToken.None);
         else
             failure = await Record.ExceptionAsync(async () =>
-                await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [closed]));
+                await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [closed], TestContext.Current.CancellationToken));
         var after = await fixture.CalendarAsync();
         var facts = await fixture.Host.EventsAsync<DomainEvent>(fixture.CalendarStream);
 
@@ -111,7 +111,7 @@ public sealed class TypeIICalendarNativeHistoryTests
         var period = await fixture.PeriodAsync(root);
         var accepted = period.AcceptedFor(root)!;
         var intentReference = TypeIIPeriod.IntentOf(accepted)!;
-        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference);
+        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference, TestContext.Current.CancellationToken);
         var commandId = TypeIIRangeEffects.ReceiverCommandId(accepted.Metadata.EventId, nameof(AcquireTypeIIPeriodRange), intent.Header.Episode);
         var command = new AcquireTypeIIPeriodRange(commandId, NativeFactReference.Of(period.Stream, accepted), fixture.CalendarStream,
             root, TypeIIRangeEffects.Generation, null, intentReference, root, intent.OldRange, intent.NewRange);
@@ -123,7 +123,7 @@ public sealed class TypeIICalendarNativeHistoryTests
         // Act
         var result = await fixture.Host.Services.GetRequiredService<TypeIIRangeReceivers>().AcquireAsync(
             new RequestDispatchContext(RequestActor.System), command, CancellationToken.None);
-        var owner = await fixture.Host.Reader.HydrateAsync(new TypeIIObservationCalendar(fixture.TenantId, fixture.ProgramId));
+        var owner = await fixture.Host.Reader.HydrateAsync(new TypeIIObservationCalendar(fixture.TenantId, fixture.ProgramId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -146,13 +146,13 @@ public sealed class TypeIICalendarNativeHistoryTests
         var period = await fixture.PeriodAsync(pending);
         var accepted = period.AcceptedFor(pending)!;
         var intentReference = TypeIIPeriod.IntentOf(accepted)!;
-        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference);
+        var intent = await fixture.Host.Content.ReadJsonAsync<TypeIIRangeIntent>(fixture.TenantId.ToString(), intentReference, TestContext.Current.CancellationToken);
         var commandId = TypeIIRangeEffects.ReceiverCommandId(accepted.Metadata.EventId, nameof(AcquireTypeIIPeriodRange), intent.Header.Episode);
         var operation = TypeIIRangeEffects.Child(commandId, nameof(AcquireTypeIIPeriodRange), accepted.Metadata.EventId,
             intent, fixture.CalendarStream, TypeIIRangeFixture.StartedAt);
-        var selected = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [pending]);
+        var selected = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [pending], TestContext.Current.CancellationToken);
         Assert.True(selected.Rules.Authorize(operation, intentReference, pending, intent.OperationKind, intent.NewRange, null).IsSuccess);
-        var prepared = await TypeIICalendarContent.FreezeAsync(fixture.Host.Content, selected, selected.Rules);
+        var prepared = await TypeIICalendarContent.FreezeAsync(fixture.Host.Content, selected, selected.Rules, TestContext.Current.CancellationToken);
         Assert.NotEmpty(prepared.History);
         var owner = selected.Owner;
         var revision = owner.Revision;

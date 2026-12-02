@@ -21,12 +21,12 @@ public sealed class SystemDescriptionExportBoundaryTests
         // Arrange
         await using var fixture = new SystemDescriptionNativeFixture();
         await fixture.SeedAsync(approved: true);
-        var before = (await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description)).Revision;
+        var before = (await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken)).Revision;
         var request = new GenerateSystemDescriptionExport(Uuid.CreateVersion4(), fixture.Tenant, fixture.Program, fixture.Description, 1, "pdf", "exact-version-export");
 
         // Act
         var generated = await new GenerateSystemDescriptionExportHandler(fixture.Exports).HandleAsync(fixture.Context(request), CancellationToken.None);
-        var after = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description);
+        var after = await fixture.Descriptions.ReadAsync(fixture.Tenant, fixture.Program, fixture.Description, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(generated.IsSuccess, generated.Error?.Message);

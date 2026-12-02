@@ -112,16 +112,16 @@ public sealed class IdentityRecoveryTransportTests
         var (userId, oldIdentity) = await SeedAccountAsync(factory);
         var challengeId = Uuid.CreateVersion4();
         using var started = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
-            new { email_address = Email });
+            new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         var token = await TokenAsync(factory, userId, challengeId);
         var body = new { email_address = Email, token, old_identity_id = oldIdentity };
         var path = $"/api/v1/identity-recovery/challenges/{challengeId}/completion";
 
         // Act
         using var first = await SendCompletionAsync(client, path, body, "new-subject");
-        var firstBody = await first.Content.ReadAsStringAsync();
+        var firstBody = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var retry = await SendCompletionAsync(client, path, body, "new-subject");
-        var retryBody = await retry.Content.ReadAsStringAsync();
+        var retryBody = await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var facts = await FactsAsync(factory);
 
         // Assert
@@ -146,7 +146,7 @@ public sealed class IdentityRecoveryTransportTests
         var (userId, oldIdentity) = await SeedAccountAsync(factory);
         var challengeId = Uuid.CreateVersion4();
         using var started = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
-            new { email_address = Email });
+            new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         var token = await TokenAsync(factory, userId, challengeId);
         var body = new { email_address = Email, token, old_identity_id = oldIdentity };
         var path = $"/api/v1/identity-recovery/challenges/{challengeId}/completion";
@@ -172,14 +172,14 @@ public sealed class IdentityRecoveryTransportTests
 
         // Act
         using var unknown = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
-            new { email_address = "nobody@example.com" });
+            new { email_address = "nobody@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
         using var known = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
-            new { email_address = Email });
+            new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
         Assert.Equal(unknown.StatusCode, known.StatusCode);
-        Assert.Equal(await unknown.Content.ReadAsStringAsync(), await known.Content.ReadAsStringAsync());
+        Assert.Equal(await unknown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await known.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -193,7 +193,7 @@ public sealed class IdentityRecoveryTransportTests
 
         // Act
         using var start = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
-            new { email_address = Email });
+            new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         using var completion = await SendCompletionAsync(client,
             $"/api/v1/identity-recovery/challenges/{challengeId}/completion",
             new { email_address = Email, token = new string('a', 64), old_identity_id = Uuid.CreateVersion4() }, "new-subject");
@@ -213,7 +213,7 @@ public sealed class IdentityRecoveryTransportTests
         // Act
         using var response = await client.PutAsJsonAsync(
             $"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}/completion",
-            new { email_address = Email, token = new string('a', 64), old_identity_id = Uuid.CreateVersion4() });
+            new { email_address = Email, token = new string('a', 64), old_identity_id = Uuid.CreateVersion4() }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -232,7 +232,7 @@ public sealed class IdentityRecoveryTransportTests
         using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)
         {
             Content = JsonContent.Create(new { email_address = Email }),
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(response.IsSuccessStatusCode);

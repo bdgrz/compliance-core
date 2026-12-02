@@ -67,7 +67,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         var (tenantId, programId, serviceId) = await CreateServiceAsync(owner);
         var providerId = await CreateSubserviceProviderAsync(owner, tenantId);
         var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/commitment-drafts";
-        using var empty = await owner.GetAsync(path);
+        using var empty = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var created = await CommitmentHttpRequests.CreateAsync(owner, path, new
@@ -128,7 +128,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             source_reference = "Contract section 6",
         });
         var second = await WaitForRevisionAsync(owner, draftPath, 2);
-        using var historical = await owner.GetAsync($"{draftPath}/revisions/1");
+        using var historical = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
         var historyPath = $"{draftPath}/revisions";
         var firstHistory = await WaitForHistoryPageAsync(owner,
             $"{historyPath}?limit=1&minimum_draft_revision=2");
@@ -137,22 +137,22 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         var secondHistory = await WaitForHistoryPageAsync(owner,
             $"{historyPath}?limit=1&cursor={Uri.EscapeDataString(historyCursor!)}");
         using var futureHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_draft_revision=3");
+            $"{historyPath}?minimum_draft_revision=3", Xunit.TestContext.Current.CancellationToken);
         using var invalidMinimumHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_draft_revision=0");
-        using var malformedHistoryCursor = await owner.GetAsync($"{historyPath}?cursor=not-a-cursor");
+            $"{historyPath}?minimum_draft_revision=0", Xunit.TestContext.Current.CancellationToken);
+        using var malformedHistoryCursor = await owner.GetAsync($"{historyPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
         using var otherProgram = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/commitment-drafts/{draftId}");
+            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/commitment-drafts/{draftId}", Xunit.TestContext.Current.CancellationToken);
         using var otherProgramHistory = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts/{draftId}/revisions");
+            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts/{draftId}/revisions", Xunit.TestContext.Current.CancellationToken);
         var (otherTenantId, otherTenantProgramId, _) = await CreateServiceAsync(owner);
         using var crossTenantRead = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/programs/{otherTenantProgramId}/commitment-drafts/{draftId}");
+            $"/api/v1/tenants/{otherTenantId}/programs/{otherTenantProgramId}/commitment-drafts/{draftId}", Xunit.TestContext.Current.CancellationToken);
         using var crossTenantHistory = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/programs/{otherTenantProgramId}/commitment-drafts/{draftId}/revisions");
-        using var outsiderRead = await outsider.GetAsync(draftPath);
-        using var outsiderList = await outsider.GetAsync(path);
-        using var outsiderHistory = await outsider.GetAsync(historyPath);
+            $"/api/v1/tenants/{otherTenantId}/programs/{otherTenantProgramId}/commitment-drafts/{draftId}/revisions", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRead = await outsider.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderHistory = await outsider.GetAsync(historyPath, Xunit.TestContext.Current.CancellationToken);
         using var outsiderWrite = await CommitmentHttpRequests.ReviseAsync(outsider, draftPath, new
         {
             expected_revision = 2,
@@ -161,7 +161,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             source_reference = "Other",
         });
         await using (var mcp = await McpScenario.ConnectAsync(owner,
-                         new Uri(owner.BaseAddress!, "/mcp")))
+                         new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             foreach (var kind in new[] { "system_requirement", "user_entity_responsibility",
                          "subservice_responsibility" })
@@ -179,7 +179,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                 };
                 if (kind == "subservice_responsibility")
                     arguments["provider_id"] = providerId;
-                _ = await mcp.When("bdgrz.commitment.draft.create", arguments).ExpectSuccess();
+                _ = await mcp.When("bdgrz.commitment.draft.create", arguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             }
             _ = await mcp.When("bdgrz.commitment.draft.revise", new Dictionary<string, object?>
             {
@@ -190,7 +190,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                 ["statement"] = "MCP revised draft promise",
                 ["context"] = "Still unreviewed",
                 ["source_reference"] = "Contract section 5",
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await WaitForRevisionAsync(owner, draftPath, 3);
             _ = await WaitForHistoryPageAsync(owner,
                 $"{historyPath}?minimum_draft_revision=3");
@@ -200,7 +200,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                 ["tenant_id"] = tenantId,
                 ["program_id"] = programId,
                 ["draft_id"] = draftId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.commitment.draft.revision.get",
                 new Dictionary<string, object?>
                 {
@@ -208,7 +208,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["program_id"] = programId,
                     ["draft_id"] = draftId,
                     ["revision"] = 1,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.commitment.draft.revision.list",
                 new Dictionary<string, object?>
                 {
@@ -217,7 +217,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["draft_id"] = draftId,
                     ["limit"] = 1,
                     ["minimum_draft_revision"] = 2,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var futureHistoryMcp = await mcp.When("bdgrz.commitment.draft.revision.list",
                 new Dictionary<string, object?>
                 {
@@ -225,7 +225,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["program_id"] = programId,
                     ["draft_id"] = draftId,
                     ["minimum_draft_revision"] = 4,
-                }).ExpectFailure("Conflict");
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("Conflict");
             Assert.True(Assert.IsType<JsonElement>(futureHistoryMcp.Error)
                 .GetProperty("isTransient").GetBoolean());
             var invalidMinimumHistoryMcp = await mcp.When("bdgrz.commitment.draft.revision.list",
@@ -235,24 +235,24 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["program_id"] = programId,
                     ["draft_id"] = draftId,
                     ["minimum_draft_revision"] = 0,
-                }).ExpectFailure("Validation");
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("Validation");
             Assert.False(Assert.IsType<JsonElement>(invalidMinimumHistoryMcp.Error)
                 .GetProperty("isTransient").GetBoolean());
             _ = await mcp.When("bdgrz.commitment.draft.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["program_id"] = programId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
         await using (var mcp = await McpScenario.ConnectAsync(outsider,
-                         new Uri(outsider.BaseAddress!, "/mcp")))
+                         new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.commitment.draft.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
                 ["program_id"] = programId,
                 ["draft_id"] = draftId,
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.commitment.draft.create",
                 new Dictionary<string, object?>
                 {
@@ -264,25 +264,25 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["statement"] = "Unauthorized",
                     ["context"] = "",
                     ["source_reference"] = "Other",
-                }).ExpectFailure();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.commitment.draft.revision.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId,
                     ["program_id"] = programId,
                     ["draft_id"] = draftId,
-                }).ExpectFailure();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
-        using var listedResponse = await owner.GetAsync(path);
+        using var listedResponse = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
         var listed = await ReadAsync(listedResponse);
-        using var firstPageResponse = await owner.GetAsync($"{path}?limit=1");
+        using var firstPageResponse = await owner.GetAsync($"{path}?limit=1", Xunit.TestContext.Current.CancellationToken);
         var firstPage = await ReadAsync(firstPageResponse);
         var cursor = firstPage.GetProperty("next_cursor").GetString();
         Assert.NotNull(cursor);
-        using var malformedCursor = await owner.GetAsync($"{path}?cursor=not-a-cursor");
-        using var invalidLimit = await owner.GetAsync($"{path}?limit=201");
+        using var malformedCursor = await owner.GetAsync($"{path}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.GetAsync($"{path}?limit=201", Xunit.TestContext.Current.CancellationToken);
         using var crossProgramCursor = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts?cursor={Uri.EscapeDataString(cursor)}");
+            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts?cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
         using var oversized = await CommitmentHttpRequests.CreateAsync(owner, path, new
         {
             service_id = serviceId,
@@ -299,7 +299,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                                "commitment-drafts"), EventCursor.Start,
                            CancellationToken.None))
             draftEvents.Add(record.Event);
-        using var openApiResponse = await owner.GetAsync("/openapi/v1.json");
+        using var openApiResponse = await owner.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
         var openApi = await ReadAsync(openApiResponse);
 
         // Assert
@@ -375,7 +375,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         _ = await WaitForHistoryPageAsync(owner,
             $"{otherHistoryPath}?minimum_draft_revision=1");
         using var crossDraftHistoryCursor = await owner.GetAsync(
-            $"{otherHistoryPath}?cursor={Uri.EscapeDataString(historyCursor!)}");
+            $"{otherHistoryPath}?cursor={Uri.EscapeDataString(historyCursor!)}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, crossDraftHistoryCursor.StatusCode);
     }
 
@@ -385,7 +385,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-commitment-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var priorMode = TestHostMode.Current;
         HttpClient client;
@@ -403,7 +403,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             $"commitment-split-owner-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId, serviceId) = await CreateServiceAsync(owner);
         var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/commitment-drafts";
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         using var created = await CommitmentHttpRequests.CreateAsync(owner, path, new
@@ -418,16 +418,16 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         var draftId = (await ReadAsync(created)).GetProperty("draft_id").GetString();
         var draftPath = $"{path}/{draftId}";
         var historyPath = $"{draftPath}/revisions";
-        using var lagged = await owner.GetAsync($"{draftPath}?minimum_revision=1");
-        using var laggedList = await owner.GetAsync(path);
+        using var lagged = await owner.GetAsync($"{draftPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var laggedList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
         using var laggedHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_draft_revision=1");
+            $"{historyPath}?minimum_draft_revision=1", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var projected = await WaitForRevisionAsync(owner, draftPath, 1);
-            using var exact = await owner.GetAsync($"{draftPath}/revisions/1");
+            using var exact = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
             var history = await WaitForHistoryPageAsync(owner,
                 $"{historyPath}?minimum_draft_revision=1");
 
@@ -443,7 +443,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             Assert.Equal(HttpStatusCode.OK, exact.StatusCode);
             Assert.Equal([1L], history.GetProperty("items").EnumerateArray()
                 .Select(item => item.GetProperty("revision").GetInt64()));
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             using var revised = await CommitmentHttpRequests.ReviseAsync(owner, draftPath, new
             {
                 expected_revision = 1,
@@ -452,12 +452,12 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                 source_reference = "Management note",
             });
             using var staleHistory = await owner.GetAsync(
-                $"{historyPath}?minimum_draft_revision=2");
+                $"{historyPath}?minimum_draft_revision=2", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, staleHistory.StatusCode);
             Assert.Equal("true", staleHistory.Headers.GetValues("Portia-Transient").Single());
             using var resumed = BuildWorker(applicationName);
-            await resumed.StartAsync();
+            await resumed.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             try
             {
                 var recoveredHistory = await WaitForHistoryPageAsync(owner,
@@ -471,12 +471,12 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             }
             finally
             {
-                await resumed.StopAsync();
+                await resumed.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             }
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 
@@ -520,7 +520,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         _ = await WaitForRevisionAsync(owner, draftPath, 1);
 
         // Act
-        using var preview = await owner.GetAsync($"{draftPath}/impact-preview?expected_revision=1");
+        using var preview = await owner.GetAsync($"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
         var previewBody = await ReadAsync(preview);
         using var selfReview = await CommitmentHttpRequests.DecideAsync(owner, $"{draftPath}/reviews", new
         {
@@ -541,9 +541,9 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             rationale = "Approve without review",
             impact_digest = previewBody.GetProperty("digest").GetString(),
         });
-        using var versions = await owner.GetAsync($"{draftPath}/versions");
-        using var effective = await owner.GetAsync($"{draftPath}/effective-version?effective_on=2027-06-01");
-        using var outsiderPreview = await outsider.GetAsync($"{draftPath}/impact-preview?expected_revision=1");
+        using var versions = await owner.GetAsync($"{draftPath}/versions", Xunit.TestContext.Current.CancellationToken);
+        using var effective = await owner.GetAsync($"{draftPath}/effective-version?effective_on=2027-06-01", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderPreview = await outsider.GetAsync($"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);

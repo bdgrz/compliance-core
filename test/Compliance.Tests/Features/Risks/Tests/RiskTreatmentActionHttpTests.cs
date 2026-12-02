@@ -90,7 +90,7 @@ public sealed class RiskTreatmentActionHttpTests
         var prefix = $"/api/v1/tenants/{source.TenantId}/programs/{source.ProgramId}/risks/{source.RiskId}/treatment-actions";
         using var first = await PutAsync(client, $"{prefix}/{creation.ActionId}", JsonSerializer.Serialize(creation,
             ComplianceCoreJsonContext.Default.AddRiskTreatmentAction));
-        var firstBytes = await first.Content.ReadAsByteArrayAsync();
+        var firstBytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         var revision = new ReviseRiskTreatmentAction(Uuid.CreateVersion4(), source.TenantId, source.ProgramId,
             source.RiskId, creation.ActionId, 1, "First revision", "Hardware keys", "Provider export",
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60), worker.MemberId, []);
@@ -120,10 +120,10 @@ public sealed class RiskTreatmentActionHttpTests
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.Equal(HttpStatusCode.OK, advanced.StatusCode);
         Assert.Equal(HttpStatusCode.OK, creationRetry.StatusCode);
-        Assert.Equal(firstBytes, await creationRetry.Content.ReadAsByteArrayAsync());
+        Assert.Equal(firstBytes, await creationRetry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, revisionRetry.StatusCode);
-        Assert.Equal("{}", await revised.Content.ReadAsStringAsync());
-        Assert.Equal("{}", await revisionRetry.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await revisionRetry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
@@ -155,11 +155,11 @@ public sealed class RiskTreatmentActionHttpTests
         var json = JsonSerializer.Serialize(review, ComplianceCoreJsonContext.Default.ReviewRiskTreatmentActionCompletion);
         using var accepted = await PutAsync(client, route, json);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-        var bytes = await accepted.Content.ReadAsByteArrayAsync();
+        var bytes = await accepted.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         var admitted = (await source.ActionAsync(review.ActionId)).PendingReview!;
-        var frozen = await FirstResponses.ReplayAsync(content, source.TenantId.ToString(), admitted.FirstResponse!);
-        var storedBytes = await content.ReadVerifiedAsync(source.TenantId.ToString(), Assert.IsType<StandardResponseBody>(frozen.Body).Content);
-        Assert.Equal(ProcessState.Completed, (await RiskActionProcesses.RunAsync(provider, source.TenantId, review.CommandId)).State);
+        var frozen = await FirstResponses.ReplayAsync(content, source.TenantId.ToString(), admitted.FirstResponse!, TestContext.Current.CancellationToken);
+        var storedBytes = await content.ReadVerifiedAsync(source.TenantId.ToString(), Assert.IsType<StandardResponseBody>(frozen.Body).Content, TestContext.Current.CancellationToken);
+        Assert.Equal(ProcessState.Completed, (await RiskActionProcesses.RunAsync(provider, source.TenantId, review.CommandId, TestContext.Current.CancellationToken)).State);
         await PersonalRiskSignoffTransportTests.HttpAsync(provider, source.AssessorUserId,
             source.Submit(review.ActionId, 4, [evidence]));
         var before = await source.ActionAsync(review.ActionId);
@@ -173,7 +173,7 @@ public sealed class RiskTreatmentActionHttpTests
         Assert.Equal(202, frozen.HttpStatus);
         Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
         Assert.Equal(bytes, storedBytes.ToArray());
-        Assert.Equal(bytes, await replay.Content.ReadAsByteArrayAsync());
+        Assert.Equal(bytes, await replay.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(frozen.ContentType, replay.Content.Headers.ContentType?.ToString());
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(before.CommittedStreamPosition, (await source.ActionAsync(review.ActionId)).CommittedStreamPosition);

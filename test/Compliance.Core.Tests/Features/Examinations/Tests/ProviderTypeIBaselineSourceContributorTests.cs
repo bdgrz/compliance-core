@@ -149,7 +149,7 @@ public sealed class ProviderTypeIBaselineSourceContributorTests
         var gapResult = await ProviderAssuranceContent.WriteAsync(content, TenantId, ProviderAssuranceContent.GapRegistrationSchema,
             new ProviderCoverageGapRegistration(gapId, 1), CancellationToken.None);
         var gapResponse = await FirstResponses.FreezeAsync(content, TenantId.ToString(),
-            ProviderAssuranceContent.Completed(gapResult, ProviderAssuranceContent.GapRegistrationSchema));
+            ProviderAssuranceContent.Completed(gapResult, ProviderAssuranceContent.GapRegistrationSchema), TestContext.Current.CancellationToken);
         Assert.True(gap.Record(gap.Provenance(gapId, nameof(RecordProviderCoverageGap), actor, "initial", null,
                 AuthoredIntentDigest.Compute(gapRequest), gapAt), 1, gapBody, actor, gapAt, gapResponse, gapResult).IsSuccess);
 
@@ -220,7 +220,7 @@ public sealed class ProviderTypeIBaselineSourceContributorTests
         var closeId = Uuid.CreateVersion4();
         var closedAt = RevisedAfterTypeI.AddHours(1);
         gap = await services.GetRequiredService<IAggregateReader>().HydrateAsync(
-            new ProviderAssuranceGap(TenantId, ProviderId, gapId, closeId));
+            new ProviderAssuranceGap(TenantId, ProviderId, gapId, closeId), TestContext.Current.CancellationToken);
         var closeRequest = new CloseProviderCoverageGap(closeId, TenantId, ProviderId, gapId, 1, closure);
         var closureBody = await ProviderAssuranceContent.WriteAsync(content, TenantId,
             ProviderAssuranceContent.GapClosedSchema, closure, CancellationToken.None);
@@ -228,13 +228,13 @@ public sealed class ProviderTypeIBaselineSourceContributorTests
             ProviderAssuranceContent.GapRegistrationSchema, new ProviderCoverageGapRegistration(gapId, 2),
             CancellationToken.None);
         var closureResponse = await FirstResponses.FreezeAsync(content, TenantId.ToString(),
-            ProviderAssuranceContent.Completed(closureResult, ProviderAssuranceContent.GapRegistrationSchema));
+            ProviderAssuranceContent.Completed(closureResult, ProviderAssuranceContent.GapRegistrationSchema), TestContext.Current.CancellationToken);
         var closed = gap.Close(gap.Provenance(closeId, nameof(CloseProviderCoverageGap), actor, "current", 1,
                 AuthoredIntentDigest.Compute(closeRequest), closedAt), 1, gapContent, closure, closureBody, actor,
             closedAt, closureResponse, closureResult);
         Assert.True(closed.IsSuccess, closed.Error?.Message);
         await AppendAsync(store, report, 1);
-        await store.AppendAsync(gap.Stream, 1, new AggregateScenario<ProviderAssuranceGap>(gap).PendingEvents.ToArray());
+        await store.AppendAsync(gap.Stream, 1, new AggregateScenario<ProviderAssuranceGap>(gap).PendingEvents.ToArray(), TestContext.Current.CancellationToken);
         var currentReport = ReportView(reportId, 2, revisedReport, 2, actor, RevisedAfterTypeI);
         var closedGap = openGap with
         {

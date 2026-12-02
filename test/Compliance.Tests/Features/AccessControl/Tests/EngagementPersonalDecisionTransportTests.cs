@@ -59,19 +59,19 @@ public sealed class EngagementPersonalDecisionTransportTests
         var body = Acknowledge(1, service, 1);
 
         // Act
-        using var first = await client.PutAsync(path, Json(body));
-        var firstText = await first.Content.ReadAsStringAsync();
+        using var first = await client.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var later = await client.PutAsync($"/api/v1/tenants/{tenant}/nonattest-services/record-nonattest-service/{Uuid.CreateVersion4()}",
-            Service(1));
-        using var retried = await client.PutAsync(path, Json(body));
-        var retryText = await retried.Content.ReadAsStringAsync();
-        using var changed = await client.PutAsync(path, Json(Acknowledge(1, service, 1, "A different statement.")));
+            Service(1), cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Json(Acknowledge(1, service, 1, "A different statement.")), cancellationToken: TestContext.Current.CancellationToken);
         using var stale = await client.PutAsync(
             $"/api/v1/tenants/{tenant}/service-engagements/{engagement}/management-acknowledgements/{Uuid.CreateVersion4()}",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRoute = await client.PostAsync(
             $"/api/v1/tenants/{tenant}/service-engagements/{engagement}/management-acknowledgements/{acknowledgement}",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -99,19 +99,19 @@ public sealed class EngagementPersonalDecisionTransportTests
         var (tenant, engagement, service) = await SeedAsync(factory, client);
         var acknowledgement = Uuid.CreateVersion4();
         var basePath = $"/api/v1/tenants/{tenant}/service-engagements/{engagement}/management-acknowledgements";
-        using var admitted = await client.PutAsync($"{basePath}/{acknowledgement}", Json(Acknowledge(1, service, 1)));
-        using var before = await client.GetAsync(basePath);
+        using var admitted = await client.PutAsync($"{basePath}/{acknowledgement}", Json(Acknowledge(1, service, 1)), cancellationToken: TestContext.Current.CancellationToken);
+        using var before = await client.GetAsync(basePath, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
         var process = await PersonalDecisionFacts.RunAsync(factory.Services, tenant, engagement, acknowledgement);
-        using var after = await client.GetAsync(basePath);
+        using var after = await client.GetAsync(basePath, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, admitted.StatusCode);
-        using var empty = JsonDocument.Parse(await before.Content.ReadAsStringAsync());
+        using var empty = JsonDocument.Parse(await before.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, empty.RootElement.GetArrayLength());
         Assert.Equal(ProcessState.Completed, process.State);
-        using var listed = JsonDocument.Parse(await after.Content.ReadAsStringAsync());
+        using var listed = JsonDocument.Parse(await after.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var item = Assert.Single(listed.RootElement.EnumerateArray());
         Assert.Equal(acknowledgement.ToString(), item.GetProperty("acknowledgement_id").GetString());
         Assert.Equal(service.ToString(), Assert.Single(item.GetProperty("complete_service_record_ids").EnumerateArray())
@@ -133,13 +133,13 @@ public sealed class EngagementPersonalDecisionTransportTests
 
         // Act
         using var acknowledge = await client.PutAsync($"{path}/{engagement}/management-acknowledgements/{identity}",
-            Json(Acknowledge(1, Uuid.CreateVersion4(), 1)));
+            Json(Acknowledge(1, Uuid.CreateVersion4(), 1)), cancellationToken: TestContext.Current.CancellationToken);
         using var acknowledgeEngagement = await client.PutAsync(
             $"{path}/{identity}/management-acknowledgements/{Uuid.CreateVersion4()}",
-            Json(Acknowledge(1, Uuid.CreateVersion4(), 1)));
-        using var partner = await client.PutAsync($"{path}/{engagement}/partner-evaluations/{identity}", Json(Partner()));
+            Json(Acknowledge(1, Uuid.CreateVersion4(), 1)), cancellationToken: TestContext.Current.CancellationToken);
+        using var partner = await client.PutAsync($"{path}/{engagement}/partner-evaluations/{identity}", Json(Partner()), cancellationToken: TestContext.Current.CancellationToken);
         using var partnerEngagement = await client.PutAsync(
-            $"{path}/{identity}/partner-evaluations/{Uuid.CreateVersion4()}", Json(Partner()));
+            $"{path}/{identity}/partner-evaluations/{Uuid.CreateVersion4()}", Json(Partner()), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.All(new[] { acknowledge, acknowledgeEngagement, partner },
@@ -162,8 +162,8 @@ public sealed class EngagementPersonalDecisionTransportTests
         var path = $"/api/v1/tenants/{tenant}/service-engagements/{engagement}/partner-evaluations";
 
         // Act
-        using var denied = await client.PutAsync($"{path}/{Uuid.CreateVersion4()}", Json(Partner()));
-        using var oldRoute = await client.PostAsync(path, Json(Partner()));
+        using var denied = await client.PutAsync($"{path}/{Uuid.CreateVersion4()}", Json(Partner()), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldRoute = await client.PostAsync(path, Json(Partner()), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);

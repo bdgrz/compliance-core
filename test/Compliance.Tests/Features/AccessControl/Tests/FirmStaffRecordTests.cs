@@ -120,7 +120,7 @@ public sealed class FirmStaffRecordTests
         for (var index = 0; index < 48; index++)
         {
             var response = await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff,
-                index % 2 != 0, $"Reviewed status change {index + 1}", index + 1), Actor);
+                index % 2 != 0, $"Reviewed status change {index + 1}", index + 1), Actor, TestContext.Current.CancellationToken);
             Assert.True(response.IsSuccess, response.Error?.Message);
         }
 
@@ -145,11 +145,11 @@ public sealed class FirmStaffRecordTests
             Register(staff, Uuid.CreateVersion4()))).IsSuccess);
         var command = new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false, "Reviewed inactive status", 1);
         Result<FirmStaffMemberView> winner = default;
-        content.Arm(async () => winner = await host.Bus.SendAsync(command, Actor));
+        content.Arm(async () => winner = await host.Bus.SendAsync(command, Actor, TestContext.Current.CancellationToken));
         Result<FirmStaffMemberView> actual = default;
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => actual = await host.Bus.SendAsync(command, Actor));
+        var failure = await Record.ExceptionAsync(async () => actual = await host.Bus.SendAsync(command, Actor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(content.Failed);
@@ -168,7 +168,7 @@ public sealed class FirmStaffRecordTests
         await using var host = new Host(configureContent: inner => content = new LosingStaffStore(inner));
         var staff = Uuid.CreateVersion4();
         var user = Uuid.CreateVersion4();
-        Assert.True((await host.Bus.SendAsync(Register(staff, user), Actor)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(Register(staff, user), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         var owner = await host.HydrateAsync(new FirmStaffRecord(staff));
         var source = NativeFactReference.Of(owner.Stream, owner.Accepted!);
         var record = ProcessRecord.Start(ProcessKey.ForRoot(FirmStaffEffects.ProcessName, staff, source), source,
@@ -177,16 +177,16 @@ public sealed class FirmStaffRecordTests
         var claim = (ClaimFirmStaffIdentity)(await catalog.CreateReceiver(new ProcessStep(record, "claim",
             nameof(ClaimFirmStaffIdentity), user.ToString(), FirmStaffEffects.ReceiverCommandId(source.EventId,
                 nameof(ClaimFirmStaffIdentity), user.ToString(), record.Episode)), host.Provider, CancellationToken.None))!;
-        Assert.True((await host.Bus.SendAsync(claim, RequestActor.System)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(claim, RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
         var command = (CompleteFirmStaffRegistration)(await catalog.CreateReceiver(new ProcessStep(record, "complete",
             nameof(CompleteFirmStaffRegistration), null, FirmStaffEffects.ReceiverCommandId(source.EventId,
                 nameof(CompleteFirmStaffRegistration), null, record.Episode)), host.Provider, CancellationToken.None))!;
         Result<ReceiverOutcome> winner = default;
-        content.Arm(async () => winner = await host.Bus.SendAsync(command, RequestActor.System));
+        content.Arm(async () => winner = await host.Bus.SendAsync(command, RequestActor.System, TestContext.Current.CancellationToken));
         Result<ReceiverOutcome> actual = default;
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => actual = await host.Bus.SendAsync(command, RequestActor.System));
+        var failure = await Record.ExceptionAsync(async () => actual = await host.Bus.SendAsync(command, RequestActor.System, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(content.Failed);
@@ -227,13 +227,13 @@ public sealed class FirmStaffRecordTests
         StaffContentStore content = null!;
         await using var host = new Host(configureContent: inner => content = new StaffContentStore(inner));
         var request = Register(Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        var first = await host.Bus.SendAsync(request, Actor);
+        var first = await host.Bus.SendAsync(request, Actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess);
         var writes = content.WriteAttempts;
         content.RejectWrites = true;
 
         // Act
-        var retry = await host.Bus.SendAsync(changed ? request with { SourceReference = "Changed source" } : request, Actor);
+        var retry = await host.Bus.SendAsync(changed ? request with { SourceReference = "Changed source" } : request, Actor, TestContext.Current.CancellationToken);
 
         // Assert
         if (changed)
@@ -257,7 +257,7 @@ public sealed class FirmStaffRecordTests
         var request = Register(Uuid.CreateVersion4(), Uuid.CreateVersion4()) with { ExpectedRevision = 1 };
 
         // Act
-        var result = await host.Bus.SendAsync(request, Actor);
+        var result = await host.Bus.SendAsync(request, Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -272,12 +272,12 @@ public sealed class FirmStaffRecordTests
         // Arrange
         await using var host = new Host();
         var request = Register(Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        var first = await host.Bus.SendAsync(request, Actor);
+        var first = await host.Bus.SendAsync(request, Actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess);
         host.UserDirectoryKnown = false;
 
         // Act
-        var retry = await host.Bus.SendAsync(changed ? request with { SourceReference = "Changed source" } : request, Actor);
+        var retry = await host.Bus.SendAsync(changed ? request with { SourceReference = "Changed source" } : request, Actor, TestContext.Current.CancellationToken);
 
         // Assert
         if (changed)
@@ -296,7 +296,7 @@ public sealed class FirmStaffRecordTests
         await using var host = new Host();
         var staff = Uuid.CreateVersion4();
         var user = Uuid.CreateVersion4();
-        Assert.True((await host.Bus.SendAsync(Register(staff, user), Actor)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(Register(staff, user), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         var record = await FirmStaffFacts.RunProcessAsync(host.Provider, staff);
         var factory = FirmStaffRegistrationProcess.Definition();
         var command = Assert.IsType<ClaimFirmStaffIdentity>(await factory.CreateReceiver(new ProcessStep(record,
@@ -308,7 +308,7 @@ public sealed class FirmStaffRecordTests
         var changed = wire.Deserialize(ComplianceCoreJsonContext.Default.ClaimFirmStaffIdentity)!;
 
         // Act
-        var result = await host.Bus.SendAsync(changed, RequestActor.System);
+        var result = await host.Bus.SendAsync(changed, RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -325,8 +325,8 @@ public sealed class FirmStaffRecordTests
         var user = Uuid.CreateVersion4();
         var winner = Uuid.CreateVersion4();
         var loser = Uuid.CreateVersion4();
-        Assert.True((await host.Bus.SendAsync(Register(winner, user), Actor)).IsSuccess);
-        Assert.True((await host.Bus.SendAsync(Register(loser, user), Actor)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(Register(winner, user), Actor, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(Register(loser, user), Actor, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
         crash.ArmAfterReplaceCount(1); // lease lands, the advance after the claim stage crashes
@@ -370,7 +370,7 @@ public sealed class FirmStaffRecordTests
         var admitted = await FirmStaffFacts.RegisterThroughProcessAsync(host.Provider, Actor,
             Register(staff, Uuid.CreateVersion4()));
         await FirmStaffFacts.ProjectDirectoryAsync(host.Provider);
-        var directory = await host.Bus.SendAsync(new GetFirmStaffDirectory(), Actor);
+        var directory = await host.Bus.SendAsync(new GetFirmStaffDirectory(), Actor, TestContext.Current.CancellationToken);
         var assignable = await host.Scope.ServiceProvider.GetRequiredService<IFirmStaffDirectoryReader>()
             .ListAsync(true);
 
@@ -391,15 +391,15 @@ public sealed class FirmStaffRecordTests
         await using var host = new Host();
         var staff = Uuid.CreateVersion4();
         var request = Register(staff, Uuid.CreateVersion4());
-        var first = await host.Bus.SendAsync(request, Actor);
+        var first = await host.Bus.SendAsync(request, Actor, TestContext.Current.CancellationToken);
         await FirmStaffFacts.RunProcessAsync(host.Provider, staff);
         Assert.True((await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false,
-            "Synthetic deactivation", 1), Actor)).IsSuccess);
+            "Synthetic deactivation", 1), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         var stream = new FirmStaffRecord(staff).Stream;
         var before = (await host.EventsAsync<DomainEvent>(stream)).Count;
 
         // Act
-        var retry = await host.Bus.SendAsync(request, Actor);
+        var retry = await host.Bus.SendAsync(request, Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);
@@ -420,14 +420,14 @@ public sealed class FirmStaffRecordTests
         await using var host = new Host();
         var staff = Uuid.CreateVersion4();
         var user = Uuid.CreateVersion4();
-        Assert.True((await host.Bus.SendAsync(Register(staff, user), Actor)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(Register(staff, user), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         var stream = new FirmStaffRecord(staff).Stream;
         var before = (await host.EventsAsync<DomainEvent>(stream)).Count;
 
         // Act
-        var otherPractice = await host.Bus.SendAsync(Register(staff, user) with { Practice = "advisory" }, Actor);
-        var otherUser = await host.Bus.SendAsync(Register(staff, Uuid.CreateVersion4()), Actor);
-        var otherOperator = await host.Bus.SendAsync(Register(staff, user), ActorFor(Uuid.CreateVersion4()));
+        var otherPractice = await host.Bus.SendAsync(Register(staff, user) with { Practice = "advisory" }, Actor, TestContext.Current.CancellationToken);
+        var otherUser = await host.Bus.SendAsync(Register(staff, Uuid.CreateVersion4()), Actor, TestContext.Current.CancellationToken);
+        var otherOperator = await host.Bus.SendAsync(Register(staff, user), ActorFor(Uuid.CreateVersion4()), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, otherPractice.Error?.Kind);
@@ -445,11 +445,11 @@ public sealed class FirmStaffRecordTests
         var user = Uuid.CreateVersion4();
 
         // Act
-        var empty = await host.Bus.SendAsync(Register(Uuid.Empty, user), Actor);
-        var practice = await host.Bus.SendAsync(Register(staff, user) with { Practice = "audit" }, Actor);
-        var revision = await host.Bus.SendAsync(Register(staff, user) with { ExpectedRevision = 1 }, Actor);
+        var empty = await host.Bus.SendAsync(Register(Uuid.Empty, user), Actor, TestContext.Current.CancellationToken);
+        var practice = await host.Bus.SendAsync(Register(staff, user) with { Practice = "audit" }, Actor, TestContext.Current.CancellationToken);
+        var revision = await host.Bus.SendAsync(Register(staff, user) with { ExpectedRevision = 1 }, Actor, TestContext.Current.CancellationToken);
         await using var unknownHost = new Host(unknownUsers: true);
-        var unknown = await unknownHost.Bus.SendAsync(Register(staff, user), Actor);
+        var unknown = await unknownHost.Bus.SendAsync(Register(staff, user), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, empty.Error?.Kind);
@@ -468,18 +468,18 @@ public sealed class FirmStaffRecordTests
         Assert.True((await FirmStaffFacts.RegisterThroughProcessAsync(host.Provider, Actor,
             Register(staff, Uuid.CreateVersion4()))).IsSuccess);
         var command = new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false, "Synthetic deactivation", 1);
-        var first = await host.Bus.SendAsync(command, Actor);
+        var first = await host.Bus.SendAsync(command, Actor, TestContext.Current.CancellationToken);
         Assert.True((await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, true,
-            "Synthetic reactivation", 2), Actor)).IsSuccess);
+            "Synthetic reactivation", 2), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         var stream = new FirmStaffRecord(staff).Stream;
         var before = (await host.EventsAsync<DomainEvent>(stream)).Count;
 
         // Act
-        var retry = await host.Bus.SendAsync(command, Actor);
-        var changedReason = await host.Bus.SendAsync(command with { Reason = "Another reason" }, Actor);
-        var changedStatus = await host.Bus.SendAsync(command with { IsActive = true }, Actor);
+        var retry = await host.Bus.SendAsync(command, Actor, TestContext.Current.CancellationToken);
+        var changedReason = await host.Bus.SendAsync(command with { Reason = "Another reason" }, Actor, TestContext.Current.CancellationToken);
+        var changedStatus = await host.Bus.SendAsync(command with { IsActive = true }, Actor, TestContext.Current.CancellationToken);
         var stale = await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), staff, false,
-            "Synthetic stale", 1), Actor);
+            "Synthetic stale", 1), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);
@@ -505,13 +505,13 @@ public sealed class FirmStaffRecordTests
         // Arrange
         await using var host = new Host();
         var pending = Uuid.CreateVersion4();
-        Assert.True((await host.Bus.SendAsync(Register(pending, Uuid.CreateVersion4()), Actor)).IsSuccess);
+        Assert.True((await host.Bus.SendAsync(Register(pending, Uuid.CreateVersion4()), Actor, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
         var duringPending = await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), pending, false,
-            "Synthetic", 0), Actor);
+            "Synthetic", 0), Actor, TestContext.Current.CancellationToken);
         var unknown = await host.Bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
-            false, "Synthetic", 0), Actor);
+            false, "Synthetic", 0), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, duringPending.Error?.Kind);
@@ -540,10 +540,10 @@ public sealed class FirmStaffRecordTests
         var before = (await host.EventsAsync<DomainEvent>(stream)).Count;
 
         // Act
-        var replayed = await host.Bus.SendAsync((ClaimFirmStaffIdentity)claim, RequestActor.System);
-        var denied = await host.Bus.SendAsync((ClaimFirmStaffIdentity)claim, Actor);
+        var replayed = await host.Bus.SendAsync((ClaimFirmStaffIdentity)claim, RequestActor.System, TestContext.Current.CancellationToken);
+        var denied = await host.Bus.SendAsync((ClaimFirmStaffIdentity)claim, Actor, TestContext.Current.CancellationToken);
         var changed = await host.Bus.SendAsync((ClaimFirmStaffIdentity)claim with { StaffMemberId = Uuid.CreateVersion4() },
-            RequestActor.System);
+            RequestActor.System, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<ReceiverOutcome.Replayed>(replayed.Value);
@@ -660,7 +660,7 @@ public sealed class FirmStaffRecordTests
             _scope.ServiceProvider.GetRequiredService<Bdgrz.Compliance.Features.Content.Contracts.IImmutableContentStore>();
 
         public async Task<TAggregate> HydrateAsync<TAggregate>(TAggregate aggregate) where TAggregate : Aggregate =>
-            await _scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(aggregate);
+            await _scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(aggregate, TestContext.Current.CancellationToken);
 
         public async Task<List<TEvent>> EventsAsync<TEvent>(EventStreamAddress stream) where TEvent : DomainEvent
         {

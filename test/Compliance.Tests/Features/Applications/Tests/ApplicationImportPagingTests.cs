@@ -78,17 +78,17 @@ public sealed class ApplicationImportPagingTests
 
         // Act
         var rows = await fixture.Bus.SendAsync(new ListApplicationImportRows(fixture.Tenant, batchId, Limit: 2),
-            fixture.Actor);
+            fixture.Actor, TestContext.Current.CancellationToken);
         var previewWithRowsCursor = await fixture.Bus.SendAsync(new PreviewApplicationImport(fixture.Tenant, batchId,
-            Limit: 2, Cursor: rows.Value!.NextCursor), fixture.Actor);
+            Limit: 2, Cursor: rows.Value!.NextCursor), fixture.Actor, TestContext.Current.CancellationToken);
         var row = (await fixture.RowsOfAsync(batchId))[0];
         Assert.True((await fixture.SendPersonalAsync(new CorrelateApplicationImportRow(Uuid.CreateVersion4(),
             fixture.Tenant, batchId, row.RowId, 1, "create_new", null, null, "Reviewed"))).IsSuccess);
         await fixture.CatchUpImportDirectoryAsync();
         var afterChange = await fixture.Bus.SendAsync(new ListApplicationImportRows(fixture.Tenant, batchId, Limit: 2,
-            Cursor: rows.Value.NextCursor), fixture.Actor);
+            Cursor: rows.Value.NextCursor), fixture.Actor, TestContext.Current.CancellationToken);
         var invalid = await fixture.Bus.SendAsync(new ListApplicationImportRows(fixture.Tenant, batchId, Limit: 2,
-            Cursor: "application_import_v1:garbage"), fixture.Actor);
+            Cursor: "application_import_v1:garbage"), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, rows.Value.Items.Count);
@@ -121,15 +121,15 @@ public sealed class ApplicationImportPagingTests
 
         // Act
         var first = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, complete,
-            Limit: 2), fixture.Actor);
+            Limit: 2), fixture.Actor, TestContext.Current.CancellationToken);
         var second = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, complete,
-            Limit: 2, Cursor: first.Value!.NextCursor), fixture.Actor);
+            Limit: 2, Cursor: first.Value!.NextCursor), fixture.Actor, TestContext.Current.CancellationToken);
         var third = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, complete,
-            Limit: 2, Cursor: second.Value!.NextCursor), fixture.Actor);
+            Limit: 2, Cursor: second.Value!.NextCursor), fixture.Actor, TestContext.Current.CancellationToken);
         var invalidLimit = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, complete,
-            Limit: 201), fixture.Actor);
+            Limit: 201), fixture.Actor, TestContext.Current.CancellationToken);
         var invalidCursor = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant,
-            complete, Limit: 2, Cursor: "garbage"), fixture.Actor);
+            complete, Limit: 2, Cursor: "garbage"), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert: every omission appears once in canonical order, then the cursor ends.
         var ids = first.Value.Items.Concat(second.Value.Items).Concat(third.Value!.Items)

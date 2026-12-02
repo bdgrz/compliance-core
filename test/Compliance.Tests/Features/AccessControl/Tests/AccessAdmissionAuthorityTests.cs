@@ -19,7 +19,7 @@ public sealed class AccessAdmissionAuthorityTests
         var fixture = new Fixture();
 
         // Act
-        var evidence = await fixture.AdmitAsync();
+        var evidence = await fixture.AdmitAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(evidence);
@@ -40,7 +40,7 @@ public sealed class AccessAdmissionAuthorityTests
             new AccessAdmissionSemanticEvaluator.OperatorGrant(fixture.UserId, false));
 
         // Act
-        var evidence = await fixture.AdmitAsync();
+        var evidence = await fixture.AdmitAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(evidence);
@@ -54,7 +54,7 @@ public sealed class AccessAdmissionAuthorityTests
         fixture.Trusted.Credential = fixture.Trusted.Credential with { ExpiresAt = At };
 
         // Act
-        var evidence = await fixture.AdmitAsync();
+        var evidence = await fixture.AdmitAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(evidence);
@@ -81,7 +81,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, fixture.Source.Reads);
     }
 
@@ -106,7 +106,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, fixture.Source.Reads);
     }
 
@@ -120,7 +120,7 @@ public sealed class AccessAdmissionAuthorityTests
         // Act
         // Assert
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
-            await authority.AdmitCriteriaOperatorAsync(new RequestDispatchContext(fixture.Actor), fixture.OperationId, Target, Digest));
+            await authority.AdmitCriteriaOperatorAsync(new RequestDispatchContext(fixture.Actor), fixture.OperationId, Target, Digest, TestContext.Current.CancellationToken));
         Assert.Equal(0, fixture.Source.Reads);
     }
 
@@ -148,7 +148,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, fixture.Source.Reads);
     }
 
@@ -172,7 +172,7 @@ public sealed class AccessAdmissionAuthorityTests
         fixture.UseIdentityOnly();
 
         // Act
-        var evidence = await fixture.AdmitAsync();
+        var evidence = await fixture.AdmitAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(evidence);
@@ -198,7 +198,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -239,7 +239,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public sealed class AccessAdmissionAuthorityTests
         Assert.True(fixture.Identity.Revoke(Uuid.CreateVersion4(), At.AddMinutes(-1)).IsSuccess);
 
         // Act
-        var evidence = await fixture.AdmitAsync();
+        var evidence = await fixture.AdmitAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(evidence);
@@ -274,7 +274,7 @@ public sealed class AccessAdmissionAuthorityTests
 
         // Act
         // Assert
-        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync());
+        await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () => await fixture.AdmitAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -288,9 +288,9 @@ public sealed class AccessAdmissionAuthorityTests
         // Act
         // Assert
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
-            await fixture.Authority.AdmitProgramCreationAsync(new RequestDispatchContext(fixture.Actor), tenant, program, Target, Digest));
+            await fixture.Authority.AdmitProgramCreationAsync(new RequestDispatchContext(fixture.Actor), tenant, program, Target, Digest, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<AccessAdmissionUnavailableException>(async () =>
-            await fixture.Authority.AdmitProgramSelectionAsync(new RequestDispatchContext(fixture.Actor), tenant, program, fixture.OperationId, Target, Digest));
+            await fixture.Authority.AdmitProgramSelectionAsync(new RequestDispatchContext(fixture.Actor), tenant, program, fixture.OperationId, Target, Digest, TestContext.Current.CancellationToken));
     }
 
     sealed class Fixture
@@ -351,8 +351,8 @@ public sealed class AccessAdmissionAuthorityTests
                 false, false, false, true));
         }
 
-        public ValueTask<AccessAdmissionEvidence?> AdmitAsync() =>
-            Authority.AdmitCriteriaOperatorAsync(new RequestDispatchContext(Actor), OperationId, Target, Digest);
+        public ValueTask<AccessAdmissionEvidence?> AdmitAsync(CancellationToken ct = default) =>
+            Authority.AdmitCriteriaOperatorAsync(new RequestDispatchContext(Actor), OperationId, Target, Digest, ct);
     }
 
     sealed class FixedClock : TimeProvider

@@ -128,7 +128,7 @@ public sealed class MethodologyTemplateReadHandlerTests
         Assert.True((await fixture.Source.ReviseAsync(new ReviseMethodologyTemplateDraft(Uuid.CreateVersion4(),
             published.TemplateId, 3, Content("Secret new draft name"), "Private draft notes"), fixture.Author)).IsSuccess);
         await fixture.ProjectAsync();
-        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(published.TemplateId));
+        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(published.TemplateId), TestContext.Current.CancellationToken);
         var unavailable = new UnreadableContent(fixture.Source.Content, owner.CurrentContent!.ContentId, true);
 
         // Act
@@ -206,7 +206,7 @@ public sealed class MethodologyTemplateReadHandlerTests
         await fixture.PublishAsync("Readable first", Now);
         var second = await fixture.PublishAsync("Unreadable second", Now.AddDays(1));
         await fixture.ProjectAsync();
-        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(second.TemplateId));
+        var owner = await fixture.Source.Reader.HydrateAsync(new MethodologyTemplate(second.TemplateId), TestContext.Current.CancellationToken);
         var store = new UnreadableContent(fixture.Source.Content, owner.CurrentVersionContent!.ContentId, unavailable);
 
         // Act
@@ -290,16 +290,16 @@ public sealed class MethodologyTemplateReadHandlerTests
         var version = await fixture.PublishAsync("First", Now);
         await fixture.ProjectAsync();
         var published = Assert.IsType<MethodologyTemplateVersionPublished>((await fixture.Source.FactsAsync(version.TemplateId))[^1]);
-        var checkpoint = await fixture.Directory.LoadCheckpointAsync();
+        var checkpoint = await fixture.Directory.LoadCheckpointAsync(TestContext.Current.CancellationToken);
         // Act
         await using (var batch = await fixture.Directory.BeginAsync(new ProjectionBatchContext(
-            new CheckpointIdentity(CassieMethodologyTemplateDirectory.ProjectorName, CassieMethodologyTemplateDirectory.Pattern), checkpoint)))
+            new CheckpointIdentity(CassieMethodologyTemplateDirectory.ProjectorName, CassieMethodologyTemplateDirectory.Pattern), checkpoint), TestContext.Current.CancellationToken))
         {
             await fixture.Directory.ApplyAsync(published);
             var changed = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Directory.ApplyAsync(
                 published with { VersionNumber = 9 }).AsTask());
             Assert.Contains("cannot change", changed.Message, StringComparison.Ordinal);
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
 
         // Assert

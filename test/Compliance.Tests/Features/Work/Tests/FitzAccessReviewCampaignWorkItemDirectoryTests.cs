@@ -97,11 +97,11 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
 
         // Act
         await ProjectAsync(directory, events, fixture.TenantId);
-        var initialProjectionRevision = await directory.LoadRevisionAsync(fixture.TenantId);
+        var initialProjectionRevision = await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
         await ProjectAsync(directory, events, fixture.TenantId);
-        Assert.Equal(initialProjectionRevision, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(initialProjectionRevision, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         var repeatedLaunchProjection = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var review = Assert.Single(repeatedLaunchProjection.Value,
             candidate => candidate.SourceId == itemId);
         var selfReviewItemId = ItemId(campaign, "rae", "admin");
@@ -111,24 +111,24 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
             "No longer required."));
         await ProjectAsync(directory, events, fixture.TenantId);
         var afterDecision = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var remediation = Assert.Single(afterDecision.Value,
             candidate => candidate.SourceId == itemId);
         await fixture.SendAsync(fixture.ManagerUserId,
             fixture.Change(launched.CampaignId, itemId, 2, "ticket-42", "Disable the stale grant."));
         await ProjectAsync(directory, events, fixture.TenantId);
         var afterProviderChange = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var providerChanged = Assert.Single(afterProviderChange.Value,
             candidate => candidate.SourceId == itemId);
-        var revisionAfterProviderChange = await directory.LoadRevisionAsync(fixture.TenantId);
+        var revisionAfterProviderChange = await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
         await ProjectAsync(directory, events, fixture.TenantId);
         var replayed = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var otherProgram = await directory.LoadProgramAsync(fixture.TenantId,
-            Uuid.CreateVersion4(), DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            Uuid.CreateVersion4(), DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var otherTenant = await directory.LoadProgramAsync(Uuid.CreateVersion4(),
-            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(WorkSource.AccessReviewReview, review.Kind);
@@ -147,7 +147,7 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         Assert.Equal("verify_remediation", providerChanged.NextAction);
         Assert.EndsWith("/remediation-verifications", providerChanged.ActionPath,
             StringComparison.Ordinal);
-        Assert.Equal(revisionAfterProviderChange, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(revisionAfterProviderChange, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Single(replayed.Value, candidate => candidate.WorkItemId == remediation.WorkItemId);
         Assert.Empty(otherProgram.Value);
         Assert.Empty(otherTenant.Value);
@@ -176,9 +176,9 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         // Act
         await ProjectAsync(directory, events, fixture.TenantId);
         var covered = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            expiresAt.AddTicks(-1), DateOnly.MaxValue, null);
+            expiresAt.AddTicks(-1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var expired = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            expiresAt, DateOnly.MaxValue, null);
+            expiresAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("revoke", decision.Decision);
@@ -206,7 +206,7 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
                 membership.GroupProviderSubjectId != "deployer" ||
                 membership.MemberProviderSubjectId != "ada").ToArray(),
             currentFacts.Assignments);
-        await Task.Delay(20);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         var (laterPopulationId, _) = await fixture.AcceptAsync(laterFacts,
             DateTimeOffset.UtcNow);
         var verification = await fixture.SendAsync(fixture.ManagerUserId,
@@ -218,7 +218,7 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         // Act
         await ProjectAsync(directory, events, fixture.TenantId);
         var candidates = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("removed", verification.Outcome);
@@ -241,9 +241,9 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
         await ProjectAsync(directory, events, fixture.TenantId);
         var before = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var beforeCandidate = Assert.Single(before.Value, candidate => candidate.SourceId == itemId);
-        var revisionBefore = await directory.LoadRevisionAsync(fixture.TenantId);
+        var revisionBefore = await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
         fixture.Permissions.Deny(fixture.ApproverUserId,
             Bdgrz.Compliance.Features.Programs.Contracts.IProgramReadRequest.ReadPermission);
         await fixture.SendAsync(fixture.ManagerUserId, new ReassignAccessReviewResponsibility(
@@ -254,14 +254,14 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         // Act
         await ProjectAsync(directory, events, fixture.TenantId);
         var after = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var afterCandidate = Assert.Single(after.Value, candidate => candidate.SourceId == itemId);
 
         // Assert
         Assert.Equal(beforeCandidate.WorkItemId, afterCandidate.WorkItemId);
         Assert.Equal(fixture.ApproverMemberId, beforeCandidate.Responsible.Id);
         Assert.Equal(fixture.ReviewerMemberId, afterCandidate.Responsible.Id);
-        Assert.Equal(revisionBefore + 1, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(revisionBefore + 1, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -310,13 +310,13 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
         await ProjectAsync(directory, events, fixture.TenantId);
         var routedCandidates = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            fixture.ProgramId, DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var (legacyCampaignId, _) = await fixture.SeedLegacyCampaignAsync(routed.CampaignId);
 
         // Act
         await ProjectAsync(directory, events, fixture.TenantId);
         var candidates = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            DateTimeOffset.UtcNow, DateOnly.MaxValue, null);
+            DateTimeOffset.UtcNow, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEqual(routed.CampaignId, legacyCampaignId);
@@ -340,12 +340,12 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
         await using var sourceScope = fixture.Provider.CreateAsyncScope();
         var directory = CreateDirectory(sourceScope.ServiceProvider);
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
-        var before = await directory.LoadCheckpointAsync(fixture.TenantId);
+        var before = await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
 
         // Act
         var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await ProjectAsync(directory, events, fixture.TenantId));
-        var after = await directory.LoadCheckpointAsync(fixture.TenantId);
+        var after = await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains("both its Program and remediation owner", error.Message,

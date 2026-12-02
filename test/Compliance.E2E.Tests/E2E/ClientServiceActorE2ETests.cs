@@ -143,7 +143,7 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                 Assert.Equal("retired", current.GetProperty("status").GetString());
                 AssertActor(current.GetProperty("last_changed_by"), memberId, retiredEmail);
                 using var currentListResponse = await owner.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/client-services");
+                    $"/api/v1/tenants/{tenantId}/client-services", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, currentListResponse.StatusCode);
                 var currentList = (await ReadJsonAsync(currentListResponse)).GetProperty("items");
                 AssertActor(Assert.Single(currentList.EnumerateArray(),
@@ -156,7 +156,7 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                 AssertActor(revisions[2].GetProperty("actor"), memberId, retiredEmail);
                 for (var revision = 1; revision <= 3; revision++)
                 {
-                    using var exactResponse = await owner.GetAsync($"{servicePath}/revisions/{revision}");
+                    using var exactResponse = await owner.GetAsync($"{servicePath}/revisions/{revision}", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, exactResponse.StatusCode);
                     var exact = await ReadJsonAsync(exactResponse);
                     AssertActor(exact.GetProperty("actor"), memberId,
@@ -180,26 +180,26 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                         Assert.IsType<ClientServiceRetired>(ev).Operation.Actor));
 
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 var input = new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId,
                     ["service_id"] = serviceId,
                 };
                 var mcpCurrent = Assert.IsType<JsonElement>((await mcp.When(
-                    "bdgrz.client-service.get", input).ExpectSuccess()).StructuredJson)
+                    "bdgrz.client-service.get", input, Xunit.TestContext.Current.CancellationToken).ExpectSuccess()).StructuredJson)
                     .GetProperty("result");
                 AssertActor(mcpCurrent.GetProperty("last_changed_by"), memberId, retiredEmail);
                 var mcpCurrentList = Assert.IsType<JsonElement>((await mcp.When(
                     "bdgrz.client-service.list", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantId,
-                    }).ExpectSuccess()).StructuredJson).GetProperty("result").GetProperty("items");
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess()).StructuredJson).GetProperty("result").GetProperty("items");
                 AssertActor(Assert.Single(mcpCurrentList.EnumerateArray(),
                         item => item.GetProperty("service_id").GetString() == serviceId)
                     .GetProperty("last_changed_by"), memberId, retiredEmail);
                 var mcpHistory = Assert.IsType<JsonElement>((await mcp.When(
-                    "bdgrz.client-service.revisions.list", input).ExpectSuccess()).StructuredJson)
+                    "bdgrz.client-service.revisions.list", input, Xunit.TestContext.Current.CancellationToken).ExpectSuccess()).StructuredJson)
                     .GetProperty("result").GetProperty("items");
                 Assert.Equal(3, mcpHistory.GetArrayLength());
                 AssertActor(mcpHistory[0].GetProperty("actor"), memberId, originalEmail);
@@ -207,7 +207,7 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                 AssertActor(mcpHistory[2].GetProperty("actor"), memberId, retiredEmail);
                 var mcpExactInput = new Dictionary<string, object?>(input) { ["revision"] = 1 };
                 var mcpExact = Assert.IsType<JsonElement>((await mcp.When(
-                    "bdgrz.client-service.revision.get", mcpExactInput).ExpectSuccess())
+                    "bdgrz.client-service.revision.get", mcpExactInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess())
                     .StructuredJson).GetProperty("result");
                 AssertActor(mcpExact.GetProperty("actor"), memberId, originalEmail);
 

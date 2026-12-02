@@ -41,7 +41,7 @@ public sealed class PersonNamedDetailsNativeTests
         Assert.Equal(new PersonDetailChanges(true, false, false), changed.ChangedFields);
         Assert.Equal(nameof(ChangePersonDetails), changed.Operation.CommandKind);
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var actual = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId);
+        var actual = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken);
         Assert.Equal("Ada King", actual.View!.DisplayName);
     }
 
@@ -117,7 +117,7 @@ public sealed class PersonNamedDetailsNativeTests
         Assert.Equal(new PersonDetailChanges(false, false, true), changed.ChangedFields);
         Assert.True(DomainEventPayload.Size(changed) <= DomainEventPayload.MaximumBytes);
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var value = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId);
+        var value = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken);
         Assert.Equal(contact, value.View!.PersonalContact);
     }
 
@@ -154,7 +154,7 @@ public sealed class PersonNamedDetailsNativeTests
         altered.AttachMetadata(original.Metadata);
         facts[^1] = altered;
         var different = new InMemoryEventStore();
-        await different.AppendAsync(new Person(fixture.TenantId, fixture.PersonId).Stream, 0, facts);
+        await different.AppendAsync(new Person(fixture.TenantId, fixture.PersonId).Stream, 0, facts, TestContext.Current.CancellationToken);
         await using var originalScope = fixture.Provider.CreateAsyncScope();
         var content = originalScope.ServiceProvider.GetRequiredService<IImmutableContentStore>();
         var services = new ServiceCollection();
@@ -168,7 +168,7 @@ public sealed class PersonNamedDetailsNativeTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            _ = await reader.ReadAsync(fixture.TenantId, fixture.PersonId));
+            _ = await reader.ReadAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);

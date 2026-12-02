@@ -77,7 +77,7 @@ public sealed class AuditorRequestUnselectedHistoryTests
 
         // Act
         var error = await Record.ExceptionAsync(async () => _ = await fixture.Reader.HydrateAsync(
-            new AuditorRequest(fixture.TenantId, fixture.ProgramId, record.RequestId, record.RequestId)));
+            new AuditorRequest(fixture.TenantId, fixture.ProgramId, record.RequestId, record.RequestId), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);

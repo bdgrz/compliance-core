@@ -21,8 +21,8 @@ public sealed class PersistenceValidationRequestBusTests
         var context = bus.CreateContext(RequestActor.System, metadata);
 
         // Act
-        var command = await bus.DispatchAsync(new UnprotectedCompositionRequest(), context);
-        var query = await bus.DispatchAsync(new GetTenant(Uuid.CreateVersion4()), context);
+        var command = await bus.DispatchAsync(new UnprotectedCompositionRequest(), context, TestContext.Current.CancellationToken);
+        var query = await bus.DispatchAsync(new GetTenant(Uuid.CreateVersion4()), context, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(command.IsSuccess);
@@ -55,9 +55,9 @@ public sealed class PersistenceValidationRequestBusTests
 
         // Act
         var command = await Record.ExceptionAsync(async () =>
-            await bus.DispatchAsync(new UnprotectedCompositionRequest(), context));
+            await bus.DispatchAsync(new UnprotectedCompositionRequest(), context, TestContext.Current.CancellationToken));
         var query = await Record.ExceptionAsync(async () =>
-            await bus.DispatchAsync(new GetTenant(Uuid.CreateVersion4()), context));
+            await bus.DispatchAsync(new GetTenant(Uuid.CreateVersion4()), context, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Same(original, command);

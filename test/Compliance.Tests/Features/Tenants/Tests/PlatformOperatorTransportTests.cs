@@ -59,8 +59,8 @@ public sealed class PlatformOperatorTransportTests
         await foreach (var record in factory.Services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
             facts.Add(record.Event);
         await ProjectAsync(factory, actor, target);
-        using var response = await client.GetAsync("/api/v1/platform/operators?limit=1");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var response = await client.GetAsync("/api/v1/platform/operators?limit=1", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -107,10 +107,10 @@ public sealed class PlatformOperatorTransportTests
         var target = Uuid.CreateVersion4();
         var operation = Uuid.CreateVersion4();
         var path = $"/api/v1/platform/operator-grants/{operation}";
-        using var first = await client.PutAsJsonAsync(path, new { user_id = target, expected_revision = 0, reason = "First" });
+        using var first = await client.PutAsJsonAsync(path, new { user_id = target, expected_revision = 0, reason = "First" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
-        using var changed = await client.PutAsJsonAsync(path, new { user_id = target, expected_revision = 0, reason = "Changed" });
+        using var changed = await client.PutAsJsonAsync(path, new { user_id = target, expected_revision = 0, reason = "Changed" }, cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new PlatformOperator(target));
 
@@ -131,10 +131,10 @@ public sealed class PlatformOperatorTransportTests
         var target = Uuid.CreateVersion4();
 
         // Act
-        using var list = await client.GetAsync("/api/v1/platform/operators");
-        using var state = await client.GetAsync($"/api/v1/platform/operators/{target}");
+        using var list = await client.GetAsync("/api/v1/platform/operators", cancellationToken: TestContext.Current.CancellationToken);
+        using var state = await client.GetAsync($"/api/v1/platform/operators/{target}", cancellationToken: TestContext.Current.CancellationToken);
         using var grant = await client.PutAsJsonAsync($"/api/v1/platform/operator-grants/{Uuid.CreateVersion4()}",
-            new { user_id = target, expected_revision = 0, reason = "Unauthorized" });
+            new { user_id = target, expected_revision = 0, reason = "Unauthorized" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
@@ -163,7 +163,7 @@ public sealed class PlatformOperatorTransportTests
             Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/platform/operator-grants/{operationId}", body);
+        using var response = await client.PutAsync($"/api/v1/platform/operator-grants/{operationId}", body, cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new PlatformOperator(target));
 
@@ -224,9 +224,9 @@ public sealed class PlatformOperatorTransportTests
         }
         else
         {
-            using var response = await client.GetAsync($"/api/v1/platform/operators/{user}");
+            using var response = await client.GetAsync($"/api/v1/platform/operators/{user}", cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             state = document.RootElement.Clone();
         }
 
@@ -315,16 +315,16 @@ public sealed class PlatformOperatorTransportTests
         var path = $"/api/v1/tenants/{tenantId}/suspensions/{id}";
 
         // Act
-        using var first = await client.PutAsJsonAsync(path, body);
-        using var replay = await client.PutAsJsonAsync(path, body);
+        using var first = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var replay = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
         await using var verification = factory.Services.CreateAsyncScope();
         var current = await verification.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Tenant(tenantId));
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal("{}", await first.Content.ReadAsStringAsync());
-        Assert.Equal("{}", await replay.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.True(current.IsSuspended);
         Assert.Equal(3UL, current.Version);
     }

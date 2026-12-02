@@ -122,7 +122,7 @@ public sealed class InventoryRetryTests
         // Act
         var retry = await host.ClassifyAsync(request);
         var changed = await host.ClassifyAsync(request with { Classification = "public" });
-        var current = await host.Reader.HydrateAsync(new InformationAsset(host.TenantId, asset));
+        var current = await host.Reader.HydrateAsync(new InformationAsset(host.TenantId, asset), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -150,7 +150,7 @@ public sealed class InventoryRetryTests
         var changedCreate = await host.RecordComponentAsync(create with { Name = "different" });
         var changedRevise = await host.ReviseComponentAsync(revise with { Name = "different" });
         var another = await host.ReviseComponentAsync(revise with { CommandId = Uuid.CreateVersion4() });
-        var owner = await host.Reader.HydrateAsync(new TechnologyComponent(host.TenantId, id));
+        var owner = await host.Reader.HydrateAsync(new TechnologyComponent(host.TenantId, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(first.Value, createRetry.Value);
@@ -218,7 +218,7 @@ public sealed class InventoryRetryTests
         {
             InformationAssetIds = [assets[0], assets[0]],
         });
-        var owner = await host.Reader.HydrateAsync(new DataFlow(host.TenantId, flow));
+        var owner = await host.Reader.HydrateAsync(new DataFlow(host.TenantId, flow), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recorded.IsSuccess, recorded.Error?.Message);
@@ -255,7 +255,7 @@ public sealed class InventoryRetryTests
         // Assert
         Assert.True(retry.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, changed.Error!.Kind);
-        Assert.Equal(2, (await host.Reader.HydrateAsync(new DataFlow(host.TenantId, flow))).Revision);
+        Assert.Equal(2, (await host.Reader.HydrateAsync(new DataFlow(host.TenantId, flow), TestContext.Current.CancellationToken)).Revision);
     }
 
     sealed class Host : IAsyncDisposable

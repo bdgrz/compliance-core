@@ -118,8 +118,8 @@ public sealed class AccessReviewIdentifiedTransportTests
         };
 
         // Act
-        using var response = await client.GetAsync("/openapi/v1.json");
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        using var response = await client.GetAsync("/openapi/v1.json", cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(response.IsSuccessStatusCode);
@@ -161,39 +161,39 @@ public sealed class AccessReviewIdentifiedTransportTests
         const string classify = """{"provider_subject_id":"ada","expected_revision":0,"classification":"unclassified","rationale":"Reviewed."}""";
 
         // Act
-        using var opened = await manager.PutAsync(openPath, Json(open));
-        var openedText = await opened.Content.ReadAsStringAsync();
-        using var openedAgain = await manager.PutAsync(openPath, Json(open));
+        using var opened = await manager.PutAsync(openPath, Json(open), cancellationToken: TestContext.Current.CancellationToken);
+        var openedText = await opened.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var openedAgain = await manager.PutAsync(openPath, Json(open), cancellationToken: TestContext.Current.CancellationToken);
         using var changedOpen = await manager.PutAsync(openPath, Json(open.Replace("Provider export", "Another export",
-            StringComparison.Ordinal)));
-        using var recorded = await manager.PutAsync(recordPath, Json(record));
-        var recordedText = await recorded.Content.ReadAsStringAsync();
-        using var recordedAgain = await manager.PutAsync(recordPath, Json(record));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var recorded = await manager.PutAsync(recordPath, Json(record), cancellationToken: TestContext.Current.CancellationToken);
+        var recordedText = await recorded.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var recordedAgain = await manager.PutAsync(recordPath, Json(record), cancellationToken: TestContext.Current.CancellationToken);
         using var changedRecord = await manager.PutAsync(recordPath, Json(record.Replace("\"ada\"", "\"bob\"",
-            StringComparison.Ordinal)));
-        using var accepted = await manager.PutAsync(acceptPath, Json(accept));
-        var acceptedText = await accepted.Content.ReadAsStringAsync();
-        using var acceptedAgain = await manager.PutAsync(acceptPath, Json(accept));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var accepted = await manager.PutAsync(acceptPath, Json(accept), cancellationToken: TestContext.Current.CancellationToken);
+        var acceptedText = await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var acceptedAgain = await manager.PutAsync(acceptPath, Json(accept), cancellationToken: TestContext.Current.CancellationToken);
         using var changedAccept = await manager.PutAsync(acceptPath, Json(accept.Replace("Observed", "Changed",
-            StringComparison.Ordinal)));
-        using var classified = await manager.PutAsync(classifyPath, Json(classify));
-        var classifiedText = await classified.Content.ReadAsStringAsync();
-        using var classifiedAgain = await manager.PutAsync(classifyPath, Json(classify));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var classified = await manager.PutAsync(classifyPath, Json(classify), cancellationToken: TestContext.Current.CancellationToken);
+        var classifiedText = await classified.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var classifiedAgain = await manager.PutAsync(classifyPath, Json(classify), cancellationToken: TestContext.Current.CancellationToken);
         using var changedClassify = await manager.PutAsync(classifyPath, Json(classify.Replace("Reviewed.", "Changed.",
-            StringComparison.Ordinal)));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
-        Assert.Equal(openedText, await openedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(openedText, await openedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedOpen.StatusCode);
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
-        Assert.Equal(recordedText, await recordedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(recordedText, await recordedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedRecord.StatusCode);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        Assert.Equal(acceptedText, await acceptedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(acceptedText, await acceptedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedAccept.StatusCode);
         Assert.Equal(HttpStatusCode.OK, classified.StatusCode);
-        Assert.Equal(classifiedText, await classifiedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(classifiedText, await classifiedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedClassify.StatusCode);
         Assert.Equal(population.ToString(), JsonElement.Parse(openedText).GetProperty("population_id")
             .GetString());
@@ -220,38 +220,38 @@ public sealed class AccessReviewIdentifiedTransportTests
         var populationException = $$"""{"expected_revision":0,"reason":"Export unavailable.","expires_at":"{{DateTimeOffset.UtcNow.AddDays(10):O}}"}""";
 
         // Act
-        using var proposed = await manager.PutAsync(proposalPath, Json(proposal));
-        var proposedText = await proposed.Content.ReadAsStringAsync();
+        using var proposed = await manager.PutAsync(proposalPath, Json(proposal), cancellationToken: TestContext.Current.CancellationToken);
+        var proposedText = await proposed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var changedProposal = await manager.PutAsync(proposalPath, Json(proposal.Replace("No tokens.", "Other.",
-            StringComparison.Ordinal)));
-        using var approved = await approver.PutAsync(approvalPath, Json(approval));
-        var approvedText = await approved.Content.ReadAsStringAsync();
-        using var approvedAgain = await approver.PutAsync(approvalPath, Json(approval));
-        using var changedApproval = await approver.PutAsync(approvalPath, Json("""{"expected_revision":2}"""));
-        using var excepted = await approver.PutAsync(exceptionPath, Json(exception));
-        var exceptedText = await excepted.Content.ReadAsStringAsync();
-        using var exceptedAgain = await approver.PutAsync(exceptionPath, Json(exception));
+            StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var approved = await approver.PutAsync(approvalPath, Json(approval), cancellationToken: TestContext.Current.CancellationToken);
+        var approvedText = await approved.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var approvedAgain = await approver.PutAsync(approvalPath, Json(approval), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedApproval = await approver.PutAsync(approvalPath, Json("""{"expected_revision":2}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var excepted = await approver.PutAsync(exceptionPath, Json(exception), cancellationToken: TestContext.Current.CancellationToken);
+        var exceptedText = await excepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var exceptedAgain = await approver.PutAsync(exceptionPath, Json(exception), cancellationToken: TestContext.Current.CancellationToken);
         using var changedException = await approver.PutAsync(exceptionPath, Json(exception.Replace("Migration.",
-            "Other.", StringComparison.Ordinal)));
-        using var proposedAgain = await manager.PutAsync(proposalPath, Json(proposal));
-        using var missing = await manager.PutAsync(populationExceptionPath, Json(populationException));
-        var missingText = await missing.Content.ReadAsStringAsync();
-        using var missingAgain = await manager.PutAsync(populationExceptionPath, Json(populationException));
+            "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposedAgain = await manager.PutAsync(proposalPath, Json(proposal), cancellationToken: TestContext.Current.CancellationToken);
+        using var missing = await manager.PutAsync(populationExceptionPath, Json(populationException), cancellationToken: TestContext.Current.CancellationToken);
+        var missingText = await missing.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var missingAgain = await manager.PutAsync(populationExceptionPath, Json(populationException), cancellationToken: TestContext.Current.CancellationToken);
         using var changedMissing = await manager.PutAsync(populationExceptionPath, Json(populationException.Replace(
-            "Export unavailable.", "Other.", StringComparison.Ordinal)));
+            "Export unavailable.", "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, proposed.StatusCode);
-        Assert.Equal(proposedText, await proposedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(proposedText, await proposedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedProposal.StatusCode);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
-        Assert.Equal(approvedText, await approvedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(approvedText, await approvedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedApproval.StatusCode);
         Assert.Equal(HttpStatusCode.OK, excepted.StatusCode);
-        Assert.Equal(exceptedText, await exceptedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(exceptedText, await exceptedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedException.StatusCode);
         Assert.Equal(HttpStatusCode.OK, missing.StatusCode);
-        Assert.Equal(missingText, await missingAgain.Content.ReadAsStringAsync());
+        Assert.Equal(missingText, await missingAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changedMissing.StatusCode);
         Assert.Equal("approved", JsonElement.Parse(approvedText).GetProperty("status").GetString());
         Assert.Equal("proposed", JsonElement.Parse(proposedText).GetProperty("status").GetString());

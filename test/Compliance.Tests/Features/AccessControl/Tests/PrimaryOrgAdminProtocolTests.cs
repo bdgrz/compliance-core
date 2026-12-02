@@ -73,17 +73,17 @@ public sealed class PrimaryOrgAdminProtocolTests
             Assert.True(owner.Designate(designations[i], users[i], episode).IsSuccess);
             Assert.True(owner.RecordOutcome(designations[i], users[i], episode, null).IsSuccess);
         }
-        await writer.SaveAsync(owner, Context());
-        var first = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant));
-        var second = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant));
+        await writer.SaveAsync(owner, Context(), TestContext.Current.CancellationToken);
+        var first = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant), TestContext.Current.CancellationToken);
+        var second = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant), TestContext.Current.CancellationToken);
         var secondCommand = Uuid.CreateVersion4();
         Assert.True(first.Release(Uuid.CreateVersion4(), users[0], designations[0], "Replace first").IsSuccess);
         Assert.True(second.Release(secondCommand, users[1], designations[1], "Replace second").IsSuccess);
 
         // Act
-        await writer.SaveAsync(first, Context());
-        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(second, Context()));
-        var current = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, secondCommand));
+        await writer.SaveAsync(first, Context(), TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(second, Context(), TestContext.Current.CancellationToken));
+        var current = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, secondCommand), TestContext.Current.CancellationToken);
         var retry = current.Release(secondCommand, users[1], designations[1], "Replace second");
 
         // Assert
@@ -107,18 +107,18 @@ public sealed class PrimaryOrgAdminProtocolTests
         var episode = Uuid.CreateVersion4();
         Assert.True(owner.Designate(initial, user, episode).IsSuccess);
         Assert.True(owner.RecordOutcome(initial, user, episode, null).IsSuccess);
-        await writer.SaveAsync(owner, Context());
-        var first = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant));
-        var second = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant));
+        await writer.SaveAsync(owner, Context(), TestContext.Current.CancellationToken);
+        var first = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant), TestContext.Current.CancellationToken);
+        var second = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant), TestContext.Current.CancellationToken);
         var secondCommand = Uuid.CreateVersion4();
         var secondUser = Uuid.CreateVersion4();
         Assert.True(first.Designate(Uuid.CreateVersion4(), Uuid.CreateVersion4(), episode).IsSuccess);
         Assert.True(second.Designate(secondCommand, secondUser, episode).IsSuccess);
 
         // Act
-        await writer.SaveAsync(first, Context());
-        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(second, Context()));
-        var current = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, secondCommand));
+        await writer.SaveAsync(first, Context(), TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(second, Context(), TestContext.Current.CancellationToken));
+        var current = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, secondCommand), TestContext.Current.CancellationToken);
         var retry = current.Designate(secondCommand, secondUser, episode);
 
         // Assert
@@ -139,16 +139,16 @@ public sealed class PrimaryOrgAdminProtocolTests
         var user = Uuid.CreateVersion4();
         var member = new Member(tenant, user);
         Assert.True(member.Register().IsSuccess);
-        await writer.SaveAsync(member, Context());
-        var marked = await reader.HydrateAsync(new Member(tenant, user));
-        var suspended = await reader.HydrateAsync(new Member(tenant, user));
+        await writer.SaveAsync(member, Context(), TestContext.Current.CancellationToken);
+        var marked = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
+        var suspended = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         Assert.True(marked.MarkPrimary(Uuid.CreateVersion4(), marked.MembershipEpisodeId).IsSuccess);
         Assert.True(suspended.Suspend(Uuid.CreateVersion4(), "Administrator", new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero), "Access review").IsSuccess);
 
         // Act
-        await writer.SaveAsync(marked, Context());
-        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(suspended, Context()));
-        var current = await reader.HydrateAsync(new Member(tenant, user));
+        await writer.SaveAsync(marked, Context(), TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(suspended, Context(), TestContext.Current.CancellationToken));
+        var current = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         var retry = current.PrepareSuspend(current.MembershipEpisodeId, -1, "Access review");
 
         // Assert
@@ -169,20 +169,20 @@ public sealed class PrimaryOrgAdminProtocolTests
         var user = Uuid.CreateVersion4();
         var member = new Member(tenant, user);
         Assert.True(member.Register().IsSuccess);
-        await writer.SaveAsync(member, Context());
-        var marked = await reader.HydrateAsync(new Member(tenant, user));
-        var suspended = await reader.HydrateAsync(new Member(tenant, user));
+        await writer.SaveAsync(member, Context(), TestContext.Current.CancellationToken);
+        var marked = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
+        var suspended = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         var designation = Uuid.CreateVersion4();
         Assert.True(marked.MarkPrimary(designation, marked.MembershipEpisodeId).IsSuccess);
         Assert.True(suspended.Suspend(Uuid.CreateVersion4(), "Administrator", new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero), "Access review").IsSuccess);
 
         // Act
-        await writer.SaveAsync(suspended, Context());
-        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(marked, Context()));
-        var current = await reader.HydrateAsync(new Member(tenant, user));
+        await writer.SaveAsync(suspended, Context(), TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<EventStreamConcurrencyException>(async () => await writer.SaveAsync(marked, Context(), TestContext.Current.CancellationToken));
+        var current = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         Assert.True(current.MarkPrimary(designation, current.MembershipEpisodeId).IsSuccess);
-        await writer.SaveAsync(current, Context());
-        var replayed = await reader.HydrateAsync(new Member(tenant, user));
+        await writer.SaveAsync(current, Context(), TestContext.Current.CancellationToken);
+        var replayed = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(replayed.IsPrimary);
@@ -210,9 +210,9 @@ public sealed class PrimaryOrgAdminProtocolTests
         }
         var release = Uuid.CreateVersion4();
         Assert.True(owner.Release(release, users[0], designations[0], "Replacement confirmed").IsSuccess);
-        await writer.SaveAsync(owner, Context());
-        var designationRetry = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, designations[0]));
-        var releaseRetry = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, release));
+        await writer.SaveAsync(owner, Context(), TestContext.Current.CancellationToken);
+        var designationRetry = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, designations[0]), TestContext.Current.CancellationToken);
+        var releaseRetry = await reader.HydrateAsync(new PrimaryOrgAdmins(tenant, release), TestContext.Current.CancellationToken);
         var scenario = new AggregateScenario<PrimaryOrgAdmins>(designationRetry);
         var before = scenario.PendingEvents.ToArray();
         var releaseScenario = new AggregateScenario<PrimaryOrgAdmins>(releaseRetry);
@@ -251,8 +251,8 @@ public sealed class PrimaryOrgAdminProtocolTests
         Assert.True(member.MarkPrimary(oldDesignation, episode).IsSuccess);
         Assert.True(member.UnmarkPrimary(oldDesignation, episode).IsSuccess);
         Assert.True(member.MarkPrimary(nextDesignation, episode).IsSuccess);
-        await writer.SaveAsync(member, Context());
-        var current = await reader.HydrateAsync(new Member(tenant, user));
+        await writer.SaveAsync(member, Context(), TestContext.Current.CancellationToken);
+        var current = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         var scenario = new AggregateScenario<Member>(current);
         var before = scenario.PendingEvents.ToArray();
 
@@ -282,10 +282,10 @@ public sealed class PrimaryOrgAdminProtocolTests
         var member = new Member(tenant, user);
         var designation = Uuid.CreateVersion4();
         Assert.True(member.MarkPrimary(designation, Uuid.CreateVersion4()).IsSuccess);
-        await writer.SaveAsync(member, Context());
+        await writer.SaveAsync(member, Context(), TestContext.Current.CancellationToken);
 
         // Act
-        var current = await reader.HydrateAsync(Member.ForVerification(tenant, member.Id));
+        var current = await reader.HydrateAsync(Member.ForVerification(tenant, member.Id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(current.IsRegistered);

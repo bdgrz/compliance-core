@@ -109,7 +109,7 @@ public sealed class ComplianceImpactReactionHandlerTests
         var linked = await handler.HandleAsync(context, CancellationToken.None);
         var replay = await handler.HandleAsync(context, CancellationToken.None);
         var saved = await scenario.Changes.RulesAsync(tenantId,
-            programId, changeId);
+            programId, changeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(linked.IsSuccess, linked.Error?.Message);
@@ -139,7 +139,7 @@ public sealed class ComplianceImpactReactionHandlerTests
         var acceptedNoOp = await handler.HandleAsync(SystemContext(second), CancellationToken.None);
         var replay = await handler.HandleAsync(SystemContext(second), CancellationToken.None);
         var collision = await handler.HandleAsync(SystemContext(second with { ContentVersion = 9 }), CancellationToken.None);
-        var current = await scenario.Changes.ReadAsync(tenant, program, id);
+        var current = await scenario.Changes.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(acceptedNoOp.IsSuccess, acceptedNoOp.Error?.Message);
@@ -175,7 +175,7 @@ public sealed class ComplianceImpactReactionHandlerTests
             SystemContext(new LinkImpactReviewWork(Uuid.CreateVersion4(), tenantId, programId, changeId, 1)), CancellationToken.None);
         var notVisible = await handler.HandleAsync(
             SystemContext(new LinkImpactReviewWork(Uuid.CreateVersion4(), tenantId, programId, changeId, 9)), CancellationToken.None);
-        var saved = await scenario.Changes.RulesAsync(tenantId, programId, changeId);
+        var saved = await scenario.Changes.RulesAsync(tenantId, programId, changeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(ImpactReactionOutcomes.IsSuperseded(superseded.Error!));
@@ -242,7 +242,7 @@ public sealed class ComplianceImpactReactionHandlerTests
         var recorded = await handler.HandleAsync(SystemContext(valid), CancellationToken.None);
         var replayed = await handler.HandleAsync(SystemContext(valid), CancellationToken.None);
         var saved = await scenario.Changes.RulesAsync(tenantId,
-            programId, changeId);
+            programId, changeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(rejected.IsSuccess);
@@ -345,7 +345,7 @@ public sealed class ComplianceImpactReactionHandlerTests
         var unauthorized = await handler.HandleAsync(userContext, CancellationToken.None);
         var stale = await handler.HandleAsync(SystemContext(request), CancellationToken.None);
         var saved = await scenario.Changes.RulesAsync(tenantId,
-            programId, changeId);
+            programId, changeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, unauthorized.Error!.Kind);

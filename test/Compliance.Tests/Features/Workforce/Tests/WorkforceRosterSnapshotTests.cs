@@ -320,7 +320,7 @@ public sealed class WorkforceRosterSnapshotTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieSnapshotSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieSnapshotSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassiePopulationSnapshotDirectory(database.Database);
         var person = Person(tenantId, "Wes");
         var rows = WorkforceRosterSnapshotContent.Rows([person], []);
@@ -337,12 +337,12 @@ public sealed class WorkforceRosterSnapshotTests
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity("PopulationSnapshotDirectoryV2",
                              EventStreamPattern.ForPattern(tenantId.ToString(), "population-snapshots")),
-                         ProjectionCheckpoint.Start)))
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var snapshot in snapshots)
                 await directory.ApplyAsync(Assert.Single(
-                    new AggregateScenario<PopulationSnapshot>(snapshot).PendingEvents));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                    new AggregateScenario<PopulationSnapshot>(snapshot).PendingEvents), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var handler = new GetWorkforceRosterSnapshotAsOfHandler(directory,
             new SnapshotsReader(snapshots), new FixedPermissions(false));

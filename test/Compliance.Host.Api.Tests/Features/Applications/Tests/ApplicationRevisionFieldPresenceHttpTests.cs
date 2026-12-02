@@ -98,7 +98,7 @@ public sealed class ApplicationRevisionFieldPresenceHttpTests
 
         // Act
         var request = fixture.AbortableRequestAsync(preview, body, cancellation.Token);
-        await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await request);
 
@@ -192,7 +192,7 @@ public sealed class ApplicationRevisionFieldPresenceHttpTests
         {
             Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-            using var json = JsonDocument.Parse(await preview.Content.ReadAsStringAsync());
+            using var json = JsonDocument.Parse(await preview.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             Assert.Contains(json.RootElement.GetProperty("changes").EnumerateArray(),
                 change => change.GetProperty("field").GetString() == field &&
                     change.GetProperty("after").ValueKind == JsonValueKind.Null);
@@ -219,7 +219,7 @@ public sealed class ApplicationRevisionFieldPresenceHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-        using var json = JsonDocument.Parse(await preview.Content.ReadAsStringAsync());
+        using var json = JsonDocument.Parse(await preview.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Empty(json.RootElement.GetProperty("changes").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var after = await fixture.EventsAsync();

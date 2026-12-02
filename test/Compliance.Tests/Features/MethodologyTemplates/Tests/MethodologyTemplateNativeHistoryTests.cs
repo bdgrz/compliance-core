@@ -113,7 +113,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
                 template, number - 1, Content($"version-{number}"), $"Revision {number}"), author);
             Assert.True(revised.IsSuccess, $"Version {number}: {revised.Error?.Message}");
         }
-        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template));
+        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template), TestContext.Current.CancellationToken);
         var view = await scenario.Views.ReadAsync(template);
         var facts = await scenario.FactsAsync(template);
 
@@ -183,7 +183,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
         Assert.True((await scenario.PublishAsync(publish, approver)).IsSuccess);
         Assert.True((await new RetireMethodologyTemplateHandler(scenario.Operations()).HandleAsync(
             MethodologyTemplateScenario.Context(retire, approver), CancellationToken.None)).IsSuccess);
-        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template));
+        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template), TestContext.Current.CancellationToken);
         var missing = new UnreadableSchema(scenario.Content, MethodologyTemplateReader.Schema, unavailable: true);
         await Assert.ThrowsAsync<ImmutableContentUnavailableException>(() =>
             new MethodologyTemplateReader(scenario.Reader, scenario.Events, missing).ReadAsync(template).AsTask());
@@ -206,7 +206,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
         };
         var changed = await new ReviseMethodologyTemplateDraftHandler(operations).HandleAsync(
             MethodologyTemplateScenario.Context(revise with { ExpectedRevision = 4 }, author), CancellationToken.None);
-        var after = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template));
+        var after = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.All(results, result => Assert.True(result.IsSuccess, result.Error?.Message));
@@ -232,7 +232,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
         var create = new CreateMethodologyTemplate(template, Content("first"), "Initial");
         var revise = new ReviseMethodologyTemplateDraft(Uuid.CreateVersion4(), template, 1, Content("second"), "Revise");
         Assert.True((await scenario.CreateAsync(create, author)).IsSuccess);
-        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template));
+        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template), TestContext.Current.CancellationToken);
         var schema = stage switch
         {
             "history" => MethodologyTemplateReader.Schema,
@@ -247,7 +247,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
                 MethodologyTemplateScenario.Context(revise, author), CancellationToken.None)
             : await new CreateMethodologyTemplateHandler(operations).HandleAsync(
                 MethodologyTemplateScenario.Context(create, author), CancellationToken.None);
-        var afterFailure = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template));
+        var afterFailure = await scenario.Reader.HydrateAsync(new MethodologyTemplate(template), TestContext.Current.CancellationToken);
         var recovered = stage == "history" ? await scenario.ReviseAsync(revise, author)
             : await scenario.CreateAsync(create, author);
 
@@ -320,7 +320,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
         var request = new ApplyMethodologyTemplate(tenant, programId, template, 1, "annual-review");
         Assert.True((await new ApplyMethodologyTemplateHandler(scenario.ApplicationOperations(), scenario.Views).HandleAsync(MethodologyTemplateScenario.Context(request, client), CancellationToken.None)).IsSuccess);
         var applicationId = TemplateApplicationId.For(programId, template, request.ApplicationKey);
-        var before = await scenario.Reader.HydrateAsync(new TemplateApplication(tenant, programId, applicationId));
+        var before = await scenario.Reader.HydrateAsync(new TemplateApplication(tenant, programId, applicationId), TestContext.Current.CancellationToken);
         var missing = new UnreadableSchema(scenario.Content, MethodologyTemplateReader.Schema, unavailable);
         var handler = new ApplyMethodologyTemplateHandler(scenario.ApplicationOperations(),
             new MethodologyTemplateReader(scenario.Reader, scenario.Events, missing));
@@ -332,7 +332,7 @@ public sealed class MethodologyTemplateNativeHistoryTests
             client), CancellationToken.None);
         var fresh = await handler.HandleAsync(MethodologyTemplateScenario.Context(request with { ApplicationKey = "other" },
             client), CancellationToken.None);
-        var after = await scenario.Reader.HydrateAsync(new TemplateApplication(tenant, programId, applicationId));
+        var after = await scenario.Reader.HydrateAsync(new TemplateApplication(tenant, programId, applicationId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);

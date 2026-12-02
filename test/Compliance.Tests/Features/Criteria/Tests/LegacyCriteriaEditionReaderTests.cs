@@ -27,7 +27,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId);
+        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -47,7 +47,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.ListLegacyEditionsAsync(TenantId);
+        var result = await reader.ListLegacyEditionsAsync(TenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -65,7 +65,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.ListLegacyEditionsAsync(TenantId);
+        var result = await reader.ListLegacyEditionsAsync(TenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -89,7 +89,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.ListLegacyEditionsAsync(TenantId);
+        var result = await reader.ListLegacyEditionsAsync(TenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -106,7 +106,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId);
+        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -122,7 +122,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId);
+        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -145,7 +145,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetEditionAsync(seed.EditionId);
+        var result = await reader.GetEditionAsync(seed.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -169,7 +169,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetEditionAsync(seed.EditionId);
+        var result = await reader.GetEditionAsync(seed.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -195,9 +195,9 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var runtime = await reader.ListEditionsAsync(TenantId, 20, null);
-        var directory = await reader.ListLegacyEditionsAsync(TenantId);
-        var seedRead = await reader.GetEditionAsync(seed.EditionId);
+        var runtime = await reader.ListEditionsAsync(TenantId, 20, null, TestContext.Current.CancellationToken);
+        var directory = await reader.ListLegacyEditionsAsync(TenantId, TestContext.Current.CancellationToken);
+        var seedRead = await reader.GetEditionAsync(seed.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(runtime.Error!.IsTransient);
@@ -225,10 +225,10 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var detail = await reader.GetEditionAsync(EditionId);
-        var directory = await reader.ListLegacyEditionsAsync(TenantId);
-        var runtime = await reader.ListEditionsAsync(TenantId, 20, null);
-        var seedDetail = await reader.GetEditionAsync(seed.EditionId);
+        var detail = await reader.GetEditionAsync(EditionId, TestContext.Current.CancellationToken);
+        var directory = await reader.ListLegacyEditionsAsync(TenantId, TestContext.Current.CancellationToken);
+        var runtime = await reader.ListEditionsAsync(TenantId, 20, null, TestContext.Current.CancellationToken);
+        var seedDetail = await reader.GetEditionAsync(seed.EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(detail.IsSuccess);
@@ -250,9 +250,9 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var directory = await reader.ListEditionsAsync(TenantId, 20, null);
-        var legacy = await reader.ListLegacyEditionsAsync(TenantId);
-        var authored = await reader.GetEditionAsync(EditionId);
+        var directory = await reader.ListEditionsAsync(TenantId, 20, null, TestContext.Current.CancellationToken);
+        var legacy = await reader.ListLegacyEditionsAsync(TenantId, TestContext.Current.CancellationToken);
+        var authored = await reader.GetEditionAsync(EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(directory.IsSuccess);
@@ -269,7 +269,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(new InMemoryKvClient());
 
         // Act
-        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId);
+        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -287,7 +287,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId);
+        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -304,7 +304,7 @@ public sealed class LegacyCriteriaEditionReaderTests
         var reader = new FitzRuntimeCriteriaCatalog(client);
 
         // Act
-        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId);
+        var result = await reader.GetLegacyEditionAsync(TenantId, EditionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);

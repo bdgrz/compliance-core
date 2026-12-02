@@ -71,7 +71,7 @@ public sealed class RecordClientExportDeliveryHandlerTests
         var result = await fixture.DispatchAsync(command, fixture.Actor);
         var retry = await fixture.DispatchAsync(command, fixture.Actor);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -97,7 +97,7 @@ public sealed class RecordClientExportDeliveryHandlerTests
         var result = await fixture.DispatchAsync(fixture.Command(fixture.ExportRevision),
             RequestActor.System);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -115,7 +115,7 @@ public sealed class RecordClientExportDeliveryHandlerTests
         // Act
         var result = await fixture.DispatchAsync(fixture.Command(fixture.ExportRevision), fixture.Actor);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -137,7 +137,7 @@ public sealed class RecordClientExportDeliveryHandlerTests
             DeliveredAt = Now.AddMinutes(1),
         }, fixture.Actor);
         var saved = await fixture.Reader.HydrateAsync(new ClientExportAggregate(fixture.TenantId,
-            fixture.ExportId));
+            fixture.ExportId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, stale.Error?.Kind);

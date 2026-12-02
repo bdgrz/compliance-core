@@ -32,13 +32,13 @@ public sealed class FitzSourceFactResolverBrokerTests(BrokerStackFixture broker)
         await Append(events, stream, Uuid.CreateVersion4(), now);
         await Append(events, stream, Uuid.CreateVersion4(), now, 1);
         await using var fitz = new FitzClient(new ClientConfig(new Uri(broker.WebSocketEndpoint, UriKind.Absolute)) { Timeout = TimeSpan.FromSeconds(10) });
-        await fitz.ConnectWhenReadyAsync(new ConnectWhenReadyOptions(TimeSpan.FromSeconds(15)));
+        await fitz.ConnectWhenReadyAsync(new ConnectWhenReadyOptions(TimeSpan.FromSeconds(15)), TestContext.Current.CancellationToken);
         var resolver = new FitzSourceFactResolver(fitz.Stream,
             factory.Services.GetRequiredService<IDomainEventSerializer>());
 
         // Act
-        var first = await resolver.ResolveAsync(stream, 0);
-        var second = await resolver.ResolveAsync(stream, 1);
+        var first = await resolver.ResolveAsync(stream, 0, TestContext.Current.CancellationToken);
+        var second = await resolver.ResolveAsync(stream, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0UL, first.Locator.ResourcePosition);

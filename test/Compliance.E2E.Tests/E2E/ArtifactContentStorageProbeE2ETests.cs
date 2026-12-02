@@ -20,13 +20,14 @@ public sealed class ArtifactContentStorageProbeE2ETests(BrokerStackFixture broke
         var store = factory.Services.GetRequiredService<IKvClient>();
         var tenantId = Uuid.CreateVersion4();
         await using var transaction = await store.BeginAsync(
-            $"kv://{tenantId}/artifact_content/v1", KvMode.ReadWrite);
+            $"kv://{tenantId}/artifact_content/v1", KvMode.ReadWrite,
+            Xunit.TestContext.Current.CancellationToken);
         var content = GC.AllocateUninitializedArray<byte>(256 * 1024);
 
         // Act
         var exception = await Assert.ThrowsAsync<ProtocolException>(() => transaction.InsertAsync(
             "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"u8.ToArray(),
-            content));
+            content, Xunit.TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("payload", exception.Message, StringComparison.OrdinalIgnoreCase);

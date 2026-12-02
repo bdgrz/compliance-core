@@ -43,7 +43,7 @@ public sealed class AuditPackageManifestAdmissionTests
         // Arrange
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var package = await fixture.SeedBuiltAndValidatedPackageAsync();
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package));
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package), TestContext.Current.CancellationToken);
 
         // Act
         var result = owner.PrepareCreate(fixture.ProgramId);
@@ -59,7 +59,7 @@ public sealed class AuditPackageManifestAdmissionTests
         // Arrange
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var package = await fixture.SeedBuiltAndValidatedPackageAsync();
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package));
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package), TestContext.Current.CancellationToken);
 
         // Act
         var stale = owner.PrepareWrite(fixture.ProgramId, owner.Revision - 1, owner.CurrentVersion);

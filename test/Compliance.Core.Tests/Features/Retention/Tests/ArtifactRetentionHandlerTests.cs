@@ -83,7 +83,7 @@ public sealed class ArtifactRetentionHandlerTests
         var recorded = await handler.HandleAsync(context, CancellationToken.None);
         var replay = await handler.HandleAsync(context, CancellationToken.None);
         var read = await fixture.Read.GetAsync(fixture.Tenant, "evidence_artifact", id, 1, CancellationToken.None);
-        var aggregate = await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(new(fixture.Tenant, "evidence_artifact", id, Fixture.Sha)));
+        var aggregate = await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(new(fixture.Tenant, "evidence_artifact", id, Fixture.Sha)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recorded.IsSuccess);
@@ -114,7 +114,7 @@ public sealed class ArtifactRetentionHandlerTests
         var result = await new RecordArtifactRetentionBasisHandler(fixture.Mutation).HandleAsync(
             new Cntryl.Portia.RequestContext<RecordArtifactRetentionBasis>(request, change == "system" ? RequestActor.System : fixture.Actor),
             CancellationToken.None);
-        var aggregate = await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(new(fixture.Tenant, "evidence_artifact", id, Fixture.Sha)));
+        var aggregate = await fixture.Reader.HydrateAsync(new ArtifactRetentionBasis(new(fixture.Tenant, "evidence_artifact", id, Fixture.Sha)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -229,7 +229,7 @@ public sealed class ArtifactRetentionHandlerTests
             new("Evidence", null, "export", "manual", DateTimeOffset.UtcNow, new(2019, 1, 1), new(2019, 12, 31), "confidential"),
             Fixture.Sha, 100, ActorReference.ForMember(Uuid.CreateVersion4(), "Collector"), DateTimeOffset.UtcNow));
         await fixture.Writer.SaveAsync(corrupted,
-            new Cntryl.Portia.RequestContext<GetArtifactRetention>(new(fixture.Tenant, "evidence_artifact", id), fixture.Http));
+            new Cntryl.Portia.RequestContext<GetArtifactRetention>(new(fixture.Tenant, "evidence_artifact", id), fixture.Http), TestContext.Current.CancellationToken);
 
         // Act
         var result = await fixture.Read.GetAsync(fixture.Tenant, "evidence_artifact", id, null, CancellationToken.None);
@@ -341,7 +341,7 @@ public sealed class ArtifactRetentionHandlerTests
             handler.HandleAsync(second, CancellationToken.None).AsTask());
         var source = await ArtifactRetentionSourceReader.LoadAsync(fixture.Reader, fixture.Tenant,
             "evidence_artifact", id, CancellationToken.None);
-        var retention = await new ArtifactRetentionReader(fixture.Reader, fixture.Events).ReadAsync(source.Value);
+        var retention = await new ArtifactRetentionReader(fixture.Reader, fixture.Events).ReadAsync(source.Value, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.All(results, result => Assert.True(result.IsSuccess, result.Error?.Message));
@@ -438,7 +438,7 @@ public sealed class ArtifactRetentionHandlerTests
                     Fixture.Sha, hold, 1, "Release"), dispatch), CancellationToken.None),
         };
         var source = await ArtifactRetentionSourceReader.LoadAsync(fixture.Reader, fixture.Tenant, "evidence_artifact", id, CancellationToken.None);
-        var retained = await new ArtifactRetentionReader(fixture.Reader, fixture.Events).ReadAsync(source.Value);
+        var retained = await new ArtifactRetentionReader(fixture.Reader, fixture.Events).ReadAsync(source.Value, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(allowed, result.IsSuccess);

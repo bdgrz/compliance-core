@@ -54,7 +54,7 @@ public sealed class GrantAccessReplayTests
 
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var grant = await fixture.Reader.HydrateAsync(new AccessGrant(request.TenantId, request.GrantId));
+        var grant = await fixture.Reader.HydrateAsync(new AccessGrant(request.TenantId, request.GrantId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -70,14 +70,14 @@ public sealed class GrantAccessReplayTests
         var request = fixture.Request();
         var handler = fixture.Handler();
         Assert.True((await handler.HandleAsync(fixture.Context(request), CancellationToken.None)).IsSuccess);
-        var grant = await fixture.Reader.HydrateAsync(new AccessGrant(request.TenantId, request.GrantId));
+        var grant = await fixture.Reader.HydrateAsync(new AccessGrant(request.TenantId, request.GrantId), TestContext.Current.CancellationToken);
         Assert.True(grant.Revoke(ActorReference.ForMember(Uuid.CreateVersion4(), "Administrator"), DateTimeOffset.UtcNow).IsSuccess);
-        await fixture.Writer.SaveAsync(grant, fixture.Context(request));
+        await fixture.Writer.SaveAsync(grant, fixture.Context(request), TestContext.Current.CancellationToken);
         fixture.Members.Available = false;
 
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var current = await fixture.Reader.HydrateAsync(new AccessGrant(request.TenantId, request.GrantId));
+        var current = await fixture.Reader.HydrateAsync(new AccessGrant(request.TenantId, request.GrantId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

@@ -72,8 +72,8 @@ public sealed class CriteriaLabelRefusalVerifierTests
             actor, holder.EditionId, holder.OperationId, 1, holder.Metadata.EventId);
         refusal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), claim.Id, 3, DateTimeOffset.UtcNow));
         var store = new InMemoryEventStore();
-        await store.AppendAsync(edition.Stream, 0, [request]);
-        await store.AppendAsync(claim.Stream, 0, [holder, fence, refusal]);
+        await store.AppendAsync(edition.Stream, 0, [request], TestContext.Current.CancellationToken);
+        await store.AppendAsync(claim.Stream, 0, [holder, fence, refusal], TestContext.Current.CancellationToken);
         var verifier = new CriteriaLabelRefusalVerifier(store, new CriteriaLabelSourceVerifier(store));
 
         // Act

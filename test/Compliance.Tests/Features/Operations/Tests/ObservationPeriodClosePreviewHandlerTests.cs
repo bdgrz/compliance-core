@@ -55,7 +55,7 @@ public sealed class ObservationPeriodClosePreviewHandlerTests
 
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var owner = await fixture.Host.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, id));
+        var owner = await fixture.Host.Reader.HydrateAsync(new TypeIIPeriod(fixture.TenantId, fixture.ProgramId, id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

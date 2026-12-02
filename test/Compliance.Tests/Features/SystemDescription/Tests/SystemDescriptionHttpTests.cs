@@ -100,7 +100,7 @@ public sealed class SystemDescriptionHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(descriptionId.ToString(), body.RootElement.GetProperty("system_description_id").GetString());
         Assert.Equal(fixture.Tenant.ToString(), body.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Program.ToString(), body.RootElement.GetProperty("program_id").GetString());
@@ -118,7 +118,7 @@ public sealed class SystemDescriptionHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var summary = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(descriptionId.ToString(), summary.GetProperty("system_description_id").GetString());
         Assert.Equal("HTTP narrative", summary.GetProperty("content").GetProperty("title").GetString());
@@ -206,12 +206,12 @@ public sealed class SystemDescriptionHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-        Assert.Equal("{}", await created.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.OK, original.StatusCode);
-        Assert.Equal("{}", await original.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await original.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, await fixture.CountAsync(request.DescriptionId));
     }
 

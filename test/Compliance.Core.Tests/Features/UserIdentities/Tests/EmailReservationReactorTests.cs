@@ -25,7 +25,7 @@ public sealed class EmailReservationReactorTests
             new UserIdentityRegistered(owner, "oidc", "subject", "person@example.com"));
 
         // Act
-        await scenario.RunAsync(Reactor(scenario));
+        await scenario.RunAsync(Reactor(scenario), TestContext.Current.CancellationToken);
 
         // Assert
         var request = Assert.IsType<ReserveEmail>(Assert.Single(scenario.SentRequests));
@@ -41,7 +41,7 @@ public sealed class EmailReservationReactorTests
             new UserIdentityRegistered(Uuid.CreateVersion4(), "oidc", "subject", null));
 
         // Act
-        await scenario.RunAsync(Reactor(scenario));
+        await scenario.RunAsync(Reactor(scenario), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(scenario.SentRequests);
@@ -58,7 +58,7 @@ public sealed class EmailReservationReactorTests
                 "The email address belongs to another user.")));
 
         // Act
-        await scenario.RunAsync(Reactor(scenario));
+        await scenario.RunAsync(Reactor(scenario), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<ReserveEmail>(Assert.Single(scenario.SentRequests));
@@ -75,7 +75,7 @@ public sealed class EmailReservationReactorTests
                 "Unexpected failure.")));
 
         // Act
-        var run = scenario.RunAsync(Reactor(scenario));
+        var run = scenario.RunAsync(Reactor(scenario), TestContext.Current.CancellationToken);
 
         // Assert
         var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await run);

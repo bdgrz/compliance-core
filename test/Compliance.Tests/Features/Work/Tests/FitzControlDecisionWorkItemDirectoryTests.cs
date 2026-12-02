@@ -113,13 +113,13 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
             new ControlActivationReleaseGate(true), new ControlLifecycleReleaseGate(true));
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var initial = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, createdAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, createdAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         var activationDisabled = new FitzControlDecisionWorkItemDirectory(kvClient,
             services.GetRequiredService<ControlReader>(),
             services.GetRequiredService<OperatingAuthority>(),
             new ControlActivationReleaseGate(false), new ControlLifecycleReleaseGate(true));
         Assert.Empty((await activationDisabled.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, createdAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, createdAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         // Act
         var reviewId = Uuid.CreateVersion4();
@@ -133,7 +133,7 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         });
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var approval = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, reviewedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, reviewedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         var approvedAt = reviewedAt.AddMinutes(1);
         await ApplyControlAsync(fixture, controlId, control =>
@@ -146,7 +146,7 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         });
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var completed = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            approvedAt, DateOnly.MaxValue, null);
+            approvedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         Assert.Empty(completed.Value);
 
         var retirementId = ControlVersionIds.Retirement(controlId,
@@ -169,7 +169,7 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         });
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var retirementReview = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, retirementProposedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, retirementProposedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         var retirementReviewId = Uuid.CreateVersion4();
         var retirementReviewedAt = retirementProposedAt.AddMinutes(1);
@@ -182,13 +182,13 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         });
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var retirementApproval = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, retirementReviewedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, retirementReviewedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         var lifecycleDisabled = new FitzControlDecisionWorkItemDirectory(kvClient,
             services.GetRequiredService<ControlReader>(),
             services.GetRequiredService<OperatingAuthority>(),
             new ControlActivationReleaseGate(true), new ControlLifecycleReleaseGate(false));
         Assert.Empty((await lifecycleDisabled.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, retirementReviewedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, retirementReviewedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         var retiredAt = retirementReviewedAt.AddMinutes(1);
         await ApplyControlAsync(fixture, controlId, control =>
@@ -200,7 +200,7 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         });
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var retired = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            retiredAt, DateOnly.MaxValue, null);
+            retiredAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("control_draft_review", initial.Kind);
@@ -223,13 +223,13 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
                      $"controls/{controlId}/retirements", retirementApproval.ActionPath);
         Assert.Empty(retired.Value);
         Assert.Equal(await CountProjectedEventsAsync(events, fixture.TenantId),
-            await directory.LoadRevisionAsync(fixture.TenantId));
+            await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(await ReadControlCheckpointAsync(events, fixture.TenantId),
-            await directory.LoadCheckpointAsync(fixture.TenantId));
+            await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
         Assert.Empty((await directory.LoadProgramAsync(fixture.TenantId,
-            Uuid.CreateVersion4(), approvedAt, DateOnly.MaxValue, null)).Value);
+            Uuid.CreateVersion4(), approvedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         Assert.Empty((await directory.LoadProgramAsync(Uuid.CreateVersion4(), fixture.ProgramId,
-            approvedAt, DateOnly.MaxValue, null)).Value);
+            approvedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
     }
 
     [Fact]
@@ -261,7 +261,7 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         // Act
         await ProjectPendingEventsAsync(directory, events, fixture.TenantId);
         var item = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, createdAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, createdAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         // Assert
         Assert.Equal(OperatingAuthority.ProgramManagerHolder, item.Responsible.Kind);

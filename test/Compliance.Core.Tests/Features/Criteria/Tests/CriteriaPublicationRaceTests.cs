@@ -26,14 +26,14 @@ public sealed class CriteriaPublicationRaceTests
         Assert.True(publishOwner.Publish(attempt, Uuid.CreateVersion4()).IsSuccess);
         var abort = Assert.IsType<CriteriaPublicationAborted>(Assert.Single(abortScenario.PendingEvents));
         var store = new InMemoryEventStore();
-        await store.AppendAsync(abortOwner.Stream, 0, history);
-        await store.AppendAsync(abortOwner.Stream, (ulong)history.Length, [abort]);
+        await store.AppendAsync(abortOwner.Stream, 0, history, TestContext.Current.CancellationToken);
+        await store.AppendAsync(abortOwner.Stream, (ulong)history.Length, [abort], TestContext.Current.CancellationToken);
         var witness = new CriteriaEntry(editionId, abort.WitnessIdentifier, selectedPublicationAttemptId: attempt);
         Assert.True(witness.FenceWitness(abort).IsSuccess);
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await store.AppendAsync(publishOwner.Stream, (ulong)history.Length, publishScenario.PendingEvents.ToArray()));
+            await store.AppendAsync(publishOwner.Stream, (ulong)history.Length, publishScenario.PendingEvents.ToArray(), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventStreamConcurrencyException>(failure);
@@ -52,12 +52,12 @@ public sealed class CriteriaPublicationRaceTests
         Assert.True(abortOwner.AbortPublication(attempt, "witness refused").IsSuccess);
         Assert.True(publishOwner.Publish(attempt, Uuid.CreateVersion4()).IsSuccess);
         var store = new InMemoryEventStore();
-        await store.AppendAsync(publishOwner.Stream, 0, history);
-        await store.AppendAsync(publishOwner.Stream, (ulong)history.Length, publishScenario.PendingEvents.ToArray());
+        await store.AppendAsync(publishOwner.Stream, 0, history, TestContext.Current.CancellationToken);
+        await store.AppendAsync(publishOwner.Stream, (ulong)history.Length, publishScenario.PendingEvents.ToArray(), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await store.AppendAsync(abortOwner.Stream, (ulong)history.Length, abortScenario.PendingEvents.ToArray()));
+            await store.AppendAsync(abortOwner.Stream, (ulong)history.Length, abortScenario.PendingEvents.ToArray(), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventStreamConcurrencyException>(failure);
@@ -80,12 +80,12 @@ public sealed class CriteriaPublicationRaceTests
             Actor, Admission(starting, attempt, begin)).IsSuccess);
         Assert.True(abandoning.Abandon(abandonId, Actor, Admission(abandoning, abandonId, abandon)).IsSuccess);
         var store = new InMemoryEventStore();
-        await store.AppendAsync(starting.Stream, 0, history);
-        await store.AppendAsync(starting.Stream, (ulong)history.Length, startScenario.PendingEvents.ToArray());
+        await store.AppendAsync(starting.Stream, 0, history, TestContext.Current.CancellationToken);
+        await store.AppendAsync(starting.Stream, (ulong)history.Length, startScenario.PendingEvents.ToArray(), TestContext.Current.CancellationToken);
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await store.AppendAsync(abandoning.Stream, (ulong)history.Length, abandonScenario.PendingEvents.ToArray()));
+            await store.AppendAsync(abandoning.Stream, (ulong)history.Length, abandonScenario.PendingEvents.ToArray(), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<EventStreamConcurrencyException>(failure);

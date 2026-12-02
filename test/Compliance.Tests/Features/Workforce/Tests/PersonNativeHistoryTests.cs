@@ -102,14 +102,14 @@ public sealed class PersonNativeHistoryTests
         altered.AttachMetadata(correlation.Metadata);
         facts[1] = altered;
         var store = new InMemoryEventStore();
-        await store.AppendAsync(stream, 0, facts);
+        await store.AppendAsync(stream, 0, facts, TestContext.Current.CancellationToken);
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(store);
         services.AddPortia();
         await using var provider = services.BuildServiceProvider();
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(new Person(fixture.TenantId, person.PersonId)));
+        var failure = await Record.ExceptionAsync(async () => _ = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(new Person(fixture.TenantId, person.PersonId), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -161,13 +161,13 @@ public sealed class PersonNativeHistoryTests
         Assert.True(revised.IsSuccess, revised.Error?.Message);
         await using var scope = fixture.Provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var owner = await reader.HydrateAsync(new Person(fixture.TenantId, request.PersonId));
+        var owner = await reader.HydrateAsync(new Person(fixture.TenantId, request.PersonId), TestContext.Current.CancellationToken);
         store.Blocked = owner.CurrentContent;
         store.Unavailable = unavailable;
 
         // Act
         var retry = await fixture.BusAsync(request);
-        var failure = await Record.ExceptionAsync(async () => _ = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(owner));
+        var failure = await Record.ExceptionAsync(async () => _ = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -196,7 +196,7 @@ public sealed class PersonNativeHistoryTests
         Assert.True((await ChangeDetailsAsync(fixture, new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId, request.PersonId, 1, "Grace Hopper"))).IsSuccess);
         Assert.True((await ChangeDetailsAsync(fixture, new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId, request.PersonId, 2, "Rear Admiral Grace Hopper"))).IsSuccess);
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Person(fixture.TenantId, request.PersonId));
+        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Person(fixture.TenantId, request.PersonId), TestContext.Current.CancellationToken);
         var facts = (await FactsAsync(fixture.Provider, owner.Stream)).ToArray();
         if (fault == "truncate")
             facts = facts[..^1];
@@ -217,7 +217,7 @@ public sealed class PersonNativeHistoryTests
         }
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await PersonHistory.ReadAsync(owner, new Records(owner.Stream, facts)));
+        var failure = await Record.ExceptionAsync(async () => _ = await PersonHistory.ReadAsync(owner, new Records(owner.Stream, facts), TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -288,7 +288,7 @@ public sealed class PersonNativeHistoryTests
         altered.AttachMetadata(middle.Metadata with { CausationId = Uuid.CreateVersion4() });
         facts[1] = altered;
         var different = new InMemoryEventStore();
-        await different.AppendAsync(new Person(fixture.TenantId, person.PersonId).Stream, 0, facts);
+        await different.AppendAsync(new Person(fixture.TenantId, person.PersonId).Stream, 0, facts, TestContext.Current.CancellationToken);
         await using var originalScope = fixture.Provider.CreateAsyncScope();
         var content = originalScope.ServiceProvider.GetRequiredService<IImmutableContentStore>();
         var services = new ServiceCollection();
@@ -310,7 +310,7 @@ public sealed class PersonNativeHistoryTests
 
         // Act
         var refused = await operations.ChangeDetailsAsync(context, CancellationToken.None);
-        var beforeRetry = await actualReader.HydrateAsync(new Person(fixture.TenantId, person.PersonId));
+        var beforeRetry = await actualReader.HydrateAsync(new Person(fixture.TenantId, person.PersonId), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.False(refused.IsSuccess);
@@ -320,7 +320,7 @@ public sealed class PersonNativeHistoryTests
         var fresh = new PersonOperations(new NativeOperationExecutor(actualReader, executor, content),
             new PersonReader(actualReader, different, content), actualReader, content, TimeProvider.System);
         Assert.True((await fresh.ChangeDetailsAsync(context, CancellationToken.None)).IsSuccess);
-        Assert.Equal(4, (await actualReader.HydrateAsync(new Person(fixture.TenantId, person.PersonId))).Revision);
+        Assert.Equal(4, (await actualReader.HydrateAsync(new Person(fixture.TenantId, person.PersonId), TestContext.Current.CancellationToken)).Revision);
     }
 
     [Fact]
@@ -339,14 +339,14 @@ public sealed class PersonNativeHistoryTests
         [
             DomainEventSeed.Attach(new PersonRecorded(fixture.TenantId, person, "Legacy person", "legacy@example.com", actor, at, contact), person, 1),
             DomainEventSeed.Attach(new PersonMembershipCorrelated(fixture.TenantId, person, 2, fixture.UserId, actor, at.AddMinutes(1)), person, 2),
-        ]);
+        ], TestContext.Current.CancellationToken);
         var people = scope.ServiceProvider.GetRequiredService<PersonReader>();
-        var original = await people.ReadAsync(fixture.TenantId, person);
+        var original = await people.ReadAsync(fixture.TenantId, person, TestContext.Current.CancellationToken);
 
         // Act
         var revised = await ChangeDetailsAsync(fixture, new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId, person, 2,
             "Revised legacy person", "legacy@example.com", contact));
-        var current = await people.ReadAsync(fixture.TenantId, person);
+        var current = await people.ReadAsync(fixture.TenantId, person, TestContext.Current.CancellationToken);
         var facts = await FactsAsync(fixture.Provider, stream);
 
         // Assert

@@ -107,11 +107,11 @@ public sealed class ComplianceIncidentDirectoryTests
         await ProjectAsync(directory, fixture, tenant);
         await ProjectAsync(directory, fixture, foreign);
         await ProjectAsync(directory, fixture, tenant);
-        var page = await directory.ListAsync(tenant, program, 1, null);
-        var next = await directory.ListAsync(tenant, program, 1, page.NextCursor);
-        var detail = await directory.GetAsync(tenant, first);
-        var wrongTenant = await directory.GetAsync(foreign, first);
-        var wrongProgram = await directory.ListAsync(tenant, Uuid.CreateVersion4(), 20, null);
+        var page = await directory.ListAsync(tenant, program, 1, null, TestContext.Current.CancellationToken);
+        var next = await directory.ListAsync(tenant, program, 1, page.NextCursor, TestContext.Current.CancellationToken);
+        var detail = await directory.GetAsync(tenant, first, TestContext.Current.CancellationToken);
+        var wrongTenant = await directory.GetAsync(foreign, first, TestContext.Current.CancellationToken);
+        var wrongProgram = await directory.ListAsync(tenant, Uuid.CreateVersion4(), 20, null, TestContext.Current.CancellationToken);
         var get = new GetComplianceIncidentHandler(fixture.Incidents, Visibility(), new(fixture.Reader));
         var result = await get.HandleAsync(Context(new GetComplianceIncident(tenant, program, first)), CancellationToken.None);
         var hidden = await get.HandleAsync(Context(new GetComplianceIncident(tenant, Uuid.CreateVersion4(), first)), CancellationToken.None);
@@ -193,7 +193,8 @@ public sealed class ComplianceIncidentDirectoryTests
         // Assert
         Assert.Contains("skipped a native source fact", gapFailure.Message, StringComparison.Ordinal);
         Assert.Contains("conflicting same-sequence authority", replayFailure.Message, StringComparison.Ordinal);
-        Assert.Equal(2, (await directory.GetAsync(fixture.Tenant, fixture.Incident))!.Revision);
+        Assert.Equal(2, (await directory.GetAsync(fixture.Tenant, fixture.Incident,
+            TestContext.Current.CancellationToken))!.Revision);
     }
     [Fact]
     public async Task ShouldServeOnlyCurrentAssessmentGivenIncidentDetailQuery()
@@ -207,7 +208,7 @@ public sealed class ComplianceIncidentDirectoryTests
         // Act
         var result = await handler.HandleAsync(Context(request), CancellationToken.None);
         var foreign = await handler.HandleAsync(Context(request with { ProgramId = Uuid.CreateVersion4() }), CancellationToken.None);
-        var before = (await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident)).Rules;
+        var before = (await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken)).Rules;
         Assert.Null(before.Revise(before.Revision, before.Current!.Current!.Content with { Title = "Corrected chronology" }, "Correction", Uuid.CreateVersion4(), "Recorder", Now.AddHours(2)));
         await IncidentSeeds.AppendAsync(fixture.Writer, fixture.Incidents, fixture.Content, before);
         var missing = await handler.HandleAsync(Context(request), CancellationToken.None);
@@ -218,7 +219,7 @@ public sealed class ComplianceIncidentDirectoryTests
         Assert.Equal("significant", result.Value.Significance);
         Assert.Equal(RequestErrorKind.NotFound, foreign.Error!.Kind);
         Assert.Equal(RequestErrorKind.NotFound, missing.Error!.Kind);
-        Assert.Equal(3, (await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident)).View!.Revision);
+        Assert.Equal(3, (await fixture.Incidents.ReadAsync(fixture.Tenant, fixture.Program, fixture.Incident, TestContext.Current.CancellationToken)).View!.Revision);
         Assert.Equal(2, rules.Length);
     }
     static RequestContext<T> Context<T>(T request) where T : IRequestBase => new(request, Actor(Uuid.CreateVersion4()));

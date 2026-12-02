@@ -78,7 +78,7 @@ public sealed class ControlDraftHandlerTests
             .GivenActor(ProgramManagementServices.Actor(userId))
             // Act
             .When(new DiscardControlDraft(Uuid.CreateVersion4(), tenantId, programId, controlId, 1,
-                "The reader rollout is not complete."))
+                "The reader rollout is not complete."), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()
@@ -155,7 +155,8 @@ public sealed class ControlDraftHandlerTests
         // Act
         await RequestScenario.For(provider)
             .GivenActor(ProgramManagementServices.Actor(userId))
-            .When(new ReviseControlDraft(Uuid.CreateVersion4(), tenantId, programId, controlId, 1, content))
+            .When(new ReviseControlDraft(Uuid.CreateVersion4(), tenantId, programId, controlId, 1, content),
+                TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()

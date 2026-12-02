@@ -110,38 +110,38 @@ public sealed class CriteriaCatalogE2ETests(BrokerStackFixture broker)
                 var programPath = $"{tenantPath}/programs/{programId}";
                 await WaitForProgramAsync(owner, programPath, 1);
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
 
                 // Act: read the platform catalog through HTTP and MCP.
                 var editions = await ReadJsonAsync(await owner.GetAsync(
-                    tenantPath + "/criteria-editions"));
+                    tenantPath + "/criteria-editions", Xunit.TestContext.Current.CancellationToken));
                 var edition = Assert.Single(editions.EnumerateArray());
                 var editionId = edition.GetProperty("edition_id").GetString()!;
                 var editionPath = $"{tenantPath}/criteria-editions/{editionId}";
-                var exactEdition = await ReadJsonAsync(await owner.GetAsync(editionPath));
+                var exactEdition = await ReadJsonAsync(await owner.GetAsync(editionPath, Xunit.TestContext.Current.CancellationToken));
                 var entries = new List<JsonElement>();
                 string? cursor = null;
                 do
                 {
                     var page = await ReadJsonAsync(await owner.GetAsync(editionPath +
-                        "/entries?limit=25" + (cursor is null ? "" : "&cursor=" + cursor)));
+                        "/entries?limit=25" + (cursor is null ? "" : "&cursor=" + cursor), Xunit.TestContext.Current.CancellationToken));
                     entries.AddRange(page.GetProperty("items").EnumerateArray());
                     cursor = page.TryGetProperty("next_cursor", out var next) &&
                              next.ValueKind == JsonValueKind.String ? next.GetString() : null;
                 } while (cursor is not null);
                 var availability = await ReadJsonAsync(await owner.GetAsync(editionPath +
-                    "/entries?category=availability&kind=criterion"));
+                    "/entries?category=availability&kind=criterion", Xunit.TestContext.Current.CancellationToken));
                 var focus = await ReadJsonAsync(await owner.GetAsync(editionPath +
-                    "/entries?parent_identifier=CC6.1&kind=point_of_focus"));
+                    "/entries?parent_identifier=CC6.1&kind=point_of_focus", Xunit.TestContext.Current.CancellationToken));
                 var criterion = await ReadJsonAsync(await owner.GetAsync(editionPath +
-                    "/entries/CC6.1"));
-                using var missingEntry = await owner.GetAsync(editionPath + "/entries/CC6.9");
+                    "/entries/CC6.1", Xunit.TestContext.Current.CancellationToken));
+                using var missingEntry = await owner.GetAsync(editionPath + "/entries/CC6.9", Xunit.TestContext.Current.CancellationToken);
                 using var invalidFilter = await owner.GetAsync(editionPath +
-                    "/entries?category=governance");
+                    "/entries?category=governance", Xunit.TestContext.Current.CancellationToken);
                 using var missingEdition = await owner.GetAsync(
-                    $"{tenantPath}/criteria-editions/{Uuid.CreateVersion4()}");
+                    $"{tenantPath}/criteria-editions/{Uuid.CreateVersion4()}", Xunit.TestContext.Current.CancellationToken);
                 var mcpEditions = await mcp.When("bdgrz.criteria.editions.list",
-                    new Dictionary<string, object?> { ["tenant_id"] = tenantId }).ExpectSuccess();
+                    new Dictionary<string, object?> { ["tenant_id"] = tenantId }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 var mcpEntries = await mcp.When("bdgrz.criteria.entries.list",
                     new Dictionary<string, object?>
                     {
@@ -150,14 +150,14 @@ public sealed class CriteriaCatalogE2ETests(BrokerStackFixture broker)
                         ["category"] = "privacy",
                         ["kind"] = "criterion",
                         ["limit"] = 200,
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 var mcpEntry = await mcp.When("bdgrz.criteria.entry.get",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantId,
                         ["edition_id"] = editionId,
                         ["identifier"] = "PI1.3",
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
 
                 // Assert: the catalog is the exact seeded edition with original summaries only.
                 Assert.Equal("2017_tsc_2022_pof", edition.GetProperty("edition_label").GetString());
@@ -219,7 +219,7 @@ public sealed class CriteriaCatalogE2ETests(BrokerStackFixture broker)
                         ["program_id"] = programId,
                         ["expected_revision"] = selectionExpectedRevision,
                         ["edition_id"] = editionId,
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 if (raceSelect.StatusCode == HttpStatusCode.OK)
                 {
                     using var afterSelect = await owner.PutAsJsonAsync(programPath + $"/revisions/{Uuid.CreateVersion4()}",
@@ -234,16 +234,16 @@ public sealed class CriteriaCatalogE2ETests(BrokerStackFixture broker)
                     new { expected_revision = 1, edition_id = editionId });
                 await WaitForProgramAsync(owner, programPath, 3);
                 var projected = await ReadJsonAsync(await owner.GetAsync(
-                    programPath + "?minimum_revision=3"));
+                    programPath + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken));
                 var history = await ReadJsonAsync(await owner.GetAsync(
-                    programPath + "/revisions?minimum_program_revision=3&limit=10"));
+                    programPath + "/revisions?minimum_program_revision=3&limit=10", Xunit.TestContext.Current.CancellationToken));
                 var mcpProgram = await mcp.When("bdgrz.program.get",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantId,
                         ["program_id"] = programId,
                         ["minimum_revision"] = 3,
-                    }).ExpectSuccess();
+                    }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 var selections = new List<ProgramCriteriaEditionSelected>();
                 var store = (worker?.Services ?? factory.Services)
                     .GetRequiredService<IEventStore>();

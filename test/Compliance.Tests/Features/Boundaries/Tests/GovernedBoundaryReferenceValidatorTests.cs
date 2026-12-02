@@ -32,13 +32,13 @@ public sealed class GovernedBoundaryReferenceValidatorTests
 
 
         // Assert
-        Assert.True((await validator.ValidateAsync(tenantId, programId, content)).IsSuccess);
-        Assert.False((await validator.ValidateAsync(Uuid.CreateVersion4(), programId, content)).IsSuccess);
-        Assert.False((await validator.ValidateAsync(tenantId, Uuid.CreateVersion4(), content)).IsSuccess);
+        Assert.True((await validator.ValidateAsync(tenantId, programId, content, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.False((await validator.ValidateAsync(Uuid.CreateVersion4(), programId, content, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.False((await validator.ValidateAsync(tenantId, Uuid.CreateVersion4(), content, TestContext.Current.CancellationToken)).IsSuccess);
         activity.Active = false;
-        Assert.False((await validator.ValidateAsync(tenantId, programId, content)).IsSuccess);
+        Assert.False((await validator.ValidateAsync(tenantId, programId, content, TestContext.Current.CancellationToken)).IsSuccess);
         Assert.False((await validator.ValidateAsync(tenantId, programId,
-            Content("provider", serviceId))).IsSuccess);
+            Content("provider", serviceId), TestContext.Current.CancellationToken)).IsSuccess);
     }
 
     [Fact]
@@ -55,20 +55,20 @@ public sealed class GovernedBoundaryReferenceValidatorTests
 
         // Act
         var application = await validator.ValidateAsync(tenantId, programId,
-            Content("application", applicationId));
+            Content("application", applicationId), TestContext.Current.CancellationToken);
         var instance = await validator.ValidateAsync(tenantId, programId,
-            Content("system_instance", instanceId));
+            Content("system_instance", instanceId), TestContext.Current.CancellationToken);
         var foreignApplication = await validator.ValidateAsync(Uuid.CreateVersion4(), programId,
-            Content("application", applicationId));
+            Content("application", applicationId), TestContext.Current.CancellationToken);
         var foreignInstance = await validator.ValidateAsync(Uuid.CreateVersion4(), programId,
-            Content("system_instance", instanceId));
+            Content("system_instance", instanceId), TestContext.Current.CancellationToken);
         var wrongApplicationId = await validator.ValidateAsync(tenantId, programId,
-            Content("application", instanceId));
+            Content("application", instanceId), TestContext.Current.CancellationToken);
         var wrongInstanceId = await validator.ValidateAsync(tenantId, programId,
-            Content("system_instance", applicationId));
+            Content("system_instance", applicationId), TestContext.Current.CancellationToken);
         applications.InstanceProjected = false;
         var lag = await validator.ValidateAsync(tenantId, programId,
-            Content("system_instance", instanceId));
+            Content("system_instance", instanceId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(application.IsSuccess);
@@ -97,11 +97,11 @@ public sealed class GovernedBoundaryReferenceValidatorTests
 
         // Act
         var active = await validator.ValidateAsync(tenantId, programId,
-            Content("information", assetId));
+            Content("information", assetId), TestContext.Current.CancellationToken);
         var foreign = await validator.ValidateAsync(Uuid.CreateVersion4(), programId,
-            Content("information", assetId));
+            Content("information", assetId), TestContext.Current.CancellationToken);
         var wrongType = await validator.ValidateAsync(tenantId, programId,
-            Content("data_flow", assetId));
+            Content("data_flow", assetId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(active.IsSuccess);
@@ -125,11 +125,11 @@ public sealed class GovernedBoundaryReferenceValidatorTests
             new InventoryActivity(tenantId, subjectType, recordId));
 
         // Act
-        var active = await validator.ValidateAsync(tenantId, programId, Content(subjectType, recordId));
+        var active = await validator.ValidateAsync(tenantId, programId, Content(subjectType, recordId), TestContext.Current.CancellationToken);
         var foreign = await validator.ValidateAsync(Uuid.CreateVersion4(), programId,
-            Content(subjectType, recordId));
+            Content(subjectType, recordId), TestContext.Current.CancellationToken);
         var unknown = await validator.ValidateAsync(tenantId, programId,
-            Content(subjectType, Uuid.CreateVersion4()));
+            Content(subjectType, Uuid.CreateVersion4()), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(active.IsSuccess);

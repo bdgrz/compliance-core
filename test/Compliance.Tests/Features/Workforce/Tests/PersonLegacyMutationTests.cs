@@ -98,8 +98,8 @@ public sealed class PersonLegacyMutationTests
         var people = scope.ServiceProvider.GetRequiredService<PersonReader>();
         var legacy = new RevisePerson(Uuid.CreateVersion4(), fixture.TenantId, created.PersonId, 2,
             "Historical corrected person", created.WorkEmail, contact);
-        var owner = await reader.HydrateAsync(new Person(fixture.TenantId, created.PersonId, legacy.CommandId));
-        var snapshot = await people.ReadAsync(owner);
+        var owner = await reader.HydrateAsync(new Person(fixture.TenantId, created.PersonId, legacy.CommandId), TestContext.Current.CancellationToken);
+        var snapshot = await people.ReadAsync(owner, TestContext.Current.CancellationToken);
         var rules = snapshot.Rules;
         var historicalActor = ActorReference.ForMember(RbacIds.Member(fixture.TenantId, fixture.UserId), "Historical author");
         var historicalAt = DateTimeOffset.UtcNow;
@@ -108,20 +108,20 @@ public sealed class PersonLegacyMutationTests
         var operation = RootOperation.Provenance(legacy.CommandId, nameof(RevisePerson), owner.Stream,
             historicalActor, 2, AuthoredIntentDigest.Compute(legacy), historicalAt) with
         { FirstOwner = owner.Stream };
-        var prepared = await PersonContent.FreezeAsync(content, snapshot, rules, operation);
-        var firstResponse = await FirstResponses.FreezeAsync(content, owner.Stream.Realm, prepared.Response);
+        var prepared = await PersonContent.FreezeAsync(content, snapshot, rules, operation, TestContext.Current.CancellationToken);
+        var firstResponse = await FirstResponses.FreezeAsync(content, owner.Stream.Realm, prepared.Response, TestContext.Current.CancellationToken);
         Assert.True(owner.Append(prepared, operation, firstResponse).IsSuccess);
-        await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(owner, new RequestDispatchContext(RequestActor.System));
+        await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(owner, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var historical = Assert.IsType<PersonDetailsRevised>((await FactsAsync(scope.ServiceProvider, owner.Stream))[^1]);
         var serialized = JsonSerializer.SerializeToUtf8Bytes(historical, ComplianceCoreJsonContext.Default.PersonDetailsRevised);
         var roundTripped = JsonSerializer.Deserialize(serialized, ComplianceCoreJsonContext.Default.PersonDetailsRevised)!;
         roundTripped.AttachMetadata(historical.Metadata);
-        var exact = await people.ReadFactAsync(roundTripped);
+        var exact = await people.ReadFactAsync(roundTripped, TestContext.Current.CancellationToken);
         Assert.Equal(legacy.DisplayName, exact.DisplayName);
         Assert.Equal(contact, exact.PersonalContact);
         Assert.Equal(fixture.UserId, exact.CorrelatedUserId);
-        var originalReceipt = (await content.ReadVerifiedAsync(owner.Stream.Realm, historical.FirstResponse)).ToArray();
-        var originalResult = (await content.ReadVerifiedAsync(owner.Stream.Realm, historical.OperationResult)).ToArray();
+        var originalReceipt = (await content.ReadVerifiedAsync(owner.Stream.Realm, historical.FirstResponse, TestContext.Current.CancellationToken)).ToArray();
+        var originalResult = (await content.ReadVerifiedAsync(owner.Stream.Realm, historical.OperationResult, TestContext.Current.CancellationToken)).ToArray();
         var named = new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId, created.PersonId, 3,
             "Current person", created.WorkEmail, contact);
 
@@ -129,11 +129,11 @@ public sealed class PersonLegacyMutationTests
         var changed = await fixture.BusAsync(named);
         Assert.True(changed.IsSuccess, changed.Error?.Message);
         await fixture.CatchUpAsync();
-        var current = await people.ReadAsync(fixture.TenantId, created.PersonId);
+        var current = await people.ReadAsync(fixture.TenantId, created.PersonId, TestContext.Current.CancellationToken);
         var facts = await FactsAsync(scope.ServiceProvider, owner.Stream);
-        var selected = await reader.HydrateAsync(new Person(fixture.TenantId, created.PersonId, legacy.CommandId));
+        var selected = await reader.HydrateAsync(new Person(fixture.TenantId, created.PersonId, legacy.CommandId), TestContext.Current.CancellationToken);
         var receipt = Assert.IsType<PersonDetailsRevised>(selected.Acceptance.SelectedFact);
-        var descriptor = await FirstResponses.ReplayAsync(content, owner.Stream.Realm, receipt.FirstResponse);
+        var descriptor = await FirstResponses.ReplayAsync(content, owner.Stream.Realm, receipt.FirstResponse, TestContext.Current.CancellationToken);
         var list = await fixture.BusAsync(new ListPeople(fixture.TenantId));
         var retired = await ((IRequestHandler<RevisePerson, UnitResult>)
             ActivatorUtilities.CreateInstance<RevisePersonHandler>(scope.ServiceProvider))
@@ -152,12 +152,12 @@ public sealed class PersonLegacyMutationTests
         Assert.Equal(historical.Operation, receipt.Operation);
         Assert.Equal(historicalActor, receipt.Header.LastChangedBy);
         Assert.Equal(historicalAt, receipt.Header.LastChangedAt);
-        Assert.Equal(originalReceipt, (await content.ReadVerifiedAsync(owner.Stream.Realm, receipt.FirstResponse)).ToArray());
-        Assert.Equal(originalResult, (await content.ReadVerifiedAsync(owner.Stream.Realm, receipt.OperationResult)).ToArray());
+        Assert.Equal(originalReceipt, (await content.ReadVerifiedAsync(owner.Stream.Realm, receipt.FirstResponse, TestContext.Current.CancellationToken)).ToArray());
+        Assert.Equal(originalResult, (await content.ReadVerifiedAsync(owner.Stream.Realm, receipt.OperationResult, TestContext.Current.CancellationToken)).ToArray());
         Assert.Equal(200, descriptor.HttpStatus);
         Assert.Equal(UnitResult.Schema, descriptor.ResultSchema);
         var body = Assert.IsType<StandardResponseBody>(descriptor.Body);
-        Assert.IsType<UnitResult>(await NativeContent.ReadAsync<UnitResult>(content, fixture.TenantId, body.Content));
+        Assert.IsType<UnitResult>(await NativeContent.ReadAsync<UnitResult>(content, fixture.TenantId, body.Content, TestContext.Current.CancellationToken));
         Assert.True(list.IsSuccess, list.Error?.Message);
         var publicPerson = Assert.Single(list.Value.Items, person => person.PersonId == created.PersonId);
         Assert.Null(publicPerson.PersonalContact);
@@ -175,7 +175,7 @@ public sealed class PersonLegacyMutationTests
             var corrupted = facts.ToArray();
             corrupted[2] = altered;
             await Assert.ThrowsAsync<ImmutableContentIntegrityException>(async () =>
-                _ = await PersonHistory.ReadAsync(current.Owner, new Records(owner.Stream, corrupted)));
+                _ = await PersonHistory.ReadAsync(current.Owner, new Records(owner.Stream, corrupted), TestContext.Current.CancellationToken));
         }
         Assert.Equal(facts, await FactsAsync(scope.ServiceProvider, owner.Stream));
     }

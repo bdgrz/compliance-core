@@ -80,7 +80,7 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                     slug = $"member-access-{Guid.NewGuid():N}"[..24],
                 });
                 Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
-                var tenant = await registered.Content.ReadFromJsonAsync<TenantDocument>();
+                var tenant = await registered.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 Assert.NotNull(tenant);
                 var tenantId = Uuid.Parse(tenant.TenantId, CultureInfo.InvariantCulture);
                 var accessPath = $"/api/v1/tenants/{tenantId}/members/{inviteeId}/access";
@@ -94,16 +94,16 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 while (DateTimeOffset.UtcNow < administratorDeadline)
                 {
                     using var response = await administrator.GetAsync(
-                        $"/api/v1/tenants/{tenantId}/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}");
+                        $"/api/v1/tenants/{tenantId}/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}", Xunit.TestContext.Current.CancellationToken);
                     adminAccess = response.StatusCode;
                     if (adminAccess == HttpStatusCode.OK)
                         break;
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.Equal(HttpStatusCode.OK, adminAccess);
-                using var beforeInvitation = await administrator.GetAsync(invitationStatusPath);
+                using var beforeInvitation = await administrator.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, beforeInvitation.StatusCode);
-                Assert.Empty((await beforeInvitation.Content.ReadFromJsonAsync<InvitationPageDocument>())!.Items);
+                Assert.Empty((await beforeInvitation.Content.ReadFromJsonAsync<InvitationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken))!.Items);
 
                 // Act
                 var inviteeInvitationId = Uuid.CreateVersion4();
@@ -127,22 +127,22 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 Assert.Equal(HttpStatusCode.NotFound, deniedInvite.StatusCode);
                 Assert.Equal(HttpStatusCode.BadRequest, invalidRole.StatusCode);
                 Assert.Equal(HttpStatusCode.NoContent, invited.StatusCode);
-                using var deniedStatus = await invitee.GetAsync(invitationStatusPath);
+                using var deniedStatus = await invitee.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, deniedStatus.StatusCode);
                 InvitationPageDocument? pendingInvitations = null;
                 var invitationDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < invitationDeadline)
                 {
-                    using var response = await administrator.GetAsync(invitationStatusPath);
+                    using var response = await administrator.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                    pendingInvitations = await response.Content.ReadFromJsonAsync<InvitationPageDocument>();
+                    pendingInvitations = await response.Content.ReadFromJsonAsync<InvitationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     if (pendingInvitations?.Items.SingleOrDefault()?.Status == "pending")
                     {
-                        var json = await response.Content.ReadAsStringAsync();
+                        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
                         Assert.DoesNotContain("token", json, StringComparison.OrdinalIgnoreCase);
                         break;
                     }
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.Equal("pending", Assert.Single(pendingInvitations!.Items).Status);
                 var delivery = splitHosts
@@ -152,7 +152,7 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 var deliveryDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < deliveryDeadline &&
                        !delivery.TryGetLatest(tenantId, inviteeEmail, out token))
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 Assert.NotNull(token);
                 await TenantInvitationTestSupport.VerifyEmailAsync(factory, invitee,
                     inviteeId, inviteeEmail,
@@ -166,17 +166,17 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 var accessDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < accessDeadline)
                 {
-                    using var response = await administrator.GetAsync(expectedAccessPath);
+                    using var response = await administrator.GetAsync(expectedAccessPath, Xunit.TestContext.Current.CancellationToken);
                     if (response.StatusCode == HttpStatusCode.OK)
                     {
-                        explanation = await response.Content.ReadFromJsonAsync<MemberAccessDocument>();
+                        explanation = await response.Content.ReadFromJsonAsync<MemberAccessDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                         if (explanation?.EffectivePermissions.Contains(RbacPermissions.ProgramManage) == true)
                             break;
                     }
                     else
                         Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict,
-                            await response.Content.ReadAsStringAsync());
-                    await Task.Delay(250);
+                            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.NotNull(explanation);
                 Assert.Equal(inviteeId, explanation.UserId);
@@ -190,37 +190,37 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 var activationDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < activationDeadline)
                 {
-                    using var response = await administrator.GetAsync(invitationStatusPath);
+                    using var response = await administrator.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                    activeInvitations = await response.Content.ReadFromJsonAsync<InvitationPageDocument>();
+                    activeInvitations = await response.Content.ReadFromJsonAsync<InvitationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     if (activeInvitations?.Items.SingleOrDefault()?.Status == "active")
                         break;
-                    await Task.Delay(250);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.Equal("active", Assert.Single(activeInvitations!.Items).Status);
                 Assert.Equal(inviteeId, activeInvitations.Items[0].AcceptedUserId);
-                using var deniedRead = await invitee.GetAsync(accessPath);
+                using var deniedRead = await invitee.GetAsync(accessPath, Xunit.TestContext.Current.CancellationToken);
                 using var missingRead = await administrator.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/members/{Uuid.CreateVersion4()}/access");
+                    $"/api/v1/tenants/{tenantId}/members/{Uuid.CreateVersion4()}/access", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.Forbidden, deniedRead.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, missingRead.StatusCode);
                 using var invalidExpectation = await administrator.GetAsync(
-                    $"{accessPath}?expected_built_in_role=unapproved_role");
+                    $"{accessPath}?expected_built_in_role=unapproved_role", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.BadRequest, invalidExpectation.StatusCode);
 
                 await using var mcp = await McpScenario.ConnectAsync(administrator,
-                    new Uri(administrator.BaseAddress!, "/mcp"));
+                    new Uri(administrator.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 _ = await mcp.When("bdgrz.member.access.get", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId,
                     ["user_id"] = Uuid.Parse(inviteeId, CultureInfo.InvariantCulture),
                     ["expected_built_in_role"] = BuiltInRbac.ComplianceManagementRole,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 _ = await mcp.When("bdgrz.tenant-invitation.list", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId,
                     ["email_address"] = inviteeEmail,
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             }
         }
         finally

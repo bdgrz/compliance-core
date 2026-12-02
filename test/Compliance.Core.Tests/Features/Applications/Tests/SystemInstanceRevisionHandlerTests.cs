@@ -84,7 +84,7 @@ public sealed class SystemInstanceRevisionHandlerTests : IAsyncDisposable
         // Act
         var result = await handler.HandleAsync(context, CancellationToken.None);
         var revised = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new DeclaredSystemInstance(_tenantId, _systemInstanceId));
+            .HydrateAsync(new DeclaredSystemInstance(_tenantId, _systemInstanceId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -118,7 +118,7 @@ public sealed class SystemInstanceRevisionHandlerTests : IAsyncDisposable
         var result = await handler.HandleAsync(new RequestContext<RetireSystemInstance>(request,
             Actor(_userId)), CancellationToken.None);
         var retired = await services.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new DeclaredSystemInstance(_tenantId, _systemInstanceId));
+            .HydrateAsync(new DeclaredSystemInstance(_tenantId, _systemInstanceId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);

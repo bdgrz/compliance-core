@@ -90,19 +90,19 @@ public sealed class UserIdentityContinuationTests
         Assert.True(identity.Register(Uuid.CreateVersion4(), null).IsSuccess);
         var context = Context(new ContinueWithOidcProvider(), AuthenticatedActor(
             new Claim("iss", "issuer"), new Claim("sub", "busy-profile")));
-        await fixture.Repository.SaveAsync(identity, context);
+        await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
 
         // Act
         for (var index = 0; index < 128; index++)
         {
-            identity = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+            identity = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
             Assert.True(identity.ObserveAuthenticatedProfile("Observed name", DateTimeOffset.UtcNow).IsSuccess);
-            await fixture.Repository.SaveAsync(identity, context);
+            await fixture.Repository.SaveAsync(identity, context, TestContext.Current.CancellationToken);
         }
         var authority = new List<DomainEventRecord>();
         await foreach (var record in fixture.Store.ReadAsync(identity.Stream, 0))
             authority.Add(record);
-        identity = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id));
+        identity = await fixture.Repository.HydrateAsync(new UserIdentity(identity.Id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(authority);

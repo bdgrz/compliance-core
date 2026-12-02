@@ -83,7 +83,7 @@ public sealed class TeamRoleTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var tenant = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
         var role = BuiltInRbac.ComplianceManagementRoleId(tenant);
@@ -99,7 +99,7 @@ public sealed class TeamRoleTransportTests
         await SendAsync(removal, 1, first);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamRole(tenant, team, role));
+            .HydrateAsync(new TeamRole(tenant, team, role), TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         await foreach (var record in factory.Services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
             facts.Add(record.Event);
@@ -164,10 +164,10 @@ public sealed class TeamRoleTransportTests
 
         // Act
         using var response = await client.PutAsync(
-            $"/api/v1/tenants/{tenant}/teams/{team}/roles/{role}/assignments/{operationId}", body);
+            $"/api/v1/tenants/{tenant}/teams/{team}/roles/{role}/assignments/{operationId}", body, cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-            .HydrateAsync(new TeamRole(tenant, team, role));
+            .HydrateAsync(new TeamRole(tenant, team, role), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -185,7 +185,7 @@ public sealed class TeamRoleTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var arguments = new Dictionary<string, object?>
         {
@@ -198,8 +198,8 @@ public sealed class TeamRoleTransportTests
             arguments["command_id"] = commandId;
 
         // Act
-        var tools = await scenario.ListTools();
-        var result = await scenario.When("bdgrz.rbac.team-role.assign", arguments);
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
+        var result = await scenario.When("bdgrz.rbac.team-role.assign", arguments, TestContext.Current.CancellationToken);
 
         // Assert
         var tool = Assert.Single(tools, item => item.Name == "bdgrz.rbac.team-role.assign");

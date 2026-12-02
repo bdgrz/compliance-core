@@ -48,7 +48,7 @@ public sealed partial class GenerateAuditPopulationExportHandlerTests
         Assert.Equal(EvidenceArtifactStates.PendingInspection, first.Value.ArtifactState);
         var artifact = await fixture.ArtifactAsync(first.Value.Export.ArtifactId);
         Assert.Null(artifact.RecordInspection(EvidenceInspectionOutcome.Clean, Now.AddHours(2)));
-        await fixture.Writer.SaveAsync(artifact, new RequestDispatchContext(RequestActor.System));
+        await fixture.Writer.SaveAsync(artifact, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Act
         var retry = await fixture.Handler().HandleAsync(context, CancellationToken.None);

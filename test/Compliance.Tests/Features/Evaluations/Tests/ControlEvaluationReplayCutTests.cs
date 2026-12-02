@@ -94,7 +94,7 @@ public sealed class ControlEvaluationReplayCutTests
 
         // Act
         var error = await Record.ExceptionAsync(async () => _ = await ControlEvaluationHistory.ReadAsync(
-            new Records(state.Owner.Stream, facts), state.Owner));
+            new Records(state.Owner.Stream, facts), state.Owner, TestContext.Current.CancellationToken));
 
         // Assert
         if (fault == "truncate")
@@ -111,7 +111,7 @@ public sealed class ControlEvaluationReplayCutTests
         var fixture = await OperationsFixture.CreateAsync();
         var state = await SeedAsync(fixture);
         var store = new InMemoryEventStore();
-        await store.AppendAsync(state.Owner.Stream, 0, Alternate(state.Facts, "event_id"));
+        await store.AppendAsync(state.Owner.Stream, 0, Alternate(state.Facts, "event_id"), TestContext.Current.CancellationToken);
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(store);
         services.AddSingleton<IDomainEventReader>(store);
@@ -120,7 +120,7 @@ public sealed class ControlEvaluationReplayCutTests
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var alternateReader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var alternate = await alternateReader.HydrateAsync(new ControlEvaluation(fixture.TenantId, state.Owner.Id));
+        var alternate = await alternateReader.HydrateAsync(new ControlEvaluation(fixture.TenantId, state.Owner.Id), TestContext.Current.CancellationToken);
         await using var originalScope = fixture.Provider.CreateAsyncScope();
         var original = originalScope.ServiceProvider;
         var reader = original.GetRequiredService<IAggregateReader>();
@@ -134,7 +134,7 @@ public sealed class ControlEvaluationReplayCutTests
 
         // Act
         var result = await handler.HandleAsync(context, CancellationToken.None);
-        var after = await alternateReader.HydrateAsync(new ControlEvaluation(fixture.TenantId, state.Owner.Id));
+        var after = await alternateReader.HydrateAsync(new ControlEvaluation(fixture.TenantId, state.Owner.Id), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(state.Owner.Version, alternate.Version);
@@ -155,7 +155,7 @@ public sealed class ControlEvaluationReplayCutTests
 
         // Act
         var history = await ControlEvaluationHistory.ReadAsync(fixture.Provider.GetRequiredService<IDomainEventReader>(),
-            state.Owner);
+            state.Owner, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3, history.Count);

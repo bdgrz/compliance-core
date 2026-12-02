@@ -122,9 +122,9 @@ public sealed class AccessReviewBulkDecisionTests
         var campaign = await fixture.CampaignAggregateAsync(campaignId);
         var admitted = Assert.IsType<AccessReviewDecisionBatchAdmitted>((await fixture.CampaignHistoryAsync(campaign)).Facts[^1]);
         var intent = await fixture.Provider.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<BulkAccessDecisionIntent>(fixture.TenantId.ToString(), admitted.Intent);
+            .ReadJsonAsync<BulkAccessDecisionIntent>(fixture.TenantId.ToString(), admitted.Intent, TestContext.Current.CancellationToken);
         var items = await fixture.Provider.GetRequiredService<AccessReviewManifests>()
-            .BulkItemsAsync(fixture.TenantId.ToString(), intent.Items);
+            .BulkItemsAsync(fixture.TenantId.ToString(), intent.Items, TestContext.Current.CancellationToken);
         var batch = await fixture.BatchAsync(campaignId, request.DecisionBatchId);
         var view = await fixture.CampaignAsync(campaignId);
 
@@ -158,7 +158,7 @@ public sealed class AccessReviewBulkDecisionTests
         var campaign = await fixture.CampaignAggregateAsync(campaignId);
         var admitted = (await fixture.CampaignHistoryAsync(campaign)).AdmittedFor(request.DecisionBatchId)!;
         var proofs = await fixture.Provider.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(), batch.Published!.SourceProofs!);
+            .ReadJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(), batch.Published!.SourceProofs!, TestContext.Current.CancellationToken);
         var view = await fixture.CampaignAsync(campaignId);
 
         // Assert
@@ -513,12 +513,12 @@ public sealed class AccessReviewBulkDecisionTests
             BulkAccessDecisionProcess.Publish, nameof(PublishAccessReviewDecisionBatch));
         var content = fixture.Provider.GetRequiredService<IImmutableContentStore>();
         var complete = await content.ReadJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(),
-            publish.ItemDecisionProofs);
+            publish.ItemDecisionProofs, TestContext.Current.CancellationToken);
         var partial = await content.WriteJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(),
-            Uuid.CreateVersion4(), BulkItemDecisionProof.Schema, [.. complete.Skip(1)]);
+            Uuid.CreateVersion4(), BulkItemDecisionProof.Schema, [.. complete.Skip(1)], TestContext.Current.CancellationToken);
         var swapped = await content.WriteJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(),
             Uuid.CreateVersion4(), BulkItemDecisionProof.Schema, [complete[0] with { Decision = complete[1].Decision },
-                .. complete.Skip(1)]);
+                .. complete.Skip(1)], TestContext.Current.CancellationToken);
 
         // Act
         var incomplete = await fixture.ReceiveAsync(publish with { CommandId = Uuid.CreateVersion4(), ItemDecisionProofs = partial });
@@ -703,7 +703,7 @@ public sealed class AccessReviewBulkDecisionTests
         var content = fixture.Provider.GetRequiredService<IImmutableContentStore>();
         var failure = await content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
             AccessReviewContent.BulkFailureProofSchema, new AccessReviewBulkFailure("Other item failed.",
-                Uuid.CreateVersion4(), record.Source));
+                Uuid.CreateVersion4(), record.Source), TestContext.Current.CancellationToken);
         var cancel = (CancelAccessReviewDecisionBatch)await fixture.BulkStepAsync(record,
             "abort", nameof(CancelAccessReviewDecisionBatch));
 

@@ -98,7 +98,7 @@ public sealed class BoundaryOwnerScopedIdentityTests
             }
             await native.PublishAsync(rules);
         }
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, TestContext.Current.CancellationToken);
         await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
 
         // Act
@@ -108,9 +108,9 @@ public sealed class BoundaryOwnerScopedIdentityTests
         foreach (var boundary in boundaries)
         {
             if (sharedVersion)
-                Assert.Equal(boundary, (await directory.GetVersionAsync(tenant, boundary, shared))?.BoundaryId);
+                Assert.Equal(boundary, (await directory.GetVersionAsync(tenant, boundary, shared, TestContext.Current.CancellationToken))?.BoundaryId);
             else
-                Assert.Equal(boundary, (await directory.GetDecisionAsync(tenant, boundary, shared))?.BoundaryId);
+                Assert.Equal(boundary, (await directory.GetDecisionAsync(tenant, boundary, shared, TestContext.Current.CancellationToken))?.BoundaryId);
         }
     }
 }

@@ -83,7 +83,7 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldReturnEveryMemberGivenTeamQuery()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var first = Uuid.CreateVersion4();
         var second = Uuid.CreateVersion4();
         await SeedAsync(database.Database, TeamId, first);
@@ -103,27 +103,27 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldFindMemberRemovalAfterCheckpointGivenLaggingTeamProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var memberId = Uuid.CreateVersion4();
         await using var reader = new CassieTeamMemberDirectoryReader(database.Database, events);
         var pattern = EventStreamPattern.ForPattern(TenantId.ToString());
         var identity = new CheckpointIdentity("TeamMemberDirectory", pattern);
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reader.ApplyAsync(TeamMemberFacts.Assigned(TenantId, TeamId, memberId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await reader.ApplyAsync(TeamMemberFacts.Assigned(TenantId, TeamId, memberId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var assignmentId = RbacIds.TeamMember(TenantId, TeamId, memberId);
         DomainEvent removed = TeamMemberFacts.Removed(TenantId, TeamId, memberId, Uuid.Empty, Uuid.CreateVersion4());
         removed.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), assignmentId, 1,
             DateTimeOffset.UtcNow));
         await events.AppendAsync(new EventStreamAddress(TenantId.ToString(), "rbac-team-members",
-            assignmentId.ToString()), 0, [removed]);
+            assignmentId.ToString()), 0, [removed], TestContext.Current.CancellationToken);
 
         // Act
-        var pendingRemoval = await reader.HasPendingRemovalAsync(TenantId, TeamId, memberId);
+        var pendingRemoval = await reader.HasPendingRemovalAsync(TenantId, TeamId, memberId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(pendingRemoval);
@@ -133,7 +133,7 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldReturnCurrentAssignmentsGivenProjectionAndEventTail()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var memberId = Uuid.CreateVersion4();
         var nextTeamId = Uuid.CreateVersion4();
@@ -141,10 +141,10 @@ public sealed class CassieTeamMemberDirectoryReaderTests
         var pattern = EventStreamPattern.ForPattern(TenantId.ToString());
         var identity = new CheckpointIdentity("TeamMemberDirectory", pattern);
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reader.ApplyAsync(TeamMemberFacts.Assigned(TenantId, TeamId, memberId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await reader.ApplyAsync(TeamMemberFacts.Assigned(TenantId, TeamId, memberId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var removed = TeamMemberFacts.Removed(TenantId, TeamId, memberId, Uuid.Empty, Uuid.CreateVersion4());
         removed.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(),
@@ -153,12 +153,12 @@ public sealed class CassieTeamMemberDirectoryReaderTests
         assigned.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(),
             RbacIds.TeamMember(TenantId, nextTeamId, memberId), 1, DateTimeOffset.UtcNow));
         await events.AppendAsync(new EventStreamAddress(TenantId.ToString(), "rbac-team-members",
-            RbacIds.TeamMember(TenantId, TeamId, memberId).ToString()), 0, [removed]);
+            RbacIds.TeamMember(TenantId, TeamId, memberId).ToString()), 0, [removed], TestContext.Current.CancellationToken);
         await events.AppendAsync(new EventStreamAddress(TenantId.ToString(), "rbac-team-members",
-            RbacIds.TeamMember(TenantId, nextTeamId, memberId).ToString()), 0, [assigned]);
+            RbacIds.TeamMember(TenantId, nextTeamId, memberId).ToString()), 0, [assigned], TestContext.Current.CancellationToken);
 
         // Act
-        var assignments = await reader.ListMemberAssignmentsAsync(TenantId, memberId);
+        var assignments = await reader.ListMemberAssignmentsAsync(TenantId, memberId, TestContext.Current.CancellationToken);
 
         // Assert
         var assignment = Assert.Single(assignments);
@@ -169,17 +169,17 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldHonorLaterAssignmentGivenRemovalAndReassignmentBeforeProjectionCatchesUp()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var events = new InMemoryEventStore();
         var memberId = Uuid.CreateVersion4();
         await using var reader = new CassieTeamMemberDirectoryReader(database.Database, events);
         var pattern = EventStreamPattern.ForPattern(TenantId.ToString());
         var identity = new CheckpointIdentity("TeamMemberDirectory", pattern);
         await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(
-                         identity, ProjectionCheckpoint.Start)))
+                         identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reader.ApplyAsync(TeamMemberFacts.Assigned(TenantId, TeamId, memberId));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await reader.ApplyAsync(TeamMemberFacts.Assigned(TenantId, TeamId, memberId), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var assignmentId = RbacIds.TeamMember(TenantId, TeamId, memberId);
         var address = new EventStreamAddress(TenantId.ToString(), "rbac-team-members",
@@ -190,10 +190,10 @@ public sealed class CassieTeamMemberDirectoryReaderTests
         DomainEvent reassigned = TeamMemberFacts.Assigned(TenantId, TeamId, memberId);
         reassigned.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), assignmentId, 2,
             DateTimeOffset.UtcNow.AddSeconds(1)));
-        await events.AppendAsync(address, 0, [removed, reassigned]);
+        await events.AppendAsync(address, 0, [removed, reassigned], TestContext.Current.CancellationToken);
 
         // Act
-        var pendingRemoval = await reader.HasPendingRemovalAsync(TenantId, TeamId, memberId);
+        var pendingRemoval = await reader.HasPendingRemovalAsync(TenantId, TeamId, memberId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(pendingRemoval);
@@ -203,7 +203,7 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldReturnMembersOnlyGivenRequestedTeam()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var otherTeamId = Uuid.CreateVersion4();
         var member = Uuid.CreateVersion4();
         var otherMember = Uuid.CreateVersion4();
@@ -224,7 +224,7 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldAvoidEmptyPageGivenReturnedCursor()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, TeamId, Uuid.CreateVersion4());
         await SeedAsync(database.Database, TeamId, Uuid.CreateVersion4());
         await using var reader = new CassieTeamMemberDirectoryReader(database.Database, new InMemoryEventStore());
@@ -251,7 +251,7 @@ public sealed class CassieTeamMemberDirectoryReaderTests
     public async Task ShouldFilterMembersGivenIdSubstring()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var member = Uuid.CreateVersion4();
         var otherMember = Uuid.CreateVersion4();
         await SeedAsync(database.Database, TeamId, member);

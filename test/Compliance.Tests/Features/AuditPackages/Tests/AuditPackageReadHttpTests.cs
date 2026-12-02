@@ -100,7 +100,7 @@ public sealed class AuditPackageReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(packageId.ToString(), body.RootElement.GetProperty("audit_package_id").GetString());
         Assert.Equal(fixture.Tenant.ToString(), body.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Program.ToString(), body.RootElement.GetProperty("program_id").GetString());
@@ -118,7 +118,7 @@ public sealed class AuditPackageReadHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var summary = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(packageId.ToString(), summary.GetProperty("audit_package_id").GetString());
         Assert.Equal("Audit package", summary.GetProperty("name").GetString());

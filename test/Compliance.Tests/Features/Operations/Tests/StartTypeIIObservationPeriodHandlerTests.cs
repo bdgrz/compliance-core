@@ -115,12 +115,12 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         // Act
         var admitted = await fixture.Handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var accepted = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.PeriodId);
-        var calendarBefore = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId]);
+            fixture.PeriodId, TestContext.Current.CancellationToken);
+        var calendarBefore = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId], TestContext.Current.CancellationToken);
         var run = await fixture.RunProcessAsync();
         var saved = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId,
-            fixture.PeriodId);
-        var calendar = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId]);
+            fixture.PeriodId, TestContext.Current.CancellationToken);
+        var calendar = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
@@ -153,7 +153,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(fixture.Request()), CancellationToken.None);
         await fixture.RunProcessAsync();
         var saved = await fixture.Periods.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.PeriodId);
+            fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -178,7 +178,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(fixture.Request()),
             CancellationToken.None);
         var saved = await fixture.Periods.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.PeriodId);
+            fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -197,7 +197,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(fixture.Request()),
             CancellationToken.None);
         var saved = await fixture.Periods.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.PeriodId);
+            fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -221,7 +221,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         // Act
         var retry = await fixture.Handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Periods.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.PeriodId);
+            fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -269,8 +269,8 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         var admitted = await fixture.Handler.HandleAsync(fixture.Context(secondRequest), CancellationToken.None);
         var run = await fixture.RunProcessAsync(secondPeriodId);
         var second = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId,
-            secondPeriodId);
-        var calendar = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId, secondPeriodId]);
+            secondPeriodId, TestContext.Current.CancellationToken);
+        var calendar = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId, secondPeriodId], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
@@ -301,7 +301,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         }), CancellationToken.None);
         await fixture.RunProcessAsync(blockedId);
         var stillBlocked = await fixture.Periods.ReadAsync(fixture.TenantId, fixture.ProgramId,
-            blockedId);
+            blockedId, TestContext.Current.CancellationToken);
         var reopenedId = Uuid.CreateVersion4();
 
         // Act
@@ -312,7 +312,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
             PeriodId = reopenedId,
         }), CancellationToken.None);
         await fixture.RunProcessAsync(reopenedId);
-        var calendar = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId, reopenedId]);
+        var calendar = await fixture.Host.Calendars.ReadAsync(fixture.TenantId, fixture.ProgramId, [fixture.PeriodId, reopenedId], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(blocked.IsSuccess, blocked.Error?.Message);
@@ -335,7 +335,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
         // Act
         var result = await fixture.Handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Periods.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.PeriodId);
+            fixture.ProgramId, fixture.PeriodId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

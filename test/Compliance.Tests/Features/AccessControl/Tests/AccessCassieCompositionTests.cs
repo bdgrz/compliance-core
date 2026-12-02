@@ -29,7 +29,7 @@ public sealed class AccessCassieCompositionTests
         var team = Uuid.CreateVersion4();
         await SeedAsync(events, tenant, user, team, "First tenant team");
         await SeedAsync(events, otherTenant, user, team, "Second tenant team");
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         string[] original;
         string[] otherOriginal;
 
@@ -44,7 +44,7 @@ public sealed class AccessCassieCompositionTests
         await using var reopened = CreateProvider(events, database.ConnectionString);
         var persisted = await ReadRowsAsync(reopened, tenant, user, team);
         var otherPersisted = await ReadRowsAsync(reopened, otherTenant, user, team);
-        await using var replayDatabase = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var replayDatabase = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         await using var replay = CreateProvider(events, replayDatabase.ConnectionString);
         await using (var scope = replay.CreateAsyncScope())
         {
@@ -54,7 +54,7 @@ public sealed class AccessCassieCompositionTests
                 .ReadAsync(tenant, RbacIds.Member(tenant, user)));
             foreach (var name in Projectors)
                 Assert.Equal(ProjectionCheckpoint.Start, await Store(scope.ServiceProvider, name)
-                    .LoadCheckpointAsync(new CheckpointIdentity(name, EventStreamPattern.ForPattern(tenant.ToString()))));
+                    .LoadCheckpointAsync(new CheckpointIdentity(name, EventStreamPattern.ForPattern(tenant.ToString())), TestContext.Current.CancellationToken));
         }
         await CatchUpAsync(replay, tenant);
         await CatchUpAsync(replay, otherTenant);

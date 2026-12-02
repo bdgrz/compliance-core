@@ -116,7 +116,7 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             fixture.LeadMemberId, created.ChangedAt, null, [], "Lead"));
 
         var initial = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, created.ChangedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, created.ChangedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         var reviewId = Uuid.CreateVersion4();
         var reviewedAt = created.ChangedAt.AddMinutes(1);
         await ApplyDraftAsync(fixture, draftId, draft =>
@@ -134,7 +134,7 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             "Security lead", "applicable", "supported", null, "Verified against source",
             null, null, null, fixture.ReviewerMemberId, "Reviewer", reviewedAt));
         var approval = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, reviewedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, reviewedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         var approvalId = Uuid.CreateVersion4();
         var approvedAt = reviewedAt.AddMinutes(1);
         await ApplyDraftAsync(fixture, draftId, draft =>
@@ -149,7 +149,7 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             fixture.Today, "impact-digest", "Approved", fixture.ApproverMemberId,
             "Approver", approvedAt));
         var completed = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            approvedAt, DateOnly.MaxValue, null);
+            approvedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("commitment_draft_review", initial.Kind);
@@ -163,13 +163,13 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
         Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
                      $"commitment-drafts/{draftId}/approvals", approval.ActionPath);
         Assert.Empty(completed.Value);
-        Assert.Equal(5, await directory.LoadRevisionAsync(fixture.TenantId));
+        Assert.Equal(5, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(await ReadCommitmentCheckpointAsync(events, fixture.TenantId),
-            await directory.LoadCheckpointAsync(fixture.TenantId));
+            await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
         Assert.Empty((await directory.LoadProgramAsync(fixture.TenantId,
-            Uuid.CreateVersion4(), approvedAt, DateOnly.MaxValue, null)).Value);
+            Uuid.CreateVersion4(), approvedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         Assert.Empty((await directory.LoadProgramAsync(Uuid.CreateVersion4(), fixture.ProgramId,
-            approvedAt, DateOnly.MaxValue, null)).Value);
+            approvedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             sourceScope.ServiceProvider.GetRequiredService<CommitmentReader>());
         await ProjectAsync(directory, events, fixture.TenantId, created);
         var initial = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, created.ChangedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, created.ChangedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         var reviewId = Uuid.CreateVersion4();
         var reviewedAt = created.ChangedAt.AddMinutes(1);
         await ApplyDraftAsync(fixture, draftId, draft =>
@@ -202,7 +202,7 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             null, null, null, null, "Clarify the source mapping", null, null, null,
             fixture.ReviewerMemberId, "Reviewer", reviewedAt));
         var afterChanges = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, reviewedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, reviewedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
         var revisedAt = reviewedAt.AddMinutes(1);
         await ApplyDraftAsync(fixture, draftId, draft =>
         {
@@ -216,7 +216,7 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             "Updated commitment statement", "Updated context", SourceReference,
             fixture.LeadMemberId, "Lead", revisedAt));
         var revised = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, revisedAt, DateOnly.MaxValue, null)).Value);
+            fixture.ProgramId, revisedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken)).Value);
 
         // Assert
         Assert.Equal(initial.WorkItemId, afterChanges.WorkItemId);
@@ -257,9 +257,9 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
 
         // Act
         var beforeStart = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveFrom.AddTicks(-1), DateOnly.MaxValue, null);
+            effectiveFrom.AddTicks(-1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var atStart = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveFrom, DateOnly.MaxValue, null);
+            effectiveFrom, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         await ApplyDraftAsync(fixture, draftId, draft =>
         {
             Assert.Null(draft.RevokeResponsibility(scope, assignmentId,
@@ -271,9 +271,9 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
             "Responsibility ended.", "Lead"));
         var immediatelyAfterRevocationWasRecorded = await directory.LoadProgramAsync(
             fixture.TenantId, fixture.ProgramId, revokedAt.AddTicks(-1), DateOnly.MaxValue,
-            null);
+            null, ct: TestContext.Current.CancellationToken);
         var atRevocation = await directory.LoadProgramAsync(fixture.TenantId,
-            fixture.ProgramId, revokedAt, DateOnly.MaxValue, null);
+            fixture.ProgramId, revokedAt, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(OperatingAuthority.ProgramManagerHolder,
@@ -316,11 +316,11 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
 
         // Act
         var beforeStart = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveFrom.AddTicks(-1), DateOnly.MaxValue, null);
+            effectiveFrom.AddTicks(-1), DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var active = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveFrom, DateOnly.MaxValue, null);
+            effectiveFrom, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
         var atEnd = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId,
-            effectiveUntil, DateOnly.MaxValue, null);
+            effectiveUntil, DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(OperatingAuthority.ProgramManagerHolder,

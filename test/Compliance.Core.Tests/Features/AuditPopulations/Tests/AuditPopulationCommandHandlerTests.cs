@@ -86,7 +86,7 @@ public sealed class AuditPopulationCommandHandlerTests
             fixture.UserId, new ClassifyAuditPopulationRow(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 populationId, rowId, "excluded", "This change was outside the approved window.")),
             CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -107,7 +107,7 @@ public sealed class AuditPopulationCommandHandlerTests
         var result = await fixture.FreezeHandler().HandleAsync(Fixture.Context(fixture.UserId,
             new FreezeAuditPopulation(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, populationId, 3,
                 "The exact source rows and reconciliation were reviewed.")), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -130,7 +130,7 @@ public sealed class AuditPopulationCommandHandlerTests
                 populationId, 1, "Approved production change register", "Include approved changes.",
                 "Exclude canceled and rejected changes.", "Clarify approved source boundaries.")),
             CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -156,7 +156,7 @@ public sealed class AuditPopulationCommandHandlerTests
         // Act
         var result = await fixture.RecordFactsHandler().HandleAsync(Fixture.Context(
             fixture.UserId, request), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -187,7 +187,7 @@ public sealed class AuditPopulationCommandHandlerTests
         // Act
         var result = await fixture.RecordFactsHandler().HandleAsync(Fixture.Context(
             fixture.UserId, request), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -212,7 +212,7 @@ public sealed class AuditPopulationCommandHandlerTests
         // Act
         var result = await fixture.RecordFactsHandler().HandleAsync(Fixture.Context(
             fixture.UserId, request), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -231,7 +231,7 @@ public sealed class AuditPopulationCommandHandlerTests
         var result = await fixture.GenerateHandler().HandleAsync(Fixture.Context(fixture.UserId,
             new GenerateAuditPopulation(fixture.TenantId, fixture.ProgramId, populationId,
                 closeSnapshotId, "population-generation-1")), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -264,7 +264,7 @@ public sealed class AuditPopulationCommandHandlerTests
         // Act
         var result = await fixture.AmendHandler().HandleAsync(Fixture.Context(fixture.UserId,
             request), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -294,7 +294,7 @@ public sealed class AuditPopulationCommandHandlerTests
         // Act
         var result = await fixture.AmendHandler().HandleAsync(Fixture.Context(fixture.UserId,
             request), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -314,7 +314,7 @@ public sealed class AuditPopulationCommandHandlerTests
         var result = await fixture.ReconcileHandler().HandleAsync(Fixture.Context(fixture.UserId,
             new ReconcileAuditPopulation(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, populationId, 2,
                 "Every row was compared with the approved source export.")), CancellationToken.None);
-        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId)).Rules;
+        var saved = (await fixture.Populations.ReadAsync(fixture.TenantId, fixture.ProgramId, populationId, TestContext.Current.CancellationToken)).Rules;
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

@@ -39,11 +39,11 @@ public sealed class MethodologyTemplateDraftConclusionTests
 
         // Act
         var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
-        var held = await checkpoints.LoadAsync(identity);
+        var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<PublishMethodologyTemplateVersion>(Result.Success);
         scenario.RespondTo<CloseMethodologyTemplateDraft>(Result.Success);
         await runner.RunAsync(reactor);
-        var completed = await checkpoints.LoadAsync(identity);
+        var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Same(failure, rejected.Error);

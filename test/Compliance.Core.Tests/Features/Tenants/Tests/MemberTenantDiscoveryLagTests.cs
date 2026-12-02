@@ -100,7 +100,7 @@ public sealed class MemberTenantDiscoveryLagTests
             new ResolveMyTenantSlug("expired-guest-org"), actor), CancellationToken.None);
 
         // Assert
-        Assert.True(await projectedMemberships.IsMemberAsync(tenantId.ToString(), userId));
+        Assert.True(await projectedMemberships.IsMemberAsync(tenantId.ToString(), userId, TestContext.Current.CancellationToken));
         Assert.Empty(tenants.Value.Items);
         Assert.Equal(RequestErrorKind.NotFound, slug.Error?.Kind);
     }
@@ -139,10 +139,10 @@ public sealed class MemberTenantDiscoveryLagTests
         Assert.Equal(2, before.Value.Items.Count);
 
         // Act: the source event commits; the membership projection deliberately remains active.
-        var member = await reader.HydrateAsync(new Member(suspendedTenantId, userId));
+        var member = await reader.HydrateAsync(new Member(suspendedTenantId, userId), TestContext.Current.CancellationToken);
         Assert.True(member.Suspend(RbacIds.Member(suspendedTenantId, Uuid.CreateVersion4()),
             "Administrator", DateTimeOffset.UtcNow, "Access review.").IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var after = await list.HandleAsync(new RequestContext<ListMyTenants>(new ListMyTenants(),
             actor), CancellationToken.None);
         var suspendedSlug = await resolve.HandleAsync(new RequestContext<ResolveMyTenantSlug>(
@@ -151,7 +151,7 @@ public sealed class MemberTenantDiscoveryLagTests
             new ResolveMyTenantSlug("active-org"), actor), CancellationToken.None);
 
         // Assert
-        Assert.True(await projectedMemberships.IsMemberAsync(suspendedTenantId.ToString(), userId));
+        Assert.True(await projectedMemberships.IsMemberAsync(suspendedTenantId.ToString(), userId, TestContext.Current.CancellationToken));
         Assert.True(after.IsSuccess);
         Assert.Equal(activeTenantId, Assert.Single(after.Value.Items).TenantId);
         Assert.False(suspendedSlug.IsSuccess);
@@ -176,13 +176,13 @@ public sealed class MemberTenantDiscoveryLagTests
         var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
         await SeedTenantAsync(writer, tenantId, userId, "Primary organization", "primary-organization",
             "client_personnel");
-        var member = await reader.HydrateAsync(new Member(tenantId, userId));
+        var member = await reader.HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken);
         Assert.True(member.MarkPrimary(designationId, member.MembershipEpisodeId).IsSuccess);
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var primaries = new PrimaryOrgAdmins(tenantId);
         Assert.True(primaries.Designate(designationId, userId, member.MembershipEpisodeId).IsSuccess);
         Assert.True(primaries.RecordOutcome(designationId, userId, member.MembershipEpisodeId, null).IsSuccess);
-        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var list = new ListMyTenantsHandler(new ActiveTenants(tenantId), new FixedMembershipDirectory(true),
             new TenantViews(new TenantView(tenantId, "Primary organization", "primary-organization")), reader);
         var actor = new ClaimsPrincipal(new ClaimsIdentity(

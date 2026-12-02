@@ -81,7 +81,7 @@ public sealed class EvaluationDeviationFindingTests
             [material, Deviation("minor")], ActorReference.ForMember(Uuid.CreateVersion4(), "Owner"),
             DateTimeOffset.UtcNow);
         var reference = await NativeContent.WriteAsync(content, TenantId, ControlEvaluationContent.SubmissionSchema,
-            submission);
+            submission, TestContext.Current.CancellationToken);
         var owner = new ControlEvaluation(TenantId, EvaluationId);
         var trigger = Submitted(owner, reference);
         var scenario = new ReactorScenario(new TenantId(TenantId.ToString()));
@@ -89,7 +89,7 @@ public sealed class EvaluationDeviationFindingTests
 
         // Act
         await scenario.RunAsync(new ControlEvaluationDeviationFindingReactor(
-            new InMemoryProjectionCheckpointStore(), scenario.Requests, content, sources));
+            new InMemoryProjectionCheckpointStore(), scenario.Requests, content, sources), TestContext.Current.CancellationToken);
 
         // Assert
         var request = Assert.IsType<RaiseEvaluationDeviationFinding>(
@@ -111,7 +111,7 @@ public sealed class EvaluationDeviationFindingTests
         // Act
         var failure = await Assert.ThrowsAnyAsync<Exception>(() => scenario.RunAsync(
             new ControlEvaluationDeviationFindingReactor(new InMemoryProjectionCheckpointStore(), scenario.Requests,
-                content, sources)));
+                content, sources), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Empty(scenario.SentRequests);
@@ -127,12 +127,12 @@ public sealed class EvaluationDeviationFindingTests
         var submission = new EvaluationSubmissionView(1, [], "ineffective", [], [material],
             ActorReference.ForMember(Uuid.CreateVersion4(), "Owner"), DateTimeOffset.UtcNow);
         var reference = await NativeContent.WriteAsync(content, TenantId, ControlEvaluationContent.SubmissionSchema,
-            submission);
+            submission, TestContext.Current.CancellationToken);
         var owner = new ControlEvaluation(TenantId, EvaluationId);
         var actual = Submitted(owner, reference);
         var store = new InMemoryEventStore();
         DomainEventSeed.Attach(actual, owner.Id, 1);
-        await store.AppendAsync(owner.Stream, 0, [actual]);
+        await store.AppendAsync(owner.Stream, 0, [actual], TestContext.Current.CancellationToken);
         var forged = actual with { ProgramId = Uuid.CreateVersion4() };
         forged.AttachMetadata(actual.Metadata);
         var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).Given(forged);
@@ -140,7 +140,7 @@ public sealed class EvaluationDeviationFindingTests
 
         // Act
         var error = await Record.ExceptionAsync(() => scenario.RunAsync(new ControlEvaluationDeviationFindingReactor(
-            new InMemoryProjectionCheckpointStore(), scenario.Requests, content, sources)));
+            new InMemoryProjectionCheckpointStore(), scenario.Requests, content, sources), TestContext.Current.CancellationToken));
 
         // Assert
         var processorFailure = Assert.IsType<ProcessorFailureException>(error);
@@ -189,11 +189,11 @@ public sealed class EvaluationDeviationFindingTests
             Uuid.CreateVersion5(deviation.DeviationId, "finding"), fixture.ControlId,
             evaluation.EvaluationId, deviation.DeviationId);
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
-            .When(reaction).ExpectSuccess();
+            .When(reaction, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Act
         await RequestScenario.For(fixture.Provider).GivenActor(RequestActor.System)
-            .When(reaction).ExpectSuccess();
+            .When(reaction, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         var finding = await fixture.GetFindingAsync(reaction.FindingId);
@@ -210,7 +210,7 @@ public sealed class EvaluationDeviationFindingTests
         var read = await fixture.AsAsync(fixture.OutsiderUserId, new GetControlEvaluation(
             fixture.TenantId, fixture.ProgramId, fixture.ControlId, evaluation.EvaluationId));
         Assert.Equal("routed_to_finding", Assert.Single(read.Deviations).Status);
-        await fixture.Scenario(fixture.LeadUserId).When(reaction)
+        await fixture.Scenario(fixture.LeadUserId).When(reaction, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Forbidden);
     }
 }

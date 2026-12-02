@@ -103,7 +103,7 @@ public sealed class RiskTreatmentAssertionRetryTests
 
         // Act
         var failure = await Assert.ThrowsAsync<ImmutableContentIntegrityException>(() => reader.LocateControlAsync(fixture.TenantId,
-            fixture.ProgramId, fixture.RiskId, treatment).AsTask());
+            fixture.ProgramId, fixture.RiskId, treatment, TestContext.Current.CancellationToken).AsTask());
 
         // Assert
         Assert.Contains("ambiguous", failure.Message, StringComparison.Ordinal);

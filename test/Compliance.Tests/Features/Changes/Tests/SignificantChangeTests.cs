@@ -106,7 +106,7 @@ public sealed class SignificantChangeTests
         Assert.Equal(40, change.Current.Versions.Count);
         await using var fixture = new SignificantChangeNativeFixture();
         await ChangeSeeds.WriteAsync(fixture.Writer, fixture.Content, change);
-        var snapshot = await fixture.Changes.ReadAsync(TenantId, ProgramId, ChangeId);
+        var snapshot = await fixture.Changes.ReadAsync(TenantId, ProgramId, ChangeId, TestContext.Current.CancellationToken);
         Assert.Equal(40, snapshot.Owner.NativeSequence);
         Assert.Equal(40, snapshot.View!.Versions.Count);
         await foreach (var source in fixture.Events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString(), "significant-changes", ChangeId.ToString()), EventCursor.Start, CancellationToken.None))
@@ -156,12 +156,12 @@ public sealed class SignificantChangeTests
         Assert.Equal(1000, change.Current.Current.Content.EvidenceArtifactIds.Count);
         await using var fixture = new SignificantChangeNativeFixture();
         await ChangeSeeds.WriteAsync(fixture.Writer, fixture.Content, change);
-        var owner = await fixture.Reader.HydrateAsync(new Bdgrz.Compliance.Features.Changes.Aggregates.SignificantChange(TenantId, ProgramId, ChangeId));
+        var owner = await fixture.Reader.HydrateAsync(new Bdgrz.Compliance.Features.Changes.Aggregates.SignificantChange(TenantId, ProgramId, ChangeId), TestContext.Current.CancellationToken);
         Assert.Equal(1, owner.NativeSequence);
         await foreach (var source in fixture.Events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString(), "significant-changes", ChangeId.ToString()), EventCursor.Start, CancellationToken.None))
             if (!source.Event.Metadata.IsAudit)
                 Assert.True(Bdgrz.Compliance.Hosting.Persistence.DomainEventPayload.Size(source.Event) < Bdgrz.Compliance.Hosting.Persistence.DomainEventPayload.MaximumBytes);
-        var read = await fixture.Changes.ReadAsync(TenantId, ProgramId, ChangeId);
+        var read = await fixture.Changes.ReadAsync(TenantId, ProgramId, ChangeId, TestContext.Current.CancellationToken);
         Assert.Equal(1000, read.View!.Current!.Content.AffectedSystemIds.Count);
         Assert.Equal(1000, read.View.Current.Content.EvidenceArtifactIds.Count);
     }

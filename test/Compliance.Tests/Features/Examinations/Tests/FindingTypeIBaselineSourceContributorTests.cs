@@ -178,11 +178,11 @@ public sealed class FindingTypeIBaselineSourceContributorTests
                 CancellationToken.None);
             Assert.True(built.IsSuccess, built.Error?.Message);
             await using var stored = await artifacts.OpenVerifiedAsync(new ArtifactContentReference(fixture.TenantId,
-                built.Value.ArchiveSha256!, built.Value.ArchiveBytes!.Value));
+                built.Value.ArchiveSha256!, built.Value.ArchiveBytes!.Value), TestContext.Current.CancellationToken);
             using var zip = new ZipArchive(stored!, ZipArchiveMode.Read);
             var entry = Assert.Single(zip.Entries);
             await using var payload = entry.Open();
-            using var envelope = await JsonDocument.ParseAsync(payload);
+            using var envelope = await JsonDocument.ParseAsync(payload, cancellationToken: TestContext.Current.CancellationToken);
             var proof = Convert.FromBase64String(envelope.RootElement.GetProperty("source_base64").GetString()!);
             var recovered = new List<string>();
             foreach (var blob in envelope.RootElement.GetProperty("content_blobs").EnumerateArray())
@@ -221,7 +221,7 @@ public sealed class FindingTypeIBaselineSourceContributorTests
         var finding = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
         using var scope = fixture.Provider.CreateScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var owner = await reader.HydrateAsync(new FindingAggregate(fixture.TenantId, fixture.ProgramId, finding.FindingId));
+        var owner = await reader.HydrateAsync(new FindingAggregate(fixture.TenantId, fixture.ProgramId, finding.FindingId), TestContext.Current.CancellationToken);
         var contributor = new FindingTypeIBaselineSourceContributor(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(),
             reader, new UnverifiableFindingContent(fixture.Content, owner.Raised!.LinksManifest, unavailable));
 
@@ -242,7 +242,7 @@ public sealed class FindingTypeIBaselineSourceContributorTests
         var finding = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
         using var scope = fixture.Provider.CreateScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var owner = await reader.HydrateAsync(new FindingAggregate(fixture.TenantId, fixture.ProgramId, finding.FindingId));
+        var owner = await reader.HydrateAsync(new FindingAggregate(fixture.TenantId, fixture.ProgramId, finding.FindingId), TestContext.Current.CancellationToken);
         var contributor = new FindingTypeIBaselineSourceContributor(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(),
             reader, new UnverifiableFindingContent(fixture.Content, owner.Raised!.LinksManifest, false));
 

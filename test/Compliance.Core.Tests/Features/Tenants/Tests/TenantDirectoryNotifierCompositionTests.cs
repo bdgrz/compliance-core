@@ -82,20 +82,20 @@ public sealed class TenantDirectoryNotifierCompositionTests
         await using var provider = Compose(events, registerEventStore: true);
         var directory = provider.GetRequiredService<ITenantDirectory>();
         using var cancellation = new CancellationTokenSource();
-        await using var changes = directory.WatchAsync(cancellation.Token).GetAsyncEnumerator();
+        await using var changes = directory.WatchAsync(cancellation.Token, TestContext.Current.CancellationToken).GetAsyncEnumerator();
         var nextChange = changes.MoveNextAsync().AsTask();
 
         try
         {
-            await events.InitialEmptyRead.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            var subscribedPattern = await events.SubscriptionStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await events.InitialEmptyRead.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            var subscribedPattern = await events.SubscriptionStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             Assert.Equal(EventStreamPattern.ForPattern("bdgrz", "tenants"), subscribedPattern);
 
             // Act
             var tenantId = Uuid.CreateVersion4();
             await events.AppendAsync(new EventStreamAddress("bdgrz", "tenants", "tenant"), 0,
-                [new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme")]);
-            var moved = await nextChange.WaitAsync(TimeSpan.FromSeconds(2));
+                [new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme")], TestContext.Current.CancellationToken);
+            var moved = await nextChange.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // Assert
             Assert.True(moved);
@@ -125,20 +125,20 @@ public sealed class TenantDirectoryNotifierCompositionTests
         await using var provider = Compose(events, registerEventStore: false, timeProvider: clock);
         var directory = provider.GetRequiredService<ITenantDirectory>();
         using var cancellation = new CancellationTokenSource();
-        await using var changes = directory.WatchAsync(cancellation.Token).GetAsyncEnumerator();
+        await using var changes = directory.WatchAsync(cancellation.Token, TestContext.Current.CancellationToken).GetAsyncEnumerator();
         var nextChange = changes.MoveNextAsync().AsTask();
 
         try
         {
-            await events.InitialEmptyRead.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            await clock.TimerScheduled.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await events.InitialEmptyRead.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            await clock.TimerScheduled.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // Act
             var tenantId = Uuid.CreateVersion4();
             events.Register(tenantId);
             clock.Advance(TimeSpan.FromSeconds(1));
             Assert.Equal(1, clock.TimerFires);
-            var moved = await nextChange.WaitAsync(TimeSpan.FromSeconds(2));
+            var moved = await nextChange.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
             // Assert
             Assert.True(moved);

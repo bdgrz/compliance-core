@@ -93,8 +93,8 @@ public sealed class AuditPackageNativeHistoryTests
             previous.SourceSnapshotSha256, previous.SelectedContent, previous.CreatedByMemberId,
             previous.CreatedByDisplay, previous.CreatedAt.AddMinutes(1)));
         await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.ContentStore,
-            rules.Current!);
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package));
+            rules.Current!, TestContext.Current.CancellationToken);
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package), TestContext.Current.CancellationToken);
         var raw = new AlteredEvents(fixture.PeriodEvents, record => fault switch
         {
             "missing" => null,
@@ -110,7 +110,8 @@ public sealed class AuditPackageNativeHistoryTests
         });
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await AuditPackageManifestHistory.ReadAsync(raw, owner));
+        var failure = await Record.ExceptionAsync(async () => await AuditPackageManifestHistory.ReadAsync(raw, owner,
+            TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);
@@ -124,8 +125,9 @@ public sealed class AuditPackageNativeHistoryTests
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var package = await fixture.SeedBuiltAndValidatedPackageAsync();
         var captured = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package,
-            selectedVersion: 1));
-        var history = await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, captured);
+            selectedVersion: 1), TestContext.Current.CancellationToken);
+        var history = await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, captured,
+            TestContext.Current.CancellationToken);
         var original = history.VersionContent(1);
         var rules = await fixture.ReadPackageAsync(package);
         var previous = rules.Current!.Versions[0];
@@ -133,13 +135,15 @@ public sealed class AuditPackageNativeHistoryTests
             previous.SourceSnapshotSha256, previous.SelectedContent, previous.CreatedByMemberId,
             previous.CreatedByDisplay, previous.CreatedAt.AddMinutes(1)));
         await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.ContentStore,
-            rules.Current!);
+            rules.Current!, TestContext.Current.CancellationToken);
 
         // Act
-        var prior = await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, captured);
+        var prior = await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, captured,
+            TestContext.Current.CancellationToken);
         var current = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package,
-            selectedVersion: 1));
-        var all = await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, current);
+            selectedVersion: 1), TestContext.Current.CancellationToken);
+        var all = await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, current,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(4, prior.Facts.Count);
@@ -156,7 +160,7 @@ public sealed class AuditPackageNativeHistoryTests
         // Arrange
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var package = await fixture.SeedDraftPackageAsync();
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package));
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.TenantId, package), TestContext.Current.CancellationToken);
         var logical = Uuid.CreateVersion4();
         var prior = Assert.IsType<AuditPackageCreated>(owner.Latest);
         var operation = prior.Operation with
@@ -186,16 +190,17 @@ public sealed class AuditPackageNativeHistoryTests
         await using var fixture = new RecordAuditPackageBuildResultHandlerTests.Fixture();
         var first = await fixture.StartBuildAsync("first", storeSources: false);
         var selected = await fixture.OwnerAsync();
-        var history = await AuditPackageManifestHistory.ReadAsync(fixture.Inner.PeriodEvents, selected);
+        var history = await AuditPackageManifestHistory.ReadAsync(fixture.Inner.PeriodEvents, selected,
+            TestContext.Current.CancellationToken);
         var proof = AuditPackagePreparedProof.ForBuild(history, first.Source, first.ManifestVersion, first.OperationId);
         Assert.True(proof.IsSuccess);
         var admission = Assert.IsType<AuditPackageBuildRequested>(history.FactById(first.Source.EventId));
         var intent = await fixture.Inner.ContentStore.ReadJsonAsync<PackageBuildIntent>(fixture.Inner.TenantId.ToString(),
-            admission.Change);
+            admission.Change, TestContext.Current.CancellationToken);
         await fixture.StartBuildAsync("second", storeSources: false);
         var logical = Uuid.CreateVersion4();
         var current = await fixture.Inner.Reader.HydrateAsync(new AuditPackageManifest(fixture.Inner.TenantId,
-            fixture.PackageId, logical, nameof(RecordAuditPackageBuildResult), first.ManifestVersion));
+            fixture.PackageId, logical, nameof(RecordAuditPackageBuildResult), first.ManifestVersion), TestContext.Current.CancellationToken);
         var operation = SourceUseReceiverSupport.Child(logical, nameof(RecordAuditPackageBuildResult), first.Source.EventId,
             intent.Header, current.Stream, DateTimeOffset.UtcNow);
         var result = await PackageContent.FreezeUnitResultAsync(fixture.Inner.ContentStore, fixture.Inner.TenantId,

@@ -244,7 +244,7 @@ public sealed class NamedRecordProcessTests
         Assert.Equal(ProcessState.Aborted, record.State);
         var canceled = Assert.IsType<ProviderChangeCanceled>(facts[1]);
         var proof = await host.Content.ReadJsonAsync<NameChangeFailureProof>(host.TenantId.ToString(),
-            canceled.SourceProofs!);
+            canceled.SourceProofs!, TestContext.Current.CancellationToken);
         Assert.Contains("claimed by another", proof.Reason, StringComparison.Ordinal);
         Assert.Equal((await host.ProviderAsync(first)).Stream, claim.Holder);
         Assert.Equal(0, loser.Revision);
@@ -509,7 +509,7 @@ public sealed class NamedRecordProcessTests
         await host.DriveAsync(Location, revision);
         var owner = await host.LocationAsync(id);
         var content = System.Text.Json.JsonSerializer.Deserialize(
-            (await host.Content.ReadVerifiedAsync(host.TenantId.ToString(), owner.Current!.Content)).Span,
+            (await host.Content.ReadVerifiedAsync(host.TenantId.ToString(), owner.Current!.Content, TestContext.Current.CancellationToken)).Span,
             ComplianceCoreJsonContext.Default.LocationContent)!;
 
         // Assert

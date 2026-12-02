@@ -109,7 +109,7 @@ public sealed class MethodologyTemplateContributionNativeTests
         // Act
         var accepted = await scenario.AcceptAsync(new AcceptTemplateContribution(Uuid.CreateVersion4(), tenant,
             proposal.ContributionId, "Accept"), reviewerAccepts ? reviewer : author);
-        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId));
+        var owner = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, accepted.Error?.Kind);
@@ -132,7 +132,7 @@ public sealed class MethodologyTemplateContributionNativeTests
         Assert.True((await scenario.ProposeAsync(proposal, author)).IsSuccess);
         Assert.True((await scenario.ReviewAsync(review, reviewer)).IsSuccess);
         Assert.True((await scenario.AcceptAsync(accept, acceptor)).IsSuccess);
-        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId));
+        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId), TestContext.Current.CancellationToken);
         var missing = new MissingCurrentContent(scenario.Content);
         await Assert.ThrowsAsync<ImmutableContentUnavailableException>(() =>
             new MethodologyTemplateContributionReader(scenario.Reader, missing).ReadAsync(tenant,
@@ -149,7 +149,7 @@ public sealed class MethodologyTemplateContributionNativeTests
             MethodologyTemplateContributionScenario.Context(accept, acceptor), CancellationToken.None);
         var changed = await HistoricalReviewAsync(operations,
             MethodologyTemplateContributionScenario.Context(review with { ReviewNotes = "Changed" }, reviewer), CancellationToken.None);
-        var after = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId));
+        var after = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(proposalReplay.IsSuccess, proposalReplay.Error?.Message);
@@ -230,7 +230,7 @@ public sealed class MethodologyTemplateContributionNativeTests
         Assert.True((await scenario.ProposeAsync(proposal, author)).IsSuccess);
         var review = new ReviewTemplateContribution(Uuid.CreateVersion4(), tenant, proposal.ContributionId,
             "approved", "Reviewed");
-        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId));
+        var before = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant, proposal.ContributionId), TestContext.Current.CancellationToken);
         var schema = stage switch
         {
             "current" => MethodologyTemplateContributionReader.Schema,
@@ -246,7 +246,7 @@ public sealed class MethodologyTemplateContributionNativeTests
             : await HistoricalProposeAsync(operations,
                 MethodologyTemplateContributionScenario.Context(proposal, author), CancellationToken.None);
         var afterFailure = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant,
-            proposal.ContributionId));
+            proposal.ContributionId), TestContext.Current.CancellationToken);
         var recovered = stage == "current"
             ? await scenario.ReviewAsync(review, reviewer)
             : await scenario.ProposeAsync(proposal, author);
@@ -276,7 +276,7 @@ public sealed class MethodologyTemplateContributionNativeTests
         Assert.True((await scenario.ReviewAsync(review, reviewer)).IsSuccess);
         Assert.True((await scenario.AcceptAsync(acceptance, approver)).IsSuccess);
         var before = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant,
-            proposal.ContributionId));
+            proposal.ContributionId), TestContext.Current.CancellationToken);
         var unavailable = new MissingCurrentContent(scenario.Content);
         var operations = scenario.Operations(unavailable);
 
@@ -288,7 +288,7 @@ public sealed class MethodologyTemplateContributionNativeTests
         var accepted = await new AcceptTemplateContributionHandler(operations).HandleAsync(
             MethodologyTemplateContributionScenario.Context(acceptance, approver), CancellationToken.None);
         var after = await scenario.Reader.HydrateAsync(new MethodologyTemplateContribution(tenant,
-            proposal.ContributionId));
+            proposal.ContributionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, proposed.Error?.Kind);

@@ -58,11 +58,13 @@ public sealed class SystemDescriptionExportProcessTests
         // Act
         var result = await new GenerateSystemDescriptionExportHandler(fixture.Exports).HandleAsync(fixture.Context(request), CancellationToken.None);
         var state = await ReadAsync(fixture, request);
-        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.Tenant.ToString(), state.Output!);
-        var exact = await fixture.Content.ReadVerifiedAsync(fixture.Tenant.ToString(), output.SourceContent);
-        await using var opened = await fixture.Artifacts.OpenVerifiedAsync(output.Artifact);
+        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.Tenant.ToString(),
+            state.Output!, TestContext.Current.CancellationToken);
+        var exact = await fixture.Content.ReadVerifiedAsync(fixture.Tenant.ToString(), output.SourceContent,
+            TestContext.Current.CancellationToken);
+        await using var opened = await fixture.Artifacts.OpenVerifiedAsync(output.Artifact, TestContext.Current.CancellationToken);
         using var bytes = new MemoryStream();
-        await opened!.CopyToAsync(bytes);
+        await opened!.CopyToAsync(bytes, TestContext.Current.CancellationToken);
         var document = bytes.ToArray();
 
         // Assert
@@ -97,8 +99,8 @@ public sealed class SystemDescriptionExportProcessTests
         if (!string.IsNullOrWhiteSpace(artifacts))
         {
             Directory.CreateDirectory(artifacts);
-            await File.WriteAllBytesAsync(Path.Combine(artifacts, "system-description." + format), document);
-            await File.WriteAllBytesAsync(Path.Combine(artifacts, "system-description-source.json"), exact.ToArray());
+            await File.WriteAllBytesAsync(Path.Combine(artifacts, "system-description." + format), document, cancellationToken: TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(artifacts, "system-description-source.json"), exact.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
         }
     }
 
@@ -119,7 +121,8 @@ public sealed class SystemDescriptionExportProcessTests
         Assert.False(first.IsSuccess);
         Assert.True(first.Error!.IsTransient);
         var accepted = await ReadAsync(fixture, request);
-        var original = await fixture.Content.ReadJsonAsync<SystemDescriptionExportIntent>(fixture.Tenant.ToString(), accepted.Intent);
+        var original = await fixture.Content.ReadJsonAsync<SystemDescriptionExportIntent>(fixture.Tenant.ToString(),
+            accepted.Intent, TestContext.Current.CancellationToken);
         fixture.Clock.Now = fixture.Clock.Now.AddHours(1);
         Assert.True((await new ProposeSystemDescriptionSuccessorHandler(fixture.Operations).HandleAsync(fixture.Context(new ProposeSystemDescriptionSuccessor(
             Uuid.CreateVersion4(), fixture.Tenant, fixture.Program, fixture.Description, 3, "Later approved-source successor")), CancellationToken.None)).IsSuccess);
@@ -129,8 +132,9 @@ public sealed class SystemDescriptionExportProcessTests
         // Act
         var retry = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var state = await ReadAsync(fixture, request);
-        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.Tenant.ToString(), state.Output!);
-        await using var opened = await fixture.Artifacts.OpenVerifiedAsync(output.Artifact);
+        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.Tenant.ToString(),
+            state.Output!, TestContext.Current.CancellationToken);
+        await using var opened = await fixture.Artifacts.OpenVerifiedAsync(output.Artifact, TestContext.Current.CancellationToken);
         using var zip = new ZipArchive(opened!, ZipArchiveMode.Read);
         using var body = zip.GetEntry("word/document.xml")!.Open();
         var text = XDocument.Load(body).ToString();
@@ -247,8 +251,9 @@ public sealed class SystemDescriptionExportProcessTests
         var docx = Request(fixture, "docx", "unicode-docx");
         var generated = await handler.HandleAsync(fixture.Context(docx), CancellationToken.None);
         var state = await ReadAsync(fixture, docx);
-        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.Tenant.ToString(), state.Output!);
-        await using var opened = await fixture.Artifacts.OpenVerifiedAsync(output.Artifact);
+        var output = await fixture.Content.ReadJsonAsync<SystemDescriptionExportOutput>(fixture.Tenant.ToString(),
+            state.Output!, TestContext.Current.CancellationToken);
+        await using var opened = await fixture.Artifacts.OpenVerifiedAsync(output.Artifact, TestContext.Current.CancellationToken);
         using var zip = new ZipArchive(opened!, ZipArchiveMode.Read);
         using var source = zip.GetEntry("word/document.xml")!.Open();
         var xml = XDocument.Load(source);

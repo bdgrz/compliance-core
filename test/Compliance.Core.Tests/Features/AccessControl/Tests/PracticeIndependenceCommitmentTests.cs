@@ -270,7 +270,7 @@ public sealed class PracticeIndependenceCommitmentTests
         Assert.Equal("attest", owner.Practice);
         Assert.True(owner.IsCommitted);
         Assert.Equal(1UL, owner.Revision);
-        var history = await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner);
+        var history = await PracticeCommitmentHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken);
         var committed = Assert.Single(history.Commitments);
         Assert.Equal(engagement, committed.EngagementId);
         Assert.Equal(operation, committed.Operation.RootOperationId);
@@ -403,15 +403,15 @@ public sealed class PracticeIndependenceCommitmentTests
 
         // Act
         var staffConflict = await wall.CanAssignAsync(host.Tenant, new EngagementAssignment(host.Tenant, engagement,
-            staff.StaffMemberId, staff.UserId, EngagementPractice.Advisory));
+            staff.StaffMemberId, staff.UserId, EngagementPractice.Advisory), TestContext.Current.CancellationToken);
         var userConflict = await wall.CanAssignAsync(host.Tenant, new EngagementAssignment(host.Tenant, engagement,
-            other.StaffMemberId, other.UserId, EngagementPractice.Advisory));
+            other.StaffMemberId, other.UserId, EngagementPractice.Advisory), TestContext.Current.CancellationToken);
         var samePractice = await wall.CanAssignAsync(host.Tenant, new EngagementAssignment(host.Tenant, engagement,
-            staff.StaffMemberId, staff.UserId, EngagementPractice.Attest));
+            staff.StaffMemberId, staff.UserId, EngagementPractice.Attest), TestContext.Current.CancellationToken);
         var otherClient = await wall.CanAssignAsync(Uuid.CreateVersion4(), new EngagementAssignment(
-            Uuid.CreateVersion4(), engagement, staff.StaffMemberId, staff.UserId, EngagementPractice.Advisory));
+            Uuid.CreateVersion4(), engagement, staff.StaffMemberId, staff.UserId, EngagementPractice.Advisory), TestContext.Current.CancellationToken);
         var invalid = await wall.CanAssignAsync(host.Tenant, new EngagementAssignment(host.Tenant, engagement,
-            Uuid.Empty, staff.UserId, EngagementPractice.Advisory));
+            Uuid.Empty, staff.UserId, EngagementPractice.Advisory), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(IndependenceDecisionCode.PersonPracticeConflict, staffConflict.Code);
@@ -420,10 +420,10 @@ public sealed class PracticeIndependenceCommitmentTests
         Assert.Equal(IndependenceDecisionCode.Allowed, samePractice.Code);
         Assert.Equal(IndependenceDecisionCode.AssignmentInvalid, otherClient.Code);
         Assert.Equal(IndependenceDecisionCode.AssignmentInvalid, invalid.Code);
-        Assert.True(await wall.ServesAsync(host.Tenant, other.UserId, EngagementPractice.Attest));
-        Assert.False(await wall.ServesAsync(host.Tenant, other.UserId, EngagementPractice.Advisory));
-        Assert.Single(await wall.AssignmentsOfUserAsync(host.Tenant, other.UserId));
-        Assert.Empty(await wall.AssignmentsOfUserAsync(Uuid.CreateVersion4(), other.UserId));
+        Assert.True(await wall.ServesAsync(host.Tenant, other.UserId, EngagementPractice.Attest, TestContext.Current.CancellationToken));
+        Assert.False(await wall.ServesAsync(host.Tenant, other.UserId, EngagementPractice.Advisory, TestContext.Current.CancellationToken));
+        Assert.Single(await wall.AssignmentsOfUserAsync(host.Tenant, other.UserId, TestContext.Current.CancellationToken));
+        Assert.Empty(await wall.AssignmentsOfUserAsync(Uuid.CreateVersion4(), other.UserId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -437,11 +437,11 @@ public sealed class PracticeIndependenceCommitmentTests
         var compartments = host.Scope.ServiceProvider.GetRequiredService<ClientCompartmentIndependenceGuard>();
 
         // Act
-        var authorship = await management.CanAuthorAsync(host.Tenant, staff.UserId);
-        var advisory = await compartments.CanReadAsync(host.Tenant, staff.UserId, RecordCompartment.AdvisoryWorkingNotes);
-        var attest = await compartments.CanReadAsync(host.Tenant, staff.UserId, RecordCompartment.AttestInternal);
-        var otherClient = await management.CanAuthorAsync(Uuid.CreateVersion4(), staff.UserId);
-        var stranger = await management.CanAuthorAsync(host.Tenant, Uuid.CreateVersion4());
+        var authorship = await management.CanAuthorAsync(host.Tenant, staff.UserId, TestContext.Current.CancellationToken);
+        var advisory = await compartments.CanReadAsync(host.Tenant, staff.UserId, RecordCompartment.AdvisoryWorkingNotes, TestContext.Current.CancellationToken);
+        var attest = await compartments.CanReadAsync(host.Tenant, staff.UserId, RecordCompartment.AttestInternal, TestContext.Current.CancellationToken);
+        var otherClient = await management.CanAuthorAsync(Uuid.CreateVersion4(), staff.UserId, TestContext.Current.CancellationToken);
+        var stranger = await management.CanAuthorAsync(host.Tenant, Uuid.CreateVersion4(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(authorship);

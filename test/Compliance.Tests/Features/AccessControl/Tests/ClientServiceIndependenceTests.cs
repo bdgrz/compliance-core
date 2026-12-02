@@ -159,11 +159,11 @@ public sealed class ClientServiceIndependenceTests
             new DateOnly(2026, 10, 7), 1))).IsSuccess);
         var owner = await host.HydrateAsync(new ClientServiceIndependence(host.Tenant, evaluation));
         var intent = await Bdgrz.Compliance.Features.Content.Persistence.ImmutableContentStoreExtensions.ReadJsonAsync<ClientIndependencePreviewIntent>(
-            host.Content, host.Tenant.ToString(), owner.AdmissionOf(evaluation)!.Intent);
+            host.Content, host.Tenant.ToString(), owner.AdmissionOf(evaluation)!.Intent, TestContext.Current.CancellationToken);
 
         // Act
         var cuts = await Bdgrz.Compliance.Features.Content.Services.ImmutableSelectionManifests.ReadSelectionAsync<Bdgrz.Compliance.Features.Proofs.Models.AuthoritativeReadCut>(
-            host.Content, host.Tenant.ToString(), intent.SourceCuts);
+            host.Content, host.Tenant.ToString(), intent.SourceCuts, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2, cuts.Count);
@@ -282,7 +282,7 @@ public sealed class ClientServiceIndependenceTests
         Assert.Equal((ulong)count, owner.Epoch);
         Assert.Equal(Enumerable.Range(0, count).Select(index => new DateOnly(2020, 1, 1).AddDays(index)),
             history.Value.Services.Select(service => service.Content.StartedOn));
-        Assert.Equal(Enumerable.Range(1, count).Select(index => (ulong)index), (await ClientServiceNativeHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).Services.Select(item => item.Revision));
+        Assert.Equal(Enumerable.Range(1, count).Select(index => (ulong)index), (await ClientServiceNativeHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).Services.Select(item => item.Revision));
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public sealed class ClientServiceIndependenceTests
 
         // Assert
         Assert.Equal(1UL, owner.Epoch);
-        var admissions = (await ClientServiceNativeHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner)).Admissions;
+        var admissions = (await ClientServiceNativeHistory.ReadAsync(host.Scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), owner, TestContext.Current.CancellationToken)).Admissions;
         Assert.Equal(105, admissions.Count);
         Assert.All(admissions, admission => Assert.Equal(1, admission.Revision));
         Assert.True(next.IsSuccess, next.Error?.Message);
@@ -345,7 +345,7 @@ public sealed class ClientServiceIndependenceTests
         Assert.Equal(before, (await host.EventsAsync<DomainEvent>(stream)).Count);
         var fact = (await host.EventsAsync<NonattestServiceRecorded>(stream)).First();
         Assert.Equal(1UL, fact.Revision);
-        Assert.Equal(200, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), fact.FirstResponse!))
+        Assert.Equal(200, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), fact.FirstResponse!, TestContext.Current.CancellationToken))
             .HttpStatus);
     }
 
@@ -417,7 +417,7 @@ public sealed class ClientServiceIndependenceTests
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
         {
             await using var scope = host.Provider.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request, host.Actor);
+            return await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request, host.Actor, TestContext.Current.CancellationToken);
         }));
 
         // Assert
@@ -488,7 +488,7 @@ public sealed class ClientServiceIndependenceTests
         Assert.Equal($"/api/v1/tenants/{host.Tenant}/operations/{evaluation}", retried.Value.StatusUrl);
         Assert.Equal(before, (await host.EventsAsync<DomainEvent>(stream)).Count);
         var admitted = Assert.Single(await host.EventsAsync<ClientIndependenceEvaluationAdmitted>(stream));
-        Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), admitted.FirstResponse!))
+        Assert.Equal(202, (await FirstResponses.ReplayAsync(host.Content, host.Tenant.ToString(), admitted.FirstResponse!, TestContext.Current.CancellationToken))
             .HttpStatus);
     }
 

@@ -123,7 +123,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         var writes = fixture.Store.Writes;
 
         // Act
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(writes, fixture.Store.Writes);
@@ -131,8 +131,8 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         Assert.All(fixture.Store.Calls, call => Assert.Equal(artifact.Content, call.Content));
         Assert.Equal(outcome == EvidenceInspectionOutcome.Malware ? "quarantine" : "delete",
             Assert.Single(fixture.Store.Calls).Operation);
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(artifact.Content));
-        await using var quarantined = await fixture.Local.OpenQuarantinedAsync(artifact.Content);
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(artifact.Content, TestContext.Current.CancellationToken));
+        await using var quarantined = await fixture.Local.OpenQuarantinedAsync(artifact.Content, TestContext.Current.CancellationToken);
         Assert.Equal(outcome == EvidenceInspectionOutcome.Malware, quarantined is not null);
         Assert.Equal(history, await fixture.HistoryAsync(artifact));
         var loaded = await fixture.LoadAsync(artifact);
@@ -148,7 +148,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         await using var fixture = new Fixture();
         fixture.Inspector.State = ArtifactInspectionState.Quarantined;
         fixture.Store.RefuseQuarantine = true;
-        var initial = await fixture.CaptureAsync("flagged"u8.ToArray());
+        var initial = await fixture.CaptureAsync("flagged"u8.ToArray(), TestContext.Current.CancellationToken);
         Assert.False(initial.IsSuccess);
         var canonical = fixture.Inspector.Last!;
         fixture.Store.RefuseQuarantine = false;
@@ -156,15 +156,15 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         fixture.Store.Calls.Clear();
 
         // Act
-        var recovered = await fixture.CaptureAsync("flagged"u8.ToArray());
+        var recovered = await fixture.CaptureAsync("flagged"u8.ToArray(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recovered.IsSuccess);
         Assert.Equal("quarantine", Assert.Single(fixture.Store.Calls).Operation);
         Assert.All(fixture.Store.Calls, call => Assert.Equal(canonical, call.Content));
         Assert.Equal(1, fixture.Inspector.Calls);
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(canonical));
-        await using var quarantined = await fixture.Local.OpenQuarantinedAsync(canonical);
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(canonical, TestContext.Current.CancellationToken));
+        await using var quarantined = await fixture.Local.OpenQuarantinedAsync(canonical, TestContext.Current.CancellationToken);
         Assert.NotNull(quarantined);
     }
 
@@ -183,7 +183,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
 
         // Assert
         var canonical = fixture.Inspector.Last!;
-        await using var quarantined = await fixture.Local.OpenQuarantinedAsync(canonical);
+        await using var quarantined = await fixture.Local.OpenQuarantinedAsync(canonical, TestContext.Current.CancellationToken);
         Assert.NotNull(quarantined);
         Assert.Equal(EvidenceArtifactStates.Quarantined,
             (await fixture.LoadAsync(new Seeded(canonical,
@@ -212,7 +212,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
 
         // Assert
         Assert.Empty(fixture.Store.Calls);
-        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content);
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 
@@ -232,7 +232,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
 
         // Assert
         Assert.Empty(fixture.Store.Calls);
-        await using var available = await fixture.Local.OpenVerifiedAsync(foreign.Content);
+        await using var available = await fixture.Local.OpenVerifiedAsync(foreign.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 
@@ -251,16 +251,17 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         var target = await fixture.SeedMalformedAsync(fault);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(fixture.TenantId));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure.InnerException);
         Assert.Null(failure.Error);
         Assert.Empty(fixture.Store.Calls);
-        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content);
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
         Assert.NotEqual(await fixture.CheckpointAfterAsync(fixture.TenantId, fault == "missing" ? 1 : 2),
-            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId)));
+            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -277,13 +278,14 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             target.Id, state, reason, Now.AddMinutes(2))], 2);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(fixture.TenantId));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure.InnerException);
         Assert.Null(failure.Error);
         Assert.Empty(fixture.Store.Calls);
-        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content);
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 
@@ -298,16 +300,16 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         var otherHistory = await fixture.HistoryAsync(second);
 
         // Act
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(first.Content.Sha256, second.Content.Sha256);
         Assert.All(fixture.Store.Calls, call => Assert.Equal(first.Content, call.Content));
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(first.Content));
-        await using var available = await fixture.Local.OpenVerifiedAsync(second.Content);
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(first.Content, TestContext.Current.CancellationToken));
+        await using var available = await fixture.Local.OpenVerifiedAsync(second.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
         Assert.Equal(otherHistory, await fixture.HistoryAsync(second));
-        Assert.Equal(ProjectionCheckpoint.Start, await fixture.Checkpoints.LoadAsync(Identity(otherTenant)));
+        Assert.Equal(ProjectionCheckpoint.Start, await fixture.Checkpoints.LoadAsync(Identity(otherTenant), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -330,24 +332,25 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         var history = await fixture.HistoryAsync(failed);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(fixture.TenantId));
-        var saved = await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
+        var saved = await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken);
         fixture.Store.ThrowBeforeEffect = false;
         fixture.Store.ThrowAfterEffect = false;
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
         var count = fixture.Store.Calls.Count;
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
         Assert.Equal(await fixture.CheckpointAfterAsync(fixture.TenantId, 3), saved);
         Assert.Equal(await fixture.CheckpointAfterAsync(fixture.TenantId, 4),
-            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId)));
+            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken));
         Assert.Single(fixture.Store.Calls, call => call.Content == earlier.Content);
         Assert.Equal(count, fixture.Store.Calls.Count);
         Assert.Equal(history, await fixture.HistoryAsync(failed));
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(failed.Content));
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(failed.Content, TestContext.Current.CancellationToken));
         if (afterEffect && outcome == EvidenceInspectionOutcome.Malware)
         {
             Assert.Contains(fixture.Store.Calls, call => call.Operation == "open_quarantine" && call.Content == failed.Content);
@@ -368,17 +371,18 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         fixture.Checkpoints.RefusedCursor = completed.Cursor.Value;
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(fixture.TenantId));
-        var saved = await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
+        var saved = await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken);
         fixture.Checkpoints.RefusedCursor = null;
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
         Assert.Equal(await fixture.CheckpointAfterAsync(fixture.TenantId, 1), saved);
-        Assert.Equal(completed, await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId)));
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content));
+        Assert.Equal(completed, await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken));
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken));
         Assert.Equal(outcome == EvidenceInspectionOutcome.Malware ? 1 : 0, fixture.Store.VerificationDisposals);
         if (outcome != EvidenceInspectionOutcome.Malware)
             Assert.Equal([ArtifactDeletionResult.Deleted, ArtifactDeletionResult.NotFound], fixture.Store.DeletionResults);
@@ -398,7 +402,8 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             fixture.Store.RefuseQuarantine = true;
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(fixture.TenantId));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
 
         // Assert
         if (corrupt)
@@ -407,7 +412,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             Assert.IsType<InvalidOperationException>(failure.InnerException);
         Assert.Null(failure.Error);
         Assert.Equal(await fixture.CheckpointAfterAsync(fixture.TenantId, 1),
-            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId)));
+            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken));
         Assert.Equal(["quarantine", "open_quarantine"], fixture.Store.Calls.Select(call => call.Operation));
     }
 
@@ -417,19 +422,20 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         // Arrange
         await using var fixture = new Fixture();
         var target = await fixture.SeedAsync(fixture.TenantId, "flagged"u8.ToArray(), EvidenceInspectionOutcome.SecretDetected);
-        Assert.True(await fixture.Local.PlaceHoldAsync(target.Content, Uuid.CreateVersion4()));
+        Assert.True(await fixture.Local.PlaceHoldAsync(target.Content, Uuid.CreateVersion4(), TestContext.Current.CancellationToken));
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(fixture.TenantId));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure.InnerException);
         Assert.Null(failure.Error);
         Assert.Equal(await fixture.CheckpointAfterAsync(fixture.TenantId, 1),
-            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId)));
+            await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken));
         Assert.Equal("delete", Assert.Single(fixture.Store.Calls).Operation);
-        Assert.Equal(ArtifactDeletionResult.Held, await fixture.Local.DeleteAsync(target.Content));
-        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content);
+        Assert.Equal(ArtifactDeletionResult.Held, await fixture.Local.DeleteAsync(target.Content, TestContext.Current.CancellationToken));
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 
@@ -451,14 +457,14 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.RunAsync(fixture.TenantId, ct: cancellation.Token));
 
         // Assert
-        var saved = await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId));
+        var saved = await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken);
         Assert.Equal(afterEffect ? await fixture.CheckpointAfterAsync(fixture.TenantId, 1) : ProjectionCheckpoint.Start, saved);
         Assert.NotEqual(await fixture.CheckpointAfterAsync(fixture.TenantId, 2), saved);
         if (!afterEffect)
             Assert.Empty(fixture.Store.Calls);
         fixture.Store.CancelAfterEffect = null;
-        await fixture.RunAsync(fixture.TenantId);
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content));
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -470,11 +476,12 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         var history = await fixture.HistoryAsync(target);
 
         // Act
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
         var count = fixture.Store.Calls.Count;
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
         Assert.Equal(count, fixture.Store.Calls.Count);
-        await fixture.RunAsync(fixture.TenantId, start: ProjectionCheckpoint.Start);
+        await fixture.RunAsync(fixture.TenantId, start: ProjectionCheckpoint.Start,
+            ct: TestContext.Current.CancellationToken);
         var reactor = await fixture.ReactorAsync(fixture.TenantId);
         await Assert.IsAssignableFrom<IReactorHandler<EvidenceArtifactInspected>>(reactor)
             .HandleAsync(new Context(target.Inspection, new EvidenceArtifact(fixture.TenantId, target.Id).Stream),
@@ -484,7 +491,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         Assert.Equal(2, fixture.Store.VerificationDisposals);
         Assert.Equal(history, await fixture.HistoryAsync(target));
         Assert.Equal(0, fixture.Inspector.Calls);
-        Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content));
+        Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -497,14 +504,14 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         var history = await fixture.HistoryAsync(target);
 
         // Act
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(fixture.Store.Calls);
         Assert.Equal(0, fixture.Inspector.Calls);
         Assert.Equal(EvidenceArtifactStates.Available, (await fixture.LoadAsync(target)).State);
         Assert.Equal(history, await fixture.HistoryAsync(target));
-        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content);
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 
@@ -521,12 +528,12 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             target.Id, state, null, Now.AddMinutes(2))], 2);
 
         // Act
-        await fixture.RunAsync(fixture.TenantId);
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(fixture.Store.Calls);
         Assert.Equal(0, fixture.Inspector.Calls);
-        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content);
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
         Assert.NotNull(available);
     }
 

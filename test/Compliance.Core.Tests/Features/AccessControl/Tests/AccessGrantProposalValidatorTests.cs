@@ -53,7 +53,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(
             tenantId, roleId, new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
-                RbacIds.Member(tenantId, userId))));
+                RbacIds.Member(tenantId, userId))), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -75,7 +75,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
-                RbacIds.Member(tenantId, userId))));
+                RbacIds.Member(tenantId, userId))), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -93,7 +93,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member, RbacIds.Member(tenantId, userId)),
-            new AccessGrantScope(AccessGrantScopeKind.Program, Uuid.CreateVersion4())));
+            new AccessGrantScope(AccessGrantScopeKind.Program, Uuid.CreateVersion4())), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -114,7 +114,7 @@ public sealed class AccessGrantProposalValidatorTests
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)),
             new AccessGrantScope(AccessGrantScopeKind.Program, programId),
-            DateTimeOffset.UtcNow.AddDays(30)));
+            DateTimeOffset.UtcNow.AddDays(30)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -139,7 +139,7 @@ public sealed class AccessGrantProposalValidatorTests
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)),
             new AccessGrantScope(AccessGrantScopeKind.Program, programId),
-            membershipEnd.AddTicks(1)));
+            membershipEnd.AddTicks(1)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, Assert.IsType<RequestError>(result.Error).Kind);
@@ -168,7 +168,7 @@ public sealed class AccessGrantProposalValidatorTests
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)),
             new AccessGrantScope(scopeKind, scopeId),
-            elevatedRole ? DateTimeOffset.UtcNow.AddDays(30) : null));
+            elevatedRole ? DateTimeOffset.UtcNow.AddDays(30) : null), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, Assert.IsType<RequestError>(result.Error).Kind);
@@ -187,7 +187,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member, RbacIds.Member(tenantId, userId)),
-            new AccessGrantScope(AccessGrantScopeKind.Program, Uuid.CreateVersion4())));
+            new AccessGrantScope(AccessGrantScopeKind.Program, Uuid.CreateVersion4())), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -216,7 +216,7 @@ public sealed class AccessGrantProposalValidatorTests
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)),
-            new AccessGrantScope(AccessGrantScopeKind.Program, programId)));
+            new AccessGrantScope(AccessGrantScopeKind.Program, programId)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -250,7 +250,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
-                RbacIds.Member(tenantId, userId)), new AccessGrantScope(scopeKind, scopeId)));
+                RbacIds.Member(tenantId, userId)), new AccessGrantScope(scopeKind, scopeId)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -276,18 +276,17 @@ public sealed class AccessGrantProposalValidatorTests
             "Production", "production", null, "payroll-prod", actorId, "Org Admin", now);
         var events = new InMemoryEventStore();
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(), "applications",
-                applicationId.ToString()), 0,
-            [DomainEventSeed.Attach(applicationDeclared, applicationId, 1),
-                DomainEventSeed.Attach(declared, applicationId, 2)]);
+                applicationId.ToString()), 0, [DomainEventSeed.Attach(applicationDeclared, applicationId, 1),
+                DomainEventSeed.Attach(declared, applicationId, 2)], TestContext.Current.CancellationToken);
         var directory = new FitzApplicationDirectory(new InMemoryKvClient());
         var checkpointIdentity = new CheckpointIdentity("ApplicationDirectoryV2",
             EventStreamPattern.ForPattern(tenantId.ToString()));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         checkpointIdentity, ProjectionCheckpoint.Start)))
+                         checkpointIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(applicationDeclared);
-            await directory.ApplyAsync(declared);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(applicationDeclared, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(declared, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var validator = new AccessGrantProposalValidator(
             new MembershipReader(userId, tenantId, "client_personnel"), new TeamDirectory(),
@@ -298,7 +297,7 @@ public sealed class AccessGrantProposalValidatorTests
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)), new AccessGrantScope(
-                AccessGrantScopeKind.SystemInstance, instanceId)));
+                AccessGrantScopeKind.SystemInstance, instanceId)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -344,7 +343,7 @@ public sealed class AccessGrantProposalValidatorTests
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)), new AccessGrantScope(
-                AccessGrantScopeKind.SharedResource, resourceId, resourceType)));
+                AccessGrantScopeKind.SharedResource, resourceId, resourceType)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -391,7 +390,7 @@ public sealed class AccessGrantProposalValidatorTests
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)), new AccessGrantScope(
-                AccessGrantScopeKind.SharedResource, resourceId, resourceType)));
+                AccessGrantScopeKind.SharedResource, resourceId, resourceType)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -416,7 +415,7 @@ public sealed class AccessGrantProposalValidatorTests
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)), new AccessGrantScope(
-                AccessGrantScopeKind.SystemInstance, Uuid.CreateVersion4())));
+                AccessGrantScopeKind.SystemInstance, Uuid.CreateVersion4())), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -435,7 +434,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
-                RbacIds.Member(tenantId, userId))));
+                RbacIds.Member(tenantId, userId))), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -453,7 +452,7 @@ public sealed class AccessGrantProposalValidatorTests
 
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
-            new AccessGrantPrincipal(AccessGrantPrincipalKind.Team, teamId)));
+            new AccessGrantPrincipal(AccessGrantPrincipalKind.Team, teamId)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -474,7 +473,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
-                RbacIds.Member(tenantId, userId))));
+                RbacIds.Member(tenantId, userId))), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -494,7 +493,7 @@ public sealed class AccessGrantProposalValidatorTests
 
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
-            new AccessGrantPrincipal(AccessGrantPrincipalKind.Team, teamId)));
+            new AccessGrantPrincipal(AccessGrantPrincipalKind.Team, teamId)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -515,7 +514,7 @@ public sealed class AccessGrantProposalValidatorTests
         // Act
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
-                RbacIds.Member(tenantId, userId))));
+                RbacIds.Member(tenantId, userId))), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
@@ -537,7 +536,7 @@ public sealed class AccessGrantProposalValidatorTests
         var result = await validator.ValidateAsync(tenantId, Proposal(tenantId, roleId,
             new AccessGrantPrincipal(AccessGrantPrincipalKind.Member,
                 RbacIds.Member(tenantId, userId)),
-            new AccessGrantScope(scopeKind, Uuid.CreateVersion4(), resourceType)));
+            new AccessGrantScope(scopeKind, Uuid.CreateVersion4(), resourceType)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

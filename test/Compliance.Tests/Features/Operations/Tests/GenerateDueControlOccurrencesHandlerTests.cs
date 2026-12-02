@@ -82,9 +82,9 @@ public sealed class GenerateDueControlOccurrencesHandlerTests
         var selected = Assert.Single(await fixture.Host.EventsAsync<DueControlOccurrencesGenerated>(
             fixture.StreamOf(period)));
         var ids = await fixture.Host.Content.ReadJsonAsync<IReadOnlyList<Uuid>>(fixture.TenantId.ToString(),
-            selected.OccurrenceIdsManifest);
+            selected.OccurrenceIdsManifest, TestContext.Current.CancellationToken);
         var manifest = await fixture.Host.Content.ReadJsonAsync<ControlOccurrenceSelectionManifest>(
-            fixture.TenantId.ToString(), selected.CreationIntentManifest);
+            fixture.TenantId.ToString(), selected.CreationIntentManifest, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);
@@ -97,7 +97,7 @@ public sealed class GenerateDueControlOccurrencesHandlerTests
         foreach (var selection in manifest.Selections)
         {
             var intent = await fixture.Host.Content.ReadJsonAsync<ControlOccurrenceCreationIntent>(
-                fixture.TenantId.ToString(), selection.Intent);
+                fixture.TenantId.ToString(), selection.Intent, TestContext.Current.CancellationToken);
             var window = Assert.IsType<ControlCalendarWindow>(intent.Window);
             windows.Add(window);
             Assert.Equal(ControlOccurrenceIdentity.Of(fixture.TenantId, fixture.ProgramId, fixture.ControlId, window),
@@ -129,7 +129,7 @@ public sealed class GenerateDueControlOccurrencesHandlerTests
         var selections = new List<int>();
         foreach (var selected in await fixture.Host.EventsAsync<DueControlOccurrencesGenerated>(fixture.StreamOf(period)))
             selections.Add((await fixture.Host.Content.ReadJsonAsync<IReadOnlyList<Uuid>>(fixture.TenantId.ToString(),
-                selected.OccurrenceIdsManifest)).Count);
+                selected.OccurrenceIdsManifest, TestContext.Current.CancellationToken)).Count);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);

@@ -206,13 +206,13 @@ public sealed class TenantLifecycleIdentityTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(
-            "TenantDirectory", EventStreamPattern.ForPattern("bdgrz", "tenants")), ProjectionCheckpoint.Start)))
+            "TenantDirectory", EventStreamPattern.ForPattern("bdgrz", "tenants")), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var fact in facts)
-                await directory.ApplyAsync(fact);
-            await batch.CommitAsync(new ProjectionCheckpoint(cursor));
+                await directory.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(cursor), TestContext.Current.CancellationToken);
         }
-        var projected = await directory.GetAsync(fixture.TenantId);
+        var projected = await directory.GetAsync(fixture.TenantId, TestContext.Current.CancellationToken);
         var replay = new AggregateScenario<Tenant>(new(fixture.TenantId)).Given(facts).Aggregate;
 
         // Assert

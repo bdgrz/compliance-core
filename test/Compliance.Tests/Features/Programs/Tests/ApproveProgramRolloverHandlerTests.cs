@@ -84,7 +84,7 @@ public sealed class ApproveProgramRolloverHandlerTests
         var result = await handler.HandleAsync(Fixture.Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, rolloverId));
+            fixture.TenantId, fixture.ProgramId, rolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -109,7 +109,7 @@ public sealed class ApproveProgramRolloverHandlerTests
         var result = await handler.HandleAsync(Fixture.Context(fixture.UserId, request, "ceo"),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, rolloverId));
+            fixture.TenantId, fixture.ProgramId, rolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -133,7 +133,7 @@ public sealed class ApproveProgramRolloverHandlerTests
         var result = await handler.HandleAsync(Fixture.Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, rolloverId));
+            fixture.TenantId, fixture.ProgramId, rolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -159,7 +159,7 @@ public sealed class ApproveProgramRolloverHandlerTests
         // Act
         var retry = await handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, rolloverId));
+            fixture.TenantId, fixture.ProgramId, rolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -184,7 +184,7 @@ public sealed class ApproveProgramRolloverHandlerTests
         var result = await handler.HandleAsync(Fixture.Context(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, rolloverId));
+            fixture.TenantId, fixture.ProgramId, rolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

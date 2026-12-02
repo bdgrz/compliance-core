@@ -211,8 +211,8 @@ public sealed class UserIdentityContinuationWebTests
         Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
-        var link = await linked.Content.ReadFromJsonAsync<LinkedIdentityDocument>();
-        var replay = await replayed.Content.ReadFromJsonAsync<LinkedIdentityDocument>();
+        var link = await linked.Content.ReadFromJsonAsync<LinkedIdentityDocument>(cancellationToken: TestContext.Current.CancellationToken);
+        var replay = await replayed.Content.ReadFromJsonAsync<LinkedIdentityDocument>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(firstUserId.ToString(), link?.UserId);
         Assert.Equal(link, replay);
     }

@@ -74,7 +74,7 @@ public sealed class MemberPresentationE2ETests(BrokerStackFixture broker) : ICla
         if (splitHosts)
         {
             worker = BuildWorker(applicationName);
-            await worker.StartAsync();
+            await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
         try
         {
@@ -138,7 +138,7 @@ public sealed class MemberPresentationE2ETests(BrokerStackFixture broker) : ICla
                 await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, otherTenant);
                 await AssertReadsAsync(owner,
                     [$"/api/v1/tenants/{otherTenant}/members/{userId}"], userId, "Provider member", email);
-                using var alienPerson = await owner.GetAsync($"/api/v1/tenants/{otherTenant}/people/{personId}");
+                using var alienPerson = await owner.GetAsync($"/api/v1/tenants/{otherTenant}/people/{personId}", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, alienPerson.StatusCode);
                 using var revised = await owner.PutAsJsonAsync(personPath,
                     new { expected_revision = 2, display_name = "Roster renamed" });
@@ -152,12 +152,12 @@ public sealed class MemberPresentationE2ETests(BrokerStackFixture broker) : ICla
                 await AssertReadsAsync(owner, paths, userId, "Provider renamed", email);
                 await ObserveProfileAsync(factory.Services, userId, null);
                 await AssertReadsAsync(owner, paths, userId, email, email);
-                await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"));
+                await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 var mcpMember = await mcp.When("bdgrz.tenant.member.get", new Dictionary<string, object?>
                 {
                     ["tenant_id"] = tenantId.ToString(),
                     ["user_id"] = userId.ToString(),
-                }).ExpectSuccess();
+                }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                 var mcpBody = Assert.IsType<JsonElement>(mcpMember.StructuredJson).GetProperty("result");
                 Assert.Equal(email, mcpBody.GetProperty("display_name").GetString());
                 Assert.Equal(email, mcpBody.GetProperty("verified_email_address").GetString());
@@ -165,9 +165,9 @@ public sealed class MemberPresentationE2ETests(BrokerStackFixture broker) : ICla
                 // Assert
                 foreach (var path in paths)
                 {
-                    using var denied = await outsider.GetAsync(path);
+                    using var denied = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-                    Assert.DoesNotContain(email, await denied.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                    Assert.DoesNotContain(email, await denied.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
                 }
                 await AssertReadsAsync(owner,
                     [$"/api/v1/tenants/{otherTenant}/members/{userId}"], userId, email, email);
@@ -189,9 +189,9 @@ public sealed class MemberPresentationE2ETests(BrokerStackFixture broker) : ICla
                     }
                     await ObserveProfileAsync(factory.Services, userId, "After worker restart");
                     worker = BuildWorker(applicationName);
-                    await worker.StartAsync();
+                    await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     await AssertReadsAsync(owner, paths, userId, "After worker restart", email);
-                    using var replayedPerson = await owner.GetAsync($"{personPath}?minimum_revision=4");
+                    using var replayedPerson = await owner.GetAsync($"{personPath}?minimum_revision=4", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, replayedPerson.StatusCode);
                     Assert.Equal("Roster renamed", (await ReadAsync(replayedPerson)).GetProperty("display_name").GetString());
                 }
@@ -201,7 +201,7 @@ public sealed class MemberPresentationE2ETests(BrokerStackFixture broker) : ICla
         {
             if (worker is not null)
             {
-                await worker.StopAsync();
+                await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 worker.Dispose();
             }
         }

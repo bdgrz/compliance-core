@@ -133,9 +133,10 @@ public sealed class CriteriaProgramWorkflowTests
         var create = new CreateProgram(programId, tenantId, "SOC 2", new ProgramPlan(null, null, null, null, null, null), editionId);
 
         // Act: retry with newly resolved handlers over the same in-memory store.
-        var first = await bus.SendAsync(create, actor);
+        var first = await bus.SendAsync(create, actor, TestContext.Current.CancellationToken);
         await using var retryScope = services.CreateAsyncScope();
-        var retry = await retryScope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(create, actor);
+        var retry = await retryScope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(create, actor,
+            TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         await foreach (var item in scope.ServiceProvider.GetRequiredService<IEventStore>().ReadAsync(
             new ComplianceProgram(tenantId, programId).Stream, 0, CancellationToken.None))

@@ -83,7 +83,7 @@ public sealed class RoleCleanupReactorTests
         {
             var owner = new RolePermission(TenantId, RoleId, permission);
             var fact = DomainEventSeed.Attach(RbacPermissionFacts.Assigned(TenantId, RoleId, permission), owner.Id, 1);
-            await provider.GetRequiredService<IEventStore>().AppendAsync(owner.Stream, 0, [fact]);
+            await provider.GetRequiredService<IEventStore>().AppendAsync(owner.Stream, 0, [fact], TestContext.Current.CancellationToken);
         }
         foreach (var team in teams)
             await RbacTeamRoleFacts.GrantAsync(provider, TenantId, team, RoleId);

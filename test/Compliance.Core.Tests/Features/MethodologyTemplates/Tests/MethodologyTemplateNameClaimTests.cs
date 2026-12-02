@@ -296,18 +296,18 @@ public sealed class MethodologyTemplateNameClaimTests
         await using var store = new MethodologyTemplateScenario(Now);
         var first = Intent();
         var second = Intent();
-        var left = await store.Reader.HydrateAsync(new MethodologyTemplateNameClaim(Name, first.CommandId));
-        var right = await store.Reader.HydrateAsync(new MethodologyTemplateNameClaim(Name, second.CommandId));
+        var left = await store.Reader.HydrateAsync(new MethodologyTemplateNameClaim(Name, first.CommandId), TestContext.Current.CancellationToken);
+        var right = await store.Reader.HydrateAsync(new MethodologyTemplateNameClaim(Name, second.CommandId), TestContext.Current.CancellationToken);
         var leftContent = Content(first, MethodologyTemplateNameClaim.CreationSchema);
         var rightContent = Content(second, MethodologyTemplateNameClaim.CreationSchema);
         Assert.True(left.ClaimCreation(Root(left, first, leftContent), first, leftContent, Response()).IsSuccess);
         Assert.True(right.ClaimCreation(Root(right, second, rightContent), second, rightContent, Response()).IsSuccess);
 
         // Act
-        await store.Writer.SaveAsync(left, new RequestDispatchContext(RequestActor.System));
+        await store.Writer.SaveAsync(left, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<EventStreamConcurrencyException>(() => store.Writer.SaveAsync(right,
-            new RequestDispatchContext(RequestActor.System)).AsTask());
-        var current = await store.Reader.HydrateAsync(new MethodologyTemplateNameClaim(Name, second.CommandId));
+            new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken).AsTask());
+        var current = await store.Reader.HydrateAsync(new MethodologyTemplateNameClaim(Name, second.CommandId), TestContext.Current.CancellationToken);
         var refused = current.ClaimCreation(Root(current, second, rightContent), second, rightContent, Response());
 
         // Assert

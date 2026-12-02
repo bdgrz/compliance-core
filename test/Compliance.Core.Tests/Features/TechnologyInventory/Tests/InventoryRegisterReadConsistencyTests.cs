@@ -124,7 +124,7 @@ public sealed class InventoryRegisterReadConsistencyTests
         var id = Uuid.CreateVersion4();
         var events = new InMemoryEventStore();
         await events.AppendAsync(new Location(tenant, id).Stream, 0,
-            [DomainEventSeed.Attach(NamedRecordFacts.LocationFact(tenant, id, 1, Author, Now), id, 1)]);
+            [DomainEventSeed.Attach(NamedRecordFacts.LocationFact(tenant, id, 1, Author, Now), id, 1)], TestContext.Current.CancellationToken);
         var directory = new FitzInventoryRegisterDirectory(new InMemoryKvClient());
         var consistency = Consistency(directory, NamedRecordFacts.RecordedLocation(tenant, id), events);
 
@@ -191,11 +191,11 @@ public sealed class InventoryRegisterReadConsistencyTests
             null!, services.GetRequiredService<IImmutableContentStore>());
 
         // Act
-        var activeLocation = await references.IsActiveAsync(tenant, "location", locationId);
-        var activeProcess = await references.IsActiveAsync(tenant, "process", processId);
-        var wrongKind = await references.IsActiveAsync(tenant, "process", locationId);
+        var activeLocation = await references.IsActiveAsync(tenant, "location", locationId, TestContext.Current.CancellationToken);
+        var activeProcess = await references.IsActiveAsync(tenant, "process", processId, TestContext.Current.CancellationToken);
+        var wrongKind = await references.IsActiveAsync(tenant, "process", locationId, TestContext.Current.CancellationToken);
         await NamedRecordFacts.SeedLocationAsync(services, tenant, locationId, Loc("HQ") with { Lifecycle = "retired" });
-        var retired = await references.IsActiveAsync(tenant, "location", locationId);
+        var retired = await references.IsActiveAsync(tenant, "location", locationId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(activeLocation);

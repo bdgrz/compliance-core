@@ -30,7 +30,7 @@ public sealed class ServiceIdentityNamedProjectionTests
     public async Task ShouldProjectExactNamedChangeGivenRecordedIdentity(string operation)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieServiceIdentityDirectory(database.Database);
         var initial = operation == "enable" ? "disabled" : "active";
         await ApplyAsync(directory, new ServiceIdentityRecorded(Tenant, Identity,
@@ -50,7 +50,7 @@ public sealed class ServiceIdentityNamedProjectionTests
 
         // Act
         await ApplyAsync(directory, change);
-        var view = await directory.GetAsync(Tenant, Identity);
+        var view = await directory.GetAsync(Tenant, Identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -76,7 +76,7 @@ public sealed class ServiceIdentityNamedProjectionTests
     public async Task ShouldPreserveSharedJustificationGivenSharedAccountProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieServiceIdentityDirectory(database.Database);
         var recorded = new ServiceIdentityRecorded(Tenant, Identity,
             new ServiceIdentityTerms("Emergency admin", "shared_account", "Break glass", null, "active",
@@ -84,7 +84,7 @@ public sealed class ServiceIdentityNamedProjectionTests
 
         // Act
         await ApplyAsync(directory, recorded);
-        var view = await directory.GetAsync(Tenant, Identity);
+        var view = await directory.GetAsync(Tenant, Identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);

@@ -101,7 +101,7 @@ public sealed class ComplianceIncidentHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(incidentId.ToString(), body.RootElement.GetProperty("compliance_incident_id").GetString());
         Assert.Equal(fixture.Tenant.ToString(), body.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Program.ToString(), body.RootElement.GetProperty("program_id").GetString());
@@ -119,7 +119,7 @@ public sealed class ComplianceIncidentHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var summary = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(incidentId.ToString(), summary.GetProperty("compliance_incident_id").GetString());
         Assert.Equal("Governed production incident", summary.GetProperty("name").GetString());
@@ -208,12 +208,12 @@ public sealed class ComplianceIncidentHttpTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal("{}", await first.Content.ReadAsStringAsync());
-        Assert.Equal("{}", await replay.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.OK, original.StatusCode);
-        Assert.Equal("{}", await original.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await original.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, await fixture.CountAsync(request.IncidentId));
     }
 

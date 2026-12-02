@@ -31,7 +31,7 @@ public sealed class OrganizationRoleAuthorityTests
         var roleId = condition == "other_role" ? Uuid.CreateVersion4() : BuiltInRbac.ComplianceManagementRoleId(tenant);
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         await RbacManagementServices.SeedAsync(provider, new Member(tenant, user), member => member.Register());
-        var member = await reader.HydrateAsync(new Member(tenant, user));
+        var member = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);
         await RbacManagementServices.SeedAsync(provider, new Team(tenant, teamId), team => team.Define("Reviewers"));
         await RbacManagementServices.SeedAsync(provider, new Role(tenant, roleId), role => role.Define("Compliance Lead"));
         await RbacManagementServices.SeedAsync(provider, new TeamMember(tenant, teamId, memberId),
@@ -58,8 +58,7 @@ public sealed class OrganizationRoleAuthorityTests
             null!, null!, reader, TimeProvider.System, eligibility, scope.ServiceProvider.GetRequiredService<IDomainEventReader>());
 
         // Act
-        var allowed = await authorizer.IsAllowedAsOrganizationRoleAsync(tenant, user, memberId,
-            BuiltInRbac.ComplianceManagementRoleId(tenant), RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsOrganizationRoleAsync(tenant, user, memberId, BuiltInRbac.ComplianceManagementRoleId(tenant), RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, allowed);

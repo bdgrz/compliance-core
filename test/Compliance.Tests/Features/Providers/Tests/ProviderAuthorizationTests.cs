@@ -138,7 +138,7 @@ public sealed class ProviderAuthorizationTests
         await using (var scope = provider.CreateAsyncScope())
         {
             grants.MembershipEpisodeId = (await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
-                .HydrateAsync(new Member(tenantId, userId))).MembershipEpisodeId;
+                .HydrateAsync(new Member(tenantId, userId), TestContext.Current.CancellationToken)).MembershipEpisodeId;
         }
         await ProgramManagementServices.SeedAsync(provider, new Role(tenantId, roleId), role => role.Define("Authored role"));
         foreach (var permission in allowed)
@@ -177,7 +177,7 @@ public sealed class ProviderAuthorizationTests
         var scenario = new ReactorScenario().Given(ev);
 
         // Act
-        await scenario.RunAsync(new TenantRbacBootstrapReactor(new InMemoryProjectionCheckpointStore(), TypedReactionBus.For(scenario)));
+        await scenario.RunAsync(new TenantRbacBootstrapReactor(new InMemoryProjectionCheckpointStore(), TypedReactionBus.For(scenario)), TestContext.Current.CancellationToken);
 
         // Assert
         var grants = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>()

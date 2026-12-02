@@ -73,7 +73,7 @@ public sealed class ProgramNativeHistoryTests
         var rules = Rules(tenant, program);
         Assert.Null(rules.Revise(1, "Revised", Plan(), Uuid.CreateVersion4(), "Reviser", At.AddMinutes(1)));
         await original.PublishAsync(rules);
-        var history = await original.Programs.HistoryAsync(tenant, program);
+        var history = await original.Programs.HistoryAsync(tenant, program, TestContext.Current.CancellationToken);
         var creation = Assert.IsType<ProgramCreated>(history.Facts[0]);
         var revision = Assert.IsType<ProgramRevised>(history.Facts[1]);
         var malformed = revision with
@@ -86,7 +86,7 @@ public sealed class ProgramNativeHistoryTests
         };
         malformed.AttachMetadata(revision.Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(history.Owner.Stream, 0, [creation, malformed]);
+        await events.AppendAsync(history.Owner.Stream, 0, [creation, malformed], TestContext.Current.CancellationToken);
         await using var fixture = new ProgramNativeFixture(events);
         var reached = false;
 
@@ -100,7 +100,7 @@ public sealed class ProgramNativeHistoryTests
                     return AggregateOutcome.Discard(Result.Success);
                 }, new RequestDispatchContext(RequestActor.System), CancellationToken.None);
             else
-                _ = await fixture.Reader.HydrateAsync(new ComplianceProgram(tenant, program));
+                _ = await fixture.Reader.HydrateAsync(new ComplianceProgram(tenant, program), TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -117,7 +117,7 @@ public sealed class ProgramNativeHistoryTests
         Assert.Null(rules.Revise(1, "Second", Plan(), Uuid.CreateVersion4(), "Second", At.AddMinutes(1)));
         Assert.Null(rules.Revise(2, "Third", Plan(), Uuid.CreateVersion4(), "Third", At.AddMinutes(2)));
         await original.PublishAsync(rules);
-        var history = await original.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await original.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var second = Assert.IsType<ProgramRevised>(history.Facts[1]);
         var third = Assert.IsType<ProgramRevised>(history.Facts[2]);
         var malformed = third with
@@ -130,7 +130,7 @@ public sealed class ProgramNativeHistoryTests
         };
         malformed.AttachMetadata(third.Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(history.Owner.Stream, 0, [history.Facts[0], second, malformed]);
+        await events.AppendAsync(history.Owner.Stream, 0, [history.Facts[0], second, malformed], TestContext.Current.CancellationToken);
         await using var fixture = new ProgramNativeFixture(events);
         var request = new CreateProgram(rules.Id, rules.TenantId, "SOC 2", Plan());
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
@@ -169,7 +169,7 @@ public sealed class ProgramNativeHistoryTests
         Assert.True(replay.IsSuccess, replay.Error?.Message);
         Assert.Equal(first.Value, replay.Value);
         Assert.Equal(0, store.AuthoredReads);
-        Assert.Equal(2, (await fixture.Programs.HistoryAsync(tenant, program)).Facts.OfType<IProgramFact>().Count());
+        Assert.Equal(2, (await fixture.Programs.HistoryAsync(tenant, program, TestContext.Current.CancellationToken)).Facts.OfType<IProgramFact>().Count());
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class ProgramNativeHistoryTests
         var edition = Uuid.CreateVersion4();
         Assert.Null(rules.SelectCriteriaEdition(1, edition, Uuid.CreateVersion4(), "Selector", At.AddMinutes(1)));
         await fixture.PublishAsync(rules);
-        var before = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var before = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var selected = Assert.IsType<ProgramCriteriaEditionSelected>(before.Facts[1]);
         var request = new SelectProgramCriteriaEdition(Uuid.CreateVersion4(), rules.TenantId, rules.Id, 1, edition);
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
@@ -189,7 +189,7 @@ public sealed class ProgramNativeHistoryTests
         // Act
         var accepted = await fixture.Operations.SelectAsync(new RequestContext<SelectProgramCriteriaEdition>(request, actor), CancellationToken.None);
         var replay = await fixture.Operations.SelectAsync(new RequestContext<SelectProgramCriteriaEdition>(request, actor), CancellationToken.None);
-        var after = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var after = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
@@ -218,9 +218,9 @@ public sealed class ProgramNativeHistoryTests
 
         // Act
         var result = await fixture.Operations.CreateAsync(new RequestContext<CreateProgram>(request, actor), CancellationToken.None);
-        var history = await fixture.Programs.HistoryAsync(request.TenantId, request.ProgramId);
+        var history = await fixture.Programs.HistoryAsync(request.TenantId, request.ProgramId, TestContext.Current.CancellationToken);
         var fact = Assert.Single(history.Facts.OfType<ProgramCreated>());
-        var value = await ProgramReader.ReadContentAsync(fixture.Content, request.TenantId, fact.Content);
+        var value = await ProgramReader.ReadContentAsync(fixture.Content, request.TenantId, fact.Content, TestContext.Current.CancellationToken);
         var native = JsonSerializer.SerializeToUtf8Bytes(fact, ComplianceCoreJsonContext.Default.ProgramCreated);
 
         // Assert
@@ -247,7 +247,7 @@ public sealed class ProgramNativeHistoryTests
         await fixture.PublishAsync(rules);
 
         // Act
-        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(backdated, history.Owner.CriteriaEditionId);
@@ -264,7 +264,7 @@ public sealed class ProgramNativeHistoryTests
         await using var fixture = new ProgramNativeFixture();
         var rules = Rules(Uuid.CreateVersion4(), Uuid.CreateVersion4());
         await fixture.PublishAsync(rules);
-        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var logical = Uuid.CreateVersion4();
         var owner = new ComplianceProgram(rules.TenantId, rules.Id, logical);
         new AggregateScenario<ComplianceProgram>(owner).Given(history.Facts.ToArray());
@@ -280,7 +280,7 @@ public sealed class ProgramNativeHistoryTests
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Empty(new AggregateScenario<ComplianceProgram>(owner).PendingEvents);
-        Assert.Single((await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id)).Facts);
+        Assert.Single((await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken)).Facts);
     }
 
     [Theory]
@@ -296,7 +296,7 @@ public sealed class ProgramNativeHistoryTests
         Assert.Null(rules.Revise(1, "Second", Plan(), Uuid.CreateVersion4(), "Second", At.AddMinutes(1)));
         Assert.Null(rules.Revise(2, "Third", Plan(), Uuid.CreateVersion4(), "Third", At.AddMinutes(2)));
         await fixture.PublishAsync(rules);
-        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await fixture.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var facts = history.Facts.ToArray();
         var original = Assert.IsType<ProgramRevised>(facts[1]);
         var altered = original with { };
@@ -312,7 +312,7 @@ public sealed class ProgramNativeHistoryTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () => _ = await ProgramHistory.ReadAsync(
-            new RawProgramRecords(history.Owner.Stream, facts), history.Owner));
+            new RawProgramRecords(history.Owner.Stream, facts), history.Owner, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -328,14 +328,14 @@ public sealed class ProgramNativeHistoryTests
         Assert.Null(rules.Revise(1, "Second", Plan(), Uuid.CreateVersion4(), "Second", At.AddMinutes(1)));
         Assert.Null(rules.Revise(2, "Third", Plan(), Uuid.CreateVersion4(), "Third", At.AddMinutes(2)));
         await original.PublishAsync(rules);
-        var history = await original.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await original.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var facts = history.Facts.ToArray();
         var intermediate = Assert.IsType<ProgramRevised>(facts[1]);
         var changed = intermediate with { };
         changed.AttachMetadata(intermediate.Metadata with { CausationId = Uuid.CreateVersion4() });
         facts[1] = changed;
         var differentEvents = new InMemoryEventStore();
-        await differentEvents.AppendAsync(history.Owner.Stream, 0, facts);
+        await differentEvents.AppendAsync(history.Owner.Stream, 0, facts, TestContext.Current.CancellationToken);
         await using var actual = new ProgramNativeFixture(differentEvents);
         var operations = new ProgramOperations(new NativeOperationExecutor(original.Reader, actual.Executor, original.Content),
             original.Content, TimeProvider.System);
@@ -344,7 +344,7 @@ public sealed class ProgramNativeHistoryTests
 
         // Act
         var refused = await operations.ReviseAsync(new RequestContext<ReviseProgram>(request, actor), CancellationToken.None);
-        var beforeRetry = await actual.Programs.HistoryAsync(rules.TenantId, rules.Id);
+        var beforeRetry = await actual.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(refused.IsSuccess);
@@ -354,7 +354,7 @@ public sealed class ProgramNativeHistoryTests
         var fresh = new ProgramOperations(new NativeOperationExecutor(actual.Reader, actual.Executor, original.Content),
             original.Content, TimeProvider.System);
         Assert.True((await fresh.ReviseAsync(new RequestContext<ReviseProgram>(request, actor), CancellationToken.None)).IsSuccess);
-        Assert.Equal(4, (await actual.Programs.HistoryAsync(rules.TenantId, rules.Id)).Owner.Revision);
+        Assert.Equal(4, (await actual.Programs.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken)).Owner.Revision);
     }
 
     sealed class RawProgramRecords(EventStreamAddress stream, DomainEvent[] facts) : IDomainEventReader

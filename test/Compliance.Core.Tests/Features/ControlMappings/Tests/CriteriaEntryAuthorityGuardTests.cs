@@ -15,7 +15,7 @@ public sealed class CriteriaEntryAuthorityGuardTests
         var authority = new FixedAuthority(new(CriteriaEntryAuthorityStatus.Pending, null));
 
         // Act
-        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, "CC6.1");
+        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, "CC6.1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -31,7 +31,7 @@ public sealed class CriteriaEntryAuthorityGuardTests
         var authority = new FixedAuthority(new(CriteriaEntryAuthorityStatus.NotMember, null));
 
         // Act
-        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, "CC6.1");
+        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, "CC6.1", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -51,7 +51,7 @@ public sealed class CriteriaEntryAuthorityGuardTests
         var authority = new FixedAuthority(new(CriteriaEntryAuthorityStatus.Accepted, proof));
 
         // Act
-        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, entry.Identifier);
+        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, entry.Identifier, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -70,7 +70,7 @@ public sealed class CriteriaEntryAuthorityGuardTests
         var authority = new FixedAuthority(new(CriteriaEntryAuthorityStatus.Accepted, proof));
 
         // Act
-        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, entry.Identifier);
+        var result = await CriteriaEntryAuthorityGuard.RequireAsync(authority, edition, entry.Identifier, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);

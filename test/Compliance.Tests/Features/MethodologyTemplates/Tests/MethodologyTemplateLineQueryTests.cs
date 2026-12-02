@@ -64,7 +64,7 @@ public sealed class MethodologyTemplateLineQueryTests
         var get = await fixture.GetAsync();
         var anotherTenant = await fixture.GetAsync(Uuid.CreateVersion4(), Uuid.CreateVersion4());
         var list = await fixture.ListAsync();
-        var identity = await fixture.Directory.FindVersionAsync(fixture.VersionId);
+        var identity = await fixture.Directory.FindVersionAsync(fixture.VersionId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(get.IsSuccess);
@@ -91,7 +91,7 @@ public sealed class MethodologyTemplateLineQueryTests
         var approver = Uuid.CreateVersion4();
         Assert.True((await fixture.Source.ReviewAsync(new ReviewMethodologyTemplate(Uuid.CreateVersion4(), legacy, 1, "approved", "Reviewed"), reviewer)).IsSuccess);
         Assert.True((await fixture.Source.PublishAsync(new ApproveMethodologyTemplateVersion(Uuid.CreateVersion4(), legacy, 1, "Approved"), approver)).IsSuccess);
-        var legacyVersion = (await fixture.Source.Views.VersionAsync(legacy, 1))!;
+        var legacyVersion = (await fixture.Source.Views.VersionAsync(legacy, 1, TestContext.Current.CancellationToken))!;
         await fixture.ProjectAsync();
 
         // Act

@@ -29,7 +29,7 @@ public sealed class RemoveTeamRoleRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new RemoveTeamRole(TenantId, TeamId, RoleId, 1))
+            .When(new RemoveTeamRole(TenantId, TeamId, RoleId, 1), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()
@@ -47,7 +47,7 @@ public sealed class RemoveTeamRoleRequestScenarioTests
         await RequestScenario.For(provider)
             .GivenActor(RbacManagementServices.Actor())
             // Act
-            .When(new RemoveTeamRole(TenantId, TeamId, RoleId, 1))
+            .When(new RemoveTeamRole(TenantId, TeamId, RoleId, 1), TestContext.Current.CancellationToken)
             // Assert
             .ExpectDenied(RequestErrorKind.Forbidden)
             .ExpectNotHandled();

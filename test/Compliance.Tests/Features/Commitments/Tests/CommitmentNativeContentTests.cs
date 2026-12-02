@@ -140,8 +140,10 @@ public sealed class CommitmentNativeContentTests
         }
         var owner = await scenario.OwnerAsync();
         var facts = await scenario.Source.FactsAsync(scenario.Tenant, scenario.Id);
-        var original = await CommitmentFactContent.ReadChangeAsync(scenario.Source.Content, Assert.IsType<CommitmentDraftCreated>(facts[0]));
-        var current = await scenario.Source.Commitments.ReadAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var original = await CommitmentFactContent.ReadChangeAsync(scenario.Source.Content,
+            Assert.IsType<CommitmentDraftCreated>(facts[0]), TestContext.Current.CancellationToken);
+        var current = await scenario.Source.Commitments.ReadAsync(scenario.Tenant, scenario.Program, scenario.Id,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(70, owner.NativeSequence);
@@ -154,8 +156,10 @@ public sealed class CommitmentNativeContentTests
         foreach (var fact in facts)
         {
             var native = Assert.IsAssignableFrom<ICommitmentFact>(fact);
-            var wrapper = await scenario.Source.Content.ReadJsonAsync<MutationResultContent>(scenario.Tenant.ToString(), native.OperationResult!);
-            var descriptor = await FirstResponses.ReplayAsync(scenario.Source.Content, scenario.Tenant.ToString(), native.FirstResponse!);
+            var wrapper = await scenario.Source.Content.ReadJsonAsync<MutationResultContent>(scenario.Tenant.ToString(), native.OperationResult!,
+                TestContext.Current.CancellationToken);
+            var descriptor = await FirstResponses.ReplayAsync(scenario.Source.Content, scenario.Tenant.ToString(), native.FirstResponse!,
+                TestContext.Current.CancellationToken);
             Assert.Equal(descriptor.ResultSchema, wrapper.Schema);
             Assert.Equal(descriptor.Body, wrapper.Value);
             Assert.Equal(200, descriptor.HttpStatus);
@@ -223,7 +227,7 @@ public sealed class CommitmentNativeContentTests
         Assert.Null(waiver.Record(scope, member, Uuid.CreateVersion4(), "Requester", "Exact independent exception",
             scenario.Source.Clock.Now.AddMinutes(-2), scenario.Source.Clock.Now.AddHours(1)));
         Assert.Null(waiver.Approve(Uuid.CreateVersion4(), "Independent approver", scenario.Source.Clock.Now.AddMinutes(-1)));
-        await scenario.Source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System));
+        await scenario.Source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var request = new ReviewCommitmentDraft(Uuid.CreateVersion4(), scenario.Tenant, scenario.Program, scenario.Id, 1, "accept", "Verified",
             "Security owner", "applicable", "supported", SourceVerifiedReference: "MSA", SourceEvidence: "Signed MSA section checked",
             SeparationOfDutiesWaiverId: waiver.Id);
@@ -237,7 +241,8 @@ public sealed class CommitmentNativeContentTests
         var fresh = await handler.HandleAsync(CommitmentSourceFixture.Context(request with { CommandId = Uuid.CreateVersion4() },
             scenario.Author, http: true), CancellationToken.None);
         var fact = Assert.IsType<CommitmentReviewed>((await scenario.Source.FactsAsync(scenario.Tenant, scenario.Id))[^1]);
-        var mutation = await CommitmentFactContent.ReadChangeAsync(scenario.Source.Content, fact);
+        var mutation = await CommitmentFactContent.ReadChangeAsync(scenario.Source.Content, fact,
+            TestContext.Current.CancellationToken);
         var proof = Assert.Single(mutation.Waivers!);
         var after = await scenario.OwnerAsync();
 
@@ -269,7 +274,8 @@ public sealed class CommitmentNativeContentTests
         await using var scenario = await Scenario.CreateAsync();
         Assert.True((await scenario.CreateDraftAsync()).IsSuccess);
         var owner = await scenario.OwnerAsync();
-        var rules = await scenario.Source.Commitments.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id);
+        var rules = await scenario.Source.Commitments.RulesAsync(scenario.Tenant, scenario.Program, scenario.Id,
+            TestContext.Current.CancellationToken);
         var before = rules.Authority(owner.Header!);
         var member = RbacIds.Member(scenario.Tenant, Uuid.CreateVersion4());
         var command = Uuid.CreateVersion4();
@@ -282,7 +288,8 @@ public sealed class CommitmentNativeContentTests
             scenario.Source.Clock.Now);
         if (defect == "gate")
             operation = operation with { OriginalExpectedRevision = 9 };
-        var fact = Assert.IsType<CommitmentReviewed>(await CommitmentSeeds.FreezeAsync(scenario.Source.Content, rules, mutation, operation, 2));
+        var fact = Assert.IsType<CommitmentReviewed>(await CommitmentSeeds.FreezeAsync(scenario.Source.Content, rules,
+            mutation, operation, 2, TestContext.Current.CancellationToken));
         var after = rules.Authority(fact.Header);
         if (defect == "actor")
             fact = fact with { ActorMemberId = RbacIds.Member(scenario.Tenant, scenario.Author) };
@@ -294,7 +301,7 @@ public sealed class CommitmentNativeContentTests
             fact = fact with
             {
                 Authority = await scenario.Source.Content.WriteJsonAsync(scenario.Tenant.ToString(), Uuid.CreateVersion4(),
-                CommitmentFactContent.AuthoritySchema, after)
+                CommitmentFactContent.AuthoritySchema, after, TestContext.Current.CancellationToken)
             };
         }
 

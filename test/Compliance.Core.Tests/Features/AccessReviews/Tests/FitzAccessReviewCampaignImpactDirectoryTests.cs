@@ -44,20 +44,20 @@ public sealed class FitzAccessReviewCampaignImpactDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
-            ProjectionCheckpoint.Start)))
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(launched);
-            await directory.ApplyAsync(completed);
-            await directory.ApplyAsync(launched);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(launched, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(completed, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(launched, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         var firstSystemReferences = await directory.ListBySystemInstanceAsync(tenantId,
-            firstSystemInstanceId, 10, null);
+            firstSystemInstanceId, 10, null, TestContext.Current.CancellationToken);
         var secondSystemReferences = await directory.ListBySystemInstanceAsync(tenantId,
-            secondSystemInstanceId, 10, null);
-        var summary = await directory.GetCampaignAsync(tenantId, campaignId);
+            secondSystemInstanceId, 10, null, TestContext.Current.CancellationToken);
+        var summary = await directory.GetCampaignAsync(tenantId, campaignId, TestContext.Current.CancellationToken);
         var otherTenantReferences = await directory.ListBySystemInstanceAsync(Uuid.CreateVersion4(),
-            firstSystemInstanceId, 10, null);
+            firstSystemInstanceId, 10, null, TestContext.Current.CancellationToken);
 
         // Assert
         var firstReference = Assert.Single(firstSystemReferences.Items);

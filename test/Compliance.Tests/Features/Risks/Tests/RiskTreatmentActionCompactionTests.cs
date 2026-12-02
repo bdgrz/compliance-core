@@ -103,7 +103,7 @@ public sealed class RiskTreatmentActionCompactionTests
             await fixture.Scenario(fixture.AssessorUserId).When(new ReviseRiskTreatmentAction(Uuid.CreateVersion4(),
                 fixture.TenantId, fixture.ProgramId, fixture.RiskId, request.ActionId, revision,
                 $"Treatment revision {revision}", "Hardware keys enforced", "Identity provider export",
-                DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60), worker.MemberId, [])).ExpectSuccess();
+                DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60), worker.MemberId, []), TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Act
         var owner = await fixture.ActionAsync(request.ActionId);

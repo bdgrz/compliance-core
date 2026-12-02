@@ -126,7 +126,7 @@ public sealed class WorkforceSourceHandlerTests
         Assert.Equal(2, accepted.Decision.TargetRevision);
         Assert.True(accepted.AcceptedForCurrentRevision);
         Assert.Equal(2, canonical.Revision);
-        Assert.Equal("manual", (await fixture.People.GetAsync(fixture.TenantId, fixture.PersonId))!.SourceKind);
+        Assert.Equal("manual", (await fixture.People.GetAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken))!.SourceKind);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class WorkforceSourceHandlerTests
         await fixture.ProjectSourcesAsync();
         var source = (await fixture.As().When(new GetWorkforceSourceObservation(fixture.TenantId,
             registered.ObservationId)).ExpectSuccess()).Value;
-        var current = await fixture.Identities.GetAsync(fixture.TenantId, identityId);
+        var current = await fixture.Identities.GetAsync(fixture.TenantId, identityId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("corroborating", preview.SourceAuthority);

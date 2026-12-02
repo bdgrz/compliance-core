@@ -115,7 +115,7 @@ public sealed class TenantInvitationReactorTests
             TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         var registration = Assert.Single(TypedReactionBus.Sent(scenario).OfType<RegisterMember>());
@@ -201,7 +201,7 @@ public sealed class TenantInvitationReactorTests
         var remainedPending = !running.IsCompleted;
         if (remainedPending)
             await running;
-        var afterRecovery = await checkpoints.LoadAsync(identity);
+        var afterRecovery = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(remainedPending, "A transient conflict must keep the reactor active for recovery.");
@@ -234,10 +234,10 @@ public sealed class TenantInvitationReactorTests
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
         cancellation.Cancel();
         var canceled = await Record.ExceptionAsync(() => running);
-        var checkpointAfterCancellation = await checkpoints.LoadAsync(identity);
+        var checkpointAfterCancellation = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<ActivateTenant>(Result.Success);
         await scenario.RunAsync(reactor);
-        var checkpointAfterReplay = await checkpoints.LoadAsync(identity);
+        var checkpointAfterReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsAssignableFrom<OperationCanceledException>(canceled);
@@ -270,10 +270,10 @@ public sealed class TenantInvitationReactorTests
             await scenario.RunAsync(reactor, deadline.Token));
         var elapsed = Stopwatch.GetElapsedTime(started);
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
-        var checkpointBeforeReplay = await checkpoints.LoadAsync(identity);
+        var checkpointBeforeReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<ActivateTenant>(Result.Success);
         await scenario.RunAsync(reactor);
-        var checkpointAfterReplay = await checkpoints.LoadAsync(identity);
+        var checkpointAfterReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(Assert.IsType<RequestError>(failure.Error).IsTransient);
@@ -344,7 +344,7 @@ public sealed class TenantInvitationReactorTests
             TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
@@ -412,13 +412,13 @@ public sealed class TenantInvitationReactorTests
             NullLogger<TenantInvitationReactor>.Instance);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
         var firstPassAttempts = TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant);
-        var checkpointAfterFailure = await checkpoints.LoadAsync(identity);
+        var checkpointAfterFailure = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<ActivateTenant>(Result.Success);
         await scenario.RunAsync(reactor);
-        var checkpointAfterReplay = await checkpoints.LoadAsync(identity);
+        var checkpointAfterReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(Assert.IsType<RequestError>(failure.Error).IsTransient);
@@ -453,9 +453,9 @@ public sealed class TenantInvitationReactorTests
         var firstFailure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor));
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
         var secondFailure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor));
-        var checkpointBeforeBudget = await checkpoints.LoadAsync(identity);
+        var checkpointBeforeBudget = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         await scenario.RunAsync(reactor);
-        var checkpointAfterBudget = await checkpoints.LoadAsync(identity);
+        var checkpointAfterBudget = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(Assert.IsType<RequestError>(firstFailure.Error).IsTransient);

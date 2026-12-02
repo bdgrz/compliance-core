@@ -208,13 +208,13 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 HttpStatusCode.NotFound, ownerBEmail);
 
             await using var ownerAMcp = await McpScenario.ConnectAsync(ownerAClient,
-                new Uri(ownerAClient.BaseAddress!, "/mcp"));
+                new Uri(ownerAClient.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             await using var operatorMcp = await McpScenario.ConnectAsync(operatorClient,
-                new Uri(operatorClient.BaseAddress!, "/mcp"));
+                new Uri(operatorClient.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             await using var ownerBMcp = await McpScenario.ConnectAsync(ownerBClient,
-                new Uri(ownerBClient.BaseAddress!, "/mcp"));
+                new Uri(ownerBClient.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             await using var outsiderMcp = await McpScenario.ConnectAsync(outsider,
-                new Uri(outsider.BaseAddress!, "/mcp"));
+                new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             AssertTenant(await ReadToolAsync(ownerBMcp, "bdgrz.tenant.get",
                 TenantInput(tenantB)), tenantB);
             AssertTenant(await ReadToolAsync(ownerAMcp, "bdgrz.tenant.get",
@@ -223,9 +223,9 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 TenantInput(tenantB)), tenantB);
             AssertTenant(await ReadToolAsync(operatorMcp, "bdgrz.tenant.get",
                 TenantInput(tenantA)), tenantA);
-            _ = await ownerBMcp.When("bdgrz.tenant.get", TenantInput(tenantA))
+            _ = await ownerBMcp.When("bdgrz.tenant.get", TenantInput(tenantA), Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("NotFound");
-            _ = await outsiderMcp.When("bdgrz.tenant.get", TenantInput(tenantB))
+            _ = await outsiderMcp.When("bdgrz.tenant.get", TenantInput(tenantB), Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("NotFound");
 
             Assert.Equal([tenantA.ToString()], await ReadMcpMyTenantIdsAsync(ownerAMcp));
@@ -238,9 +238,9 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             Assert.Equal(invitationsB.Order(StringComparer.Ordinal),
                 (await ReadMcpInvitationEmailsAsync(ownerBMcp, tenantB))
                 .Order(StringComparer.Ordinal));
-            _ = await ownerBMcp.When("bdgrz.tenant-invitation.list", TenantInput(tenantA))
+            _ = await ownerBMcp.When("bdgrz.tenant-invitation.list", TenantInput(tenantA), Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("NotFound");
-            _ = await ownerAMcp.When("bdgrz.tenant-invitation.list", TenantInput(tenantB))
+            _ = await ownerAMcp.When("bdgrz.tenant-invitation.list", TenantInput(tenantB), Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("NotFound");
             var foreignMcpFilter = TenantInput(tenantB);
             foreignMcpFilter["email_address"] = invitationsA[0];
@@ -281,9 +281,9 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 [ownerBId, memberBId], tenantA);
             Assert.Equal(membersB, Ids(await ReadToolAsync(ownerBMcp,
                 "bdgrz.tenant-member.list", TenantInput(tenantB)), "user_id"));
-            _ = await ownerBMcp.When("bdgrz.tenant-member.list", TenantInput(tenantA))
+            _ = await ownerBMcp.When("bdgrz.tenant-member.list", TenantInput(tenantA), Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("NotFound");
-            _ = await outsiderMcp.When("bdgrz.tenant-member.list", TenantInput(tenantA))
+            _ = await outsiderMcp.When("bdgrz.tenant-member.list", TenantInput(tenantA), Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("NotFound");
 
             AssertMemberAccess(await ReadToolAsync(ownerAMcp, "bdgrz.member.access.get",
@@ -291,13 +291,13 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             AssertMemberAccess(await ReadToolAsync(ownerBMcp, "bdgrz.member.access.get",
                 MemberInput(tenantB, ownerBId)), tenantB, ownerBId);
             _ = await ownerBMcp.When("bdgrz.member.access.get",
-                MemberInput(tenantA, ownerAId)).ExpectFailure("NotFound");
+                MemberInput(tenantA, ownerAId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
             _ = await ownerBMcp.When("bdgrz.member.access.get",
-                MemberInput(tenantB, ownerAId)).ExpectFailure("NotFound");
+                MemberInput(tenantB, ownerAId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
             _ = await ownerAMcp.When("bdgrz.member.access.get",
-                MemberInput(tenantB, ownerBId)).ExpectFailure("NotFound");
+                MemberInput(tenantB, ownerBId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
             _ = await outsiderMcp.When("bdgrz.member.access.get",
-                MemberInput(tenantA, ownerAId)).ExpectFailure("NotFound");
+                MemberInput(tenantA, ownerAId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
         }
         finally
         {

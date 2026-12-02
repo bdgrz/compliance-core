@@ -85,7 +85,7 @@ public sealed class ApplicationImportCompositionTests
         fixture.Permissions.StageOnly = stageOnly;
 
         // Act
-        var result = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, batchId), fixture.Actor);
+        var result = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(fixture.Tenant, batchId), fixture.Actor, TestContext.Current.CancellationToken);
         var target = await fixture.Reader.HydrateApplicationAsync(fixture.Tenant, applicationId, CancellationToken.None);
 
         // Assert
@@ -119,7 +119,7 @@ public sealed class ApplicationImportCompositionTests
         var tenant = denial == "foreign_tenant" ? Uuid.CreateVersion4() : fixture.Tenant;
 
         // Act
-        var result = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(tenant, batchId), fixture.Actor);
+        var result = await fixture.Bus.SendAsync(new PreviewMissingApplicationImportRows(tenant, batchId), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

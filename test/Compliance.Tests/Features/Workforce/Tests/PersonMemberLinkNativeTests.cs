@@ -32,7 +32,7 @@ public sealed class PersonMemberLinkNativeTests
         Assert.True((await LinkAsync(fixture, first)).IsSuccess);
         Assert.True((await LinkAsync(fixture, second)).IsSuccess);
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var snapshot = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId);
+        var snapshot = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3, snapshot.View!.Revision);
@@ -70,13 +70,13 @@ public sealed class PersonMemberLinkNativeTests
         Assert.True((await LinkAsync(fixture, second)).IsSuccess);
         await using var scope = fixture.Provider.CreateAsyncScope();
         var operations = scope.ServiceProvider.GetRequiredService<PersonOperations>();
-        var before = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId);
+        var before = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken);
         var link = before.View!.MemberLinks!.Single(value => value.MemberId == first.Facts.MemberId);
         var request = new UnlinkPersonFromMember(Uuid.CreateVersion4(), fixture.TenantId, fixture.PersonId, first.Facts.UserId);
 
         // Act
         var result = await operations.UnlinkMemberAsync(Context(fixture, request), link, CancellationToken.None);
-        var actual = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId);
+        var actual = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);

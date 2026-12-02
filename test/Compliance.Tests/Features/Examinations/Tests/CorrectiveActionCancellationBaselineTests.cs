@@ -41,7 +41,7 @@ public sealed class CorrectiveActionCancellationBaselineTests
         var source = Assert.Single(after.Value.Sources);
         Assert.NotEqual(Assert.Single(before.Value.Sources).ContentSha256, source.ContentSha256);
         Assert.True(capture.TryGet(source.ContentSha256, out var material));
-        using var envelope = JsonDocument.Parse(await File.ReadAllBytesAsync(material!.Path));
+        using var envelope = JsonDocument.Parse(await File.ReadAllBytesAsync(material!.Path, cancellationToken: TestContext.Current.CancellationToken));
         var bytes = Convert.FromBase64String(envelope.RootElement.GetProperty("source_base64").GetString()!);
         Assert.Equal(source.ContentSha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         var separator = Array.IndexOf(bytes, (byte)0);

@@ -140,7 +140,7 @@ public sealed class FindingSeverityTests
             attestation.ToString(), "control_occurrence", "failed: Export tool was down.");
 
         // Act
-        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(request).ExpectSuccess();
+        await RequestScenario.For(provider).GivenActor(RequestActor.System).When(request, TestContext.Current.CancellationToken).ExpectSuccess();
         var finding = await fixture.GetFindingAsync(request.FindingId);
 
         // Assert

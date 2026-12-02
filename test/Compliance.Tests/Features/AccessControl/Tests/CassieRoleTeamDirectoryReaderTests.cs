@@ -20,7 +20,7 @@ public sealed class CassieRoleTeamDirectoryReaderTests
     public async Task ShouldReturnEveryTeamGivenRoleQuery()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var first = Uuid.CreateVersion4();
         var second = Uuid.CreateVersion4();
         await SeedAsync(database.Database, RoleId, first);
@@ -40,7 +40,7 @@ public sealed class CassieRoleTeamDirectoryReaderTests
     public async Task ShouldReturnTeamsOnlyGivenRequestedRole()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var otherRoleId = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
         var otherTeam = Uuid.CreateVersion4();
@@ -61,7 +61,7 @@ public sealed class CassieRoleTeamDirectoryReaderTests
     public async Task ShouldExposeTheSameEpisodeAndRevisionGivenEitherDirectoryDirection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var team = Uuid.CreateVersion4();
         var assignment = Uuid.CreateVersion4();
         var fact = new TeamRoleAssigned(TenantId, team, RoleId, assignment, 4, RbacTeamRoleFacts.Actor);
@@ -69,21 +69,21 @@ public sealed class CassieRoleTeamDirectoryReaderTests
         await using var byRole = new CassieRoleTeamDirectoryReader(database.Database);
         var pattern = EventStreamPattern.ForPattern(TenantId.ToString());
         await using (var batch = await byTeam.BeginAsync(new ProjectionBatchContext(
-            new CheckpointIdentity("TeamRoleDirectory", pattern), ProjectionCheckpoint.Start)))
+            new CheckpointIdentity("TeamRoleDirectory", pattern), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await byTeam.ApplyAsync(fact);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await byTeam.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
         await using (var batch = await byRole.BeginAsync(new ProjectionBatchContext(
-            new CheckpointIdentity("RoleTeamDirectory", pattern), ProjectionCheckpoint.Start)))
+            new CheckpointIdentity("RoleTeamDirectory", pattern), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await byRole.ApplyAsync(fact);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await byRole.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var teamPage = await byTeam.ListAsync(TenantId, team, null, null, null, descending: false);
-        var rolePage = await byRole.ListAsync(TenantId, RoleId, null, null, null, descending: false);
+        var teamPage = await byTeam.ListAsync(TenantId, team, null, null, null, descending: false, TestContext.Current.CancellationToken);
+        var rolePage = await byRole.ListAsync(TenantId, RoleId, null, null, null, descending: false, TestContext.Current.CancellationToken);
 
         // Assert
         var teamRow = Assert.Single(teamPage.Items);

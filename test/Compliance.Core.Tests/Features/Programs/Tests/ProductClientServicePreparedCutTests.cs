@@ -50,16 +50,16 @@ public sealed class ProductClientServicePreparedCutTests
         Assert.Null(rules.Revise(1, "Second", "Purpose", "Owner", member, "Author", at.AddMinutes(1)));
         Assert.Null(rules.Revise(2, "Third", "Purpose", "Owner", member, "Author", at.AddMinutes(2)));
         await first.PublishAsync(rules);
-        var original = await first.Services.HistoryAsync(tenant, service);
+        var original = await first.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
         var facts = original.Facts.ToArray();
         var intermediate = Assert.IsType<ClientServiceRevised>(facts[1]);
         var changed = intermediate with { };
         changed.AttachMetadata(intermediate.Metadata with { CausationId = Uuid.CreateVersion4() });
         facts[1] = changed;
         var events = new InMemoryEventStore();
-        await events.AppendAsync(original.Owner.Stream, 0, facts);
+        await events.AppendAsync(original.Owner.Stream, 0, facts, TestContext.Current.CancellationToken);
         await using var second = new ProductClientServiceFixture(events);
-        var other = await second.Services.HistoryAsync(tenant, service);
+        var other = await second.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
         Assert.Equal(original.Owner.Version, other.Owner.Version);
         Assert.Equal(original.Owner.CommittedStreamPosition, other.Owner.CommittedStreamPosition);
         Assert.Equal(original.Owner.NativeCut.Digest, other.Owner.NativeCut.Digest);
@@ -73,7 +73,7 @@ public sealed class ProductClientServicePreparedCutTests
 
         // Act
         var refused = await mixed.ReviseAsync(new RequestContext<ReviseClientService>(request, actor), CancellationToken.None);
-        var afterRefusal = await second.Services.HistoryAsync(tenant, service);
+        var afterRefusal = await second.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
         var current = new ProductClientServiceOperations(new NativeOperationExecutor(second.Reader, second.Executor, first.Content),
             second.Reader, first.Content, TimeProvider.System);
         var retried = await current.ReviseAsync(new RequestContext<ReviseClientService>(request, actor), CancellationToken.None);
@@ -84,6 +84,6 @@ public sealed class ProductClientServicePreparedCutTests
         Assert.True(refused.Error!.IsTransient);
         Assert.Equal(3, afterRefusal.Facts.Count);
         Assert.True(retried.IsSuccess, retried.Error?.Message);
-        Assert.Equal(4, (await second.Services.HistoryAsync(tenant, service)).Facts.Count);
+        Assert.Equal(4, (await second.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken)).Facts.Count);
     }
 }

@@ -155,13 +155,13 @@ public sealed class ApplicationRelationshipTests
             CancellationToken.None);
 
         // Act
-        var writable = await reader.HydrateAsync(new DeclaredApplication(tenantId, sourceId));
+        var writable = await reader.HydrateAsync(new DeclaredApplication(tenantId, sourceId), TestContext.Current.CancellationToken);
         var added = writable.AddApplicationRelationship(0, relationshipId, targetId,
             "depends_on", actorId, "Inventory manager", changedAt.AddMinutes(1));
         Assert.True(added.IsSuccess);
         await writer.SaveAsync(writable, new RequestDispatchContext(RequestActor.System),
             CancellationToken.None);
-        var persisted = await reader.HydrateAsync(new DeclaredApplication(tenantId, sourceId));
+        var persisted = await reader.HydrateAsync(new DeclaredApplication(tenantId, sourceId), TestContext.Current.CancellationToken);
         var records = new List<DomainEventRecord>();
         await foreach (var record in events.ReadAsync(persisted.Stream, 0,
                            CancellationToken.None))

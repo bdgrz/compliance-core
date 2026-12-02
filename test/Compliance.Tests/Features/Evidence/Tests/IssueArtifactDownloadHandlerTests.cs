@@ -95,7 +95,7 @@ public sealed class IssueArtifactDownloadHandlerTests
 
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
-        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId));
+        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId), TestContext.Current.CancellationToken);
         var events = await fixture.ArtifactEventsAsync(artifactId);
 
         // Assert
@@ -124,7 +124,7 @@ public sealed class IssueArtifactDownloadHandlerTests
 
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
-        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId));
+        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -145,7 +145,7 @@ public sealed class IssueArtifactDownloadHandlerTests
 
         // Act
         var result = await fixture.Handler().HandleAsync(context, CancellationToken.None);
-        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId));
+        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -162,7 +162,7 @@ public sealed class IssueArtifactDownloadHandlerTests
 
         // Act
         var result = await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None);
-        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId));
+        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
@@ -195,7 +195,7 @@ public sealed class IssueArtifactDownloadHandlerTests
         var result = await fixture.Handler(sharedAccess).HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId,
-            artifactId));
+            artifactId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -226,7 +226,7 @@ public sealed class IssueArtifactDownloadHandlerTests
 
         // Act
         var result = await fixture.Handler(access).HandleAsync(fixture.Context(request), CancellationToken.None);
-        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId));
+        var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(handoffAllowed, result.IsSuccess);

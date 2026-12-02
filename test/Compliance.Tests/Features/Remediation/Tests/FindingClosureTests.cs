@@ -389,7 +389,7 @@ public sealed class FindingClosureTests
 
         // Act
         var crashed = await Record.ExceptionAsync(() => fixture.RunClosureAsync(finding.FindingId, close.CommandId));
-        var interrupted = await fixture.Provider.GetRequiredService<IProcessRecordStore>().ReadAsync(record.Key);
+        var interrupted = await fixture.Provider.GetRequiredService<IProcessRecordStore>().ReadAsync(record.Key, TestContext.Current.CancellationToken);
         crash.Disarm();
         var resumed = await fixture.RunClosureAsync(finding.FindingId, close.CommandId);
         var after = await fixture.FindingStreamAsync(finding.FindingId);

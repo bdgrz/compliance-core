@@ -113,7 +113,7 @@ public sealed class SignificantChangeNativeTests
         await ChangeSeeds.WriteAsync(fixture.Writer, fixture.Content, rules);
 
         // Act
-        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change);
+        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(4, current.View!.Revision);
@@ -136,8 +136,8 @@ public sealed class SignificantChangeNativeTests
         Assert.True((await new ReviseSignificantChangeHandler(fixture.Operations).HandleAsync(fixture.Context(request), CancellationToken.None)).IsSuccess);
 
         // Act
-        var historical = await fixture.Changes.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, cutoff);
-        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change);
+        var historical = await fixture.Changes.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, cutoff, TestContext.Current.CancellationToken);
+        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(original.Title, historical.View!.Current!.Content.Title);
@@ -164,7 +164,7 @@ public sealed class SignificantChangeNativeTests
         var replay = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var changedIntent = await handler.HandleAsync(fixture.Context(request with { Content = body with { Title = "Different authored creation" } }), CancellationToken.None);
         var changedActor = await handler.HandleAsync(fixture.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
-        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change);
+        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -193,7 +193,7 @@ public sealed class SignificantChangeNativeTests
         // Act
         var accepted = await handler.HandleAsync(fixture.Context(next), CancellationToken.None);
         var replay = await handler.HandleAsync(fixture.Context(next), CancellationToken.None);
-        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change);
+        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
@@ -226,7 +226,7 @@ public sealed class SignificantChangeNativeTests
         // Assert
         Assert.True(recovered.IsSuccess, recovered.Error?.Message);
         Assert.Equal(2, (await fixture.FactsAsync()).Count);
-        Assert.Equal(2, (await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change)).View!.Revision);
+        Assert.Equal(2, (await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken)).View!.Revision);
     }
 
     [Theory]
@@ -291,8 +291,8 @@ public sealed class SignificantChangeNativeTests
             Uuid.CreateVersion4(), fixture.Tenant, fixture.Program, fixture.Change, 1, body with { Title = "After cutoff" }, "Later source correction")), CancellationToken.None)).IsSuccess);
 
         // Act
-        var historic = await fixture.Changes.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, cutoff);
-        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change);
+        var historic = await fixture.Changes.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, cutoff, TestContext.Current.CancellationToken);
+        var current = await fixture.Changes.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(body.Title, historic.View!.Current!.Content.Title);
@@ -361,7 +361,7 @@ public sealed class SignificantChangeNativeTests
         var reader = new SignificantChangeReader(fixture.Reader, fixture.Events, fixture.Content, receipts);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await reader.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, cutoff));
+        var failure = await Record.ExceptionAsync(async () => await reader.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, cutoff, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -377,7 +377,7 @@ public sealed class SignificantChangeNativeTests
         var reader = new SignificantChangeReader(fixture.Reader, fixture.Events, fixture.Content, receipts);
 
         // Act
-        var current = await reader.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change);
+        var current = await reader.ReadAsync(fixture.Tenant, fixture.Program, fixture.Change, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current.View);
@@ -392,7 +392,7 @@ public sealed class SignificantChangeNativeTests
         var reader = new SignificantChangeReader(fixture.Reader, fixture.Events, fixture.Content);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await reader.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, fixture.Clock.Now));
+        var failure = await Record.ExceptionAsync(async () => await reader.ReadThroughAsync(fixture.Tenant, fixture.Program, fixture.Change, fixture.Clock.Now, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentUnavailableException>(failure);

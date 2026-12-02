@@ -75,7 +75,8 @@ public sealed partial class EvidenceRedactionCompositionTests
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
             new GetEvidenceRedaction(fixture.TenantId, request.RedactionId),
-            new RequestDispatchContext(ProgramManagementServices.Actor(fixture.UserId), new DirectInvocation()));
+            new RequestDispatchContext(ProgramManagementServices.Actor(fixture.UserId), new DirectInvocation()),
+            TestContext.Current.CancellationToken);
         var after = await ReadHistoryAsync(fixture.Provider, fixture.TenantId, request.RedactionId);
 
         // Assert
@@ -142,7 +143,7 @@ public sealed partial class EvidenceRedactionCompositionTests
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,
             new RequestDispatchContext(ProgramManagementServices.Actor(fixture.UserId),
-                new HttpInvocation("PUT", "/test", "/test", "test")));
+                new HttpInvocation("PUT", "/test", "/test", "test")), TestContext.Current.CancellationToken);
         var history = await ReadHistoryAsync(fixture.Provider, fixture.TenantId, request.RedactionId);
 
         // Assert
@@ -185,7 +186,8 @@ public sealed partial class EvidenceRedactionCompositionTests
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
             new ApproveEvidenceRedaction(Uuid.CreateVersion4(), fixture.TenantId, preparation.RedactionId, 1,
                 preparation.CommandId, 1, recorded.Value!.Value.WaiverId),
-            new RequestDispatchContext(ProgramManagementServices.Actor(lead), new HttpInvocation("PUT", "/test", "/test", "test")));
+            new RequestDispatchContext(ProgramManagementServices.Actor(lead), new HttpInvocation("PUT", "/test", "/test", "test")),
+            TestContext.Current.CancellationToken);
         var history = await ReadHistoryAsync(fixture.Provider, fixture.TenantId, preparation.RedactionId);
 
         // Assert

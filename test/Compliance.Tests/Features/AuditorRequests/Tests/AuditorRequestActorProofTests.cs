@@ -56,7 +56,7 @@ public sealed class AuditorRequestActorProofTests
 
         // Act
         var error = await Record.ExceptionAsync(async () => _ = await requests.ReadAsync(fixture.TenantId,
-            fixture.ProgramId, requestId));
+            fixture.ProgramId, requestId, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(error);

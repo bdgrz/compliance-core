@@ -40,27 +40,27 @@ public sealed class FitzUserIdentityDirectoryTests
 
         // Act
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         checkpoint, ProjectionCheckpoint.Start)))
+                         checkpoint, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(registered);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(registered, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var afterRegistration = await directory.ListAsync(userId, 50, null);
+        var afterRegistration = await directory.ListAsync(userId, 50, null, TestContext.Current.CancellationToken);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         checkpoint, ProjectionCheckpoint.Start)))
+                         checkpoint, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(authenticated);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(authenticated, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var afterAuthentication = await directory.ListAsync(userId, 50, null);
+        var afterAuthentication = await directory.ListAsync(userId, 50, null, TestContext.Current.CancellationToken);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         checkpoint, ProjectionCheckpoint.Start)))
+                         checkpoint, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(replacementRegistered);
-            await directory.ApplyAsync(revoked);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(replacementRegistered, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(revoked, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var afterRevocation = await directory.ListAsync(userId, 50, null);
+        var afterRevocation = await directory.ListAsync(userId, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, afterRegistration.Revision);
@@ -85,7 +85,7 @@ public sealed class FitzUserIdentityDirectoryTests
 
         // Act
         var caughtUpWhenEmpty = await consistency.EnsureCaughtUpAsync(CancellationToken.None);
-        await events.AppendAsync(stream, 0, [registered]);
+        await events.AppendAsync(stream, 0, [registered], TestContext.Current.CancellationToken);
         var lagged = await consistency.EnsureCaughtUpAsync(CancellationToken.None);
         await using var source = events.ReadAsync(EventStreamPattern.ForPattern("bdgrz", "user-identities"),
             EventCursor.Start, CancellationToken.None).GetAsyncEnumerator();
@@ -94,10 +94,10 @@ public sealed class FitzUserIdentityDirectoryTests
         var checkpoint = new CheckpointIdentity("UserIdentityDirectory",
             EventStreamPattern.ForPattern("bdgrz", "user-identities"));
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         checkpoint, ProjectionCheckpoint.Start)))
+                         checkpoint, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(registered);
-            await batch.CommitAsync(new ProjectionCheckpoint(sourceCursor));
+            await directory.ApplyAsync(registered, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(sourceCursor), TestContext.Current.CancellationToken);
         }
         var caughtUpAfterProjection = await consistency.EnsureCaughtUpAsync(CancellationToken.None);
 
@@ -122,21 +122,21 @@ public sealed class FitzUserIdentityDirectoryTests
         var source = EventStreamPattern.ForPattern("bdgrz", "user-identities");
         var checkpoint = new CheckpointIdentity("UserIdentityDirectory", source);
         await using (var batch = await directory.BeginAsync(
-                         new ProjectionBatchContext(checkpoint, ProjectionCheckpoint.Start)))
+                         new ProjectionBatchContext(checkpoint, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await directory.ApplyAsync(new UserIdentityRegistered(owner,
-                "https://old-issuer.example/", "old-subject", "owner@example.com"));
+                "https://old-issuer.example/", "old-subject", "owner@example.com"), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new UserIdentityRegistered(owner,
-                "https://current-issuer.example/", "current-subject", null));
+                "https://current-issuer.example/", "current-subject", null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new UserIdentityRegistered(other,
-                "https://other-issuer.example/", "other-subject", null));
+                "https://other-issuer.example/", "other-subject", null), TestContext.Current.CancellationToken);
             await directory.ApplyAsync(new UserIdentityRevoked(old.Id, owner,
-                current.Id, DateTimeOffset.UtcNow));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                current.Id, DateTimeOffset.UtcNow), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var page = await directory.ListAsync(owner, 50, null);
+        var page = await directory.ListAsync(owner, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         var identity = Assert.Single(page.Identities.Items);

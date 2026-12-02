@@ -95,7 +95,7 @@ public sealed class EvidenceRequestNativeHistoryTests
         var reader = new SourceUseAggregateReader(new ReplayReader(attached), store);
 
         // Act
-        var owner = await reader.HydrateAsync(new EvidenceRequest(tenant, program, id).ForSourceUses(selected!));
+        var owner = await reader.HydrateAsync(new EvidenceRequest(tenant, program, id).ForSourceUses(selected!), TestContext.Current.CancellationToken);
         var retained = typeof(EvidenceRequest).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(field => field.GetValue(owner) is ICollection { Count: > 2 }).ToArray();
         var refusal = Assert.Throws<InvalidOperationException>(() => owner.AuthorizeActionCompletionUse(

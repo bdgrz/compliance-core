@@ -130,7 +130,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -172,7 +172,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -194,7 +194,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -216,7 +216,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -241,7 +241,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -263,7 +263,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -286,7 +286,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -306,7 +306,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -331,7 +331,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -356,7 +356,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -389,7 +389,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -415,7 +415,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -436,7 +436,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         var result = await fixture.Handler.HandleAsync(fixture.Context(request,
             RequestActor.System), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -456,7 +456,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         // Act
         var retry = await fixture.Handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -479,7 +479,7 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         // Act
         var retry = await fixture.Handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
-            fixture.ProgramId, fixture.PlanId));
+            fixture.ProgramId, fixture.PlanId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

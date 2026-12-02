@@ -94,7 +94,7 @@ public sealed class WeeklyWorkDigestCommandIdentityTests
         // Assert
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId, digest));
+        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId, digest), TestContext.Current.CancellationToken);
         Assert.Equal(2, owner.Revision);
         Assert.Equal("delivery_requested", owner.Status);
     }
@@ -135,7 +135,7 @@ public sealed class WeeklyWorkDigestCommandIdentityTests
         // Assert
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId, digest));
+        var owner = await fixture.Reader.HydrateAsync(new WeeklyWorkDigest(fixture.TenantId, digest), TestContext.Current.CancellationToken);
         Assert.Equal(4, owner.Revision);
         Assert.Equal("delivery_requested", owner.Status);
     }

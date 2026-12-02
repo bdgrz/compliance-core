@@ -101,7 +101,7 @@ public sealed class ExaminationEngagementNativeHistoryTests
         var rules = Rules();
         await original.SaveAsync(rules);
         var created = Assert.Single(await original.FactsAsync(rules));
-        var state = await ExaminationEngagementContentReader.ReadAsync(original.Content, created);
+        var state = await ExaminationEngagementContentReader.ReadAsync(original.Content, created, TestContext.Current.CancellationToken);
         var view = state.Engagement;
         var changed = field switch
         {
@@ -119,12 +119,12 @@ public sealed class ExaminationEngagementNativeHistoryTests
             new ExaminationEngagementState(changed, null));
         // Both hydration and raw history see this same real stored native tuple and valid immutable content hash.
         var events = new InMemoryEventStore();
-        await events.AppendAsync(new ExaminationEngagement(view.TenantId, view.ProgramId, rules.Id).Stream, 0, [invalid]);
+        await events.AppendAsync(new ExaminationEngagement(view.TenantId, view.ProgramId, rules.Id).Stream, 0, [invalid], TestContext.Current.CancellationToken);
         await using var corrupted = new ExaminationScenario(events, original.Content);
 
         // Act
         var failure = await Record.ExceptionAsync(async () =>
-            await corrupted.Examinations.ReadAsync(view.TenantId, view.ProgramId, rules.Id));
+            await corrupted.Examinations.ReadAsync(view.TenantId, view.ProgramId, rules.Id, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);
@@ -147,7 +147,7 @@ public sealed class ExaminationEngagementNativeHistoryTests
         await scenario.SaveAsync(rules);
         var source = await scenario.FactsAsync(rules);
         var native = await scenario.Reader.HydrateAsync(new ExaminationEngagement(initial.TenantId,
-            initial.ProgramId, rules.Id));
+            initial.ProgramId, rules.Id), TestContext.Current.CancellationToken);
         var alternative = new AlteredEvents(scenario.Events, record => fault switch
         {
             "missing" => null,
@@ -163,7 +163,7 @@ public sealed class ExaminationEngagementNativeHistoryTests
         });
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await ExaminationEngagementHistory.ReadAsync(alternative, native));
+        var failure = await Record.ExceptionAsync(async () => await ExaminationEngagementHistory.ReadAsync(alternative, native, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);
@@ -178,14 +178,14 @@ public sealed class ExaminationEngagementNativeHistoryTests
         var rules = Rules();
         await scenario.SaveAsync(rules);
         var initial = rules.Current!;
-        var captured = await scenario.Reader.HydrateAsync(new ExaminationEngagement(initial.TenantId, initial.ProgramId, rules.Id));
+        var captured = await scenario.Reader.HydrateAsync(new ExaminationEngagement(initial.TenantId, initial.ProgramId, rules.Id), TestContext.Current.CancellationToken);
         Assert.Null(rules.Revise(1, Terms(initial) with { AuditFirm = "Later firm" }, initial.ActorMemberId,
             initial.ActorDisplay, initial.UpdatedAt.AddMinutes(1)));
         await scenario.SaveAsync(rules);
 
         // Act
-        var prior = await ExaminationEngagementHistory.ReadAsync(scenario.Events, captured);
-        var current = await scenario.Examinations.ReadAsync(initial.TenantId, initial.ProgramId, rules.Id);
+        var prior = await ExaminationEngagementHistory.ReadAsync(scenario.Events, captured, TestContext.Current.CancellationToken);
+        var current = await scenario.Examinations.ReadAsync(initial.TenantId, initial.ProgramId, rules.Id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(prior.Facts);
@@ -215,8 +215,8 @@ public sealed class ExaminationEngagementNativeHistoryTests
                 Uuid.CreateVersion4(), version, new string('a', 64))]);
 
         // Act
-        var snapshot = await scenario.Examinations.ReadAsync(original.TenantId, original.ProgramId, rules.Id);
-        var prior = await scenario.Examinations.ReadBaselineAsync(original.TenantId, original.ProgramId, rules.Id, first);
+        var snapshot = await scenario.Examinations.ReadAsync(original.TenantId, original.ProgramId, rules.Id, TestContext.Current.CancellationToken);
+        var prior = await scenario.Examinations.ReadBaselineAsync(original.TenantId, original.ProgramId, rules.Id, first, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(13, snapshot.Owner.Revision);

@@ -66,7 +66,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         var rules = Rules();
         Assert.Null(rules.Revise(1, "Second", "Purpose", "Owner", Uuid.CreateVersion4(), "Reviser", At.AddMinutes(1)));
         await original.PublishAsync(rules);
-        var history = await original.Services.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await original.Services.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var first = Assert.IsType<ClientServiceCreated>(history.Facts[0]);
         var second = Assert.IsType<ClientServiceRevised>(history.Facts[1]);
         var corrupt = malformed switch
@@ -84,7 +84,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         };
         corrupt.AttachMetadata(second.Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(history.Owner.Stream, 0, [first, corrupt]);
+        await events.AppendAsync(history.Owner.Stream, 0, [first, corrupt], TestContext.Current.CancellationToken);
         await using var fixture = new ProductClientServiceFixture(events);
         var reached = false;
 
@@ -98,7 +98,7 @@ public sealed class ProductClientServiceNativeHistoryTests
                     return AggregateOutcome.Discard(Result.Success);
                 }, new RequestDispatchContext(RequestActor.System), CancellationToken.None);
             else
-                _ = await fixture.Reader.HydrateAsync(new ClientService(rules.TenantId, rules.Id));
+                _ = await fixture.Reader.HydrateAsync(new ClientService(rules.TenantId, rules.Id), TestContext.Current.CancellationToken);
         });
 
         // Assert
@@ -122,7 +122,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         var created = await fixture.Operations.CreateAsync(new RequestContext<CreateClientService>(create, actor), CancellationToken.None);
         Assert.True(created.IsSuccess, created.Error?.Message);
         Assert.True((await fixture.Operations.RetireAsync(new RequestContext<RetireClientService>(retire, actor), CancellationToken.None)).IsSuccess);
-        var before = await fixture.Services.HistoryAsync(tenant, service);
+        var before = await fixture.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
 
         // Act
         var revised = await fixture.Operations.ReviseAsync(new RequestContext<ReviseClientService>(
@@ -133,7 +133,7 @@ public sealed class ProductClientServiceNativeHistoryTests
             create with { ProgramId = Uuid.CreateVersion4() }, actor), CancellationToken.None);
         var originalCreate = await fixture.Operations.CreateAsync(new RequestContext<CreateClientService>(create, actor), CancellationToken.None);
         var originalRetire = await fixture.Operations.RetireAsync(new RequestContext<RetireClientService>(retire, actor), CancellationToken.None);
-        var after = await fixture.Services.HistoryAsync(tenant, service);
+        var after = await fixture.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, revised.Error?.Kind);
@@ -176,7 +176,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         // Act
         var replay = await operations.CreateAsync(new RequestContext<CreateClientService>(creation with { Name = " Payroll " }, actor), CancellationToken.None);
         var retireReplay = await operations.RetireAsync(new RequestContext<RetireClientService>(retire, actor), CancellationToken.None);
-        var history = await fixture.Services.HistoryAsync(tenant, service);
+        var history = await fixture.Services.HistoryAsync(tenant, service, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(replay.IsSuccess, replay.Error?.Message);
@@ -204,7 +204,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         Assert.Null(rules.Revise(1, "Second", "Purpose", "Owner", Uuid.CreateVersion4(), "Second", At.AddMinutes(1)));
         Assert.Null(rules.Revise(2, "Third", "Purpose", "Owner", Uuid.CreateVersion4(), "Third", At.AddMinutes(2)));
         await original.PublishAsync(rules);
-        var history = await original.Services.HistoryAsync(tenant, rules.Id);
+        var history = await original.Services.HistoryAsync(tenant, rules.Id, TestContext.Current.CancellationToken);
         var second = Assert.IsType<ClientServiceRevised>(history.Facts[1]);
         var third = Assert.IsType<ClientServiceRevised>(history.Facts[2]);
         var malformed = third with
@@ -217,7 +217,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         };
         malformed.AttachMetadata(third.Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(history.Owner.Stream, 0, [history.Facts[0], second, malformed]);
+        await events.AppendAsync(history.Owner.Stream, 0, [history.Facts[0], second, malformed], TestContext.Current.CancellationToken);
         await using var fixture = new ProductClientServiceFixture(events);
         var request = new CreateClientService(rules.Id, tenant, program, "Payroll", "Process payroll", "Operations");
         var actor = ProgramManagementServices.Actor(user);
@@ -244,7 +244,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         await using var fixture = new ProductClientServiceFixture();
         var rules = Rules();
         await fixture.PublishAsync(rules);
-        var history = await fixture.Services.HistoryAsync(rules.TenantId, rules.Id);
+        var history = await fixture.Services.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken);
         var logical = Uuid.CreateVersion4();
         var owner = new ClientService(rules.TenantId, rules.Id, logical);
         new AggregateScenario<ClientService>(owner).Given(history.Facts.ToArray());
@@ -261,7 +261,7 @@ public sealed class ProductClientServiceNativeHistoryTests
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Empty(new AggregateScenario<ClientService>(owner).PendingEvents);
-        Assert.Single((await fixture.Services.HistoryAsync(rules.TenantId, rules.Id)).Facts);
+        Assert.Single((await fixture.Services.HistoryAsync(rules.TenantId, rules.Id, TestContext.Current.CancellationToken)).Facts);
     }
 
     static ProductClientServiceRules Rules()

@@ -130,7 +130,7 @@ public sealed class ApplicationRevisionPreviewContractTests
         var foreignBefore = await fixture.ForeignEventsAsync();
 
         // Act
-        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor);
+        var result = await fixture.Bus.SendAsync(fixture.Request(), fixture.Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -175,7 +175,7 @@ public sealed class ApplicationRevisionPreviewContractTests
             request.ApplicationId, request.ExpectedApplicationRevision, request.Name!, request.Purpose!,
             request.OwnerReference, request.Classification, request.SystemOwnerPersonId,
             request.AccessOwnerPersonId, ApplicationKind: request.ApplicationKind,
-            Criticality: request.Criticality), fixture.Actor);
+            Criticality: request.Criticality), fixture.Actor, TestContext.Current.CancellationToken);
         var after = await fixture.EventsAsync();
 
         // Assert

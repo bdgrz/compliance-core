@@ -48,8 +48,8 @@ public sealed class FitzKvProcessRecordStoreTests
             ProcessTestHost.Intent, targets, Now);
 
         // Act
-        var stored = await store.CreateIfAbsentAsync(fresh);
-        var read = await store.ReadAsync(fresh.Key);
+        var stored = await store.CreateIfAbsentAsync(fresh, TestContext.Current.CancellationToken);
+        var read = await store.ReadAsync(fresh.Key, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(stored, read);
@@ -61,7 +61,7 @@ public sealed class FitzKvProcessRecordStoreTests
     {
         // Arrange
         var (store, kv) = Create();
-        var stored = await store.CreateIfAbsentAsync(Fresh());
+        var stored = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
         var route = FitzKvProcessRecordStore.Route(stored.Key);
         var chunk = kv.Snapshot(route).First(pair => System.Text.Encoding.UTF8.GetString(pair.Key.Span)
             .Contains("/chunk/", StringComparison.Ordinal));
@@ -70,7 +70,7 @@ public sealed class FitzKvProcessRecordStoreTests
         kv.Seed(route, chunk.Key, bytes);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReadAsync(stored.Key));
+        var failure = await Record.ExceptionAsync(() => store.ReadAsync(stored.Key, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
@@ -81,11 +81,11 @@ public sealed class FitzKvProcessRecordStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        var first = await store.CreateIfAbsentAsync(Fresh());
-        var advanced = await store.ReplaceAsync(first with { StageIndex = 1 }, first.Version);
+        var first = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
+        var advanced = await store.ReplaceAsync(first with { StageIndex = 1 }, first.Version, TestContext.Current.CancellationToken);
 
         // Act
-        var second = await store.CreateIfAbsentAsync(Fresh());
+        var second = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(advanced, second);
@@ -97,15 +97,15 @@ public sealed class FitzKvProcessRecordStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        var first = await store.CreateIfAbsentAsync(Fresh());
-        await store.ReplaceAsync(first with { StageIndex = 1 }, first.Version);
+        var first = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
+        await store.ReplaceAsync(first with { StageIndex = 1 }, first.Version, TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(() => store.ReplaceAsync(first with { StageIndex = 2 }, first.Version));
+        var failure = await Record.ExceptionAsync(() => store.ReplaceAsync(first with { StageIndex = 2 }, first.Version, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<ProcessConcurrencyException>(failure);
-        Assert.Equal(1, (await store.ReadAsync(ProcessTestHost.Key))!.StageIndex);
+        Assert.Equal(1, (await store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken))!.StageIndex);
     }
 
     [Fact]
@@ -113,18 +113,18 @@ public sealed class FitzKvProcessRecordStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        var record = await store.CreateIfAbsentAsync(Fresh());
+        var record = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
         var later = await store.CreateIfAbsentAsync(Fresh() with
         {
             Key = ProcessTestHost.Key with { RootOperationId = Uuid.CreateVersion4() },
             NextDueAt = Now.AddMinutes(10),
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Act
-        var dueNow = await store.ScanPendingAsync(ProcessTestHost.Process, Now, 10);
-        var dueLater = await store.ScanPendingAsync(ProcessTestHost.Process, Now.AddMinutes(10), 10);
-        await store.ReplaceAsync(record with { State = ProcessState.Completed }, record.Version);
-        var afterCompletion = await store.ScanPendingAsync(ProcessTestHost.Process, Now.AddMinutes(10), 10);
+        var dueNow = await store.ScanPendingAsync(ProcessTestHost.Process, Now, 10, TestContext.Current.CancellationToken);
+        var dueLater = await store.ScanPendingAsync(ProcessTestHost.Process, Now.AddMinutes(10), 10, TestContext.Current.CancellationToken);
+        await store.ReplaceAsync(record with { State = ProcessState.Completed }, record.Version, TestContext.Current.CancellationToken);
+        var afterCompletion = await store.ScanPendingAsync(ProcessTestHost.Process, Now.AddMinutes(10), 10, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([ProcessTestHost.Key], dueNow);
@@ -137,7 +137,7 @@ public sealed class FitzKvProcessRecordStoreTests
     {
         // Arrange
         var (store, _) = Create();
-        var first = await store.CreateIfAbsentAsync(Fresh());
+        var first = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
         var second = await store.CreateIfAbsentAsync(Fresh() with
         {
             Key = ProcessTestHost.Key with
@@ -145,11 +145,11 @@ public sealed class FitzKvProcessRecordStoreTests
                 RootOperationId = Uuid.Parse("01000000-0000-4000-8000-0000000000d1",
                     System.Globalization.CultureInfo.InvariantCulture),
             },
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Act
-        var firstScan = await store.ScanPendingAsync(ProcessTestHost.Process, Now, 1);
-        var nextScan = await store.ScanPendingAsync(ProcessTestHost.Process, Now, 1);
+        var firstScan = await store.ScanPendingAsync(ProcessTestHost.Process, Now, 1, TestContext.Current.CancellationToken);
+        var nextScan = await store.ScanPendingAsync(ProcessTestHost.Process, Now, 1, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([first.Key], firstScan);
@@ -164,11 +164,11 @@ public sealed class FitzKvProcessRecordStoreTests
         kv.FailNext(KvTestOperation.Begin, nameof(FitzErrorCodes.KvIsolationConflict), "lost lock", null);
 
         // Act
-        var record = await store.CreateIfAbsentAsync(Fresh());
+        var record = await store.CreateIfAbsentAsync(Fresh(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, record.Version);
-        Assert.Equal(record, await store.ReadAsync(ProcessTestHost.Key));
+        Assert.Equal(record, await store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class FitzKvProcessRecordStoreTests
         var (store, _) = Create();
 
         // Act
-        var record = await store.ReadAsync(ProcessTestHost.Key);
+        var record = await store.ReadAsync(ProcessTestHost.Key, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(record);

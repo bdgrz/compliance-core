@@ -101,7 +101,7 @@ public sealed class ReadinessHistoryVerificationTests
         await ReadinessSeed.AdoptAsync(reader, services.GetRequiredService<IAggregateExecutor>(), content,
             tenant, program, assessment, new ReadinessEvaluation([], [], [], new string('a', 64)), Now,
             Uuid.CreateVersion4(), Now);
-        var captured = await reader.HydrateAsync(new ProgramReadiness(tenant, program));
+        var captured = await reader.HydrateAsync(new ProgramReadiness(tenant, program), TestContext.Current.CancellationToken);
         var events = services.GetRequiredService<IDomainEventReader>();
         var altered = new AlteredEvents(events, record => fault switch
         {
@@ -113,7 +113,7 @@ public sealed class ReadinessHistoryVerificationTests
         });
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await ReadinessHistory.ReadAsync(altered, captured));
+        var failure = await Record.ExceptionAsync(async () => await ReadinessHistory.ReadAsync(altered, captured, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<ImmutableContentIntegrityException>(failure);
@@ -147,20 +147,20 @@ public sealed class ReadinessHistoryVerificationTests
         await ReadinessSeed.AdoptAsync(reader, executor, content, tenant, program, oldAssessment, evaluation, Now, member, Now);
         var root = await ReadinessSeed.DecideAsync(reader, executor, content, tenant, program, oldAssessment,
             ReadinessDecisionKind.TypeIEntry, ProgramReadiness.Defer, "Review again.", member, Now);
-        var captured = await reader.HydrateAsync(new ProgramReadiness(tenant, program, root));
+        var captured = await reader.HydrateAsync(new ProgramReadiness(tenant, program, root), TestContext.Current.CancellationToken);
         var admission = Assert.IsType<TypeIEntryDecisionAccepted>(captured.AcceptedDecision(root));
         var terminal = Assert.IsType<TypeIEntryDecisionRecorded>(captured.TerminalDecision(root));
         var command = new CompleteTypeIEntryDecision(terminal.Operation.LogicalId,
             NativeFactReference.Of(captured.Stream, admission), captured.Stream, root, admission.Generation,
             null, admission.Intent, program, oldAssessment, terminal.DecisionProofs);
         await ReadinessSeed.AdoptAsync(reader, executor, content, tenant, program, newAssessment, evaluation, Now, member, Now.AddMinutes(1));
-        var before = await reader.HydrateAsync(new ProgramReadiness(tenant, program));
+        var before = await reader.HydrateAsync(new ProgramReadiness(tenant, program), TestContext.Current.CancellationToken);
 
         // Act
-        var history = await ReadinessHistory.ReadAsync(events, captured);
+        var history = await ReadinessHistory.ReadAsync(events, captured, TestContext.Current.CancellationToken);
         var replayed = await ReadinessProcesses.SendReceiverAsync(provider, command);
-        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, program, terminal.Operation.LogicalId, root));
-        var composed = await services.GetRequiredService<ReadinessReader>().ReadViewAsync(tenant, program, oldAssessment);
+        var after = await reader.HydrateAsync(new ProgramReadiness(tenant, program, terminal.Operation.LogicalId, root), TestContext.Current.CancellationToken);
+        var composed = await services.GetRequiredService<ReadinessReader>().ReadViewAsync(tenant, program, oldAssessment, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(captured.Version, (ulong)history.Count);

@@ -90,7 +90,7 @@ public sealed class MethodologyTemplateLineWorkflowTests
         Assert.True((await new OpenMethodologyTemplateDraftHandler(fixture.Scenario.Executor,
             new EventStoreSourceFactResolver(fixture.Scenario.Events), fixture.Scenario.Content)
             .HandleAsync(System(open), CancellationToken.None)).IsSuccess);
-        var draft = await fixture.Scenario.Reader.HydrateAsync(new MethodologyTemplateDraft(fixture.Template, next));
+        var draft = await fixture.Scenario.Reader.HydrateAsync(new MethodologyTemplateDraft(fixture.Template, next), TestContext.Current.CancellationToken);
         IReadOnlyList<MethodologyTemplateRecordContent> entries =
         [
             new("access-review", "control", changeOriginal ? "Monthly access review" : "Quarterly access review", "Review access quarterly.", []),
@@ -101,7 +101,7 @@ public sealed class MethodologyTemplateLineWorkflowTests
         Assert.True(draft.Revise(0, entries, content, fixture.Author).IsSuccess);
         Assert.True(draft.Review(1, fixture.Reviewer, true, "Reviewed").IsSuccess);
         Assert.True(draft.Approve(1, fixture.Approver).IsSuccess);
-        await fixture.Scenario.Writer.SaveAsync(draft, new RequestDispatchContext(RequestActor.System));
+        await fixture.Scenario.Writer.SaveAsync(draft, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         MethodologyTemplateDraftApproved? approved = null;
         ulong approvalPosition = 0;
         await foreach (var record in fixture.Scenario.Events.ReadAsync(draft.Stream, 0))
@@ -162,7 +162,7 @@ public sealed class MethodologyTemplateLineWorkflowTests
         await using var fixture = await Fixture.StartedAsync();
         var draft = await fixture.DraftAsync();
         Assert.True(draft.Discard(fixture.Author, "Use a different methodology").IsSuccess);
-        await fixture.Scenario.Writer.SaveAsync(draft, new RequestDispatchContext(RequestActor.System));
+        await fixture.Scenario.Writer.SaveAsync(draft, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var (discarded, position) = await fixture.DraftFactAsync<MethodologyTemplateDraftDiscarded>();
         var request = new CloseMethodologyTemplateDraft(fixture.Template, fixture.Draft,
             NativeFactReference.Of(draft.Stream, discarded), position,

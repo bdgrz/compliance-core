@@ -64,7 +64,7 @@ public sealed class FirmOperationsCompositionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
 
         // Act
-        var result = await bus.SendAsync(new GetClientIndependenceHistory(Tenant), Actor);
+        var result = await bus.SendAsync(new GetClientIndependenceHistory(Tenant), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -86,7 +86,7 @@ public sealed class FirmOperationsCompositionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
 
         // Act
-        var result = await bus.SendAsync(new GetClientIndependenceHistory(Tenant), Actor);
+        var result = await bus.SendAsync(new GetClientIndependenceHistory(Tenant), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, result.Error?.Kind);
@@ -102,7 +102,7 @@ public sealed class FirmOperationsCompositionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
 
         // Act
-        var result = await bus.SendAsync(new GetIndependenceRuleVersions(), Actor);
+        var result = await bus.SendAsync(new GetIndependenceRuleVersions(), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -117,7 +117,7 @@ public sealed class FirmOperationsCompositionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
 
         // Act
-        var result = await bus.SendAsync(new GetClientIndependenceHistory(Uuid.CreateVersion4()), Actor);
+        var result = await bus.SendAsync(new GetClientIndependenceHistory(Uuid.CreateVersion4()), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
@@ -142,31 +142,31 @@ public sealed class FirmOperationsCompositionTests
             new RegisterFirmStaff(lead, Uuid.CreateVersion4(), "attest", "Synthetic staff source", 0))).IsSuccess);
         Assert.True((await FirmStaffFacts.RegisterThroughProcessAsync(provider, Actor,
             new RegisterFirmStaff(other, Uuid.CreateVersion4(), "attest", "Synthetic staff source", 0))).IsSuccess);
-        Assert.True((await bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), other, false, "Synthetic disable", 1), Actor)).IsSuccess);
-        Assert.True((await bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), other, true, "Synthetic enable", 2), Actor)).IsSuccess);
+        Assert.True((await bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), other, false, "Synthetic disable", 1), Actor, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await bus.SendAsync(new SetFirmStaffStatus(Uuid.CreateVersion4(), other, true, "Synthetic enable", 2), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new ReviseIndependenceRules(Uuid.CreateVersion4(), 0, new IndependenceRuleContent(12,
-            [new IndependenceServiceRuleContent("readiness", "conditionally_compatible", "impairing")], "Synthetic rule source")), Actor)).IsSuccess);
-        Assert.True((await bus.SendAsync(new CreateServiceEngagement(Tenant, engagement, 0, content), Actor)).IsSuccess);
+            [new IndependenceServiceRuleContent("readiness", "conditionally_compatible", "impairing")], "Synthetic rule source")), Actor, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await bus.SendAsync(new CreateServiceEngagement(Tenant, engagement, 0, content), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new AmendServiceEngagement(Uuid.CreateVersion4(), Tenant, engagement, 1,
-            content with { Scope = "Revised scope" }), Actor)).IsSuccess);
+            content with { Scope = "Revised scope" }), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new RecordNonattestService(Tenant, service, 0, new NonattestServiceContent(engagement,
-            "readiness", new DateOnly(2025, 12, 1), null, [lead], false, "Synthetic client source")), Actor)).IsSuccess);
-        var admitted = await bus.SendAsync(new EvaluateClientIndependence(Tenant, evaluation, 1, content.PeriodStart, 1), Actor);
+            "readiness", new DateOnly(2025, 12, 1), null, [lead], false, "Synthetic client source")), Actor, TestContext.Current.CancellationToken)).IsSuccess);
+        var admitted = await bus.SendAsync(new EvaluateClientIndependence(Tenant, evaluation, 1, content.PeriodStart, 1), Actor, TestContext.Current.CancellationToken);
         Assert.True(admitted.IsSuccess, admitted.Error?.Message);
         Assert.Equal(ProcessState.Completed, (await IndependenceFacts.RunPreviewProcessAsync(provider, Tenant, evaluation)).State);
-        Assert.True((await bus.SendAsync(new ProposeServiceEngagementStaff(Uuid.CreateVersion4(), Tenant, engagement, other, 2), Actor)).IsSuccess);
+        Assert.True((await bus.SendAsync(new ProposeServiceEngagementStaff(Uuid.CreateVersion4(), Tenant, engagement, other, 2), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new WithdrawServiceEngagementStaffProposal(Uuid.CreateVersion4(), Tenant, engagement, other, 3,
-            "Synthetic withdrawal"), Actor)).IsSuccess);
-        Assert.True((await bus.SendAsync(new CloseServiceEngagement(Uuid.CreateVersion4(), Tenant, engagement, 4, "Synthetic cancellation"), Actor)).IsSuccess);
+            "Synthetic withdrawal"), Actor, TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await bus.SendAsync(new CloseServiceEngagement(Uuid.CreateVersion4(), Tenant, engagement, 4, "Synthetic cancellation"), Actor, TestContext.Current.CancellationToken)).IsSuccess);
         await FirmStaffFacts.ProjectDirectoryAsync(provider);
-        var directory = await bus.SendAsync(new GetFirmStaffDirectory(), Actor);
-        var roster = await bus.SendAsync(new ListAssignableFirmStaff(Tenant), Actor);
-        var rules = await bus.SendAsync(new GetIndependenceRuleVersions(), Actor);
-        var clientRules = await bus.SendAsync(new GetClientIndependenceRules(Tenant), Actor);
-        var history = await bus.SendAsync(new GetClientIndependenceHistory(Tenant), Actor);
-        var draft = await bus.SendAsync(new GetServiceEngagement(Tenant, engagement), Actor);
-        var drafts = await bus.SendAsync(new ListServiceEngagements(Tenant), Actor);
-        var lifecycle = await bus.SendAsync(new GetServiceEngagementHistory(Tenant, engagement), Actor);
+        var directory = await bus.SendAsync(new GetFirmStaffDirectory(), Actor, TestContext.Current.CancellationToken);
+        var roster = await bus.SendAsync(new ListAssignableFirmStaff(Tenant), Actor, TestContext.Current.CancellationToken);
+        var rules = await bus.SendAsync(new GetIndependenceRuleVersions(), Actor, TestContext.Current.CancellationToken);
+        var clientRules = await bus.SendAsync(new GetClientIndependenceRules(Tenant), Actor, TestContext.Current.CancellationToken);
+        var history = await bus.SendAsync(new GetClientIndependenceHistory(Tenant), Actor, TestContext.Current.CancellationToken);
+        var draft = await bus.SendAsync(new GetServiceEngagement(Tenant, engagement), Actor, TestContext.Current.CancellationToken);
+        var drafts = await bus.SendAsync(new ListServiceEngagements(Tenant), Actor, TestContext.Current.CancellationToken);
+        var lifecycle = await bus.SendAsync(new GetServiceEngagementHistory(Tenant, engagement), Actor, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(directory.IsSuccess);

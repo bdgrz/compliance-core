@@ -68,9 +68,10 @@ public sealed class AuditPackageNativeDeliveryTests
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var (packageId, _, _) = await AdmitAsync(fixture);
         var owner = await OwnerAsync(fixture, packageId);
-        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner)).Facts.OfType<AuditPackageDeliveryAdmitted>());
+        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageDeliveryAdmitted>());
         var child = await fixture.Reader.HydrateAsync(new AuditPackageDelivery(fixture.TenantId, packageId, 1,
-            admitted.Operation.LogicalId));
+            admitted.Operation.LogicalId), TestContext.Current.CancellationToken);
 
         // Act
         var result = await fixture.RequestBuildHandler().HandleAsync(AuditPackageCommandHandlerTests.Fixture.Context(
@@ -82,7 +83,8 @@ public sealed class AuditPackageNativeDeliveryTests
         Assert.True(owner.IsFrozen(1));
         Assert.False(child.IsMaterialized);
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, await OwnerAsync(fixture, packageId))).Facts.OfType<AuditPackageBuildRequested>());
+        Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents,
+            await OwnerAsync(fixture, packageId), TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageBuildRequested>());
     }
 
     [Fact]
@@ -92,13 +94,14 @@ public sealed class AuditPackageNativeDeliveryTests
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var (packageId, request, acknowledgment) = await AdmitAsync(fixture);
         var owner = await OwnerAsync(fixture, packageId);
-        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner)).Facts.OfType<AuditPackageDeliveryAdmitted>());
+        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageDeliveryAdmitted>());
         var rules = await fixture.ReadPackageAsync(packageId);
         var prior = rules.Current!.Versions[0];
         Assert.Null(rules.Amend(rules.Revision, "A later exact manifest version", prior.SourceSnapshotId,
             prior.SourceSnapshotSha256, prior.SelectedContent.Take(1).ToArray(), prior.CreatedByMemberId,
             prior.CreatedByDisplay, HandoffAt.AddMinutes(1)));
-        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.ContentStore, rules.Current!);
+        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.PeriodEvents, fixture.ContentStore, rules.Current!, TestContext.Current.CancellationToken);
         var command = Materialize(fixture, packageId, admitted, owner.Stream);
         var handler = Handler(fixture);
 
@@ -120,14 +123,15 @@ public sealed class AuditPackageNativeDeliveryTests
         Assert.Equal(request.DeliveryId, delivery.AuditPackageDeliveryId);
         Assert.Equal("external-receipt", delivery.DeliveryReference);
         var child = await fixture.Reader.HydrateAsync(new AuditPackageDelivery(fixture.TenantId, packageId, 1,
-            request.DeliveryId));
+            request.DeliveryId), TestContext.Current.CancellationToken);
         Assert.Equal(1, child.Revision);
         Assert.NotNull(child.Delivered!.OperationResult);
         var terminal = await fixture.ContentStore.ReadJsonAsync<MutationResultContent>(fixture.TenantId.ToString(),
-            child.Delivered.OperationResult);
+            child.Delivered.OperationResult, TestContext.Current.CancellationToken);
         Assert.Equal(UnitResult.Schema, terminal.Schema);
         var body = Assert.IsType<StandardResponseBody>(terminal.Value);
-        Assert.IsType<UnitResult>(await fixture.ContentStore.ReadJsonAsync<UnitResult>(fixture.TenantId.ToString(), body.Content));
+        Assert.IsType<UnitResult>(await fixture.ContentStore.ReadJsonAsync<UnitResult>(fixture.TenantId.ToString(), body.Content,
+            TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -139,7 +143,8 @@ public sealed class AuditPackageNativeDeliveryTests
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var (packageId, _, _) = await AdmitAsync(fixture);
         var owner = await OwnerAsync(fixture, packageId);
-        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner)).Facts.OfType<AuditPackageDeliveryAdmitted>());
+        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageDeliveryAdmitted>());
         var command = Materialize(fixture, packageId, admitted, owner.Stream);
         var broken = new UnreadableIntent(fixture.ContentStore, admitted.Intent.ContentId, unavailable);
         var handler = new MaterializeRecordedAuditPackageDeliveryHandler(
@@ -149,7 +154,7 @@ public sealed class AuditPackageNativeDeliveryTests
         // Act
         var result = await handler.HandleAsync(System(command), CancellationToken.None);
         var child = await fixture.Reader.HydrateAsync(new AuditPackageDelivery(fixture.TenantId, packageId, 1,
-            admitted.Operation.LogicalId));
+            admitted.Operation.LogicalId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -164,7 +169,8 @@ public sealed class AuditPackageNativeDeliveryTests
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var (packageId, _, _) = await AdmitAsync(fixture);
         var owner = await OwnerAsync(fixture, packageId);
-        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner)).Facts.OfType<AuditPackageDeliveryAdmitted>());
+        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageDeliveryAdmitted>());
         var command = Materialize(fixture, packageId, admitted, owner.Stream) with
         {
             Source = new NativeFactReference(owner.Stream, admitted.Metadata.EventId,
@@ -186,13 +192,14 @@ public sealed class AuditPackageNativeDeliveryTests
         await using var fixture = new AuditPackageCommandHandlerTests.Fixture();
         var (packageId, _, _) = await AdmitAsync(fixture);
         var owner = await OwnerAsync(fixture, packageId);
-        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner)).Facts.OfType<AuditPackageDeliveryAdmitted>());
+        var admitted = Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.PeriodEvents, owner,
+            TestContext.Current.CancellationToken)).Facts.OfType<AuditPackageDeliveryAdmitted>());
         var intent = await fixture.ContentStore.ReadJsonAsync<PackageDeliveryRecordingIntent>(fixture.TenantId.ToString(),
-            admitted.Intent);
+            admitted.Intent, TestContext.Current.CancellationToken);
         var package = await fixture.ReadPackageAsync(packageId);
         var build = package.Current!.Versions[0].BuildAttempts[^1];
         await fixture.ArtifactStore.QuarantineAsync(new ArtifactContentReference(fixture.TenantId,
-            intent.ArchiveSha256, build.ArchiveBytes!.Value));
+            intent.ArchiveSha256, build.ArchiveBytes!.Value), TestContext.Current.CancellationToken);
 
         // Act
         var result = await Handler(fixture).HandleAsync(System(Materialize(fixture, packageId, admitted, owner.Stream)),

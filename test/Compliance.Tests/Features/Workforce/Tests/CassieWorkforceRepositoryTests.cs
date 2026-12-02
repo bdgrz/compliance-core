@@ -25,22 +25,22 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldPersistRowsAndProgressGivenCommittedNativeCassieBatch(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var id = Uuid.CreateVersion4();
         var checkpoint = new ProjectionCheckpoint(new EventCursor("workforce-progress-1"));
         await using (var scenario = Create(database.Database, kind, tenant, id))
         {
-            await using var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start));
+            await using var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
             await scenario.Apply();
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
 
         // Act
         await using var reopened = Create(database.Database, kind, tenant, id);
         var found = await reopened.Exists(tenant);
         var alien = await reopened.Exists(Uuid.CreateVersion4());
-        var progress = await reopened.Store.LoadCheckpointAsync(reopened.Identity);
+        var progress = await reopened.Store.LoadCheckpointAsync(reopened.Identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(found);
@@ -58,18 +58,18 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldDiscardRowsAndProgressGivenUncommittedNativeCassieBatch(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var id = Uuid.CreateVersion4();
         await using var scenario = Create(database.Database, kind, tenant, id);
 
         // Act
-        await using (await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start)))
+        await using (await scenario.Store.BeginAsync(new ProjectionBatchContext(scenario.Identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await scenario.Apply();
 
         // Assert
         Assert.False(await scenario.Exists(tenant));
-        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(scenario.Identity));
+        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -82,23 +82,23 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldKeepRebuildRowsOutOfLiveReadsGivenSeparateProjectionGeneration(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         await using var scenario = Create(database.Database, kind, tenant, Uuid.CreateVersion4());
         var rebuild = new CheckpointIdentity(scenario.Identity.ComponentName, scenario.Identity.Pattern, "rebuild-one");
         var checkpoint = new ProjectionCheckpoint(new EventCursor("rebuild-progress-1"));
 
         // Act
-        await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(rebuild, ProjectionCheckpoint.Start)))
+        await using (var batch = await scenario.Store.BeginAsync(new ProjectionBatchContext(rebuild, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             await scenario.Apply();
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.False(await scenario.Exists(tenant));
-        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(scenario.Identity));
-        Assert.Equal(checkpoint, await scenario.Store.LoadCheckpointAsync(rebuild));
+        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(scenario.Identity, TestContext.Current.CancellationToken));
+        Assert.Equal(checkpoint, await scenario.Store.LoadCheckpointAsync(rebuild, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -111,7 +111,7 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldRefuseWithoutRowsGivenFactOutsideActiveTenant(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         await using var scenario = Create(database.Database, kind, tenant, Uuid.CreateVersion4());
         var alienIdentity = new CheckpointIdentity(scenario.Identity.ComponentName,
@@ -119,13 +119,13 @@ public sealed class CassieWorkforceRepositoryTests
 
         // Act
         Exception? failure;
-        await using (await scenario.Store.BeginAsync(new ProjectionBatchContext(alienIdentity, ProjectionCheckpoint.Start)))
+        await using (await scenario.Store.BeginAsync(new ProjectionBatchContext(alienIdentity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             failure = await Record.ExceptionAsync(async () => await scenario.Apply());
 
         // Assert
         Assert.IsType<InvalidOperationException>(failure);
         Assert.False(await scenario.Exists(tenant));
-        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(alienIdentity));
+        Assert.Equal(ProjectionCheckpoint.Start, await scenario.Store.LoadCheckpointAsync(alienIdentity, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -135,11 +135,11 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldRejectCursorGivenMalformedContinuation(string cursor)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var people = new CassiePersonDirectory(database.Database);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await people.ListAsync(Uuid.CreateVersion4(), 1, cursor));
+        var failure = await Record.ExceptionAsync(async () => await people.ListAsync(Uuid.CreateVersion4(), 1, cursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<WorkforceDirectoryQueryException>(failure);
@@ -150,22 +150,22 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldRejectCursorGivenAnotherTenantOrDirectory()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var people = new CassiePersonDirectory(database.Database);
         await using var identities = new CassieServiceIdentityDirectory(database.Database);
         var tenant = Uuid.CreateVersion4();
         await using (var batch = await people.BeginAsync(new ProjectionBatchContext(
-                         new CheckpointIdentity("PersonDirectoryV2", EventStreamPattern.ForPattern(tenant.ToString(), "people")), ProjectionCheckpoint.Start)))
+                         new CheckpointIdentity("PersonDirectoryV2", EventStreamPattern.ForPattern(tenant.ToString(), "people")), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await people.ApplyAsync(new PersonRecorded(tenant, Uuid.CreateVersion4(), "Ada", null, Author, Now));
-            await people.ApplyAsync(new PersonRecorded(tenant, Uuid.CreateVersion4(), "Grace", null, Author, Now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await people.ApplyAsync(new PersonRecorded(tenant, Uuid.CreateVersion4(), "Ada", null, Author, Now), TestContext.Current.CancellationToken);
+            await people.ApplyAsync(new PersonRecorded(tenant, Uuid.CreateVersion4(), "Grace", null, Author, Now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await people.ListAsync(tenant, 1, null);
+        var page = await people.ListAsync(tenant, 1, null, TestContext.Current.CancellationToken);
 
         // Act
-        var tenantFailure = await Record.ExceptionAsync(async () => await people.ListAsync(Uuid.CreateVersion4(), 1, page.NextCursor));
-        var directoryFailure = await Record.ExceptionAsync(async () => await identities.ListAsync(tenant, 1, page.NextCursor));
+        var tenantFailure = await Record.ExceptionAsync(async () => await people.ListAsync(Uuid.CreateVersion4(), 1, page.NextCursor, TestContext.Current.CancellationToken));
+        var directoryFailure = await Record.ExceptionAsync(async () => await identities.ListAsync(tenant, 1, page.NextCursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotNull(page.NextCursor);
@@ -177,23 +177,23 @@ public sealed class CassieWorkforceRepositoryTests
     public async Task ShouldRejectCursorGivenDifferentSourceTargetFilter()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var sources = new CassieWorkforceSourceDirectory(database.Database);
         var tenant = Uuid.CreateVersion4();
         var target = Uuid.CreateVersion4();
         await using (var batch = await sources.BeginAsync(new ProjectionBatchContext(
-                         new CheckpointIdentity("WorkforceSourcesV1", EventStreamPattern.ForPattern(tenant.ToString(), "workforce-source-observations")), ProjectionCheckpoint.Start)))
+                         new CheckpointIdentity("WorkforceSourcesV1", EventStreamPattern.ForPattern(tenant.ToString(), "workforce-source-observations")), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             foreach (var index in Enumerable.Range(1, 2))
                 await sources.ApplyAsync(new WorkforceSourceObserved(tenant, Uuid.CreateVersion4(),
                     new WorkforceSourceIdentity("hris", "source", index.ToString(System.Globalization.CultureInfo.InvariantCulture), "v1"),
-                    "person", target, 1, new WorkforceSourceFacts(Person: new WorkforcePersonSourceFacts("Ada", null)), Now, Author, Now));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                    "person", target, 1, new WorkforceSourceFacts(Person: new WorkforcePersonSourceFacts("Ada", null)), Now, Author, Now), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var page = await sources.ListAsync(tenant, "person", target, 1, null);
+        var page = await sources.ListAsync(tenant, "person", target, 1, null, TestContext.Current.CancellationToken);
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await sources.ListAsync(tenant, "person", Uuid.CreateVersion4(), 1, page.NextCursor));
+        var failure = await Record.ExceptionAsync(async () => await sources.ListAsync(tenant, "person", Uuid.CreateVersion4(), 1, page.NextCursor, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.NotNull(page.NextCursor);

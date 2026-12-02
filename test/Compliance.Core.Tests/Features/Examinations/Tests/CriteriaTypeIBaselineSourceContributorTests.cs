@@ -95,7 +95,7 @@ public sealed class CriteriaTypeIBaselineSourceContributorTests
         var program = await Program(first.EditionId, cutoff.AddDays(-20),
             (second.EditionId, lateBrokerReceipt ? cutoff.AddDays(-1) : cutoff.AddDays(1)));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(program.Stream, 0, program.Facts);
+        await events.AppendAsync(program.Stream, 0, program.Facts, TestContext.Current.CancellationToken);
         var receipts = new ScriptedNativeEventReceipts();
         await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString()),
             EventCursor.Start, CancellationToken.None))
@@ -131,18 +131,18 @@ public sealed class CriteriaTypeIBaselineSourceContributorTests
         var original = catalog.Entries[0];
         var program = await Program(edition.EditionId, cutoff.AddDays(-20));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(program.Stream, 0, program.Facts);
+        await events.AppendAsync(program.Stream, 0, program.Facts, TestContext.Current.CancellationToken);
         var store = new FitzKvImmutableContentStore(new InMemoryKvClient());
         var overlay = new CriteriaTextOverlay(TenantId, edition.EditionId, original.Identifier);
         var first = new CriteriaTextOverlayContent("Original licensed narrative", "Supplier", "License", new(true, true));
         var second = new CriteriaTextOverlayContent("Later licensed narrative", "Supplier", "License", new(currentAllowsDisplay, true));
-        var firstBody = await store.WriteJsonAsync(TenantId.ToString(), Uuid.CreateVersion4(), CriteriaTextOverlay.ContentSchema, first);
-        var secondBody = await store.WriteJsonAsync(TenantId.ToString(), Uuid.CreateVersion4(), CriteriaTextOverlay.ContentSchema, second);
+        var firstBody = await store.WriteJsonAsync(TenantId.ToString(), Uuid.CreateVersion4(), CriteriaTextOverlay.ContentSchema, first, TestContext.Current.CancellationToken);
+        var secondBody = await store.WriteJsonAsync(TenantId.ToString(), Uuid.CreateVersion4(), CriteriaTextOverlay.ContentSchema, second, TestContext.Current.CancellationToken);
         var firstOperation = NativeFacts.Root(overlay, Uuid.CreateVersion4(), "SetCriteriaTextOverlay", 0, MemberId, cutoff.AddDays(-10));
         var secondOperation = NativeFacts.Root(overlay, Uuid.CreateVersion4(), "SetCriteriaTextOverlay", 1, MemberId, cutoff.AddDays(-1));
         Assert.True(overlay.Set(firstOperation, firstBody, NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
         Assert.True(overlay.Set(secondOperation, secondBody, NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
-        await events.AppendAsync(overlay.Stream, 0, NativeFacts.Raised(overlay));
+        await events.AppendAsync(overlay.Stream, 0, NativeFacts.Raised(overlay), TestContext.Current.CancellationToken);
         var firstRevision = new CriteriaTextOverlayRevision(TenantId, edition.EditionId, original.Identifier, 1,
             first, firstOperation.Actor, firstOperation.AcceptedAt);
         var secondRevision = new CriteriaTextOverlayRevision(TenantId, edition.EditionId, original.Identifier, 2,

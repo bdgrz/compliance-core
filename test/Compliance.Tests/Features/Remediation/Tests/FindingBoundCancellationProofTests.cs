@@ -66,7 +66,7 @@ public sealed class FindingBoundCancellationProofTests
             _ => throw new InvalidOperationException("Unknown proof substitution."),
         };
         var reference = await fixture.Content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
-            FindingContent.FailureSchema, proof);
+            FindingContent.FailureSchema, proof, TestContext.Current.CancellationToken);
 
         // Act
         var refused = await fixture.SendReceiverAsync(new AbortFindingClosure(Uuid.CreateVersion4(), close.CommandId,

@@ -150,7 +150,7 @@ public sealed class PersonalReadinessClosureTransportTests
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(result.Value, await scope.ServiceProvider.GetRequiredService<ReadinessReader>()
-            .ReadDecisionAsync(source.TenantId, retained, assessment.AssessmentId));
+            .ReadDecisionAsync(source.TenantId, retained, assessment.AssessmentId, TestContext.Current.CancellationToken));
         Assert.Equal(RbacIds.Member(source.TenantId, source.DeciderUserId), result.Value.DeciderMemberId);
     }
 
@@ -170,11 +170,11 @@ public sealed class PersonalReadinessClosureTransportTests
         var accepted = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,
             Context(source.ApproverUserId, "http"), CancellationToken.None);
         var run = await FindingProcesses.RunClosureAsync(provider, source.TenantId, source.ProgramId, finding.FindingId,
-            request.CommandId);
+            request.CommandId, TestContext.Current.CancellationToken);
         var retained = await ProgramManagementServices.HydrateAsync(provider,
-            new FindingAggregate(source.TenantId, source.ProgramId, finding.FindingId));
+            new FindingAggregate(source.TenantId, source.ProgramId, finding.FindingId), TestContext.Current.CancellationToken);
         var view = await scope.ServiceProvider.GetRequiredService<FindingReader>().ReadViewAsync(source.TenantId,
-            source.ProgramId, finding.FindingId, DateTimeOffset.UtcNow);
+            source.ProgramId, finding.FindingId, DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
@@ -183,7 +183,8 @@ public sealed class PersonalReadinessClosureTransportTests
         Assert.Equal(source.ApproverMemberId, view.Closure!.CloserMemberId);
         var expectedClosure = Assert.IsType<FindingClosureView>(view.Closure);
         var retainedClosure = await scope.ServiceProvider.GetRequiredService<IImmutableContentStore>()
-            .ReadJsonAsync<FindingClosureView>(source.TenantId.ToString(), retained.Closed!.ClosureContent);
+            .ReadJsonAsync<FindingClosureView>(source.TenantId.ToString(), retained.Closed!.ClosureContent,
+                TestContext.Current.CancellationToken);
         Assert.Equal(expectedClosure.DecisionId, retainedClosure.DecisionId);
         Assert.Equal(expectedClosure.VerificationRationale,
             retainedClosure.VerificationRationale);

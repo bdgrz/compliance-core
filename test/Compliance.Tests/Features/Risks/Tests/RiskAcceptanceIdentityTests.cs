@@ -79,7 +79,7 @@ public sealed class RiskAcceptanceIdentityTests
         await using var source = new RiskEvaluationSourceFixture();
         await source.SeedAsync(owner);
         var facts = await source.FactsAsync(tenant, risk);
-        var hydrated = await source.Evaluations.ReadAsync(tenant, program, risk);
+        var hydrated = await source.Evaluations.ReadAsync(tenant, program, risk, TestContext.Current.CancellationToken);
         var permissions = new PermissionBackedAccessGrantPermissionAuthorizer(new RecordingPermissionAuthorizer(true));
         var governance = new RiskGovernanceReader(source.Reader, source.Events, source.Content);
         var waivers = new SeparationOfDutiesWaiverProofResolver(source.Reader, new EventStoreSourceFactResolver(source.Events));

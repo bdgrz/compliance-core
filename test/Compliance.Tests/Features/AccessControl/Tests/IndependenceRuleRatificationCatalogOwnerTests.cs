@@ -44,8 +44,9 @@ public sealed class IndependenceRuleRatificationCatalogOwnerTests
         var reference = await fixture.Content.WriteJsonAsync(IndependenceCatalogContent.Realm, Uuid.CreateVersion4(),
             IndependenceCatalogContent.RatificationSchema, content);
         var frozen = await IndependenceCatalogContent.FreezeResultAsync(fixture.Content,
-            IndependenceCatalogContent.RatificationResultSchema, content.Ratification);
-        var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, frozen.Response);
+            IndependenceCatalogContent.RatificationResultSchema, content.Ratification, TestContext.Current.CancellationToken);
+        var first = await FirstResponses.FreezeAsync(fixture.Content, IndependenceCatalogContent.Realm, frozen.Response,
+            TestContext.Current.CancellationToken);
         var history = Array.Empty<IndependenceRatificationHistoryRead>();
         var fact = new IndependenceRuleRatificationRecorded(IndependenceCatalogContent.Header(content), reference, 1,
             operation, first, frozen.Result);

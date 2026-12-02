@@ -106,7 +106,7 @@ public sealed class ProposeProgramRolloverHandlerTests
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, request.RolloverId));
+            fixture.TenantId, fixture.ProgramId, request.RolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -134,7 +134,7 @@ public sealed class ProposeProgramRolloverHandlerTests
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, request.RolloverId));
+            fixture.TenantId, fixture.ProgramId, request.RolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
@@ -155,7 +155,7 @@ public sealed class ProposeProgramRolloverHandlerTests
         var result = await fixture.Handler().HandleAsync(fixture.Context(request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, request.RolloverId));
+            fixture.TenantId, fixture.ProgramId, request.RolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -178,7 +178,7 @@ public sealed class ProposeProgramRolloverHandlerTests
         fixture.Clock.Set(Now.AddHours(2));
         var retry = await fixture.Handler().HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ProgramRolloverAggregate(
-            fixture.TenantId, fixture.ProgramId, request.RolloverId));
+            fixture.TenantId, fixture.ProgramId, request.RolloverId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);

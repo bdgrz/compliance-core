@@ -107,13 +107,13 @@ public sealed class ExaminationEngagementNativeHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Assert.Equal("{}", (await first.Content.ReadAsStringAsync()).Trim());
+        Assert.Equal("{}", (await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Trim());
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
-        Assert.Equal("{}", (await revised.Content.ReadAsStringAsync()).Trim());
+        Assert.Equal("{}", (await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Trim());
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal(await first.Content.ReadAsStringAsync(), await replay.Content.ReadAsStringAsync());
+        Assert.Equal(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        using var body = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("Updated audit firm", body.RootElement.GetProperty("audit_firm").GetString());
         Assert.Equal(fixture.Tenant.ToString(), body.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Program.ToString(), body.RootElement.GetProperty("program_id").GetString());

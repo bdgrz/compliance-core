@@ -147,7 +147,7 @@ public sealed class CriterionApplicabilityProtocolTests
             fixture.ReviewApplicability(first.DecisionId, 1, "accept"));
         var withdrawal = new WithdrawCriterionNotApplicable(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
             first.DecisionId, 2, "The service now approves accounts.");
-        await fixture.Scenario(fixture.AuthorUserId).When(withdrawal).ExpectSuccess();
+        await fixture.Scenario(fixture.AuthorUserId).When(withdrawal, TestContext.Current.CancellationToken).ExpectSuccess();
         var second = await ProposeAsync(fixture, Propose(fixture, expected: 3, rationale: "Not applicable again."));
 
         // Act
@@ -155,10 +155,10 @@ public sealed class CriterionApplicabilityProtocolTests
         await PersonalMappingDecisionTransportTests.HttpAsync(fixture.Provider, fixture.ReviewerUserId,
             fixture.ReviewApplicability(first.DecisionId, 4, "accept"), RequestErrorKind.Conflict);
         await fixture.Scenario(fixture.AuthorUserId).When(new WithdrawCriterionNotApplicable(Uuid.CreateVersion4(),
-                fixture.TenantId, fixture.ProgramId, first.DecisionId, 4, "Old withdrawal."))
+                fixture.TenantId, fixture.ProgramId, first.DecisionId, 4, "Old withdrawal."), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
-        await fixture.Scenario(fixture.AuthorUserId).When(withdrawal).ExpectSuccess();
-        await fixture.Scenario(fixture.AuthorUserId).When(withdrawal with { Rationale = "Changed." })
+        await fixture.Scenario(fixture.AuthorUserId).When(withdrawal, TestContext.Current.CancellationToken).ExpectSuccess();
+        await fixture.Scenario(fixture.AuthorUserId).When(withdrawal with { Rationale = "Changed." }, TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Conflict);
         Assert.Equal(4, await FactsAsync(fixture, second.DecisionId));
     }

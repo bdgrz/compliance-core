@@ -62,7 +62,7 @@ public sealed class RolePermissionTransportTests
         request.Headers.Add("Tenant-Id", tenant.ToString());
 
         // Act
-        using var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -99,9 +99,9 @@ public sealed class RolePermissionTransportTests
         await using var factory = Factory(calls);
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var name = remove ? "bdgrz.rbac.role-permission.remove" : "bdgrz.rbac.role-permission.assign";
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
         var tool = Assert.Single(tools, item => item.Name == name);
         var arguments = new Dictionary<string, object?>
         {
@@ -112,7 +112,7 @@ public sealed class RolePermissionTransportTests
         };
 
         // Act
-        var bound = await scenario.When(name, arguments);
+        var bound = await scenario.When(name, arguments, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.DoesNotContain("command_id", tool.InputSchema.GetProperty("properties").EnumerateObject().Select(item => item.Name));

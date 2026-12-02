@@ -73,8 +73,8 @@ public sealed class PersonNativeHttpTests
         // Act
         using var first = await fixture.PutAsync(route, json);
         using var retry = await fixture.PutAsync(route + $"?person_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}", json);
-        var original = await first.Content.ReadAsStringAsync();
-        var replay = await retry.Content.ReadAsStringAsync();
+        var original = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var replay = await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.StatusCode == HttpStatusCode.OK, original);
@@ -94,21 +94,21 @@ public sealed class PersonNativeHttpTests
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
         using var created = await fixture.PutAsync(fixture.Route(person), "{\"display_name\":\"Grace\"}");
-        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var route = kind == "details" ? fixture.Route(person) + $"/detail-changes/{Uuid.CreateVersion4()}" :
             fixture.Route(person) + $"/membership-correlations/{Uuid.CreateVersion4()}";
         var json = kind == "details" ? "{\"expected_revision\":1,\"display_name\":\"Grace Hopper\"}" :
             $$"""{"expected_revision":1,"user_id":"{{fixture.UserId}}"}""";
         using var first = await fixture.MutateAsync(kind, route, json);
-        var original = await first.Content.ReadAsStringAsync();
+        var original = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(first.StatusCode == HttpStatusCode.OK, original);
         using var later = await fixture.MutateAsync("details", fixture.Route(person) + $"/detail-changes/{Uuid.CreateVersion4()}",
             "{\"expected_revision\":2,\"display_name\":\"Rear Admiral Grace Hopper\"}");
-        Assert.True(later.StatusCode == HttpStatusCode.OK, await later.Content.ReadAsStringAsync());
+        Assert.True(later.StatusCode == HttpStatusCode.OK, await later.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var retry = await fixture.MutateAsync(kind, route, json);
-        var replay = await retry.Content.ReadAsStringAsync();
+        var replay = await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.StatusCode == HttpStatusCode.OK, replay);
@@ -127,7 +127,7 @@ public sealed class PersonNativeHttpTests
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
         using var created = await fixture.PutAsync(fixture.Route(person), "{\"display_name\":\"Grace\"}");
-        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var result = await fixture.PutAsync(fixture.Route(person) + $"/revisions/{Uuid.CreateVersion4()}",
@@ -135,7 +135,7 @@ public sealed class PersonNativeHttpTests
 
         // Assert
         Assert.True(result.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed,
-            await result.Content.ReadAsStringAsync());
+            await result.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var owner = await fixture.OwnerAsync(person);
         Assert.Equal(1, owner.Revision);
         Assert.Equal(1UL, owner.Version);
@@ -148,8 +148,8 @@ public sealed class PersonNativeHttpTests
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
         using var created = await fixture.PutAsync(fixture.Route(person), "{\"display_name\":\"Grace\"}");
-        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
-        await using var mcp = await McpScenario.ConnectAsync(fixture.Client, new Uri(fixture.Client.BaseAddress!, "/mcp"));
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await using var mcp = await McpScenario.ConnectAsync(fixture.Client, new Uri(fixture.Client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var arguments = new Dictionary<string, object?>
         {
             ["command_id"] = Uuid.CreateVersion4().ToString(),
@@ -160,9 +160,9 @@ public sealed class PersonNativeHttpTests
         };
 
         // Act
-        var tools = await mcp.ListTools();
-        var changed = await mcp.When("bdgrz.workforce.person.details.change", arguments).ExpectSuccess();
-        var retry = await mcp.When("bdgrz.workforce.person.details.change", arguments).ExpectSuccess();
+        var tools = await mcp.ListTools(TestContext.Current.CancellationToken);
+        var changed = await mcp.When("bdgrz.workforce.person.details.change", arguments, TestContext.Current.CancellationToken).ExpectSuccess();
+        var retry = await mcp.When("bdgrz.workforce.person.details.change", arguments, TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         Assert.DoesNotContain(tools, tool => tool.Name == "bdgrz.workforce.person.revise");
@@ -185,7 +185,7 @@ public sealed class PersonNativeHttpTests
         var route = fixture.Route(person);
         const string json = "{\"display_name\":\"Grace\"}";
         using var accepted = await fixture.PutAsync(route, json);
-        Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
+        Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var conflict = await fixture.PutAsync(route, $$"""{"person_id":"{{Uuid.CreateVersion4()}}","display_name":"Grace"}""");

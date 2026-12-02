@@ -62,45 +62,45 @@ public sealed class ServiceEngagementTransportTests
         var close = Uuid.CreateVersion4();
 
         // Act
-        using var created = await client.PutAsync($"{basePath}/create-service-engagement", Draft(lead.StaffMemberId, 0));
-        using var createdAgain = await client.PutAsync($"{basePath}/create-service-engagement", Draft(lead.StaffMemberId, 0));
+        using var created = await client.PutAsync($"{basePath}/create-service-engagement", Draft(lead.StaffMemberId, 0), cancellationToken: TestContext.Current.CancellationToken);
+        using var createdAgain = await client.PutAsync($"{basePath}/create-service-engagement", Draft(lead.StaffMemberId, 0), cancellationToken: TestContext.Current.CancellationToken);
         using var createChanged = await client.PutAsync($"{basePath}/create-service-engagement",
-            Draft(lead.StaffMemberId, 0, "Another scope"));
+            Draft(lead.StaffMemberId, 0, "Another scope"), cancellationToken: TestContext.Current.CancellationToken);
         using var amended = await client.PutAsync($"{basePath}/amend-service-engagement/{amend}",
-            Draft(lead.StaffMemberId, 1, "Revised"));
+            Draft(lead.StaffMemberId, 1, "Revised"), cancellationToken: TestContext.Current.CancellationToken);
         using var proposed = await client.PutAsync($"{basePath}/propose-service-engagement-staff/{propose}",
-            Json("{\"staff_member_id\":\"" + other.StaffMemberId + "\",\"expected_revision\":2}"));
+            Json("{\"staff_member_id\":\"" + other.StaffMemberId + "\",\"expected_revision\":2}"), cancellationToken: TestContext.Current.CancellationToken);
         using var proposedAgain = await client.PutAsync($"{basePath}/propose-service-engagement-staff/{propose}",
-            Json("{\"staff_member_id\":\"" + other.StaffMemberId + "\",\"expected_revision\":2}"));
+            Json("{\"staff_member_id\":\"" + other.StaffMemberId + "\",\"expected_revision\":2}"), cancellationToken: TestContext.Current.CancellationToken);
         using var withdrawn = await client.PutAsync(
             $"{basePath}/staff-proposals/{other.StaffMemberId}/withdrawals/{withdraw}",
-            Json("{\"expected_revision\":3,\"reason\":\"Synthetic withdrawal\"}"));
+            Json("{\"expected_revision\":3,\"reason\":\"Synthetic withdrawal\"}"), cancellationToken: TestContext.Current.CancellationToken);
         using var closed = await client.PutAsync($"{basePath}/closure/{close}",
-            Json("{\"expected_revision\":4,\"reason\":\"Synthetic closure\"}"));
+            Json("{\"expected_revision\":4,\"reason\":\"Synthetic closure\"}"), cancellationToken: TestContext.Current.CancellationToken);
         using var closedAgain = await client.PutAsync($"{basePath}/closure/{close}",
-            Json("{\"expected_revision\":4,\"reason\":\"Synthetic closure\"}"));
+            Json("{\"expected_revision\":4,\"reason\":\"Synthetic closure\"}"), cancellationToken: TestContext.Current.CancellationToken);
         using var staleClose = await client.PutAsync($"{basePath}/closure/{Uuid.CreateVersion4()}",
-            Json("{\"expected_revision\":4,\"reason\":\"Synthetic closure\"}"));
-        using var history = await client.GetAsync($"{basePath}/history");
-        using var oldCreate = await client.PutAsync(basePath, Draft(lead.StaffMemberId, 0));
-        using var oldDraft = await client.PutAsync($"{basePath}/draft", Draft(lead.StaffMemberId, 1));
-        using var oldClosure = await client.PostAsync($"{basePath}/closure", Json("{\"expected_revision\":5,\"reason\":\"x\"}"));
+            Json("{\"expected_revision\":4,\"reason\":\"Synthetic closure\"}"), cancellationToken: TestContext.Current.CancellationToken);
+        using var history = await client.GetAsync($"{basePath}/history", cancellationToken: TestContext.Current.CancellationToken);
+        using var oldCreate = await client.PutAsync(basePath, Draft(lead.StaffMemberId, 0), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldDraft = await client.PutAsync($"{basePath}/draft", Draft(lead.StaffMemberId, 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldClosure = await client.PostAsync($"{basePath}/closure", Json("{\"expected_revision\":5,\"reason\":\"x\"}"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-        Assert.Equal(await created.Content.ReadAsStringAsync(), await createdAgain.Content.ReadAsStringAsync());
+        Assert.Equal(await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await createdAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, createChanged.StatusCode);
         Assert.Equal(HttpStatusCode.OK, amended.StatusCode);
         Assert.Equal(HttpStatusCode.OK, proposed.StatusCode);
-        Assert.Equal(await proposed.Content.ReadAsStringAsync(), await proposedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(await proposed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await proposedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
         Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
-        Assert.Equal(await closed.Content.ReadAsStringAsync(), await closedAgain.Content.ReadAsStringAsync());
-        using var view = JsonDocument.Parse(await closedAgain.Content.ReadAsStringAsync());
+        Assert.Equal(await closed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await closedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var view = JsonDocument.Parse(await closedAgain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(5, view.RootElement.GetProperty("revision").GetInt32());
         Assert.Equal("closed", view.RootElement.GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.Conflict, staleClose.StatusCode);
-        using var revisions = JsonDocument.Parse(await history.Content.ReadAsStringAsync());
+        using var revisions = JsonDocument.Parse(await history.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(5, revisions.RootElement.GetArrayLength());
         Assert.True(oldCreate.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
         Assert.True(oldDraft.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
@@ -123,16 +123,16 @@ public sealed class ServiceEngagementTransportTests
         // Act
         using var create = await client.PutAsync(
             $"/api/v1/tenants/{tenant}/service-engagements/{identity}/create-service-engagement",
-            Draft(Uuid.CreateVersion4(), 0));
+            Draft(Uuid.CreateVersion4(), 0), cancellationToken: TestContext.Current.CancellationToken);
         using var amend = await client.PutAsync($"{path}/amend-service-engagement/{identity}",
-            Draft(Uuid.CreateVersion4(), 1));
+            Draft(Uuid.CreateVersion4(), 1), cancellationToken: TestContext.Current.CancellationToken);
         using var close = await client.PutAsync($"{path}/closure/{identity}",
-            Json("{\"expected_revision\":1,\"reason\":\"x\"}"));
+            Json("{\"expected_revision\":1,\"reason\":\"x\"}"), cancellationToken: TestContext.Current.CancellationToken);
         using var service = await client.PutAsync(
-            $"/api/v1/tenants/{tenant}/nonattest-services/record-nonattest-service/{identity}", Service(0));
+            $"/api/v1/tenants/{tenant}/nonattest-services/record-nonattest-service/{identity}", Service(0), cancellationToken: TestContext.Current.CancellationToken);
         using var evaluate = await client.PutAsync(
             $"/api/v1/tenants/{tenant}/client-independence-evaluations/evaluate-client-independence/{identity}",
-            Json("{\"rule_set_version\":1,\"examination_period_start\":\"2026-10-07\",\"expected_service_epoch\":0}"));
+            Json("{\"rule_set_version\":1,\"examination_period_start\":\"2026-10-07\",\"expected_service_epoch\":0}"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.All(new[] { create, amend, close, service, evaluate },
@@ -151,17 +151,17 @@ public sealed class ServiceEngagementTransportTests
         var path = $"/api/v1/tenants/{tenant}/nonattest-services/record-nonattest-service";
 
         // Act
-        using var recorded = await client.PutAsync($"{path}/{first}", Service(0));
-        using var later = await client.PutAsync($"{path}/{Uuid.CreateVersion4()}", Service(1));
-        using var retried = await client.PutAsync($"{path}/{first}", Service(0));
-        using var changed = await client.PutAsync($"{path}/{first}", Service(0, "A different source"));
-        using var stale = await client.PutAsync($"{path}/{Uuid.CreateVersion4()}", Service(1));
-        using var oldRoute = await client.PutAsync($"/api/v1/tenants/{tenant}/independence/services/{first}", Service(0));
+        using var recorded = await client.PutAsync($"{path}/{first}", Service(0), cancellationToken: TestContext.Current.CancellationToken);
+        using var later = await client.PutAsync($"{path}/{Uuid.CreateVersion4()}", Service(1), cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync($"{path}/{first}", Service(0), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync($"{path}/{first}", Service(0, "A different source"), cancellationToken: TestContext.Current.CancellationToken);
+        using var stale = await client.PutAsync($"{path}/{Uuid.CreateVersion4()}", Service(1), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldRoute = await client.PutAsync($"/api/v1/tenants/{tenant}/independence/services/{first}", Service(0), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
-        Assert.Equal(await recorded.Content.ReadAsStringAsync(), await retried.Content.ReadAsStringAsync());
+        Assert.Equal(await recorded.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, oldRoute.StatusCode);
@@ -183,13 +183,13 @@ public sealed class ServiceEngagementTransportTests
         const string body = "{\"rule_set_version\":1,\"examination_period_start\":\"2026-10-07\",\"expected_service_epoch\":0}";
 
         // Act
-        using var first = await client.PutAsync(path, Json(body));
-        var firstText = await first.Content.ReadAsStringAsync();
-        using var retried = await client.PutAsync(path, Json(body));
-        var retryText = await retried.Content.ReadAsStringAsync();
-        using var changed = await client.PutAsync(path, Json(body.Replace("2026-10-07", "2026-10-08", StringComparison.Ordinal)));
+        using var first = await client.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Json(body.Replace("2026-10-07", "2026-10-08", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRoute = await client.PutAsync($"/api/v1/tenants/{tenant}/independence/evaluations/{evaluation}",
-            Json(body));
+            Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -217,7 +217,7 @@ public sealed class ServiceEngagementTransportTests
                    $"{Uuid.CreateVersion4()}/revocations/{Uuid.CreateVersion4()}";
 
         // Act
-        using var response = await client.PutAsync(path, Json("{\"expected_revision\":1,\"reason\":\"Synthetic\"}"));
+        using var response = await client.PutAsync(path, Json("{\"expected_revision\":1,\"reason\":\"Synthetic\"}"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -233,9 +233,9 @@ public sealed class ServiceEngagementTransportTests
         var path = $"/api/v1/tenants/{Uuid.CreateVersion4()}/service-engagements/{Uuid.CreateVersion4()}";
 
         // Act
-        using var accept = await client.PostAsync($"{path}/acceptance", Json("{}"));
-        using var assign = await client.PostAsync($"{path}/actual-assignments/{Uuid.CreateVersion4()}", Json("{}"));
-        using var context = await client.GetAsync($"{path}/partner-review-context");
+        using var accept = await client.PostAsync($"{path}/acceptance", Json("{}"), cancellationToken: TestContext.Current.CancellationToken);
+        using var assign = await client.PostAsync($"{path}/actual-assignments/{Uuid.CreateVersion4()}", Json("{}"), cancellationToken: TestContext.Current.CancellationToken);
+        using var context = await client.GetAsync($"{path}/partner-review-context", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.All(new[] { accept, assign, context },
@@ -250,17 +250,17 @@ public sealed class ServiceEngagementTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
+        await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
         // Act
-        var tools = await scenario.ListTools();
+        var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
         var missingCommand = await scenario.When("bdgrz.service-engagement.close", new Dictionary<string, object?>
         {
             ["tenant_id"] = Uuid.CreateVersion4().ToString(),
             ["engagement_id"] = Uuid.CreateVersion4().ToString(),
             ["expected_revision"] = 1,
             ["reason"] = "Synthetic",
-        });
+        }, TestContext.Current.CancellationToken);
 
         // Assert
         string[] RequiredOf(string name) => Assert.Single(tools, item => item.Name == name).InputSchema

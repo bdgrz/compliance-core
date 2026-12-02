@@ -47,7 +47,8 @@ public sealed class FitzCriteriaExactSourceReaderTests
         var fixture = new Fixture(null, 23);
 
         // Act
-        var found = await fixture.Reader.FindAsync(Stream, fixture.AggregateId, fixture.Events[1].Metadata.EventId);
+        var found = await fixture.Reader.FindAsync(Stream, fixture.AggregateId, fixture.Events[1].Metadata.EventId,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(found);

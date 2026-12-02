@@ -48,17 +48,17 @@ public sealed class RiskDraftNativePayloadTests
 
         // Act
         var result = await new CreateRiskDraftHandler(fixture.Operations()).HandleAsync(RiskDraftSourceFixture.Context(request, user), CancellationToken.None);
-        var owner = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id));
-        var source = await fixture.Drafts.ReadAsync(tenant, program, id);
+        var owner = await fixture.Reader.HydrateAsync(new RiskDraft(tenant, id), TestContext.Current.CancellationToken);
+        var source = await fixture.Drafts.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken);
         var fact = Assert.IsType<RiskDraftCreated>(Assert.Single(await fixture.FactsAsync(tenant, id)));
         var directory = new FitzRiskDraftDirectory(new InMemoryKvClient(), fixture.Content, fixture.Drafts);
         await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(FitzRiskDraftDirectory.ProjectorName,
-            EventStreamPattern.ForPattern(tenant.ToString(), RiskDraft.Area)), ProjectionCheckpoint.Start)))
+            EventStreamPattern.ForPattern(tenant.ToString(), RiskDraft.Area)), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(fact);
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        var projected = await directory.GetAsync(tenant, id);
+        var projected = await directory.GetAsync(tenant, id, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -67,7 +67,7 @@ public sealed class RiskDraftNativePayloadTests
         Assert.Equal(request.PotentialEffect, projected!.Content.PotentialEffect);
         Assert.True(JsonSerializer.SerializeToUtf8Bytes(source.Current, ComplianceCoreJsonContext.Default.RiskDraftRevisionView).Length > RiskDraft.MaximumDraftEventPayloadBytes);
         Assert.True(DomainEventPayload.Size(fact) < 12 * 1024);
-        var response = await FirstResponses.ReplayAsync(fixture.Content, tenant.ToString(), fact.FirstResponse!);
+        var response = await FirstResponses.ReplayAsync(fixture.Content, tenant.ToString(), fact.FirstResponse!, TestContext.Current.CancellationToken);
         Assert.Equal(200, response.HttpStatus);
         Assert.Equal(RiskDraftOperations.RegistrationSchema, response.ResultSchema);
     }

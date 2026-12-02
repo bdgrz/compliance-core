@@ -118,7 +118,7 @@ public sealed class FindingReactorSourceTests
             changed.AttachMetadata(actual.Metadata);
             var altered = new DomainEventRecord(stream, changed, source.ResourceOffset, source.NextCursor);
             var reactor = new FindingClosureReactor(checkpoints, process, content, resolver);
-            await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor);
+            await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
             result = await reactor.HandleAsync(
                 AdministratorTransitionHost.ReactionOf<FindingClosureAccepted>(altered), CancellationToken.None);
         }
@@ -129,13 +129,13 @@ public sealed class FindingReactorSourceTests
             changed.AttachMetadata(actual.Metadata);
             var altered = new DomainEventRecord(stream, changed, source.ResourceOffset, source.NextCursor);
             var reactor = new CorrectiveActionMaterializationReactor(checkpoints, process, content, resolver);
-            await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor);
+            await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
             result = await reactor.HandleAsync(
                 AdministratorTransitionHost.ReactionOf<CorrectiveActionAdmitted>(altered), CancellationToken.None);
         }
         var name = closure ? FindingClosureEffects.ProcessName : FindingClosureEffects.MaterializationProcessName;
         var recordAfter = await services.GetRequiredService<IProcessRecordStore>().ReadAsync(ProcessKey.ForRoot(name,
-            root, NativeFactReference.Of(stream, source.Event)));
+            root, NativeFactReference.Of(stream, source.Event)), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);

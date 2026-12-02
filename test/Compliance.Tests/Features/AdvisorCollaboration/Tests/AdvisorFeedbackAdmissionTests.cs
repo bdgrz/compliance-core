@@ -520,7 +520,7 @@ public sealed class AdvisorFeedbackAdmissionTests
             CancellationToken.None);
         var twice = await host.ThreadAsync(handoffId, feedbackId);
         var process = await scope.ServiceProvider.GetRequiredService<IProcessRecordStore>()
-            .ReadAsync(await host.KeyAsync(feedbackId));
+            .ReadAsync(await host.KeyAsync(feedbackId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(once.IsMaterialized);

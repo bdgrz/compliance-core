@@ -163,10 +163,10 @@ public sealed class AuditPackageReadHandlerTests
         await fixture.ProjectAsync();
         Assert.Null(package.RequestBuild(package.Revision, "build-1", fixture.Member,
             "Package author", Now.AddMinutes(1)));
-        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Events, fixture.Content, package.Current!);
+        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Events, fixture.Content, package.Current!, TestContext.Current.CancellationToken);
         await fixture.ProjectAsync();
         var identity = Assert.Single((await fixture.Directory.ListProgramAsync(fixture.Tenant, fixture.Program,
-            50, null)).Items);
+            50, null, TestContext.Current.CancellationToken)).Items);
 
         // Act
         var result = await fixture.ListAsync();
@@ -195,7 +195,7 @@ public sealed class AuditPackageReadHandlerTests
         await fixture.SeedAsync("Other tenant", Now, tenant: otherTenant);
         Assert.Null(first.RequestBuild(first.Revision, "later-build", fixture.Member,
             "Package author", Now.AddDays(1)));
-        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Events, fixture.Content, first.Current!);
+        await PackageSeeds.AppendAsync(fixture.Reader, fixture.Writer, fixture.Events, fixture.Content, first.Current!, TestContext.Current.CancellationToken);
         await fixture.ProjectAsync();
         await fixture.ProjectAsync(otherTenant);
 
@@ -300,8 +300,9 @@ public sealed class AuditPackageReadHandlerTests
         await fixture.SeedAsync("Readable first", Now);
         var second = await fixture.SeedAsync("Unreadable second", Now.AddMinutes(1));
         await fixture.ProjectAsync();
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.Tenant, second.Id));
-        var failedContent = Assert.IsType<AuditPackageCreated>(Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.Events, owner)).Facts)).Change.ContentId;
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.Tenant, second.Id), TestContext.Current.CancellationToken);
+        var failedContent = Assert.IsType<AuditPackageCreated>(Assert.Single((await AuditPackageManifestHistory.ReadAsync(
+            fixture.Events, owner, TestContext.Current.CancellationToken)).Facts)).Change.ContentId;
         var packages = new AuditPackageReader(fixture.Reader, new FaultedContent(fixture.Content, unavailable,
             failedContent), fixture.Events);
         var handler = new ListAuditPackagesHandler(fixture.Directory,
@@ -353,27 +354,29 @@ public sealed class AuditPackageReadHandlerTests
         await using var fixture = new Fixture();
         var package = await fixture.SeedAsync("Exact package", Now);
         await fixture.ProjectAsync();
-        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.Tenant, package.Id));
-        var created = Assert.IsType<AuditPackageCreated>(Assert.Single((await AuditPackageManifestHistory.ReadAsync(fixture.Events, owner)).Facts));
-        var checkpoint = await fixture.Directory.LoadCheckpointAsync(fixture.Tenant);
+        var owner = await fixture.Reader.HydrateAsync(new AuditPackageManifest(fixture.Tenant, package.Id), TestContext.Current.CancellationToken);
+        var created = Assert.IsType<AuditPackageCreated>(Assert.Single((await AuditPackageManifestHistory.ReadAsync(
+            fixture.Events, owner, TestContext.Current.CancellationToken)).Facts));
+        var checkpoint = await fixture.Directory.LoadCheckpointAsync(fixture.Tenant, TestContext.Current.CancellationToken);
         string rejection;
 
         // Act
         await using (var batch = await fixture.Directory.BeginAsync(new ProjectionBatchContext(
                          new CheckpointIdentity(FitzAuditPackageDirectory.ProjectorName,
-                             EventStreamPattern.ForPattern(fixture.Tenant.ToString(), AuditPackageManifest.Area)), checkpoint)))
+                             EventStreamPattern.ForPattern(fixture.Tenant.ToString(), AuditPackageManifest.Area)), checkpoint), TestContext.Current.CancellationToken))
         {
-            await fixture.Directory.ApplyAsync(created);
+            await fixture.Directory.ApplyAsync(created, TestContext.Current.CancellationToken);
             var changed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                fixture.Directory.ApplyAsync(created with { ProgramId = Uuid.CreateVersion4() }).AsTask());
+                fixture.Directory.ApplyAsync(created with { ProgramId = Uuid.CreateVersion4() },
+                    TestContext.Current.CancellationToken).AsTask());
             rejection = changed.Message;
-            await batch.CommitAsync(checkpoint);
+            await batch.CommitAsync(checkpoint, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.Contains("cannot change", rejection, StringComparison.Ordinal);
         var row = Assert.Single((await fixture.Directory.ListProgramAsync(fixture.Tenant, fixture.Program,
-            50, null)).Items);
+            50, null, TestContext.Current.CancellationToken)).Items);
         Assert.Equal(package.Id, row.AuditPackageId);
     }
 

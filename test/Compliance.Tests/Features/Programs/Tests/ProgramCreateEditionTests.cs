@@ -71,12 +71,12 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
 
         // Act
-        var first = await bus.SendAsync(command, actor);
-        var retry = await bus.SendAsync(command with { Name = " SOC 2 " }, actor);
+        var first = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
+        var retry = await bus.SendAsync(command with { Name = " SOC 2 " }, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
         var physicalFacts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program, includeFences: true);
         var rules = await scope.ServiceProvider.GetRequiredService<ProgramReader>()
-            .RulesAsync(tenant, program);
+            .RulesAsync(tenant, program, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(first.IsSuccess, first.Error?.Message);
@@ -105,7 +105,7 @@ public sealed class ProgramCreateEditionTests
         await using var scope = provider.CreateAsyncScope();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
-            new CreateProgram(program, tenant, "SOC 2", Plan(), edition), actor);
+            new CreateProgram(program, tenant, "SOC 2", Plan(), edition), actor, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess, result.Error?.Message);
         var physical = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program, includeFences: true);
         var fence = Assert.IsType<ProgramCreationAttemptFenced>(physical[0]);
@@ -145,11 +145,11 @@ public sealed class ProgramCreateEditionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), firstEdition);
-        var first = await bus.SendAsync(command, actor);
+        var first = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
 
         // Act
-        var changed = await bus.SendAsync(command with { EditionId = secondEdition }, actor);
+        var changed = await bus.SendAsync(command with { EditionId = secondEdition }, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -171,12 +171,12 @@ public sealed class ProgramCreateEditionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
-        var first = await bus.SendAsync(command, actor);
+        var first = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
         authority.Unavailable = true;
 
         // Act
-        var retry = await bus.SendAsync(command, actor);
+        var retry = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -234,7 +234,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), Uuid.CreateVersion4());
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -255,13 +255,13 @@ public sealed class ProgramCreateEditionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
-        var before = await bus.SendAsync(command, actor);
+        var before = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         Assert.False(before.IsSuccess);
         Assert.Empty(await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program));
         authority.Add(new CriteriaPublicationProof(edition, Uuid.CreateVersion4(), 1));
 
         // Act
-        var after = await bus.SendAsync(command, actor);
+        var after = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -290,7 +290,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -312,7 +312,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), Uuid.Empty);
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -337,7 +337,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -361,7 +361,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program, includeFences: true);
 
         // Assert
@@ -389,7 +389,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -411,12 +411,12 @@ public sealed class ProgramCreateEditionTests
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), edition);
-        var first = await bus.SendAsync(command, actor);
+        var first = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess, first.Error?.Message);
         admission.Deny = true;
 
         // Act
-        var retry = await bus.SendAsync(command, actor);
+        var retry = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -438,7 +438,7 @@ public sealed class ProgramCreateEditionTests
         var command = new CreateProgram(program, tenant, "SOC 2", Plan(), Uuid.CreateVersion4());
 
         // Act
-        var result = await bus.SendAsync(command, actor);
+        var result = await bus.SendAsync(command, actor, TestContext.Current.CancellationToken);
         var facts = await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program);
 
         // Assert
@@ -459,7 +459,7 @@ public sealed class ProgramCreateEditionTests
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
-        var result = await bus.SendAsync(new CreateProgram(program, tenant, "SOC 2", Plan(), edition), actor);
+        var result = await bus.SendAsync(new CreateProgram(program, tenant, "SOC 2", Plan(), edition), actor, TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess, result.Error?.Message);
         var current = Assert.IsType<ProgramCreated>(Assert.Single(
             await ReadProgramEventsAsync(scope.ServiceProvider, tenant, program)));
@@ -476,7 +476,7 @@ public sealed class ProgramCreateEditionTests
         };
         historical.AttachMetadata(current.Metadata with { AggregateVersion = 1 });
         var events = new InMemoryEventStore();
-        await events.AppendAsync(new ComplianceProgram(tenant, program).Stream, 0, [historical]);
+        await events.AppendAsync(new ComplianceProgram(tenant, program).Stream, 0, [historical], TestContext.Current.CancellationToken);
         IServiceCollection legacyServices = new ServiceCollection();
         legacyServices.AddSingleton<IEventStore>(events);
         legacyServices.AddSingleton<IDomainEventReader>(events);
@@ -488,8 +488,8 @@ public sealed class ProgramCreateEditionTests
             events, scope.ServiceProvider.GetRequiredService<IImmutableContentStore>());
 
         // Act
-        var history = await legacyReader.HistoryAsync(tenant, program);
-        var replay = await legacyReader.RulesAsync(tenant, program);
+        var history = await legacyReader.HistoryAsync(tenant, program, TestContext.Current.CancellationToken);
+        var replay = await legacyReader.RulesAsync(tenant, program, TestContext.Current.CancellationToken);
 
         // Assert
         var created = Assert.IsType<ProgramCreated>(Assert.Single(history.Facts));

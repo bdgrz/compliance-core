@@ -65,29 +65,29 @@ public sealed class BoundaryNativeHttpTests
         var content = new BoundaryContent("Original scope", "readiness", ["security"], []);
 
         // Act
-        using var created = await client.PutAsJsonAsync(createPath, new { content }, WireJson);
-        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
-        using var createReplay = await client.PutAsJsonAsync(createPath, new { content }, WireJson);
-        Assert.Equal(await created.Content.ReadAsStringAsync(), await createReplay.Content.ReadAsStringAsync());
-        using var registration = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        using var created = await client.PutAsJsonAsync(createPath, new { content }, WireJson, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var createReplay = await client.PutAsJsonAsync(createPath, new { content }, WireJson, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await createReplay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var registration = JsonDocument.Parse(await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var draft = registration.RootElement.GetProperty("draft_version_id").GetString();
         var draftPath = $"/api/v1/tenants/{tenant}/boundaries/{boundary}/drafts/{draft}";
         var revisionPath = $"{draftPath}/revisions/{Uuid.CreateVersion4()}";
         var revision = new { expected_revision = 1, content = content with { Statement = "Revised scope" } };
-        using var revised = await client.PutAsJsonAsync(revisionPath, revision, WireJson);
-        Assert.True(revised.StatusCode == HttpStatusCode.OK, await revised.Content.ReadAsStringAsync());
+        using var revised = await client.PutAsJsonAsync(revisionPath, revision, WireJson, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(revised.StatusCode == HttpStatusCode.OK, await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var discarded = await client.PutAsJsonAsync($"{draftPath}/discards/{Uuid.CreateVersion4()}",
-            new { expected_revision = 2, rationale = "Superseded draft" }, WireJson);
-        Assert.True(discarded.StatusCode == HttpStatusCode.OK, await discarded.Content.ReadAsStringAsync());
+            new { expected_revision = 2, rationale = "Superseded draft" }, WireJson, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(discarded.StatusCode == HttpStatusCode.OK, await discarded.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var accepted = await ProgramManagementServices.HydrateAsync(factory.Services, new SystemBoundary(tenant, boundary));
-        using var replay = await client.PutAsJsonAsync(revisionPath, revision, WireJson);
+        using var replay = await client.PutAsJsonAsync(revisionPath, revision, WireJson, cancellationToken: TestContext.Current.CancellationToken);
         var current = await ProgramManagementServices.HydrateAsync(factory.Services, new SystemBoundary(tenant, boundary));
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, createReplay.StatusCode);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal("{}", await revised.Content.ReadAsStringAsync());
-        Assert.Equal("{}", await replay.Content.ReadAsStringAsync());
+        Assert.Equal("{}", await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("{}", await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(accepted.CommittedStreamPosition, current.CommittedStreamPosition);
     }
 }

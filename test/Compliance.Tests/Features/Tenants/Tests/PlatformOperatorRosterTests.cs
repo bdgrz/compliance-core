@@ -29,13 +29,13 @@ public sealed class PlatformOperatorRosterTests
         var first = new GrantPlatformOperator(target, "First", Uuid.CreateVersion4(), 0);
         var revoke = new RevokePlatformOperator(target, "Ended", Uuid.CreateVersion4(), 1, first.CommandId);
         var next = new GrantPlatformOperator(target, "Replacement", Uuid.CreateVersion4(), 2);
-        Assert.True((await bus.SendAsync(first, Actor(actor))).IsSuccess);
-        Assert.True((await bus.SendAsync(revoke, Actor(actor))).IsSuccess);
+        Assert.True((await bus.SendAsync(first, Actor(actor), TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await bus.SendAsync(revoke, Actor(actor), TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var firstRetry = await bus.SendAsync(first, Actor(actor));
-        var replacement = await bus.SendAsync(next, Actor(actor));
-        var revokeRetry = await bus.SendAsync(revoke, Actor(actor));
+        var firstRetry = await bus.SendAsync(first, Actor(actor), TestContext.Current.CancellationToken);
+        var replacement = await bus.SendAsync(next, Actor(actor), TestContext.Current.CancellationToken);
+        var revokeRetry = await bus.SendAsync(revoke, Actor(actor), TestContext.Current.CancellationToken);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new PlatformOperator(target));
 
         // Assert
@@ -60,12 +60,12 @@ public sealed class PlatformOperatorRosterTests
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var operation = new GrantPlatformOperator(target, "Coverage", Uuid.CreateVersion4(), 0);
-        Assert.True((await bus.SendAsync(operation, Actor(first))).IsSuccess);
+        Assert.True((await bus.SendAsync(operation, Actor(first), TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new RevokePlatformOperator(first, "No longer assigned", Uuid.CreateVersion4(), 1,
-            firstGrant), Actor(second))).IsSuccess);
+            firstGrant), Actor(second), TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        var retry = await bus.SendAsync(operation, Actor(first));
+        var retry = await bus.SendAsync(operation, Actor(first), TestContext.Current.CancellationToken);
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new PlatformOperator(target));
 
         // Assert
@@ -91,8 +91,8 @@ public sealed class PlatformOperatorRosterTests
             new RequestDispatchContext(RequestActor.System));
 
         // Act
-        var result = await bus.SendAsync(new GetPlatformOperatorState(actor), Actor(actor));
-        var absent = await bus.SendAsync(new GetPlatformOperatorState(Uuid.CreateVersion4()), Actor(actor));
+        var result = await bus.SendAsync(new GetPlatformOperatorState(actor), Actor(actor), TestContext.Current.CancellationToken);
+        var absent = await bus.SendAsync(new GetPlatformOperatorState(Uuid.CreateVersion4()), Actor(actor), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);

@@ -80,7 +80,7 @@ public sealed class NativeFirstResponseBridgeTests
         await fixture.EmitAsync(first);
         var firstBytes = fixture.Bytes();
         Assert.Equal(202, fixture.Http.Response.StatusCode);
-        await fixture.Executor.ExecuteAsync(new AcceptanceProbe(fixture.Owner), owner => AggregateOutcome.CommitOnSuccess(owner.Edit("completed")), new RequestDispatchContext(RequestActor.System));
+        await fixture.Executor.ExecuteAsync(new AcceptanceProbe(fixture.Owner), owner => AggregateOutcome.CommitOnSuccess(owner.Edit("completed")), new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
 
         // Act
         var retry = await fixture.AdmitAsync(command);
@@ -91,7 +91,7 @@ public sealed class NativeFirstResponseBridgeTests
         Assert.Equal("application/json", fixture.Http.Response.ContentType);
         Assert.Equal(Encoding.UTF8.GetBytes(OriginalBytes), firstBytes);
         Assert.Equal(firstBytes, fixture.Bytes());
-        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new AcceptanceProbe(fixture.Owner))).Admissions);
+        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new AcceptanceProbe(fixture.Owner), TestContext.Current.CancellationToken)).Admissions);
     }
 
     [Theory]
@@ -134,7 +134,7 @@ public sealed class NativeFirstResponseBridgeTests
         Assert.False(result.IsSuccess);
         Assert.Equal(409, fixture.Http.Response.StatusCode);
         Assert.Equal(unavailable ? "true" : "false", fixture.Http.Response.Headers[ResultHttpExtensions.TransientHeaderName].ToString());
-        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new AcceptanceProbe(fixture.Owner))).Admissions);
+        Assert.Equal(1, (await fixture.Reader.HydrateAsync(new AcceptanceProbe(fixture.Owner), TestContext.Current.CancellationToken)).Admissions);
     }
 
     [Fact]

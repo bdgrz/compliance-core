@@ -98,7 +98,7 @@ public sealed class WorkDigestAuthorizationHttpTests
         var body = Body(3);
         using var first = await fixture.Client.PutAsJsonAsync(route, body);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        var bytes = await first.Content.ReadAsByteArrayAsync();
+        var bytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         await fixture.MutateAsync(owner => owner.StartAttempt(fixture.Week, fixture.At.AddMinutes(4)));
         await fixture.MutateAsync(owner => owner.RecordUnknown(fixture.Week, fixture.At.AddMinutes(5), "later_ambiguous"));
 
@@ -113,7 +113,7 @@ public sealed class WorkDigestAuthorizationHttpTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal(bytes, await replay.Content.ReadAsByteArrayAsync());
+        Assert.Equal(bytes, await replay.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(frozen.ToArray(), bytes);
         Assert.Equal("application/json", replay.Content.Headers.ContentType?.ToString());
         Assert.Equal(WorkDigestRetryContent.ResultSchema, envelope.Schema);
@@ -123,7 +123,7 @@ public sealed class WorkDigestAuthorizationHttpTests
         Assert.Equal(1, originalBody.RootElement.GetProperty("attempts").GetInt32());
         Assert.Equal(4, originalBody.RootElement.GetProperty("revision").GetInt64());
         Assert.Equal(HttpStatusCode.OK, current.StatusCode);
-        using var currentBody = JsonDocument.Parse(await current.Content.ReadAsStringAsync());
+        using var currentBody = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, currentBody.RootElement.GetProperty("attempts").GetInt32());
         Assert.Equal("unknown", currentBody.RootElement.GetProperty("status").GetString());
         Assert.Equal(6, currentBody.RootElement.GetProperty("revision").GetInt64());
@@ -150,7 +150,7 @@ public sealed class WorkDigestAuthorizationHttpTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        using var value = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var value = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(fixture.Tenant.ToString(), value.RootElement.GetProperty("tenant_id").GetString());
         Assert.Equal(fixture.Member.ToString(), value.RootElement.GetProperty("member_id").GetString());
         Assert.Equal("2026-10-12", value.RootElement.GetProperty("week_of").GetString());
@@ -172,7 +172,7 @@ public sealed class WorkDigestAuthorizationHttpTests
         // Act
         using var denied = await fixture.Client.PutAsJsonAsync(route, Body(3));
         using var anonymous = fixture.Factory.CreateClient();
-        using var unauthorized = await anonymous.PutAsJsonAsync(route, Body(3));
+        using var unauthorized = await anonymous.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);

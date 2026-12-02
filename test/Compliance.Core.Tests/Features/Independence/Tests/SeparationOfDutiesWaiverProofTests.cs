@@ -71,7 +71,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         await using var fixture = await Fixture.SeedAsync();
 
         // Act
-        var result = await fixture.Resolver.ResolveAsync(Exact, ApprovedAt);
+        var result = await fixture.Resolver.ResolveAsync(Exact, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -79,7 +79,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         Assert.Equal(ApprovedAt, result.Value.ValidFrom);
         Assert.Equal(ExpiresAt, result.Value.ValidUntil);
         Assert.Equal(1UL, result.Value.ApprovalFact.ResourcePosition);
-        Assert.True((await fixture.Resolver.VerifyAsync(result.Value, ExpiresAt.AddTicks(-1))).IsSuccess);
+        Assert.True((await fixture.Resolver.VerifyAsync(result.Value, ExpiresAt.AddTicks(-1), TestContext.Current.CancellationToken)).IsSuccess);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
 
         // Act
         var result = await fixture.Resolver.ResolveAsync(
-            Exact with { TargetRevision = Exact.TargetRevision + 1 }, ApprovedAt);
+            Exact with { TargetRevision = Exact.TargetRevision + 1 }, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -119,7 +119,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         };
 
         // Act
-        var result = await fixture.Resolver.ResolveAsync(wrong, ApprovedAt);
+        var result = await fixture.Resolver.ResolveAsync(wrong, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -133,7 +133,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         await using var fixture = await Fixture.SeedAsync();
 
         // Act
-        var result = await fixture.Resolver.ResolveAsync(Exact, ExpiresAt);
+        var result = await fixture.Resolver.ResolveAsync(Exact, ExpiresAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -147,7 +147,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         await using var fixture = await Fixture.SeedAsync();
 
         // Act
-        var result = await fixture.Resolver.ResolveAsync(Exact, ApprovedAt.AddTicks(-1));
+        var result = await fixture.Resolver.ResolveAsync(Exact, ApprovedAt.AddTicks(-1), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -161,7 +161,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         await using var fixture = await Fixture.SeedAsync(approve: false);
 
         // Act
-        var result = await fixture.Resolver.ResolveAsync(Exact, ApprovedAt);
+        var result = await fixture.Resolver.ResolveAsync(Exact, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -175,7 +175,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         await using var fixture = await Fixture.SeedAsync();
 
         // Act
-        var result = await fixture.Resolver.ResolveAsync(Exact with { Action = " " }, ApprovedAt);
+        var result = await fixture.Resolver.ResolveAsync(Exact with { Action = " " }, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -191,7 +191,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
     {
         // Arrange
         await using var fixture = await Fixture.SeedAsync();
-        var genuine = (await fixture.Resolver.ResolveAsync(Exact, ApprovedAt)).Value;
+        var genuine = (await fixture.Resolver.ResolveAsync(Exact, ApprovedAt, TestContext.Current.CancellationToken)).Value;
         var forged = field switch
         {
             "valid_until" => genuine with { ValidUntil = ExpiresAt.AddYears(10) },
@@ -201,7 +201,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
         };
 
         // Act
-        var result = await fixture.Resolver.VerifyAsync(forged, ApprovedAt);
+        var result = await fixture.Resolver.VerifyAsync(forged, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -213,12 +213,12 @@ public sealed class SeparationOfDutiesWaiverProofTests
     {
         // Arrange
         await using var fixture = await Fixture.SeedAsync();
-        var genuine = (await fixture.Resolver.ResolveAsync(Exact, ApprovedAt)).Value;
-        var recordedFact = await fixture.Facts.ResolveAsync(genuine.ApprovalFact.Source, 0);
+        var genuine = (await fixture.Resolver.ResolveAsync(Exact, ApprovedAt, TestContext.Current.CancellationToken)).Value;
+        var recordedFact = await fixture.Facts.ResolveAsync(genuine.ApprovalFact.Source, 0, TestContext.Current.CancellationToken);
         var forged = genuine with { ApprovalFact = recordedFact.Locator };
 
         // Act
-        var result = await fixture.Resolver.VerifyAsync(forged, ApprovedAt);
+        var result = await fixture.Resolver.VerifyAsync(forged, ApprovedAt, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -230,7 +230,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
     {
         // Arrange
         await using var fixture = await Fixture.SeedAsync();
-        var proof = (await fixture.Resolver.ResolveAsync(Exact, ApprovedAt)).Value;
+        var proof = (await fixture.Resolver.ResolveAsync(Exact, ApprovedAt, TestContext.Current.CancellationToken)).Value;
 
         // Act
         var json = JsonSerializer.Serialize(proof, ComplianceCoreJsonContext.Default.SeparationOfDutiesWaiverProof);
@@ -239,7 +239,7 @@ public sealed class SeparationOfDutiesWaiverProofTests
 
         // Assert
         Assert.Equal(proof, restored);
-        Assert.True((await fixture.Resolver.VerifyAsync(restored!, ApprovedAt)).IsSuccess);
+        Assert.True((await fixture.Resolver.VerifyAsync(restored!, ApprovedAt, TestContext.Current.CancellationToken)).IsSuccess);
     }
 
     sealed class Fixture : IAsyncDisposable

@@ -12,7 +12,7 @@ Use the .NET SDK selected by `global.json` and Docker Compose. Copy `.env.templa
 
 - `dotnet restore Compliance.slnx`: restore .NET dependencies.
 - `dotnet build Compliance.slnx -c Release --no-restore`: compile with analyzers and warnings as errors.
-- `dotnet test Compliance.slnx -c Release --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration"`: run the backend unit-test suite.
+- `dotnet test --solution Compliance.slnx -c Release --no-restore --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'`: run the backend unit-test suite.
 - `docker compose --env-file .env --env-file .env.secrets up --build`: start the API at `http://127.0.0.1:8080`, MCP at `http://127.0.0.1:8081/mcp`, workers, and dependencies.
 
 ## Coding Style & Naming Conventions

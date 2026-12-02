@@ -104,7 +104,7 @@ public sealed class CriteriaLabelSignalIntakeTests
         var second = new CriteriaEditionDraftRequestCancelled(first.EditionId, Uuid.CreateVersion4(), 1,
             Uuid.CreateVersion4(), first.Actor, null!);
         second.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), first.Metadata.AggregateId, 2, DateTimeOffset.UtcNow));
-        await events.AppendAsync(source, 1, [second]);
+        await events.AppendAsync(source, 1, [second], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var intake = new CriteriaLabelSignalIntake(events, new MemoryContent(), records, TimeProvider.System);
 
@@ -151,7 +151,7 @@ public sealed class CriteriaLabelSignalIntakeTests
         var terminal = new CriteriaEditionDraftRequestCancelled(edition.Id, Uuid.CreateVersion4(), 1, operation, actor, null!);
         terminal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), edition.Id, 2, DateTimeOffset.UtcNow));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [request, terminal]);
+        await events.AppendAsync(edition.Stream, 0, [request, terminal], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var content = new MemoryContent();
         var intake = new CriteriaLabelSignalIntake(events, content, records, TimeProvider.System);
@@ -187,8 +187,8 @@ public sealed class CriteriaLabelSignalIntakeTests
         var reservation = new EditionLabelReserved("edition_1", edition.Id, operation, 1, request.Metadata.EventId, actor);
         reservation.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), claim.Id, 1, DateTimeOffset.UtcNow));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [request, terminal]);
-        await events.AppendAsync(claim.Stream, 0, [reservation]);
+        await events.AppendAsync(edition.Stream, 0, [request, terminal], TestContext.Current.CancellationToken);
+        await events.AppendAsync(claim.Stream, 0, [reservation], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var content = new MemoryContent();
         var intake = new CriteriaLabelSignalIntake(events, content, records, TimeProvider.System);
@@ -217,7 +217,7 @@ public sealed class CriteriaLabelSignalIntakeTests
             Uuid.CreateVersion4());
         refusal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), edition.Id, 1, DateTimeOffset.UtcNow));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [refusal]);
+        await events.AppendAsync(edition.Stream, 0, [refusal], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var content = new MemoryContent();
         var intake = new CriteriaLabelSignalIntake(events, content, records, TimeProvider.System);
@@ -248,7 +248,7 @@ public sealed class CriteriaLabelSignalIntakeTests
         var terminal = new CriteriaEditionDraftRequestCancelled(edition.Id, Uuid.CreateVersion4(), 1, operation, actor, null!);
         terminal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), edition.Id, 2, DateTimeOffset.UtcNow));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [request, terminal]);
+        await events.AppendAsync(edition.Stream, 0, [request, terminal], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var content = new MemoryContent();
         var intake = new CriteriaLabelSignalIntake(events, content, records, TimeProvider.System);
@@ -285,8 +285,8 @@ public sealed class CriteriaLabelSignalIntakeTests
             actor, holder.EditionId, holder.OperationId, holder.Generation, holder.Metadata.EventId);
         refusal.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), claim.Id, 2, DateTimeOffset.UtcNow));
         var events = new InMemoryEventStore();
-        await events.AppendAsync(edition.Stream, 0, [request]);
-        await events.AppendAsync(claim.Stream, 0, [holder, refusal]);
+        await events.AppendAsync(edition.Stream, 0, [request], TestContext.Current.CancellationToken);
+        await events.AppendAsync(claim.Stream, 0, [holder, refusal], TestContext.Current.CancellationToken);
         var records = new MemoryRecords();
         var content = new MemoryContent();
         var intake = new CriteriaLabelSignalIntake(events, content, records, TimeProvider.System);

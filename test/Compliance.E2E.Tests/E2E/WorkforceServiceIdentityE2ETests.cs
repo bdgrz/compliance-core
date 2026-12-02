@@ -62,7 +62,7 @@ public sealed class WorkforceServiceIdentityE2ETests(BrokerStackFixture broker)
 
         // Act
         using var past = await owner.PostAsJsonAsync($"{root}/service-identities",
-            Terms(personId, Today.AddDays(-1)));
+            Terms(personId, Today.AddDays(-1)), Xunit.TestContext.Current.CancellationToken);
         using var source = await owner.PostAsJsonAsync($"{root}/workforce-source-observations", new
         {
             source = new { source_kind = "provider", source_system = "github", source_record_id = "bot-100", source_revision = "v1" },
@@ -85,7 +85,7 @@ public sealed class WorkforceServiceIdentityE2ETests(BrokerStackFixture broker)
         var observationId = (await ReadAsync(source)).GetProperty("observation_id").GetString();
         var sourcePath = $"{root}/workforce-source-observations/{observationId}";
         _ = await WaitAsync(owner, $"{sourcePath}?minimum_revision=1", static _ => true);
-        using var previewResponse = await owner.GetAsync($"{sourcePath}/preview");
+        using var previewResponse = await owner.GetAsync($"{sourcePath}/preview", Xunit.TestContext.Current.CancellationToken);
         var preview = await ReadAsync(previewResponse);
         using var accepted = await owner.PutAsJsonAsync($"{sourcePath}/decision", new
         {
@@ -95,29 +95,29 @@ public sealed class WorkforceServiceIdentityE2ETests(BrokerStackFixture broker)
             note = "Provider facts checked",
         });
         var reconciled = await WaitAsync(owner, $"{sourcePath}?minimum_revision=2", static _ => true);
-        using var pastRevision = await owner.PutAsJsonAsync(identityPath, Revision(personId, 1, Today.AddDays(-1)));
-        using var revised = await owner.PutAsJsonAsync(identityPath, Revision(personId, 1, Today.AddDays(1)));
+        using var pastRevision = await owner.PutAsJsonAsync(identityPath, Revision(personId, 1, Today.AddDays(-1)), Xunit.TestContext.Current.CancellationToken);
+        using var revised = await owner.PutAsJsonAsync(identityPath, Revision(personId, 1, Today.AddDays(1)), Xunit.TestContext.Current.CancellationToken);
         var shortened = await WaitAsync(owner, $"{identityPath}?minimum_revision=2", static _ => true);
         var populationId = await OpenAcceptedPopulationAsync(owner, root);
         using var classified = await owner.PostAsJsonAsync(
-            $"{root}/access-populations/{populationId}/classifications", Classification(identityId));
+            $"{root}/access-populations/{populationId}/classifications", Classification(identityId), Xunit.TestContext.Current.CancellationToken);
         var principals = await WaitAsync(owner, $"{root}/access-populations/{populationId}/principals",
             static body => body.GetProperty("items").EnumerateArray().Any(item => item.GetProperty("classification").GetString() == "nhi"));
         using var unknownIdentity = await owner.PostAsJsonAsync(
-            $"{root}/access-populations/{populationId}/classifications", Classification(Guid.NewGuid().ToString()));
-        using var otherGet = await other.GetAsync(identityPath);
-        using var otherList = await other.GetAsync($"{root}/service-identities");
-        using var otherSource = await other.GetAsync(sourcePath);
-        using var otherPrincipals = await other.GetAsync($"{root}/access-populations/{populationId}/principals");
-        using var otherCrossPath = await other.GetAsync($"{otherRoot}/service-identities/{identityId}");
-        using var otherCrossSource = await other.GetAsync($"{otherRoot}/workforce-source-observations/{observationId}");
+            $"{root}/access-populations/{populationId}/classifications", Classification(Guid.NewGuid().ToString()), Xunit.TestContext.Current.CancellationToken);
+        using var otherGet = await other.GetAsync(identityPath, Xunit.TestContext.Current.CancellationToken);
+        using var otherList = await other.GetAsync($"{root}/service-identities", Xunit.TestContext.Current.CancellationToken);
+        using var otherSource = await other.GetAsync(sourcePath, Xunit.TestContext.Current.CancellationToken);
+        using var otherPrincipals = await other.GetAsync($"{root}/access-populations/{populationId}/principals", Xunit.TestContext.Current.CancellationToken);
+        using var otherCrossPath = await other.GetAsync($"{otherRoot}/service-identities/{identityId}", Xunit.TestContext.Current.CancellationToken);
+        using var otherCrossSource = await other.GetAsync($"{otherRoot}/workforce-source-observations/{observationId}", Xunit.TestContext.Current.CancellationToken);
         var otherOwn = await WaitAsync(other, $"{otherRoot}/service-identities", static _ => true);
-        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"));
+        await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.workforce.source.preview", new Dictionary<string, object?>
         {
             ["tenant_id"] = root.Split('/')[4],
             ["observation_id"] = observationId,
-        }).ExpectSuccess();
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
 
         // Assert
         Assert.False(recorded.GetProperty("expired").GetBoolean());
@@ -154,7 +154,7 @@ public sealed class WorkforceServiceIdentityE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-nhi-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var previousMode = TestHostMode.Current;
         HttpClient client;
@@ -177,15 +177,15 @@ public sealed class WorkforceServiceIdentityE2ETests(BrokerStackFixture broker)
         var identityPath = $"{root}/service-identities/{identityId}";
         _ = await WaitAsync(owner, $"{identityPath}?minimum_revision=1", static _ => true);
         var populationId = await OpenAcceptedPopulationAsync(owner, root);
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var revised = await owner.PutAsJsonAsync(identityPath, Revision(personId, 1, Today.AddDays(1)));
-        using var lagged = await owner.GetAsync($"{identityPath}?minimum_revision=2");
+        using var revised = await owner.PutAsJsonAsync(identityPath, Revision(personId, 1, Today.AddDays(1)), Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.GetAsync($"{identityPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
         using var classified = await owner.PostAsJsonAsync(
-            $"{root}/access-populations/{populationId}/classifications", Classification(identityId));
+            $"{root}/access-populations/{populationId}/classifications", Classification(identityId), Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var shortened = await WaitAsync(owner, $"{identityPath}?minimum_revision=2", static _ => true);
@@ -204,7 +204,7 @@ public sealed class WorkforceServiceIdentityE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

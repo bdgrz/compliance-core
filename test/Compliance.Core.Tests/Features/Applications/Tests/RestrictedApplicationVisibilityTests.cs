@@ -40,9 +40,9 @@ public sealed class RestrictedApplicationVisibilityTests
 
         // Act
         var applicationAllowed = await visibility.CanReadApplicationAsync(TenantId, UserId,
-            ApplicationId);
+            ApplicationId, TestContext.Current.CancellationToken);
         var instanceAllowed = await visibility.CanReadSystemInstanceAsync(TenantId, UserId,
-            ApplicationId, SystemInstanceId);
+            ApplicationId, SystemInstanceId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(applicationAllowed);
@@ -61,9 +61,9 @@ public sealed class RestrictedApplicationVisibilityTests
 
         // Act
         var applicationAllowed = await visibility.CanReadApplicationAsync(TenantId, UserId,
-            ApplicationId);
+            ApplicationId, TestContext.Current.CancellationToken);
         var instanceAllowed = await visibility.CanReadSystemInstanceAsync(TenantId, UserId,
-            ApplicationId, SystemInstanceId);
+            ApplicationId, SystemInstanceId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(applicationAllowed);
@@ -81,11 +81,11 @@ public sealed class RestrictedApplicationVisibilityTests
 
         // Act
         var applicationAllowed = await visibility.CanReadApplicationAsync(TenantId, UserId,
-            ApplicationId);
+            ApplicationId, TestContext.Current.CancellationToken);
         var instanceAllowed = await visibility.CanReadSystemInstanceAsync(TenantId, UserId,
-            ApplicationId, SystemInstanceId);
+            ApplicationId, SystemInstanceId, TestContext.Current.CancellationToken);
         var siblingAllowed = await visibility.CanReadSystemInstanceAsync(TenantId, UserId,
-            ApplicationId, OtherSystemInstanceId);
+            ApplicationId, OtherSystemInstanceId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(applicationAllowed);
@@ -103,9 +103,9 @@ public sealed class RestrictedApplicationVisibilityTests
 
         // Act
         var applicationAllowed = await visibility.CanReadApplicationAsync(TenantId, UserId,
-            ApplicationId);
+            ApplicationId, TestContext.Current.CancellationToken);
         var instanceAllowed = await visibility.CanReadSystemInstanceAsync(TenantId, UserId,
-            ApplicationId, SystemInstanceId);
+            ApplicationId, SystemInstanceId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(applicationAllowed);

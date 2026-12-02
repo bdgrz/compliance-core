@@ -53,7 +53,8 @@ public sealed class SourceCriteriaEntryReceiptVerificationTests
         var reader = new SourceCriteriaOperationReader(fixture);
 
         // Act
-        var result = await reader.GetOperationAsync(fixture.EditionId, fixture.OperationId, "CC6.1");
+        var result = await reader.GetOperationAsync(fixture.EditionId, fixture.OperationId, "CC6.1",
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);

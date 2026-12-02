@@ -38,7 +38,7 @@ public sealed class TenantSlugActivationReactorTests
         var facts = new AggregateScenario<Tenant>(tenant);
         Assert.True(tenant.ConfirmSlug(recovering ? "company-next" : "company").IsSuccess);
         var trigger = Assert.Single(facts.PendingEvents, fact => fact is TenantSlugConfirmed or TenantSlugChanged);
-        await writer.SaveAsync(tenant, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(tenant, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var member = new Member(tenantId, creator);
         Assert.True(member.Register().IsSuccess);
         var designation = Uuid.CreateVersion4();
@@ -49,15 +49,15 @@ public sealed class TenantSlugActivationReactorTests
             Assert.True(member.MarkPrimary(designation, member.MembershipEpisodeId).IsSuccess);
             Assert.True(primaries.RecordOutcome(designation, creator, member.MembershipEpisodeId, null).IsSuccess);
         }
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
-        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
+        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var scenario = new ReactorScenario().Given(trigger).RespondTo<ActivateTenant>(Result.Success);
         var reactor = new TenantSlugActivationReactor(new InMemoryProjectionCheckpointStore(),
             scope.ServiceProvider.GetRequiredService<IAggregateReader>(), scenario.Requests,
             NullLogger<TenantSlugActivationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor);
+        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
         if (primaryReady)

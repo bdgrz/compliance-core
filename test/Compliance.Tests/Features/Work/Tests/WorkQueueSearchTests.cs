@@ -273,7 +273,7 @@ public sealed class WorkQueueSearchTests
         string search, int total, int overdue, int dueToday, int escalated)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync();
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(ct: TestContext.Current.CancellationToken);
         var fixture = await OperationsFixture.CreateAsync();
         await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId,
             fixture.Today.AddDays(-7));

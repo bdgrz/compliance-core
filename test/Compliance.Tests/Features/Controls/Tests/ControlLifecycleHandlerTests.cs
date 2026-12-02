@@ -566,7 +566,7 @@ public sealed class ControlLifecycleHandlerTests
         // Act
         await fixture.Scenario(fixture.ReviewerUserId)
             .When(new WithdrawControlProposal(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-                fixture.ControlId, registration.Revision, "Not needed this quarter."))
+                fixture.ControlId, registration.Revision, "Not needed this quarter."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
 
         // Assert
@@ -596,12 +596,12 @@ public sealed class ControlLifecycleHandlerTests
         await fixture.Scenario(fixture.AuthorUserId)
             .When(new DesignateControlOwnerPerson(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 fixture.ControlId, registration.Revision, Uuid.CreateVersion4(),
-                "Unknown person."))
+                "Unknown person."), TestContext.Current.CancellationToken)
             .ExpectFailure(RequestErrorKind.Validation);
         await fixture.Scenario(fixture.AuthorUserId)
             .When(new DesignateControlOwnerPerson(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 fixture.ControlId, registration.Revision, personId,
-                "The facilities manager owns the control but does not sign in."))
+                "The facilities manager owns the control but does not sign in."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
         var reviewId = await fixture.ReviewAsync(registration.Revision);
         var preview = await fixture.QueryAsync<PreviewControlImpact, ControlImpactPreview>(
@@ -628,7 +628,7 @@ public sealed class ControlLifecycleHandlerTests
         await fixture.Scenario(fixture.AuthorUserId)
             // Act
             .When(new WithdrawControlProposal(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
-                fixture.ControlId, 1, "Nothing."))
+                fixture.ControlId, 1, "Nothing."), TestContext.Current.CancellationToken)
             // Assert
             .ExpectAuthorized()
             .ExpectHandled()

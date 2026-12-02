@@ -21,7 +21,7 @@ public sealed class CassieRolePermissionDirectoryReaderTests
     public async Task ShouldReturnEveryPermissionGivenRoleQuery()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, RoleId, "controls.read");
         await SeedAsync(database.Database, RoleId, "controls.manage");
         await using var reader = new CassieRolePermissionDirectoryReader(database.Database);
@@ -39,7 +39,7 @@ public sealed class CassieRolePermissionDirectoryReaderTests
     public async Task ShouldReturnPermissionsOnlyGivenRequestedRole()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         var otherRoleId = Uuid.CreateVersion4();
         await SeedAsync(database.Database, RoleId, "controls.read");
         await SeedAsync(database.Database, otherRoleId, "controls.manage");
@@ -58,7 +58,7 @@ public sealed class CassieRolePermissionDirectoryReaderTests
     public async Task ShouldFilterPermissionsGivenSubstring()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await SeedAsync(database.Database, RoleId, "controls.read");
         await SeedAsync(database.Database, RoleId, "tenant.access");
         await using var reader = new CassieRolePermissionDirectoryReader(database.Database);
@@ -76,21 +76,21 @@ public sealed class CassieRolePermissionDirectoryReaderTests
     public async Task ShouldExposeExactRemovalInputsGivenAReplacementAssignment()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieAccessControlSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var reader = new CassieRolePermissionDirectoryReader(database.Database);
         var assignment = Uuid.CreateVersion4();
         var identity = new CheckpointIdentity("RolePermissionDirectory", EventStreamPattern.ForPattern(TenantId.ToString()));
-        await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await reader.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await reader.ApplyAsync(RbacPermissionFacts.Assigned(TenantId, RoleId, "controls.read"));
-            await reader.ApplyAsync(RbacPermissionFacts.Removed(TenantId, RoleId, "controls.read"));
+            await reader.ApplyAsync(RbacPermissionFacts.Assigned(TenantId, RoleId, "controls.read"), TestContext.Current.CancellationToken);
+            await reader.ApplyAsync(RbacPermissionFacts.Removed(TenantId, RoleId, "controls.read"), TestContext.Current.CancellationToken);
             await reader.ApplyAsync(new RolePermissionAssigned(TenantId, RoleId, "controls.read", assignment, 2,
-                RbacPermissionFacts.Actor));
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+                RbacPermissionFacts.Actor), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        var page = await reader.ListAsync(TenantId, RoleId, null, null, null, descending: false);
+        var page = await reader.ListAsync(TenantId, RoleId, null, null, null, descending: false, TestContext.Current.CancellationToken);
 
         // Assert
         var row = Assert.Single(page.Items);

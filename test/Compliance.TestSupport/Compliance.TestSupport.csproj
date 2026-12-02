@@ -10,7 +10,8 @@
     <PackageReference Include="Cntryl.Portia.Mcp" />
     <PackageReference Include="Cntryl.Portia.Mcp.Testing" />
     <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3.assert" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
     <ProjectReference Include="../../src/Compliance.Core/Compliance.Core.csproj" />
   </ItemGroup>
 

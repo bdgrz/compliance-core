@@ -83,15 +83,15 @@ public sealed class FitzProviderDirectoryTests
         Uuid[][] ids = [[Uuid.CreateVersion4(), Uuid.CreateVersion4()], [Uuid.CreateVersion4(), Uuid.CreateVersion4()]];
         foreach (var index in Enumerable.Range(0, 2))
         {
-            await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenants[index]), ProjectionCheckpoint.Start));
+            await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenants[index]), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
             for (var item = 0; item < 2; item++)
             {
                 await directory.ApplyAsync(Recorded(tenants[index], ids[index][item]),
-                    new ProviderContent($"Provider {item}", "Supplier"));
+                    new ProviderContent($"Provider {item}", "Supplier"), TestContext.Current.CancellationToken);
                 await directory.ApplyAsync(Revised(tenants[index], ids[index][item], 2),
-                    new ProviderContent($"Provider {item} revised", "Supplier"));
+                    new ProviderContent($"Provider {item} revised", "Supplier"), TestContext.Current.CancellationToken);
             }
-            await batch.CommitAsync(ProjectionCheckpoint.Start);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
@@ -101,7 +101,7 @@ public sealed class FitzProviderDirectoryTests
             string? cursor = null;
             do
             {
-                var page = await directory.ListAsync(tenants[index], 1, cursor);
+                var page = await directory.ListAsync(tenants[index], 1, cursor, TestContext.Current.CancellationToken);
                 all.AddRange(page.Items);
                 cursor = page.NextCursor;
             } while (cursor is not null);
@@ -111,30 +111,30 @@ public sealed class FitzProviderDirectoryTests
                 cursor = null;
                 do
                 {
-                    var page = await directory.ListRevisionsAsync(tenants[index], id, 1, cursor);
+                    var page = await directory.ListRevisionsAsync(tenants[index], id, 1, cursor, TestContext.Current.CancellationToken);
                     history.AddRange(page.Items);
                     cursor = page.NextCursor;
                 } while (cursor is not null);
                 Assert.Equal([1L, 2L], history.Select(static view => view.Revision));
                 Assert.All(history, view => { Assert.Equal(tenants[index], view.TenantId); Assert.Equal(id, view.ProviderId); });
                 Assert.DoesNotContain("revised", history[0].Content.Name, StringComparison.Ordinal);
-                var exact = await directory.GetRevisionAsync(tenants[index], id, 1);
+                var exact = await directory.GetRevisionAsync(tenants[index], id, 1, TestContext.Current.CancellationToken);
                 Assert.Equal(history[0].Content.Name, exact!.Content.Name);
                 Assert.Equal(history[0].RecordedBy, exact.RecordedBy);
                 Assert.Equal(history[0].RecordedAt, exact.RecordedAt);
             }
         }
-        var first = await directory.ListAsync(tenants[0], 1, null);
-        var revisions = await directory.ListRevisionsAsync(tenants[0], ids[0][0], 1, null);
+        var first = await directory.ListAsync(tenants[0], 1, null, TestContext.Current.CancellationToken);
+        var revisions = await directory.ListRevisionsAsync(tenants[0], ids[0][0], 1, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(ids.SelectMany(static ids => ids).Order(), all.Select(static view => view.ProviderId).Order());
         Assert.All(all, view => { Assert.Equal(2, view.Revision); Assert.EndsWith("revised", view.Content.Name, StringComparison.Ordinal); Assert.Equal("manual", view.SourceKind); });
-        Assert.Null(await directory.GetAsync(tenants[1], ids[0][0]));
-        Assert.Null(await directory.GetRevisionAsync(tenants[1], ids[0][0], 1));
-        await Assert.ThrowsAsync<KvDirectoryQueryException>(async () => await directory.ListAsync(tenants[1], 1, first.NextCursor));
-        await Assert.ThrowsAsync<KvDirectoryQueryException>(async () => await directory.ListRevisionsAsync(tenants[0], ids[0][0], 1, first.NextCursor));
-        await Assert.ThrowsAsync<KvDirectoryQueryException>(async () => await directory.ListRevisionsAsync(tenants[0], ids[0][1], 1, revisions.NextCursor));
+        Assert.Null(await directory.GetAsync(tenants[1], ids[0][0], TestContext.Current.CancellationToken));
+        Assert.Null(await directory.GetRevisionAsync(tenants[1], ids[0][0], 1, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KvDirectoryQueryException>(async () => await directory.ListAsync(tenants[1], 1, first.NextCursor, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KvDirectoryQueryException>(async () => await directory.ListRevisionsAsync(tenants[0], ids[0][0], 1, first.NextCursor, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KvDirectoryQueryException>(async () => await directory.ListRevisionsAsync(tenants[0], ids[0][1], 1, revisions.NextCursor, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -146,28 +146,28 @@ public sealed class FitzProviderDirectoryTests
         var id = Uuid.CreateVersion4();
         var first = Recorded(tenantId, id);
         var second = Revised(tenantId, id, 2);
-        await using (var initial = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var initial = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first, new ProviderContent("Original", "Supplier"));
-            await directory.ApplyAsync(second, new ProviderContent("Revised", "Supplier"));
-            await initial.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(first, new ProviderContent("Original", "Supplier"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, new ProviderContent("Revised", "Supplier"), TestContext.Current.CancellationToken);
+            await initial.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Act
-        await using (var replay = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var replay = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first, new ProviderContent("Original", "Supplier"));
-            await directory.ApplyAsync(second, new ProviderContent("Revised", "Supplier"));
-            await replay.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(first, new ProviderContent("Original", "Supplier"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, new ProviderContent("Revised", "Supplier"), TestContext.Current.CancellationToken);
+            await replay.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
-        await using (var changed = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var changed = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
             await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(
-                first, new ProviderContent("Replacement", "Supplier")));
+                first, new ProviderContent("Replacement", "Supplier"), TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Equal("Original", (await directory.GetRevisionAsync(tenantId, id, 1))!.Content.Name);
-        Assert.Equal("Revised", (await directory.GetAsync(tenantId, id))!.Content.Name);
-        Assert.Equal(2, (await directory.ListRevisionsAsync(tenantId, id, 10, null)).Items.Count);
+        Assert.Equal("Original", (await directory.GetRevisionAsync(tenantId, id, 1, TestContext.Current.CancellationToken))!.Content.Name);
+        Assert.Equal("Revised", (await directory.GetAsync(tenantId, id, TestContext.Current.CancellationToken))!.Content.Name);
+        Assert.Equal(2, (await directory.ListRevisionsAsync(tenantId, id, 10, null, TestContext.Current.CancellationToken)).Items.Count);
     }
 
     [Theory]
@@ -185,11 +185,11 @@ public sealed class FitzProviderDirectoryTests
 
         // Act
         await using var batch = await ((IProviderProjection)directory).BeginAsync(
-            new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start));
+            new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(ev, new ProviderContent("Provider", "Supplier")));
+            await directory.ApplyAsync(ev, new ProviderContent("Provider", "Supplier"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -203,24 +203,24 @@ public sealed class FitzProviderDirectoryTests
         var second = Revised(tenantId, id, 2);
 
         // Act
-        await using (var interrupted = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        await using (var interrupted = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first, new ProviderContent("Provider", "Supplier"));
+            await directory.ApplyAsync(first, new ProviderContent("Provider", "Supplier"), TestContext.Current.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(
-                second with { Revision = 3 }, new ProviderContent("Revised", "Supplier")));
+                second with { Revision = 3 }, new ProviderContent("Revised", "Supplier"), TestContext.Current.CancellationToken));
         }
-        var before = await directory.GetAsync(tenantId, id);
-        await using (var retry = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start)))
+        var before = await directory.GetAsync(tenantId, id, TestContext.Current.CancellationToken);
+        await using (var retry = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(first, new ProviderContent("Provider", "Supplier"));
-            await directory.ApplyAsync(second, new ProviderContent("Revised", "Supplier"));
-            await retry.CommitAsync(ProjectionCheckpoint.Start);
+            await directory.ApplyAsync(first, new ProviderContent("Provider", "Supplier"), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(second, new ProviderContent("Revised", "Supplier"), TestContext.Current.CancellationToken);
+            await retry.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.Null(before);
-        Assert.Equal(2, (await directory.GetAsync(tenantId, id))!.Revision);
-        Assert.Equal(2, (await directory.ListRevisionsAsync(tenantId, id, 10, null)).Items.Count);
+        Assert.Equal(2, (await directory.GetAsync(tenantId, id, TestContext.Current.CancellationToken))!.Revision);
+        Assert.Equal(2, (await directory.ListRevisionsAsync(tenantId, id, 10, null, TestContext.Current.CancellationToken)).Items.Count);
     }
 
     [Theory]
@@ -235,11 +235,11 @@ public sealed class FitzProviderDirectoryTests
         var ev = Revised(tenantId, Uuid.CreateVersion4(), revision);
 
         // Act
-        await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start));
+        await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
 
         // Assert
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await directory.ApplyAsync(ev, new ProviderContent("Unrecorded", "Supplier")));
+            await directory.ApplyAsync(ev, new ProviderContent("Unrecorded", "Supplier"), TestContext.Current.CancellationToken));
     }
 
     static ProviderRecorded Recorded(Uuid tenantId, Uuid providerId) =>

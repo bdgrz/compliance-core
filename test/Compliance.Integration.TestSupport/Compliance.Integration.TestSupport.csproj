@@ -9,7 +9,8 @@
     <PackageReference Include="Cntryl.Portia.Testing" />
     <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3.assert" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
     <ProjectReference Include="../../src/Compliance.App/Compliance.App.csproj" />
     <ProjectReference Include="../Compliance.TestSupport/Compliance.TestSupport.csproj" />
   </ItemGroup>

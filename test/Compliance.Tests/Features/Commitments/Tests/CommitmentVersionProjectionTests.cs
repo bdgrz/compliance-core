@@ -85,7 +85,7 @@ public sealed class CommitmentVersionProjectionTests
             "Verified", ReviewerId, "Reviewer", Now.AddMinutes(2), sourceVerifiedReference: "MSA 4.1", sourceEvidence: "Signed MSA v3"));
         var beforeApproval = await native.PublishAsync(rules);
         await native.ProjectAsync(directory, directory.ApplyAsync, FitzCommitmentDraftDirectory.ProjectorName, TenantId, beforeApproval);
-        var pending = await directory.GetAsync(TenantId, DraftId);
+        var pending = await directory.GetAsync(TenantId, DraftId, TestContext.Current.CancellationToken);
         var approvedId = Uuid.CreateVersion4();
         Assert.Null(rules.Approve(ProgramId, 1, approvedId, reviewId, new DateOnly(2027, 1, 1), "Approved", "digest",
             Uuid.CreateVersion4(), "Approver", Now.AddMinutes(3)));
@@ -93,9 +93,9 @@ public sealed class CommitmentVersionProjectionTests
         await native.ProjectAsync(directory, directory.ApplyAsync, FitzCommitmentDraftDirectory.ProjectorName, TenantId, approved);
 
         // Act
-        var version = await directory.GetVersionAsync(TenantId, DraftId, 1);
-        var decisions = await directory.ListDecisionsAsync(TenantId, DraftId, 50, null);
-        var draft = await directory.GetAsync(TenantId, DraftId);
+        var version = await directory.GetVersionAsync(TenantId, DraftId, 1, TestContext.Current.CancellationToken);
+        var decisions = await directory.ListDecisionsAsync(TenantId, DraftId, 50, null, TestContext.Current.CancellationToken);
+        var draft = await directory.GetAsync(TenantId, DraftId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("reviewed", pending?.Status);

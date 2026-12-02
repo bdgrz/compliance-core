@@ -26,14 +26,14 @@ namespace Bdgrz.Compliance.Tests.E2E;
 ///     so unique tenant and application names alone do not isolate earlier classes' history.
 ///     <see cref="BrokerCollectionDefinition" /> runs the classes one at a time.
 /// </summary>
-public sealed class BrokerStackFixture : IAsyncLifetime, IAsyncDisposable
+public sealed class BrokerStackFixture : IAsyncLifetime
 {
     BrokerStack? _stack;
 
     public string WebSocketEndpoint =>
         (_stack ?? throw new InvalidOperationException("The broker has not started.")).WebSocketEndpoint;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
         => await StartAsync(CancellationToken.None);
 
     public async Task StartAsync(CancellationToken ct)
@@ -44,7 +44,5 @@ public sealed class BrokerStackFixture : IAsyncLifetime, IAsyncDisposable
         await _stack.StartAsync(ct);
     }
 
-    public Task DisposeAsync() => ((IAsyncDisposable)this).DisposeAsync().AsTask();
-
-    ValueTask IAsyncDisposable.DisposeAsync() => _stack?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => _stack?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

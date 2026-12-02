@@ -76,7 +76,7 @@ public sealed class CassieWorkforceObservationDirectoryTests
     public async Task ShouldObserveJoinerMoverAndLeaverGivenRosterRevisions()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var recorded = Recorded(tenantId, "E-100");
@@ -89,8 +89,8 @@ public sealed class CassieWorkforceObservationDirectoryTests
         await ApplyAsync(directory, tenantId, recorded,
             Revised(recorded, 2, moved, 1), Revised(recorded, 3, managerOnly, 2),
             Revised(recorded, 4, ended, 3), Revised(recorded, 5, rehired, 4));
-        var all = await directory.ListAsync(tenantId, null, 50, null);
-        var leavers = await directory.ListAsync(tenantId, "leaver", 50, null);
+        var all = await directory.ListAsync(tenantId, null, 50, null, TestContext.Current.CancellationToken);
+        var leavers = await directory.ListAsync(tenantId, "leaver", 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["joiner", "mover", "leaver", "joiner"], all.Items.Select(item => item.Kind));
@@ -106,7 +106,7 @@ public sealed class CassieWorkforceObservationDirectoryTests
     public async Task ShouldReportOwnerStatusesAndKeepTenantsSeparateGivenSharedProjection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var tenantId = Uuid.CreateVersion4();
         var recorded = Recorded(tenantId, "E-100");
@@ -114,10 +114,10 @@ public sealed class CassieWorkforceObservationDirectoryTests
         await ApplyAsync(directory, tenantId, recorded, Revised(recorded, 2, ended, 1));
 
         // Act
-        var statuses = await directory.ListRelationshipStatusesAsync(tenantId, recorded.PersonId);
-        var alien = await directory.ListAsync(Uuid.CreateVersion4(), null, 50, null);
+        var statuses = await directory.ListRelationshipStatusesAsync(tenantId, recorded.PersonId, TestContext.Current.CancellationToken);
+        var alien = await directory.ListAsync(Uuid.CreateVersion4(), null, 50, null, TestContext.Current.CancellationToken);
         var alienStatuses = await directory.ListRelationshipStatusesAsync(Uuid.CreateVersion4(),
-            recorded.PersonId);
+            recorded.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["ended"], statuses);

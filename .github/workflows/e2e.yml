@@ -110,29 +110,29 @@ jobs:
 
       - name: Test all services
         run: |
-          dotnet test test/Compliance.E2E.Tests/bin/Release/net11.0/Bdgrz.Compliance.E2E.Tests.dll \
-            --filter 'Category=FullStackE2E' -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.E2E.Tests/bin/Release/net11.0/Bdgrz.Compliance.E2E.Tests.dll \
+            --minimum-expected-tests 1 -- --filter-query '/[Category=FullStackE2E]'
 
       - name: Test API host
         run: |
-          dotnet test test/Compliance.Host.Api.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Api.Tests.dll \
-            -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.Host.Api.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Api.Tests.dll \
+            --minimum-expected-tests 1
 
       - name: Test MCP host
         run: |
-          dotnet test test/Compliance.Host.Mcp.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Mcp.Tests.dll \
-            --filter 'Category=WebIntegration' -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.Host.Mcp.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Mcp.Tests.dll \
+            --minimum-expected-tests 1 -- --filter-query '/[Category=WebIntegration]'
 
       - name: Test E2E scenarios
         run: |
-          dotnet test test/Compliance.E2E.Tests/bin/Release/net11.0/Bdgrz.Compliance.E2E.Tests.dll \
-            --filter 'Category=BrokerIntegration' -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.E2E.Tests/bin/Release/net11.0/Bdgrz.Compliance.E2E.Tests.dll \
+            --minimum-expected-tests 1 -- --filter-query '/[Category=BrokerIntegration]'
 
       - name: Test legacy web scenarios
         run: |
-          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
-            --filter 'Category=WebIntegration' --logger trx --results-directory "$RUNNER_TEMP/test-results" \
-            -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --minimum-expected-tests 1 --results-directory "$RUNNER_TEMP/test-results" -- \
+            --filter-query '/[Category=WebIntegration]' --report-xunit-trx
 
       - name: Upload failed test results
         if: ${{ failure() }}

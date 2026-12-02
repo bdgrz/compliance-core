@@ -145,12 +145,12 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
 
                 // Assert: current and immutable history use saved IDs and displays.
                 await using var mcp = await McpScenario.ConnectAsync(owner,
-                    new Uri(owner.BaseAddress!, "/mcp"));
+                    new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var draft in drafts)
                 {
                     var current = await WaitForCurrentAsync(owner, draft, 2);
                     AssertActor(current.GetProperty("last_changed_by"), memberId, secondEmail);
-                    using var listResponse = await owner.GetAsync(draft.Collection);
+                    using var listResponse = await owner.GetAsync(draft.Collection, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
                     var listed = (await ReadJsonAsync(listResponse)).GetProperty("items");
                     AssertActor(Assert.Single(listed.EnumerateArray(),
@@ -162,7 +162,7 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
                     for (var revision = 1; revision <= 2; revision++)
                     {
                         using var exactResponse = await owner.GetAsync(
-                            $"{draft.Current}/revisions/{revision}");
+                            $"{draft.Current}/revisions/{revision}", Xunit.TestContext.Current.CancellationToken);
                         Assert.Equal(HttpStatusCode.OK, exactResponse.StatusCode);
                         AssertActor((await ReadJsonAsync(exactResponse)).GetProperty("actor"),
                             memberId, revision == 1 ? firstEmail : secondEmail);

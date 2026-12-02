@@ -27,7 +27,7 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
     public async Task ShouldProjectNamedChangeWithoutPrivateObservationGivenRecordedRelationship(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var primary = new CassieWorkRelationshipDirectory(database.Database);
         await using var observations = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded();
@@ -35,8 +35,8 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
 
         // Act
         await ApplyAsync(primary, observations, recorded.TenantId, Fact(kind, recorded, 2));
-        var view = await primary.GetAsync(recorded.TenantId, recorded.RelationshipId);
-        var work = await observations.ListAsync(recorded.TenantId, null, 50, null);
+        var view = await primary.GetAsync(recorded.TenantId, recorded.RelationshipId, TestContext.Current.CancellationToken);
+        var work = await observations.ListAsync(recorded.TenantId, null, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -58,7 +58,7 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
             Assert.Equal([kind], Assert.Single(work.Items, item => item.Kind == "mover").ChangedFields);
         else
             Assert.Single(work.Items);
-        Assert.Equal(["active"], await observations.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId));
+        Assert.Equal(["active"], await observations.ListRelationshipStatusesAsync(recorded.TenantId, recorded.PersonId, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -69,7 +69,7 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
     public async Task ShouldRefuseNamedChangeGivenMissingPredecessor(string kind)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var primary = new CassieWorkRelationshipDirectory(database.Database);
         await using var observations = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded();
@@ -89,7 +89,7 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
     public async Task ShouldPreserveEndingReasonWithoutAnotherLeaverGivenDateCorrection()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var primary = new CassieWorkRelationshipDirectory(database.Database);
         await using var observations = new CassieWorkforceObservationDirectory(database.Database);
         var recorded = Recorded("ended");
@@ -99,8 +99,8 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
         await ApplyAsync(primary, observations, recorded.TenantId,
             new WorkRelationshipDatesCorrected(recorded.TenantId, recorded.RelationshipId, "E-100", 2,
                 Start, Start.AddMonths(2), "Private correction context", Author, Now));
-        var view = await primary.GetAsync(recorded.TenantId, recorded.RelationshipId);
-        var work = await observations.ListAsync(recorded.TenantId, null, 50, null);
+        var view = await primary.GetAsync(recorded.TenantId, recorded.RelationshipId, TestContext.Current.CancellationToken);
+        var work = await observations.ListAsync(recorded.TenantId, null, 50, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(view);
@@ -119,15 +119,15 @@ public sealed class WorkRelationshipNamedChangeProjectionTests
     public async Task ShouldFindEligibleSponsorGivenRelationshipTerms(string workerType, string status, bool expected)
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
         await using var directory = new CassieWorkforceObservationDirectory(database.Database);
         var original = Recorded(status);
         var recorded = original with { Terms = original.Terms with { WorkerType = workerType } };
         await ApplyObservationAsync(directory, recorded.TenantId, recorded);
 
         // Act
-        var active = await directory.HasActiveInternalRelationshipAsync(recorded.TenantId, recorded.PersonId);
-        var otherTenant = await directory.HasActiveInternalRelationshipAsync(Uuid.CreateVersion4(), recorded.PersonId);
+        var active = await directory.HasActiveInternalRelationshipAsync(recorded.TenantId, recorded.PersonId, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.HasActiveInternalRelationshipAsync(Uuid.CreateVersion4(), recorded.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, active);

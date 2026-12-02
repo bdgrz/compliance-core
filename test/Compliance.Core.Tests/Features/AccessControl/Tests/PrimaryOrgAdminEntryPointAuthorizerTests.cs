@@ -60,9 +60,9 @@ public sealed class PrimaryOrgAdminEntryPointAuthorizerTests
                 Assert.True(primaries.Release(Uuid.CreateVersion4(), user, designation, "Replacement confirmed").IsSuccess);
             }
         }
-        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(member, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         if (primaries.SeatCount != 0)
-            await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System));
+            await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         // The directory can still show active staff while current owners have changed.
         var memberships = new StaffMemberships(tenant);
         var permissions = new Permissions(permission);

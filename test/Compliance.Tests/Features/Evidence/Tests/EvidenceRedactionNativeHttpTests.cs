@@ -109,8 +109,8 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "First reason"
-        }));
-        var firstBytes = await first.Content.ReadAsByteArrayAsync();
+        }), cancellationToken: TestContext.Current.CancellationToken);
+        var firstBytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         using var later = await client.PutAsync($"{root}/preparations/{Uuid.CreateVersion4()}", Json(new
         {
             expected_revision = 1,
@@ -118,7 +118,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "Later reason"
-        }));
+        }), cancellationToken: TestContext.Current.CancellationToken);
         using var retry = await client.PutAsync(path, Json(new
         {
             expected_revision = 0,
@@ -126,7 +126,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "First reason"
-        }));
+        }), cancellationToken: TestContext.Current.CancellationToken);
         using var conflict = await client.PutAsync(path, Json(new
         {
             command_id = Uuid.CreateVersion4(),
@@ -135,7 +135,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "First reason"
-        }));
+        }), cancellationToken: TestContext.Current.CancellationToken);
         using var changed = await client.PutAsync(path, Json(new
         {
             expected_revision = 0,
@@ -143,7 +143,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "Changed authored intent"
-        }));
+        }), cancellationToken: TestContext.Current.CancellationToken);
         using var oldRoute = await client.PostAsync($"{root}/preparations", Json(new
         {
             expected_revision = 2,
@@ -151,7 +151,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "Old route"
-        }));
+        }), cancellationToken: TestContext.Current.CancellationToken);
         var history = await ReadHistoryAsync(fixture.Provider, fixture.TenantId, id);
 
         // Assert
@@ -159,7 +159,7 @@ public sealed class EvidenceRedactionNativeHttpTests
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.Equal("application/json", first.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(firstBytes, await retry.Content.ReadAsByteArrayAsync());
+        Assert.Equal(firstBytes, await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.BadRequest, conflict.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.True(oldRoute.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
@@ -195,13 +195,13 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "First reason"
-        }));
+        }), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
         var path = $"{root}/approvals/{approval}";
 
         // Act
-        using var first = await approver.PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }));
-        var firstBytes = await first.Content.ReadAsByteArrayAsync();
+        using var first = await approver.PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }), cancellationToken: TestContext.Current.CancellationToken);
+        var firstBytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         using var later = await preparer.PutAsync($"{root}/preparations/{Uuid.CreateVersion4()}", Json(new
         {
             expected_revision = 2,
@@ -209,19 +209,19 @@ public sealed class EvidenceRedactionNativeHttpTests
             derived_artifact_id = derived,
             provenance = "Manual",
             reason = "Later reason"
-        }));
-        using var retry = await approver.PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }));
-        using var current = await approver.GetAsync(root);
+        }), cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await approver.PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }), cancellationToken: TestContext.Current.CancellationToken);
+        using var current = await approver.GetAsync(root, cancellationToken: TestContext.Current.CancellationToken);
         var history = await ReadHistoryAsync(fixture.Provider, fixture.TenantId, id);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal(firstBytes, await retry.Content.ReadAsByteArrayAsync());
+        Assert.Equal(firstBytes, await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, current.StatusCode);
         using var original = JsonDocument.Parse(firstBytes);
-        using var latest = JsonDocument.Parse(await current.Content.ReadAsStringAsync());
+        using var latest = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.True(original.RootElement.GetProperty("approval_current").GetBoolean());
         Assert.False(latest.RootElement.GetProperty("approval_current").GetBoolean());
         Assert.Equal(3, history.Facts.Count);

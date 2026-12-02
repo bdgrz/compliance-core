@@ -91,7 +91,7 @@ public sealed class ActivateTenantIdentityTests
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        var current = await fixture.Reader.HydrateAsync(new Tenant(fixture.TenantId));
+        var current = await fixture.Reader.HydrateAsync(new Tenant(fixture.TenantId), TestContext.Current.CancellationToken);
         Assert.True(current.IsActive);
         Assert.Equal(3UL, current.CommittedStreamPosition);
     }

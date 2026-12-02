@@ -53,31 +53,32 @@ public sealed class BrowserE2EHostIntegrationTests(BrokerStackFixture broker)
             return;
 
         // Arrange
-        await using var browserHost = await BrowserE2EHost.StartForTestingAsync(broker.WebSocketEndpoint);
+        await using var browserHost = await BrowserE2EHost.StartForTestingAsync(broker.WebSocketEndpoint,
+            ct: Xunit.TestContext.Current.CancellationToken);
         using var handler = new HttpClientHandler { CookieContainer = new CookieContainer() };
         using var client = new HttpClient(handler) { BaseAddress = browserHost.BaseUri };
         var email = $"browser-bridge-{Guid.NewGuid():N}@example.com";
 
         // Act
         using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions",
-            new RegistrationDocument(email));
+            new RegistrationDocument(email), Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        using var sessionResponse = await client.GetAsync("/auth/session");
+        using var sessionResponse = await client.GetAsync("/auth/session", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, sessionResponse.StatusCode);
-        var session = await sessionResponse.Content.ReadFromJsonAsync<SessionDocument>();
+        var session = await sessionResponse.Content.ReadFromJsonAsync<SessionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(session);
         var addressPath = $"/api/v1/users/{session.Id}/email-addresses/{email}";
         await WaitForAddressReservationAsync(client, addressPath);
 
         var challengeId = Guid.NewGuid();
-        using var issued = await client.PutAsync($"{addressPath}/challenges/{challengeId}", null);
+        using var issued = await client.PutAsync($"{addressPath}/challenges/{challengeId}", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
         var token = await BrowserE2EBridgeTests.ConsumeAsync(browserHost.MailboxSocketPath,
             "email_verification", email, session.Id);
         using var verified = await client.PutAsJsonAsync($"{addressPath}/verifications/{challengeId}",
-            new VerificationDocument(token));
+            new VerificationDocument(token), Xunit.TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, verified.StatusCode);
         await WaitForVerifiedAddressAsync(client, addressPath);
@@ -86,7 +87,7 @@ public sealed class BrowserE2EHostIntegrationTests(BrokerStackFixture broker)
         using var unverifiedClient = new HttpClient(unverifiedHandler) { BaseAddress = browserHost.BaseUri };
         using var unverifiedLogin = await unverifiedClient.PostAsJsonAsync(
             "/api/v1/developer-user-sessions",
-            new RegistrationDocument($"unverified-{Guid.NewGuid():N}@example.com"));
+            new RegistrationDocument($"unverified-{Guid.NewGuid():N}@example.com"), Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, unverifiedLogin.StatusCode);
         using var unverifiedRegistration = await unverifiedClient.PostAsJsonAsync("/api/v1/tenants",
             new
@@ -105,7 +106,7 @@ public sealed class BrowserE2EHostIntegrationTests(BrokerStackFixture broker)
             legal_name = "Browser E2E creator legal entity",
         });
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
-        var tenant = await registered.Content.ReadFromJsonAsync<TenantRegistrationDocument>();
+        var tenant = await registered.Content.ReadFromJsonAsync<TenantRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
 
         var provisioning = await WaitForCompletedProvisioningAsync(client, tenant.TenantId,
@@ -119,7 +120,7 @@ public sealed class BrowserE2EHostIntegrationTests(BrokerStackFixture broker)
         Assert.Equal(tenant.Slug, slugResolution.CurrentSlug);
         Assert.False(slugResolution.Redirect);
 
-        using var workspaceResponse = await client.GetAsync($"/api/v1/tenants/{tenant.TenantId}/members");
+        using var workspaceResponse = await client.GetAsync($"/api/v1/tenants/{tenant.TenantId}/members", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, workspaceResponse.StatusCode);
     }
 

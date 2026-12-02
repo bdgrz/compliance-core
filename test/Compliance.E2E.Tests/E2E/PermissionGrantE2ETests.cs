@@ -80,7 +80,7 @@ public sealed class PermissionGrantE2ETests(BrokerStackFixture broker)
             "/api/v1/tenants",
             new { name = "E2E Permission Grant", slug = $"e2e-permission-{Guid.NewGuid():N}"[..24] });
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
-        var tenant = await registerResponse.Content.ReadFromJsonAsync<TenantRegistrationDocument>();
+        var tenant = await registerResponse.Content.ReadFromJsonAsync<TenantRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
         var tenantId = Uuid.Parse(tenant.TenantId, CultureInfo.InvariantCulture);
         var administratorsTeamId = BuiltInRbac.AdministratorsTeamId(tenantId);
@@ -98,48 +98,48 @@ public sealed class PermissionGrantE2ETests(BrokerStackFixture broker)
             if (getTeamResponse.StatusCode == HttpStatusCode.OK)
                 break;
 
-            await Task.Delay(TimeSpan.FromMilliseconds(250));
+            await Task.Delay(TimeSpan.FromMilliseconds(250), Xunit.TestContext.Current.CancellationToken);
         }
 
         // Assert
         Assert.NotNull(getTeamResponse);
         Assert.Equal(HttpStatusCode.OK, getTeamResponse.StatusCode);
-        var team = await getTeamResponse.Content.ReadFromJsonAsync<TeamDocument>();
+        var team = await getTeamResponse.Content.ReadFromJsonAsync<TeamDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(team);
         Assert.Equal(BuiltInRbac.AdministratorsTeamName, team.Name);
 
         var teamsPath = $"/api/v1/tenants/{tenantId}/teams";
-        using (var zeroLimit = await client.GetAsync($"{teamsPath}?limit=0"))
-        using (var oversizedLimit = await client.GetAsync($"{teamsPath}?limit=201"))
+        using (var zeroLimit = await client.GetAsync($"{teamsPath}?limit=0", Xunit.TestContext.Current.CancellationToken))
+        using (var oversizedLimit = await client.GetAsync($"{teamsPath}?limit=201", Xunit.TestContext.Current.CancellationToken))
         using (var malformedCursor = await client.GetAsync(
-                   $"{teamsPath}?cursor=not-a-cursor"))
+                   $"{teamsPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.BadRequest, zeroLimit.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, oversizedLimit.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, malformedCursor.StatusCode);
         }
         await using (var mcp = await McpScenario.ConnectAsync(client,
-                         new Uri(client.BaseAddress!, "/mcp")))
+                         new Uri(client.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
         {
             _ = await mcp.When("bdgrz.rbac.team.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             _ = await mcp.When("bdgrz.rbac.team.list", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenant.TenantId,
                 ["cursor"] = "not-a-cursor",
-            }).ExpectFailure();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
 
-        using var suspend = await client.PostAsync($"/api/v1/tenants/{tenantId}/suspensions", null);
+        using var suspend = await client.PostAsync($"/api/v1/tenants/{tenantId}/suspensions", null, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, suspend.StatusCode);
-        using var blocked = await client.GetAsync($"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}");
+        using var blocked = await client.GetAsync($"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
 
-        using var reactivate = await client.DeleteAsync($"/api/v1/tenants/{tenantId}/suspensions");
+        using var reactivate = await client.DeleteAsync($"/api/v1/tenants/{tenantId}/suspensions", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, reactivate.StatusCode);
-        using var restored = await client.GetAsync($"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}");
+        using var restored = await client.GetAsync($"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
     }
 

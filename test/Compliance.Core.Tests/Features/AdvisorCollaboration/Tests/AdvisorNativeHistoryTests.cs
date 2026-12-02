@@ -99,7 +99,7 @@ public sealed class AdvisorNativeHistoryTests
         var stream = thread ? child.Stream : parent.Stream;
         var version = thread ? 2UL : 3UL;
         DomainEventSeed.Attach(duplicate, thread ? child.Id : parent.Id, version + 1);
-        await host.Services.GetRequiredService<IEventStore>().AppendAsync(stream, version, [duplicate]);
+        await host.Services.GetRequiredService<IEventStore>().AppendAsync(stream, version, [duplicate], TestContext.Current.CancellationToken);
         var entered = false;
 
         // Act
@@ -110,18 +110,18 @@ public sealed class AdvisorNativeHistoryTests
                 var owner = new AdvisorFeedbackThread(host.TenantId, host.ProgramId, handoffId, feedbackId);
                 if (execute)
                     await host.Services.GetRequiredService<IAggregateExecutor>().ExecuteAsync(owner, _ =>
-                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
                 else
-                    await host.Reader.HydrateAsync(owner);
+                    await host.Reader.HydrateAsync(owner, TestContext.Current.CancellationToken);
             }
             else
             {
                 var owner = new AdvisorHandoff(host.TenantId, host.ProgramId, handoffId);
                 if (execute)
                     await host.Services.GetRequiredService<IAggregateExecutor>().ExecuteAsync(owner, _ =>
-                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System));
+                    { entered = true; return AggregateOutcome.Discard(Result.Success); }, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
                 else
-                    await host.Reader.HydrateAsync(owner);
+                    await host.Reader.HydrateAsync(owner, TestContext.Current.CancellationToken);
             }
         });
 
@@ -178,7 +178,7 @@ public sealed class AdvisorNativeHistoryTests
             (stream, ownerId, version) = (parent.Stream, parent.Id, 3);
         }
         DomainEventSeed.Attach(malformed, ownerId, version + 1);
-        await host.Services.GetRequiredService<IEventStore>().AppendAsync(stream, version, [malformed]);
+        await host.Services.GetRequiredService<IEventStore>().AppendAsync(stream, version, [malformed], TestContext.Current.CancellationToken);
 
         // Act
         var error = thread
@@ -219,7 +219,7 @@ public sealed class AdvisorNativeHistoryTests
 
         // Act
         var failure = await Record.ExceptionAsync(async () => await reader.HydrateAsync(
-            new AdvisorFeedbackThread(host.TenantId, host.ProgramId, handoff, feedback)));
+            new AdvisorFeedbackThread(host.TenantId, host.ProgramId, handoff, feedback), TestContext.Current.CancellationToken));
 
         // Assert
         if (truncate)
@@ -281,7 +281,7 @@ public sealed class AdvisorNativeHistoryTests
         };
         substituted.AttachMetadata(oldFact.Metadata);
         var events = new InMemoryEventStore();
-        await events.AppendAsync(original.Stream, 0, [original.Facts[0], substituted]);
+        await events.AppendAsync(original.Stream, 0, [original.Facts[0], substituted], TestContext.Current.CancellationToken);
         IServiceCollection services = new ServiceCollection();
         services.AddSingleton<IEventStore>(events);
         services.AddSingleton<IDomainEventReader>(events);
@@ -299,7 +299,7 @@ public sealed class AdvisorNativeHistoryTests
         await using var scope = provider.CreateAsyncScope();
         var alternateReader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var alternate = await new AdvisorFeedbackReader(alternateReader, events, host.Content).ReadAsync(host.TenantId,
-            host.ProgramId, handoff, feedback);
+            host.ProgramId, handoff, feedback, TestContext.Current.CancellationToken);
         var native = new NativeOperationExecutor(host.Reader, scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), host.Content);
         var handler = new RespondToAdvisorFeedbackHandler(new AdvisorUnitOperation(native, host.Content), host.Threads,
             host.Content, host.Clock);
@@ -309,7 +309,7 @@ public sealed class AdvisorNativeHistoryTests
         // Act
         var result = await handler.HandleAsync(host.Http(request), CancellationToken.None);
         var unchanged = await alternateReader.HydrateAsync(new AdvisorFeedbackThread(host.TenantId,
-            host.ProgramId, handoff, feedback));
+            host.ProgramId, handoff, feedback), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(original.Version, alternate.Version);
@@ -363,24 +363,24 @@ public sealed class AdvisorNativeHistoryTests
         Exception? failure;
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
             if (before is not null)
-                await threadDirectory.ApplyAsync(before);
+                await threadDirectory.ApplyAsync(before, TestContext.Current.CancellationToken);
             failure = await Record.ExceptionAsync(async () =>
             {
                 if (thread)
-                    await threadDirectory.ApplyAsync(malformed);
+                    await threadDirectory.ApplyAsync(malformed, TestContext.Current.CancellationToken);
                 else
-                    await handoffDirectory.ApplyAsync(malformed, (await host.SnapshotAsync(handoff)).Selection);
+                    await handoffDirectory.ApplyAsync(malformed, (await host.SnapshotAsync(handoff)).Selection, TestContext.Current.CancellationToken);
             });
         }
-        var checkpoint = thread ? await threadDirectory.LoadCheckpointAsync(host.TenantId)
-            : await handoffDirectory.LoadCheckpointAsync(host.TenantId);
-        var work = await threadDirectory.LoadProgramAsync(host.TenantId, host.ProgramId);
+        var checkpoint = thread ? await threadDirectory.LoadCheckpointAsync(host.TenantId, TestContext.Current.CancellationToken)
+            : await handoffDirectory.LoadCheckpointAsync(host.TenantId, TestContext.Current.CancellationToken);
+        var work = await threadDirectory.LoadProgramAsync(host.TenantId, host.ProgramId, TestContext.Current.CancellationToken);
         Assert.True(work.IsSuccess, work.Error?.Message);
         var rows = thread ? work.Value.Count
-            : (await handoffDirectory.ListProgramAsync(host.TenantId, host.ProgramId, 10, null)).Items.Count;
+            : (await handoffDirectory.ListProgramAsync(host.TenantId, host.ProgramId, 10, null, TestContext.Current.CancellationToken)).Items.Count;
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);

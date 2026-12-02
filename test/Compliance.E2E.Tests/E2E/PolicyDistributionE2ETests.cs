@@ -87,12 +87,12 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         var policyPath = $"{program}/policies/{policyId}";
         using var selfReview = await owner.PutAsJsonAsync($"{policyPath}/reviews/{Guid.NewGuid()}",
             new { expected_revision = 1, outcome = "accept", rationale = "Mine" });
-        using var outsiderRead = await outsider.GetAsync(policyPath);
+        using var outsiderRead = await outsider.GetAsync(policyPath, Xunit.TestContext.Current.CancellationToken);
         var (otherTenantId, otherProgramId) = await CreateProgramAsync(owner);
         using var crossTenant = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/programs/{otherProgramId}/policies/{policyId}");
+            $"/api/v1/tenants/{otherTenantId}/programs/{otherProgramId}/policies/{policyId}", Xunit.TestContext.Current.CancellationToken);
         await using var mcp = await McpScenario.ConnectAsync(owner,
-            new Uri(owner.BaseAddress!, "/mcp"));
+            new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.policy.draft.revise", new Dictionary<string, object?>
         {
             ["command_id"] = Uuid.CreateVersion4(),
@@ -101,8 +101,8 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             ["policy_id"] = policyId,
             ["expected_revision"] = 1,
             ["content"] = Content("Access Control Policy (revised)"),
-        }).ExpectSuccess();
-        using var policy = await owner.GetAsync(policyPath);
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
+        using var policy = await owner.GetAsync(policyPath, Xunit.TestContext.Current.CancellationToken);
         var policies = await WaitForAsync(owner, $"{program}/policies",
             static body => Items(body).Any(item => item.GetProperty("revision").GetInt64() == 2));
         var requirement = await mcp.When("bdgrz.training_requirement.define",
@@ -119,7 +119,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
                     ["audience_kind"] = "core_security",
                     ["delivery_source"] = "lms_export",
                 },
-            }).ExpectSuccess();
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         var requirementId = Assert.IsType<JsonElement>(requirement.StructuredJson)
             .GetProperty("result").GetProperty("requirement_id").GetString();
         var campaignId = Guid.NewGuid().ToString();
@@ -145,7 +145,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             ["completed_on"] = Today,
             ["source"] = "lms_export",
             ["evidence_reference"] = "lms-export.csv#2",
-        }).ExpectSuccess();
+        }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         using var wrongVersion = await owner.PutAsJsonAsync($"{campaignPath}/completions/{Guid.NewGuid()}", new
         {
             expected_campaign_revision = 2,
@@ -165,7 +165,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             static body => body.GetProperty("totals").GetProperty("satisfied").GetInt32() == 1);
         var campaigns = await WaitForAsync(owner, $"{program}/campaigns",
             static body => Items(body).Any());
-        using var outsiderCampaign = await outsider.GetAsync(campaignPath);
+        using var outsiderCampaign = await outsider.GetAsync(campaignPath, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -196,7 +196,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         // Arrange
         var applicationName = $"compliance-policy-split-{Guid.NewGuid():N}";
         using var worker = BuildWorker(applicationName);
-        await worker.StartAsync();
+        await worker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         await using var factory = E2EAppFactory.Create(broker, applicationName);
         var priorMode = TestHostMode.Current;
         HttpClient client;
@@ -215,7 +215,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         var (tenantId, programId) = await CreateProgramAsync(owner);
         var program = $"/api/v1/tenants/{tenantId}/programs/{programId}";
         _ = await WaitForAsync(owner, $"{program}/policies", static _ => true);
-        await worker.StopAsync();
+        await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         var claimedPolicyId = Policy.IdFor(Uuid.Parse(tenantId.ToString(), System.Globalization.CultureInfo.InvariantCulture), Uuid.Parse(programId.ToString(), System.Globalization.CultureInfo.InvariantCulture), "POL-SPLIT");
@@ -225,10 +225,10 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             content = Content("Split host policy"),
         });
         var policyId = (await ReadAsync(created)).GetProperty("policy_id").GetString();
-        using var source = await owner.GetAsync($"{program}/policies/{policyId}");
-        using var lagged = await owner.GetAsync($"{program}/policies");
+        using var source = await owner.GetAsync($"{program}/policies/{policyId}", Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.GetAsync($"{program}/policies", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
-        await restarted.StartAsync();
+        await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
             var recovered = await WaitForAsync(owner, $"{program}/policies",
@@ -243,7 +243,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         }
         finally
         {
-            await restarted.StopAsync();
+            await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
     }
 

@@ -103,7 +103,7 @@ public sealed class ApproveManagementAssertionHandlerTests
         var result = await handler.HandleAsync(ContextFactory.Create(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertion(fixture.TenantId,
-            fixture.ProgramId, assertionId));
+            fixture.ProgramId, assertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -130,7 +130,7 @@ public sealed class ApproveManagementAssertionHandlerTests
         // Act
         var retry = await handler.HandleAsync(context, CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertion(fixture.TenantId,
-            fixture.ProgramId, assertionId));
+            fixture.ProgramId, assertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(retry.IsSuccess, retry.Error?.Message);
@@ -154,7 +154,7 @@ public sealed class ApproveManagementAssertionHandlerTests
         var result = await handler.HandleAsync(ContextFactory.Create(fixture.UserId, request,
             roleClaim: "ciso"), CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertion(fixture.TenantId,
-            fixture.ProgramId, assertionId));
+            fixture.ProgramId, assertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -177,7 +177,7 @@ public sealed class ApproveManagementAssertionHandlerTests
         var result = await handler.HandleAsync(ContextFactory.Create(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertion(fixture.TenantId,
-            fixture.ProgramId, assertionId));
+            fixture.ProgramId, assertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -200,7 +200,7 @@ public sealed class ApproveManagementAssertionHandlerTests
         var result = await handler.HandleAsync(ContextFactory.Create(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertion(fixture.TenantId,
-            fixture.ProgramId, assertionId));
+            fixture.ProgramId, assertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
@@ -224,7 +224,7 @@ public sealed class ApproveManagementAssertionHandlerTests
         var result = await handler.HandleAsync(ContextFactory.Create(fixture.UserId, request),
             CancellationToken.None);
         var saved = await fixture.Reader.HydrateAsync(new ManagementAssertion(fixture.TenantId,
-            fixture.ProgramId, assertionId));
+            fixture.ProgramId, assertionId), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);

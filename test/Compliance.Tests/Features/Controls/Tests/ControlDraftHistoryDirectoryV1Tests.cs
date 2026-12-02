@@ -44,9 +44,9 @@ public sealed class ControlDraftHistoryDirectoryV1Tests
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftHistoryDirectoryV1.ProjectorName, tenantId);
 
         // Act
-        var first = await directory.ListRevisionsAsync(tenantId, controlId, 2, null);
-        var secondPage = await directory.ListRevisionsAsync(tenantId, controlId, 2, first.NextCursor);
-        var foreign = await directory.ListRevisionsAsync(otherTenantId, controlId, 2, null);
+        var first = await directory.ListRevisionsAsync(tenantId, controlId, 2, null, TestContext.Current.CancellationToken);
+        var secondPage = await directory.ListRevisionsAsync(tenantId, controlId, 2, first.NextCursor, TestContext.Current.CancellationToken);
+        var foreign = await directory.ListRevisionsAsync(otherTenantId, controlId, 2, null, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal([1L, 2L], first.Items.Select(item => item.Revision));
@@ -57,7 +57,7 @@ public sealed class ControlDraftHistoryDirectoryV1Tests
         Assert.Equal("AC-01", first.Items[1].Identifier);
         Assert.Equal("AC-01", Assert.Single(secondPage.Items).Identifier);
         Assert.Empty(foreign.Items);
-        Assert.Null(await directory.GetRevisionAsync(otherTenantId, controlId, 1));
+        Assert.Null(await directory.GetRevisionAsync(otherTenantId, controlId, 1, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -78,15 +78,15 @@ public sealed class ControlDraftHistoryDirectoryV1Tests
             now.AddMinutes(1)));
         await source.PublishAsync(other);
         await source.ProjectAsync(directory, directory.ApplyAsync, FitzControlDraftHistoryDirectoryV1.ProjectorName, tenantId);
-        var foreignCursor = (await directory.ListRevisionsAsync(tenantId, otherControlId, 1, null)).NextCursor;
+        var foreignCursor = (await directory.ListRevisionsAsync(tenantId, otherControlId, 1, null, TestContext.Current.CancellationToken)).NextCursor;
         var handler = new ListControlDraftRevisionsHandler(directory,
             new ControlDraftHistoryReadConsistency(directory, source.Controls));
 
         // Act
         var crossDirectory = Assert.ThrowsAsync<KvDirectoryQueryException>(async () =>
-            await directory.ListRevisionsAsync(tenantId, controlId, 1, foreignCursor));
+            await directory.ListRevisionsAsync(tenantId, controlId, 1, foreignCursor, TestContext.Current.CancellationToken));
         var malformedDirectory = Assert.ThrowsAsync<KvDirectoryQueryException>(async () =>
-            await directory.ListRevisionsAsync(tenantId, controlId, 1, "not-a-cursor"));
+            await directory.ListRevisionsAsync(tenantId, controlId, 1, "not-a-cursor", TestContext.Current.CancellationToken));
         var crossControl = await handler.HandleAsync(Context(new ListControlDraftRevisions(tenantId,
             programId, controlId, Cursor: foreignCursor)), CancellationToken.None);
         var malformed = await handler.HandleAsync(Context(new ListControlDraftRevisions(tenantId,
@@ -118,10 +118,11 @@ public sealed class ControlDraftHistoryDirectoryV1Tests
         var identity = Checkpoint(tenantId);
 
         // Act
-        await using (var failed = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start)))
+        await using (var failed = await directory.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
         {
-            await directory.ApplyAsync(created);
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.ApplyAsync(invalid));
+            await directory.ApplyAsync(created, TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await directory.ApplyAsync(invalid, TestContext.Current.CancellationToken));
         }
         Assert.Null(rules.Revise(programId, 1, Content("Second"), Uuid.CreateVersion4(), "Reviewer", now.AddMinutes(1)));
         var second = Assert.Single(await source.PublishAsync(rules));
@@ -129,9 +130,9 @@ public sealed class ControlDraftHistoryDirectoryV1Tests
             tenantId, [created, second]);
 
         // Assert
-        var page = await directory.ListRevisionsAsync(tenantId, controlId, 10, null);
+        var page = await directory.ListRevisionsAsync(tenantId, controlId, 10, null, TestContext.Current.CancellationToken);
         Assert.Equal([1L, 2L], page.Items.Select(item => item.Revision));
-        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(tenantId));
+        Assert.Equal(ProjectionCheckpoint.Start, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     static CheckpointIdentity Checkpoint(Uuid tenantId) => new(FitzControlDraftHistoryDirectoryV1.ProjectorName,

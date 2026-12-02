@@ -68,8 +68,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
         var authorizer = Authorizer(directory, "client_personnel", [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -86,8 +85,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsRoleAsync(TenantId, UserId, MemberId,
-            ProgramId, complianceLeadRoleId, RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsRoleAsync(TenantId, UserId, MemberId, ProgramId, complianceLeadRoleId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -104,9 +102,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsRoleAsync(TenantId, UserId, MemberId,
-            ProgramId, BuiltInRbac.ComplianceManagementRoleId(TenantId),
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsRoleAsync(TenantId, UserId, MemberId, ProgramId, BuiltInRbac.ComplianceManagementRoleId(TenantId), RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -122,10 +118,8 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.TenantAccess]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.TenantAccess);
-        var otherProgram = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId,
-            Uuid.CreateVersion4(), RbacPermissions.TenantAccess);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
+        var otherProgram = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, Uuid.CreateVersion4(), RbacPermissions.TenantAccess, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -143,8 +137,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -160,8 +153,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.EvidenceArtifactRead]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.EvidenceArtifactRead);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.EvidenceArtifactRead, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -183,8 +175,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             });
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -200,9 +191,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ApplicationRestrictedRead]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyScopeAsync(TenantId, UserId, MemberId,
-            [new AccessGrantScope(AccessGrantScopeKind.Application, ApplicationId)],
-            RbacPermissions.ApplicationRestrictedRead);
+        var allowed = await authorizer.IsAllowedAtAnyScopeAsync(TenantId, UserId, MemberId, [new AccessGrantScope(AccessGrantScopeKind.Application, ApplicationId)], RbacPermissions.ApplicationRestrictedRead, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -218,12 +207,9 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ApplicationRestrictedRead]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyScopeAsync(TenantId, UserId, MemberId,
-            [new AccessGrantScope(AccessGrantScopeKind.SystemInstance, SystemInstanceId)],
-            RbacPermissions.ApplicationRestrictedRead);
-        var siblingAllowed = await authorizer.IsAllowedAtAnyScopeAsync(TenantId, UserId,
-            MemberId, [new AccessGrantScope(AccessGrantScopeKind.SystemInstance,
-                Uuid.CreateVersion4())], RbacPermissions.ApplicationRestrictedRead);
+        var allowed = await authorizer.IsAllowedAtAnyScopeAsync(TenantId, UserId, MemberId, [new AccessGrantScope(AccessGrantScopeKind.SystemInstance, SystemInstanceId)], RbacPermissions.ApplicationRestrictedRead, TestContext.Current.CancellationToken);
+        var siblingAllowed = await authorizer.IsAllowedAtAnyScopeAsync(TenantId, UserId, MemberId, [new AccessGrantScope(AccessGrantScopeKind.SystemInstance,
+                Uuid.CreateVersion4())], RbacPermissions.ApplicationRestrictedRead, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -245,8 +231,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             scopeId))), "client_personnel", [RbacPermissions.ApplicationRestrictedRead]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyApplicationInventoryScopeAsync(TenantId,
-            UserId, MemberId, RbacPermissions.ApplicationRestrictedRead);
+        var allowed = await authorizer.IsAllowedAtAnyApplicationInventoryScopeAsync(TenantId, UserId, MemberId, RbacPermissions.ApplicationRestrictedRead, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -261,8 +246,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ApplicationRestrictedRead]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyApplicationInventoryScopeAsync(TenantId,
-            UserId, MemberId, RbacPermissions.ApplicationRestrictedRead);
+        var allowed = await authorizer.IsAllowedAtAnyApplicationInventoryScopeAsync(TenantId, UserId, MemberId, RbacPermissions.ApplicationRestrictedRead, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -277,8 +261,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
         var authorizer = Authorizer(directory, "client_personnel", [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -297,8 +280,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(true));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -323,8 +305,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             });
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -344,8 +325,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(true));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -370,10 +350,8 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(false));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
-        var visibility = await authorizer.GetProgramVisibilityAsync(TenantId, UserId, MemberId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
+        var visibility = await authorizer.GetProgramVisibilityAsync(TenantId, UserId, MemberId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -404,8 +382,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), eligibility);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -425,8 +402,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -441,8 +417,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
         var authorizer = Authorizer(directory, "client_personnel", [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -459,8 +434,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
         var authorizer = Authorizer(directory, "client_personnel", [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -475,8 +449,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
         var authorizer = Authorizer(directory, "client_personnel", [RbacPermissions.ProgramManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -497,8 +470,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(true));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -520,8 +492,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(true));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -537,8 +508,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage], source);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -554,8 +524,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage], source);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -575,8 +544,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(true));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -596,8 +564,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             [RbacPermissions.ProgramManage], source);
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -618,8 +585,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             new FixedTimeProvider(Now), new FixedMemberAccessEligibility(true));
 
         // Act
-        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId,
-            RbacPermissions.ProgramManage);
+        var allowed = await authorizer.IsAllowedAsync(TenantId, UserId, MemberId, ProgramId, RbacPermissions.ProgramManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -637,8 +603,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             "client_personnel", [RbacPermissions.TechnologyInventoryManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyTechnologyInventoryScopeAsync(TenantId,
-            UserId, MemberId, RbacPermissions.TechnologyInventoryManage);
+        var allowed = await authorizer.IsAllowedAtAnyTechnologyInventoryScopeAsync(TenantId, UserId, MemberId, RbacPermissions.TechnologyInventoryManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(allowed);
@@ -660,8 +625,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             scopeId, resourceType))), "client_personnel", [RbacPermissions.TechnologyInventoryManage]);
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyTechnologyInventoryScopeAsync(TenantId,
-            UserId, MemberId, RbacPermissions.TechnologyInventoryManage);
+        var allowed = await authorizer.IsAllowedAtAnyTechnologyInventoryScopeAsync(TenantId, UserId, MemberId, RbacPermissions.TechnologyInventoryManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);
@@ -701,8 +665,7 @@ public sealed class AccessGrantPermissionAuthorizerTests
             });
 
         // Act
-        var allowed = await authorizer.IsAllowedAtAnyTechnologyInventoryScopeAsync(TenantId,
-            UserId, MemberId, RbacPermissions.TechnologyInventoryManage);
+        var allowed = await authorizer.IsAllowedAtAnyTechnologyInventoryScopeAsync(TenantId, UserId, MemberId, RbacPermissions.TechnologyInventoryManage, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(allowed);

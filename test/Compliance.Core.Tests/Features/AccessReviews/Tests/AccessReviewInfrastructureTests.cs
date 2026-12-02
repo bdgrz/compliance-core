@@ -101,8 +101,8 @@ public sealed class AccessReviewInfrastructureTests
 
         // Act
         await ProjectAsync(directory, tenantId, opened, recorded, accepted, opened, recorded, accepted);
-        var page = await directory.ListAsync(tenantId, instanceId, 10, null);
-        var otherTenant = await directory.ListAsync(Uuid.CreateVersion4(), instanceId, 10, null);
+        var page = await directory.ListAsync(tenantId, instanceId, 10, null, TestContext.Current.CancellationToken);
+        var otherTenant = await directory.ListAsync(Uuid.CreateVersion4(), instanceId, 10, null, TestContext.Current.CancellationToken);
 
         // Assert
         var summary = Assert.Single(page.Items);
@@ -177,7 +177,7 @@ public sealed class AccessReviewInfrastructureTests
 
         // Act
         await scenario.RunAsync(new TenantRbacBootstrapReactor(
-            new InMemoryProjectionCheckpointStore(), TypedReactionBus.For(scenario)));
+            new InMemoryProjectionCheckpointStore(), TypedReactionBus.For(scenario)), TestContext.Current.CancellationToken);
 
         // Assert
         var grants = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>()

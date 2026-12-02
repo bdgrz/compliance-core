@@ -238,7 +238,7 @@ public sealed class SystemInstanceReadTests
             applicationId, "Payroll", "Run payroll", null, actorId, "Manager", now, ApplicationFacts.Application(tenantId, applicationId), null),
             applicationId, 1);
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(),
-            "applications", applicationId.ToString()), 0, [appEvent]);
+            "applications", applicationId.ToString()), 0, [appEvent], TestContext.Current.CancellationToken);
         var appCheckpoint = await CheckpointAfterAsync(events, tenantId);
         var directory = new FitzApplicationDirectory(new InMemoryKvClient());
         await ProjectAtAsync(directory, tenantId, appEvent,
@@ -247,7 +247,7 @@ public sealed class SystemInstanceReadTests
             tenantId, applicationId, instanceId, 1, "Production", "production",
             null, null, actorId, "Manager", now, ApplicationFacts.SystemInstance(tenantId, instanceId), null), instanceId, 1);
         await events.AppendAsync(new EventStreamAddress(tenantId.ToString(),
-            "system-instances", instanceId.ToString()), 0, [instanceEvent]);
+            "system-instances", instanceId.ToString()), 0, [instanceEvent], TestContext.Current.CancellationToken);
         var instanceCheckpoint = await CheckpointAfterAsync(events, tenantId);
         var sourceReader = new SourceReader(source);
         var handler = new ListSystemInstancesHandler(directory,

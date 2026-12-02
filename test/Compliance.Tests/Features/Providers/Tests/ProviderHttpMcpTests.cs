@@ -100,7 +100,8 @@ public sealed class ProviderHttpMcpTests
         var revisionCommand = Uuid.CreateVersion4();
         var content = new ProviderContent("Supplier", "Authored kind", "not_material", [], "No customer data or critical path");
         await NamedRecordFacts.SeedProviderAsync(factory.Services, tenantId, revisedId, content with { Name = "Other supplier" });
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"),
+            TestContext.Current.CancellationToken) : null;
 
         // Act
         var record = await RecordAsync();
@@ -170,7 +171,8 @@ public sealed class ProviderHttpMcpTests
         using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new Login("provider-reader@example.com"), CancellationToken.None);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var tenantId = Uuid.CreateVersion4();
-        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp")) : null;
+        await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"),
+            TestContext.Current.CancellationToken) : null;
 
         // Act
         JsonElement page;
@@ -180,14 +182,14 @@ public sealed class ProviderHttpMcpTests
             {
                 ["tenant_id"] = tenantId.ToString(),
                 ["limit"] = 1,
-            }).ExpectSuccess();
+            }, TestContext.Current.CancellationToken).ExpectSuccess();
             page = Result(listed);
         }
         else
         {
-            using var listed = await client.GetAsync($"/api/v1/tenants/{tenantId}/providers?limit=1");
+            using var listed = await client.GetAsync($"/api/v1/tenants/{tenantId}/providers?limit=1", cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
-            using var json = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
+            using var json = JsonDocument.Parse(await listed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             page = json.RootElement.Clone();
         }
 

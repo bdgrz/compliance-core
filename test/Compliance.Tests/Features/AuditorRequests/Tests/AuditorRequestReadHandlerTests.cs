@@ -282,7 +282,7 @@ public sealed class AuditorRequestReadHandlerTests
         await fixture.ProjectAsync();
 
         // Act
-        var rows = await fixture.Directory.FindSelectionAsync(fixture.Native.TenantId, fixture.Native.ProgramId, sharedSelection);
+        var rows = await fixture.Directory.FindSelectionAsync(fixture.Native.TenantId, fixture.Native.ProgramId, sharedSelection, TestContext.Current.CancellationToken);
         var result = await fixture.SelectionAsync(sharedSelection);
 
         // Assert
@@ -404,17 +404,17 @@ public sealed class AuditorRequestReadHandlerTests
         contradictory.AttachMetadata(source.Metadata);
         var identity = new CheckpointIdentity(FitzAuditorRequestDirectory.ProjectorName,
             EventStreamPattern.ForPattern(fixture.Native.TenantId.ToString(), AuditorRequest.Area));
-        var before = await fixture.Directory.LoadCheckpointAsync(fixture.Native.TenantId);
+        var before = await fixture.Directory.LoadCheckpointAsync(fixture.Native.TenantId, TestContext.Current.CancellationToken);
         Exception? failure;
 
         // Act
-        await using (var batch = await fixture.Directory.BeginAsync(new ProjectionBatchContext(identity, before)))
+        await using (var batch = await fixture.Directory.BeginAsync(new ProjectionBatchContext(identity, before), TestContext.Current.CancellationToken))
         {
-            await fixture.Directory.ApplyAsync(source);
-            failure = await Record.ExceptionAsync(async () => await fixture.Directory.ApplyAsync(contradictory));
+            await fixture.Directory.ApplyAsync(source, TestContext.Current.CancellationToken);
+            failure = await Record.ExceptionAsync(async () => await fixture.Directory.ApplyAsync(contradictory, TestContext.Current.CancellationToken));
         }
-        var rows = await fixture.Directory.ListProgramAsync(fixture.Native.TenantId, fixture.Native.ProgramId, 50, null);
-        var after = await fixture.Directory.LoadCheckpointAsync(fixture.Native.TenantId);
+        var rows = await fixture.Directory.ListProgramAsync(fixture.Native.TenantId, fixture.Native.ProgramId, 50, null, TestContext.Current.CancellationToken);
+        var after = await fixture.Directory.LoadCheckpointAsync(fixture.Native.TenantId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure);

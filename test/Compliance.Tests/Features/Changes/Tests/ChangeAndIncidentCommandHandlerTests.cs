@@ -115,7 +115,7 @@ public sealed class ChangeAndIncidentCommandHandlerTests
         var staleAssessment = await new AssessSignificantChangeHandler(scenario.ChangeOperations).HandleAsync(
             Scenario.Context(new AssessSignificantChange(Uuid.CreateVersion4(), TenantId, ProgramId, changeId, 1,
                 assessment with { Rationale = "A conflicting stale assessment." }), reviewer), CancellationToken.None);
-        var aggregate = await scenario.Changes.RulesAsync(TenantId, ProgramId, changeId);
+        var aggregate = await scenario.Changes.RulesAsync(TenantId, ProgramId, changeId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(recorded.IsSuccess, recorded.Error?.Message);
