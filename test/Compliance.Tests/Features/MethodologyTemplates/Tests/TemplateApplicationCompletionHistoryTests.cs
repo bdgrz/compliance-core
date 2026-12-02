@@ -19,10 +19,12 @@ public sealed class TemplateApplicationCompletionHistoryTests
     [Theory]
     [InlineData("valid", false)]
     [InlineData("valid", true)]
-    [InlineData("audit", false)]
-    [InlineData("audit", true)]
     [InlineData("missing", false)]
     [InlineData("missing", true)]
+    [InlineData("missing_destination", false)]
+    [InlineData("missing_destination", true)]
+    [InlineData("nonexistent_destination", false)]
+    [InlineData("nonexistent_destination", true)]
     [InlineData("foreign_plan", false)]
     [InlineData("foreign_plan", true)]
     [InlineData("wrong_kind", false)]
@@ -53,29 +55,34 @@ public sealed class TemplateApplicationCompletionHistoryTests
         var child = new TemplateVersionApplication(tenant, program, template, 1);
         var hasOutcome = history != "missing";
         var entryKey = history == "foreign_plan" ? "other" : "control";
-        var outcomeKind = history == "wrong_kind" ? "proposed" : "created";
+        var outcomeKind = history switch
+        {
+            "wrong_kind" => "proposed",
+            "missing_destination" or "nonexistent_destination" => "created",
+            _ => "refused",
+        };
+        var destinationId = Uuid.CreateVersion4();
+        var destination = history == "nonexistent_destination"
+            ? new NativeFactReference(new EventStreamAddress(tenant.ToString(), "controls", destinationId.ToString()),
+                Uuid.CreateVersion4(), 1)
+            : null;
+        var outcome = outcomeKind == "refused"
+            ? new TemplateEntryOutcome(entryKey, "refused", null, "destination_conflict")
+            : new TemplateEntryOutcome(entryKey, outcomeKind, destinationId, null, destination);
         var opened = DomainEventSeed.Attach(new TemplateVersionApplicationOpened(tenant, program, template, 1,
             applicationEvent, [entryKey], command), child.Id, 1);
         var completed = DomainEventSeed.Attach(new TemplateVersionApplicationCompleted(tenant, program, template, 1,
-            applicationEvent, history == "wrong_kind" ? new TemplateApplicationOutcomeCounts(0, 1, 0) :
-                new TemplateApplicationOutcomeCounts(1, 0, 0), command), child.Id, hasOutcome ? 3UL : 2UL);
+            applicationEvent, outcomeKind == "proposed" ? new TemplateApplicationOutcomeCounts(0, 1, 0) :
+                outcomeKind == "created" ? new TemplateApplicationOutcomeCounts(1, 0, 0) :
+                new TemplateApplicationOutcomeCounts(0, 0, 1), command), child.Id, hasOutcome ? 3UL : 2UL);
         DomainEvent[] facts = hasOutcome
             ? [opened, DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
-                applicationEvent, new TemplateEntryOutcome(entryKey, outcomeKind, Uuid.CreateVersion4(), null)), child.Id, 2), completed]
+                applicationEvent, outcome), child.Id, 2), completed]
             : [opened, completed];
-        if (history == "audit")
-        {
-            await scenario.Events.AppendAsync(child.Stream, 0, [opened]);
-            var audit = DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
-                applicationEvent, new TemplateEntryOutcome("control", "refused", null, "audit")), child.Id, 1, isAudit: true);
-            await scenario.Events.AppendAsync(child.Stream, 1, [audit]);
-            await scenario.Events.AppendAsync(child.Stream, 2, facts[1..]);
-        }
-        else
-            await scenario.Events.AppendAsync(child.Stream, 0, facts);
+        await scenario.Events.AppendAsync(child.Stream, 0, facts);
         var request = new RecordTemplateApplicationCompleted(tenant, program, template, 1,
             NativeFactReference.Of(child.Stream, completed), history == "wrong_offset" ? 0UL :
-                history == "audit" ? 3UL : hasOutcome ? 2UL : 1UL,
+                hasOutcome ? 2UL : 1UL,
             Uuid.CreateVersion5(completed.Metadata.EventId, nameof(RecordTemplateApplicationCompleted)));
         IAggregateReader reader = decorated
             ? new TemplateVersionApplicationAggregateReader(scenario.Reader, scenario.Events)
@@ -90,7 +97,7 @@ public sealed class TemplateApplicationCompletionHistoryTests
         var after = await scenario.Reader.HydrateAsync(new TemplateApplication(tenant, program, template, true));
 
         // Assert
-        if (history is "valid" or "audit")
+        if (history == "valid")
         {
             Assert.Null(failure);
             Assert.True(result?.IsSuccess, result?.Error?.Message);
