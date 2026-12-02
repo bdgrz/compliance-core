@@ -18,9 +18,11 @@ Native AMD64 and ARM64 container qualification runs after successful CI on
 or deployment qualification.
 
 Pull requests into `main` require the `Backend` check on the final head.
-`ci.yml` runs restore, whitespace validation, Release build and backend
-unit tests on pull requests and pushes to `develop` and `main`. Container builds
-remain in `containers.yml`, after successful CI on `main` or manual dispatch.
+`ci.yml` runs specification checks, restore, whitespace validation, and one
+Release build. The unit and Cassie jobs test that build in parallel. `Backend`
+requires both test jobs and code quality to pass. Select **Run broker and web
+integration tests** when dispatching CI to add the integration job. Container
+builds remain in `containers.yml`, after successful CI on `main` or manual dispatch.
 
 ## Change workflow
 
@@ -56,6 +58,10 @@ uses focused and full units; directly required configured integration checks
 supplement them. Broad E2E/browser and native-client validation remain separately
 scoped. Native publish checks trimming and architecture-specific runtime
 behavior during release qualification.
+
+Tag tests that access a live Cassie instance with `[Trait("Category", "CassieIntegration")]`.
+The unit job has no Cassie service. `BrokerIntegration` and `WebIntegration`
+run through the opt-in integration job.
 
 ```console
 dotnet restore Compliance.slnx

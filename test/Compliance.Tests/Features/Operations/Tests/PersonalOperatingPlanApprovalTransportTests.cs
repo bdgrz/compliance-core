@@ -27,6 +27,7 @@ using Bdgrz.Compliance.Features.Operations.Commands;
 using Bdgrz.Compliance.Features.Providers.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Operations.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalOperatingPlanApprovalTransportTests
 {
     [Theory]

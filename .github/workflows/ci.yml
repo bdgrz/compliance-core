@@ -7,6 +7,11 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      integration:
+        description: Run broker and web integration tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,15 +23,15 @@ concurrency:
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  TEST_OUTPUT: test/Compliance.Tests/bin/Release/net11.0
+  Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
+  COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
 
 jobs:
-  backend:
-    name: Backend
+  quality:
+    name: Code quality
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
-      COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
 
     steps:
       - name: Checkout
@@ -59,13 +64,130 @@ jobs:
       - name: Build
         run: dotnet build Compliance.slnx --configuration Release --no-restore
 
-      - name: Test
+      - name: Upload test build
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-build
+          path: ${{ env.TEST_OUTPUT }}
+          if-no-files-found: error
+          retention-days: 1
+
+  tests:
+    name: ${{ matrix.name }}
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: unit
+            name: Unit tests
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration
+          - lane: cassie
+            name: Cassie tests
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category=CassieIntegration
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download test build
+        uses: actions/download-artifact@v8
+        with:
+          name: backend-test-build
+          path: ${{ env.TEST_OUTPUT }}
+
+      - name: Start Cassie test service
+        if: matrix.lane == 'cassie'
         run: |
           docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
-          dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+
+      - name: Test
+        env:
+          TEST_FILTER: ${{ matrix.filter }}
+        run: |
+          dotnet test "$TEST_OUTPUT/Bdgrz.Compliance.Tests.dll" --filter "$TEST_FILTER" \
+            --logger trx --results-directory "$RUNNER_TEMP/test-results" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload failed test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.lane }}-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+
+      - name: Stop Cassie test service
+        if: ${{ always() && matrix.lane == 'cassie' }}
+        run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+
+  integration:
+    name: Integration tests
+    if: github.event_name == 'workflow_dispatch' && inputs.integration
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download test build
+        uses: actions/download-artifact@v8
+        with:
+          name: backend-test-build
+          path: ${{ env.TEST_OUTPUT }}
+
+      - name: Start Cassie test service
+        run: |
+          docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
+            --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
+
+      - name: Test
+        run: |
+          dotnet test "$TEST_OUTPUT/Bdgrz.Compliance.Tests.dll" --filter 'Category=BrokerIntegration|Category=WebIntegration' \
+            --logger trx --results-directory "$RUNNER_TEMP/test-results" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload failed test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
 
       - name: Stop Cassie test service
         if: ${{ always() }}
         run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+
+  backend:
+    name: Backend
+    if: ${{ always() }}
+    needs: [quality, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check required jobs
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          TEST_RESULT: ${{ needs.tests.result }}
+        run: |
+          printf 'Code quality: %s\nRequired tests: %s\n' "$QUALITY_RESULT" "$TEST_RESULT"
+          [[ "$QUALITY_RESULT" == success && "$TEST_RESULT" == success ]]

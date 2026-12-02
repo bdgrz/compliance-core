@@ -12,6 +12,7 @@ using Cntryl.Portia.Testing;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class WorkRelationshipProvenanceTests
 {
     static readonly Uuid Tenant = Uuid.CreateVersion4();

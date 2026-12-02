@@ -17,6 +17,7 @@ using Cntryl.Portia.Testing;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class WorkRelationshipSponsorshipTests
 {
     static readonly DateOnly Start = new(2026, 1, 5);

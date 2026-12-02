@@ -97,6 +97,7 @@ using Bdgrz.Compliance.Features.Work.Authorizers;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed partial class EvidenceRedactionCompositionTests
 {
     [Fact]

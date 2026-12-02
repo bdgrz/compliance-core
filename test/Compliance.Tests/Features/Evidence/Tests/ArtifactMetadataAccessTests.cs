@@ -114,6 +114,7 @@ using Bdgrz.Compliance.Features.Tenants.Projections;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class ArtifactMetadataAccessTests
 {
     [Fact]

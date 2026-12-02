@@ -56,6 +56,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Risks.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class AttestRiskManagementWriteWallTests
 {
     [Theory]

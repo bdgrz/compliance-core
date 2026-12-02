@@ -112,6 +112,7 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Readers;
 namespace Bdgrz.Compliance.Tests.Features.Commitments.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalCommitmentDecisionTransportTests
 {
     [Fact]

@@ -90,6 +90,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Features.Work.Commands;
 namespace Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class AdvisoryReadinessNoteIndependenceTests
 {
     [Theory]

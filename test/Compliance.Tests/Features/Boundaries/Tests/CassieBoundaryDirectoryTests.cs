@@ -86,6 +86,7 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class CassieBoundaryDirectoryTests
 {
     [Fact]

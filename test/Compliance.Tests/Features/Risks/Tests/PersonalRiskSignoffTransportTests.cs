@@ -67,6 +67,7 @@ using Bdgrz.Compliance.Features.Risks.Readers;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Risks.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalRiskSignoffTransportTests
 {
     [Theory]

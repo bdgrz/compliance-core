@@ -78,6 +78,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Features.Content.Persistence;
 namespace Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalReadinessClosureTransportTests
 {
     [Theory]

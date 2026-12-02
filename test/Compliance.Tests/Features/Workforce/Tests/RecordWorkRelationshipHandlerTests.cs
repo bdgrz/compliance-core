@@ -86,6 +86,7 @@ using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class RecordWorkRelationshipHandlerTests
 {
     [Theory]

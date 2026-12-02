@@ -93,6 +93,7 @@ using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.Work.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class NotApplicableOccurrenceReviewTests
 {
     [Theory]

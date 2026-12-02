@@ -83,6 +83,7 @@ using Bdgrz.Compliance.Features.Operations.Models;
 namespace Bdgrz.Compliance.Tests.Features.Work.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class FindingClosureWorkTests
 {
     [Fact]

@@ -81,6 +81,7 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Readers;
 namespace Bdgrz.Compliance.Tests.Features.Providers.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class AttestProviderManagementWriteWallTests
 {
     static readonly Uuid Tenant = Uuid.CreateVersion4();

@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonMemberLinkNativeTests
 {
     [Fact]

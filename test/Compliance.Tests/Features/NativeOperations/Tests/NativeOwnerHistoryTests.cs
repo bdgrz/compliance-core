@@ -81,6 +81,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class NativeOwnerHistoryTests
 {
     static readonly TrainingRequirementContent Content = new("Security awareness", "Complete original content",

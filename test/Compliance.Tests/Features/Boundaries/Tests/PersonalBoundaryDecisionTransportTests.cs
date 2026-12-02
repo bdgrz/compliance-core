@@ -100,6 +100,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Readers;
 namespace Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalBoundaryDecisionTransportTests
 {
     [Theory]

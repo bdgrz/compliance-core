@@ -44,6 +44,7 @@ using Bdgrz.Compliance.Features.Providers.Aggregates;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Operations.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalOccurrenceProofTransportTests
 {
     [Theory]
