@@ -23,6 +23,7 @@ using Bdgrz.Compliance.Features.Processes.Processes;
 using Bdgrz.Compliance.Features.Programs.Contracts;
 using Bdgrz.Compliance.Features.Programs.Readers;
 using Bdgrz.Compliance.Features.Programs.Rules;
+using Bdgrz.Compliance.Features.Programs.Services;
 using Bdgrz.Compliance.Features.Providers.Rules;
 using Bdgrz.Compliance.Features.Readiness.Models;
 using Bdgrz.Compliance.Features.Readiness.Services;
@@ -88,6 +89,26 @@ namespace Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 
 public sealed class AdvisoryReadinessNoteIndependenceTests
 {
+    [Fact]
+    public async Task ShouldResolveOnlyCreatedProgramInTenantGivenProgramProjectionIsEmpty()
+    {
+        // Arrange
+        await using var fixture = await Fixture.CreateAsync();
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var resolver = Assert.IsType<ProgramResourceScopeResolver>(
+            scope.ServiceProvider.GetRequiredService<IProgramResourceScopeResolver>());
+
+        // Act
+        var current = await resolver.IsTenantProgramAsync(fixture.Tenant, fixture.Program);
+        var wrongTenant = await resolver.IsTenantProgramAsync(Uuid.CreateVersion4(), fixture.Program);
+        var missing = await resolver.IsTenantProgramAsync(fixture.Tenant, Uuid.CreateVersion4());
+
+        // Assert
+        Assert.True(current);
+        Assert.False(wrongTenant);
+        Assert.False(missing);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -740,6 +761,7 @@ public sealed class AdvisoryReadinessNoteIndependenceTests
             services.AddSingleton<IEventStore>(events);
             services.AddSingleton<IDomainEventReader>(events);
             services.AddSingleton<IKvClient>(new InMemoryKvClient());
+            services.AddSingleton<IProgramDirectoryReader>(new EmptyProgramDirectory());
             services.AddSingleton<ITenantActivity>(fixture.Tenants);
             services.AddSingleton<TimeProvider>(fixture.Clock);
             fixture.Memberships = new Memberships(fixture.Tenant, fixture.User);
@@ -875,6 +897,24 @@ public sealed class AdvisoryReadinessNoteIndependenceTests
         }
 
         public ValueTask DisposeAsync() => Provider.DisposeAsync();
+    }
+
+    sealed class EmptyProgramDirectory : IProgramDirectoryReader
+    {
+        public ValueTask<ProgramView?> GetAsync(Uuid tenantId, Uuid programId, CancellationToken ct = default) =>
+            ValueTask.FromResult<ProgramView?>(null);
+
+        public ValueTask<Page<ProgramView>> ListAsync(Uuid tenantId, int limit, string? cursor,
+            CancellationToken ct = default) => throw new NotSupportedException();
+
+        public ValueTask<Page<ProgramRevisionView>?> ListRevisionsAsync(Uuid tenantId, Uuid programId,
+            int limit, string? cursor, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public ValueTask<ProgramRevisionView?> GetRevisionAsync(Uuid tenantId, Uuid programId,
+            long revision, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public ValueTask<ProjectionCheckpoint> LoadCheckpointAsync(Uuid tenantId,
+            CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     sealed class Permissions : IPermissionAuthorizer
