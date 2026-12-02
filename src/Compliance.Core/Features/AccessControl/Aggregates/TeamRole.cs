@@ -83,6 +83,8 @@ public sealed class TeamRole : Aggregate
     {
         if (Validate(commandId, actor) is { } error)
             return Result.Failure(error);
+        if (!TeamRoleScopes.IsValid(_tenantId, _scope))
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A valid organization, program, engagement or shared-resource scope is required."));
         if (_teamId == BuiltInRbac.AdministratorsTeamId(_tenantId) &&
             _roleId == BuiltInRbac.TenantAdministrationRoleId(_tenantId) && _scope.Kind == AccessGrantScopeKind.Organization)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The Administrators team keeps Org Admin at organization scope."));

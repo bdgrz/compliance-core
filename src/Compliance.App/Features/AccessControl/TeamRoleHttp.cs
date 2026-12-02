@@ -2,6 +2,7 @@ using System.Globalization;
 using Cntryl.Portia;
 using Bdgrz.Compliance.Features.AccessControl.Commands;
 using Bdgrz.Compliance.Features.AccessControl.Models;
+using Bdgrz.Compliance.Features.AccessControl.Services;
 
 namespace Bdgrz.Compliance.Features.AccessControl;
 
@@ -16,11 +17,11 @@ public static class TeamRoleHttp
         .Parameter<Uuid>("role_id", PortiaHttpParameterLocation.Route)
         .Parameter<ulong>("expected_revision", PortiaHttpParameterLocation.Query)
         .Parameter<string>("scope_kind", PortiaHttpParameterLocation.Query, required: false,
-            description: "Scope kind: organization, program, engagement, shared_resource, application or system_instance. Omit for organization scope.")
+            description: "Scope kind: organization, program, engagement or shared_resource. Omit for organization scope.")
         .Parameter<Uuid>("scope_id", PortiaHttpParameterLocation.Query, required: false,
             description: "Required when scope_kind is supplied.")
         .Parameter<string>("scope_resource_type", PortiaHttpParameterLocation.Query, required: false,
-            description: "Resource type for a shared_resource scope.");
+            description: "Required resource type for a shared_resource scope.");
 
     public static RemoveTeamRole BindRemove(HttpContext context)
     {
@@ -43,14 +44,13 @@ public static class TeamRoleHttp
             "program" => AccessGrantScopeKind.Program,
             "engagement" => AccessGrantScopeKind.Engagement,
             "shared_resource" => AccessGrantScopeKind.SharedResource,
-            "application" => AccessGrantScopeKind.Application,
-            "system_instance" => AccessGrantScopeKind.SystemInstance,
             _ => throw new BadHttpRequestException("Invalid scope_kind."),
         };
         var scopeId = ParseId(idValue, "scope_id");
-        if (resourceType is not null && (resourceType.Length == 0 || kind != AccessGrantScopeKind.SharedResource))
-            throw new BadHttpRequestException("Invalid scope_resource_type.");
-        return new RemoveTeamRole(tenantId, teamId, roleId, revision, new AccessGrantScope(kind, scopeId, resourceType));
+        var scope = new AccessGrantScope(kind, scopeId, resourceType);
+        if (!TeamRoleScopes.IsValid(tenantId, scope))
+            throw new BadHttpRequestException("Invalid team role scope.");
+        return new RemoveTeamRole(tenantId, teamId, roleId, revision, scope);
     }
 
     static string? SingleHeader(HttpContext context, string name)
