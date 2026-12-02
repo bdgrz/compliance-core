@@ -63,7 +63,7 @@ jobs:
         run: |
           dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
             --minimum-expected-tests 1 -- \
-            --filter-query '/*/Bdgrz.Compliance.Tests.Features.Kernel.Tests.GeneratedDigestMetadataTests/*'
+            --filter-query '/*/Bdgrz.Compliance.Tests.Features.Kernel.Tests/GeneratedDigestMetadataTests'
 
       - name: Verify OIDC identity proof selection
         id: identity_regression
@@ -71,7 +71,7 @@ jobs:
         run: |
           dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
             --minimum-expected-tests 1 -- \
-            --filter-query '/*/Bdgrz.Compliance.Tests.Features.UserIdentities.Tests.OidcIdentityProofSelectionTests/*'
+            --filter-query '/*/Bdgrz.Compliance.Tests.Features.UserIdentities.Tests/OidcIdentityProofSelectionTests'
 
   tests:
     name: ${{ matrix.name }}
