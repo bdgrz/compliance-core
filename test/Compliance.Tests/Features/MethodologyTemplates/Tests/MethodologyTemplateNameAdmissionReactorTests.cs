@@ -8,6 +8,7 @@ using Bdgrz.Compliance.Features.MethodologyTemplates.Reactors;
 using Bdgrz.Compliance.Features.NativeOperations.Models;
 using Bdgrz.Compliance.Features.NativeOperations.Services;
 using Bdgrz.Compliance.Features.Proofs.Models;
+using Bdgrz.Compliance.Tests.Testing;
 
 namespace Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 
@@ -19,16 +20,19 @@ public sealed class MethodologyTemplateNameAdmissionReactorTests
         // Arrange
         var claimed = Claim();
         var failure = new RequestError(RequestErrorKind.Conflict, "The exact creation source is pending.", true);
-        var scenario = new ReactorScenario().Given(claimed).RespondTo<CreateMethodologyTemplateLine>(Result.Failure(failure));
+        var scenario = new ReactorScenario().RespondTo<CreateMethodologyTemplateLine>(Result.Failure(failure));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new MethodologyTemplateNameAdmissionReactor(checkpoints, scenario.Requests);
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
+        var events = new InMemoryEventStore();
+        await events.AppendAsync(claimed.Operation.Owner, 0, [claimed]);
+        var runner = new CheckpointReactorTestRunner(events, checkpoints);
 
         // Act
-        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
+        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         var held = await checkpoints.LoadAsync(identity);
         scenario.RespondTo<CreateMethodologyTemplateLine>(Result.Success);
-        await scenario.RunAsync(reactor);
+        await runner.RunAsync(reactor);
         var done = await checkpoints.LoadAsync(identity);
         var commands = scenario.SentRequests.OfType<CreateMethodologyTemplateLine>().ToArray();
 
