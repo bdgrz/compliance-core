@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
+using Bdgrz.Compliance.Features.AuditPopulations.Models;
+using Bdgrz.Compliance.Features.AuditPopulations.Rules;
 using Bdgrz.Compliance.Features.Changes.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Exports.Models;
@@ -50,6 +52,15 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(SignificantChangeWorkLinkView))]
 [JsonSerializable(typeof(SignificantChangeSystemDescriptionDecisionView))]
 [JsonSerializable(typeof(SignificantChangeView))]
+[JsonSerializable(typeof(AuditPopulationDefinitionContent))]
+[JsonSerializable(typeof(AuditPopulationDefinitionVersionView))]
+[JsonSerializable(typeof(AuditPopulationSourceSnapshotView))]
+[JsonSerializable(typeof(AuditPopulationRowView))]
+[JsonSerializable(typeof(AuditPopulationReconciliationView))]
+[JsonSerializable(typeof(AuditPopulationVersionView))]
+[JsonSerializable(typeof(AuditPopulationAmendmentView))]
+[JsonSerializable(typeof(AuditPopulationExportView))]
+[JsonSerializable(typeof(PopulationDigestProjection))]
 [JsonSerializable(typeof(ClientExportContent))]
 [JsonSerializable(typeof(ClientExportBuildAttemptView))]
 [JsonSerializable(typeof(ClientExportAttestDeliveryView))]

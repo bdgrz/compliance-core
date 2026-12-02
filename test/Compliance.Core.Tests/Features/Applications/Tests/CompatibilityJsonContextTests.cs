@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
+using Bdgrz.Compliance.Features.AuditPopulations.Models;
+using Bdgrz.Compliance.Features.AuditPopulations.Rules;
 using Bdgrz.Compliance.Features.Changes.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Incidents.Models;
@@ -19,6 +21,49 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenAuditPopulationHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var day = new DateOnly(2026, 1, 2);
+        var content = new AuditPopulationDefinitionContent("name", "purpose", "source", day, day.AddDays(1),
+            "include", "exclude", "evidence", ["field"], [id]);
+        var definition = new AuditPopulationDefinitionVersionView(1, content, "hash", id, "author", at, "reason");
+        var source = new AuditPopulationSourceSnapshotView(id, 1, "source", "hash", 1, true, null, at, id, "author");
+        var row = new AuditPopulationRowView(id, id, id, id, id, "row", "source", "included", "reason",
+            new Dictionary<string, string> { ["field"] = "value" }, [], [id], id, "author", at);
+        var reconciliation = new AuditPopulationReconciliationView("complete", 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+            [id], "reason", "hash", id, "author", at);
+        var version = new AuditPopulationVersionView(1, 1, [source], [row], reconciliation, id, "close", "hash",
+            true, id, "author", at, "reason");
+        var amendment = new AuditPopulationAmendmentView(1, 2, "reason", [id], "hash", id, "author", at);
+        var export = new AuditPopulationExportView(id, 1, "csv", "out.csv", "hash", id, at, id, "author");
+        var projection = new PopulationDigestProjection(id, definition, id, "close", [source], [row], reconciliation);
+        var legacy = new
+        {
+            AuditPopulationDefinitionId = id, Definition = definition, CloseSnapshotId = id, ContentSha256 = "close",
+            SourceSnapshots = (IReadOnlyList<AuditPopulationSourceSnapshotView>)new[] { source },
+            Rows = (IReadOnlyList<AuditPopulationRowView>)new[] { row }, Reconciliation = reconciliation,
+        };
+
+        // Act and assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy),
+            JsonSerializer.SerializeToUtf8Bytes(projection, CompatibilityJsonContext.Get<PopulationDigestProjection>()));
+        AssertLegacy(content);
+        AssertLegacy(definition);
+        AssertLegacy(source);
+        AssertLegacy(row);
+        AssertLegacy(reconciliation);
+        AssertLegacy(version);
+        AssertLegacy(amendment);
+        AssertLegacy(export);
+
+        static void AssertLegacy<T>(T value) => Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(value),
+            JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()));
+    }
+
     [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenSignificantChangeHistory()
     {
