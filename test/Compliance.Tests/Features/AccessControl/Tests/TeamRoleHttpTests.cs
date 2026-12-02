@@ -71,6 +71,21 @@ public sealed class TeamRoleHttpTests
         Assert.Throws<BadHttpRequestException>(act);
     }
 
+    [Theory]
+    [InlineData("shared_resource")]
+    [InlineData("organization")]
+    public void ShouldRejectWithoutBindingGivenScopeInconsistentWithItsKind(string kind)
+    {
+        // Arrange
+        var context = Request($"?expected_revision=1&scope_kind={kind}&scope_id={Scope}");
+
+        // Act
+        var error = Record.Exception(() => TeamRoleHttp.BindRemove(context));
+
+        // Assert
+        Assert.IsType<BadHttpRequestException>(error);
+    }
+
     [Fact]
     public void ShouldRejectMultipleTenantHeadersGivenAmbiguousRequestIdentity()
     {

@@ -258,6 +258,29 @@ public sealed class TeamRoleTests
         Assert.Equal(RequestErrorKind.Validation, result.Error!.Kind);
     }
 
+    [Theory]
+    [InlineData("shared_resource")]
+    [InlineData("organization")]
+    public async Task ShouldRefuseWithoutFactGivenInvalidRemovalScopeAndNoAssignment(string kind)
+    {
+        // Arrange
+        await using var provider = Services();
+        await using var scope = provider.CreateAsyncScope();
+        var invalidScope = kind == "shared_resource"
+            ? new AccessGrantScope(AccessGrantScopeKind.SharedResource, Uuid.CreateVersion4())
+            : new AccessGrantScope(AccessGrantScopeKind.Organization, Uuid.CreateVersion4());
+        var command = new RemoveTeamRole(TenantId, TeamId, RoleId, 0, invalidScope);
+
+        // Act
+        var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(command, RequestActor.System);
+        var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
+            .HydrateAsync(new TeamRole(TenantId, TeamId, RoleId, scope: invalidScope));
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Equal(0UL, owner.Version);
+    }
+
     [Fact]
     public async Task ShouldPreserveSelectedNativeIntentGivenConcreteDurableRoundTrips()
     {
