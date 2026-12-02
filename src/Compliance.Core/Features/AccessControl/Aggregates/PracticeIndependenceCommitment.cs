@@ -70,7 +70,11 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
         On<PracticeIndependenceReserved>(reserved =>
         {
             Acceptance.Observe(reserved);
-
+            if (reserved.Owner != Stream || reserved.Operation.Owner != Stream || reserved.Operation.RootOperationId == Uuid.Empty ||
+                reserved.EngagementId == Uuid.Empty || reserved.Practice is not (Advisory or Attest) ||
+                reserved.Revision != (long)_revision || Practice is not null && Practice != reserved.Practice ||
+                ActiveReservations().Any(other => other.Practice != reserved.Practice))
+                throw new InvalidOperationException("A subject reserves one practice at a time and never contradicts its permanent wall.");
             Uses.ApplyGranted(SourceUsePurpose.ActualStaffAssignment, reserved);
         });
         On<PracticeIndependenceCommitted>(committed =>
@@ -78,7 +82,11 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
             Acceptance.Observe(committed);
             var slot = Slot(committed.Operation, committed.Generation);
             var reservation = ActiveReservations().SingleOrDefault(value => Slot(value.Operation, value.Generation) == slot);
-
+            if (committed.Owner != Stream || committed.Operation.Owner != Stream || reservation is null ||
+                reservation.Practice != committed.Practice ||
+                reservation.EngagementId != committed.EngagementId || Practice is not null && Practice != committed.Practice ||
+                committed.Revision != (long)_revision + 1 || !_liveCommitted.TryAdd(slot, committed))
+                throw new InvalidOperationException("A commitment follows its exact active reservation once and never contradicts the permanent practice.");
             _first ??= committed;
             _latest = committed;
             _revision++;
