@@ -1,0 +1,97 @@
+using Cntryl.Portia;
+using Microsoft.AspNetCore.Http;
+using Bdgrz.Compliance.Features.AccessControl;
+using Bdgrz.Compliance.Features.AccessControl.Models;
+
+namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
+
+public sealed class TeamRoleHttpTests
+{
+    static readonly Uuid Tenant = Uuid.CreateVersion4();
+    static readonly Uuid Team = Uuid.CreateVersion4();
+    static readonly Uuid Role = Uuid.CreateVersion4();
+    static readonly Uuid Scope = Uuid.CreateVersion4();
+
+    [Fact]
+    public void ShouldBindOrganizationDefaultGivenNoScopeParameters()
+    {
+        // Arrange
+        var context = Request("?expected_revision=7");
+
+        // Act
+        var request = TeamRoleHttp.BindRemove(context);
+
+        // Assert
+        Assert.Equal(Tenant, request.TenantId);
+        Assert.Equal(Team, request.TeamId);
+        Assert.Equal(Role, request.RoleId);
+        Assert.Equal(7UL, request.ExpectedRevision);
+        Assert.Null(request.Scope);
+    }
+
+    [Theory]
+    [InlineData("organization", AccessGrantScopeKind.Organization)]
+    [InlineData("program", AccessGrantScopeKind.Program)]
+    [InlineData("engagement", AccessGrantScopeKind.Engagement)]
+    [InlineData("shared_resource", AccessGrantScopeKind.SharedResource)]
+    [InlineData("application", AccessGrantScopeKind.Application)]
+    [InlineData("system_instance", AccessGrantScopeKind.SystemInstance)]
+    public void ShouldBindExactAssignmentScopeGivenScopeParameters(string wireKind, AccessGrantScopeKind kind)
+    {
+        // Arrange
+        var resource = kind == AccessGrantScopeKind.SharedResource ? "&scope_resource_type=data_flow" : "";
+        var context = Request($"?expected_revision=3&scope_kind={wireKind}&scope_id={Scope}{resource}");
+
+        // Act
+        var request = TeamRoleHttp.BindRemove(context);
+
+        // Assert
+        Assert.Equal(new AccessGrantScope(kind, Scope,
+            kind == AccessGrantScopeKind.SharedResource ? "data_flow" : null), request.Scope);
+        Assert.Equal(3UL, request.ExpectedRevision);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?expected_revision=-1")]
+    [InlineData("?expected_revision=1&expected_revision=2")]
+    [InlineData("?expected_revision=1&scope_kind=program")]
+    [InlineData("?expected_revision=1&scope_id=bad")]
+    [InlineData("?expected_revision=1&scope_kind=invalid&scope_id=bad")]
+    [InlineData("?expected_revision=1&scope_resource_type=data_flow")]
+    public void ShouldRejectIncompleteOrAmbiguousSelectionGivenInvalidQuery(string query)
+    {
+        // Arrange
+        var context = Request(query);
+
+        // Act
+        var act = () => TeamRoleHttp.BindRemove(context);
+
+        // Assert
+        Assert.Throws<BadHttpRequestException>(act);
+    }
+
+    [Fact]
+    public void ShouldRejectMultipleTenantHeadersGivenAmbiguousRequestIdentity()
+    {
+        // Arrange
+        var context = Request("?expected_revision=1");
+        context.Request.Headers.Append("Tenant-Id", Uuid.CreateVersion4().ToString());
+
+        // Act
+        var act = () => TeamRoleHttp.BindRemove(context);
+
+        // Assert
+        Assert.Throws<BadHttpRequestException>(act);
+    }
+
+    static DefaultHttpContext Request(string query)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers["Tenant-Id"] = Tenant.ToString();
+        context.Request.RouteValues["team_id"] = Team.ToString();
+        context.Request.RouteValues["role_id"] = Role.ToString();
+        context.Request.QueryString = new QueryString(query);
+        return context;
+    }
+}
