@@ -4,6 +4,7 @@ using Bdgrz.Compliance.Features.MethodologyTemplates.Commands;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Handlers;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Readers;
 using Bdgrz.Compliance.Features.NativeOperations.Models;
 using Bdgrz.Compliance.Features.Proofs.Models;
 using Bdgrz.Compliance.Features.SourceFacts.Services;
@@ -16,9 +17,18 @@ namespace Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 public sealed class TemplateApplicationCompletionHistoryTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ShouldAdvanceParentOnlyGivenCompleteExactChildHistory(bool hasOutcome)
+    [InlineData("valid", false)]
+    [InlineData("valid", true)]
+    [InlineData("audit", false)]
+    [InlineData("audit", true)]
+    [InlineData("missing", false)]
+    [InlineData("missing", true)]
+    [InlineData("foreign_plan", false)]
+    [InlineData("foreign_plan", true)]
+    [InlineData("wrong_kind", false)]
+    [InlineData("wrong_kind", true)]
+    [InlineData("wrong_offset", false)]
+    public async Task ShouldAdvanceParentOnlyGivenCompleteExactChildHistory(string history, bool decorated)
     {
         // Arrange
         await using var scenario = new MethodologyTemplateScenario(new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.Zero));
@@ -41,20 +51,37 @@ public sealed class TemplateApplicationCompletionHistoryTests
         var applicationEvent = Assert.IsType<MethodologyTemplateAppliedV4>(Assert.Single(parentFacts)).Metadata.EventId;
 
         var child = new TemplateVersionApplication(tenant, program, template, 1);
+        var hasOutcome = history != "missing";
+        var entryKey = history == "foreign_plan" ? "other" : "control";
+        var outcomeKind = history == "wrong_kind" ? "proposed" : "created";
         var opened = DomainEventSeed.Attach(new TemplateVersionApplicationOpened(tenant, program, template, 1,
-            applicationEvent, ["control"], command), child.Id, 1);
+            applicationEvent, [entryKey], command), child.Id, 1);
         var completed = DomainEventSeed.Attach(new TemplateVersionApplicationCompleted(tenant, program, template, 1,
-            applicationEvent, new TemplateApplicationOutcomeCounts(1, 0, 0), command), child.Id, hasOutcome ? 3UL : 2UL);
+            applicationEvent, history == "wrong_kind" ? new TemplateApplicationOutcomeCounts(0, 1, 0) :
+                new TemplateApplicationOutcomeCounts(1, 0, 0), command), child.Id, hasOutcome ? 3UL : 2UL);
         DomainEvent[] facts = hasOutcome
             ? [opened, DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
-                applicationEvent, new TemplateEntryOutcome("control", "created", Uuid.CreateVersion4(), null)), child.Id, 2), completed]
+                applicationEvent, new TemplateEntryOutcome(entryKey, outcomeKind, Uuid.CreateVersion4(), null)), child.Id, 2), completed]
             : [opened, completed];
-        await scenario.Events.AppendAsync(child.Stream, 0, facts);
+        if (history == "audit")
+        {
+            await scenario.Events.AppendAsync(child.Stream, 0, [opened]);
+            var audit = DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
+                applicationEvent, new TemplateEntryOutcome("control", "refused", null, "audit")), child.Id, 1, isAudit: true);
+            await scenario.Events.AppendAsync(child.Stream, 1, [audit]);
+            await scenario.Events.AppendAsync(child.Stream, 2, facts[1..]);
+        }
+        else
+            await scenario.Events.AppendAsync(child.Stream, 0, facts);
         var request = new RecordTemplateApplicationCompleted(tenant, program, template, 1,
-            NativeFactReference.Of(child.Stream, completed), hasOutcome ? 2UL : 1UL,
+            NativeFactReference.Of(child.Stream, completed), history == "wrong_offset" ? 0UL :
+                history == "audit" ? 3UL : hasOutcome ? 2UL : 1UL,
             Uuid.CreateVersion5(completed.Metadata.EventId, nameof(RecordTemplateApplicationCompleted)));
+        IAggregateReader reader = decorated
+            ? new TemplateVersionApplicationAggregateReader(scenario.Reader, scenario.Events)
+            : scenario.Reader;
         var handler = new RecordTemplateApplicationCompletedHandler(scenario.Executor,
-            new EventStoreSourceFactResolver(scenario.Events), scenario.Content);
+            new EventStoreSourceFactResolver(scenario.Events), scenario.Content, reader, scenario.Events);
         Result? result = null;
 
         // Act
@@ -63,7 +90,7 @@ public sealed class TemplateApplicationCompletionHistoryTests
         var after = await scenario.Reader.HydrateAsync(new TemplateApplication(tenant, program, template, true));
 
         // Assert
-        if (hasOutcome)
+        if (history is "valid" or "audit")
         {
             Assert.Null(failure);
             Assert.True(result?.IsSuccess, result?.Error?.Message);
@@ -72,7 +99,10 @@ public sealed class TemplateApplicationCompletionHistoryTests
         }
         else
         {
-            Assert.IsType<ImmutableContentIntegrityException>(failure);
+            if (history == "wrong_offset")
+                Assert.IsAssignableFrom<SourceFactVerificationException>(failure);
+            else
+                Assert.IsType<ImmutableContentIntegrityException>(failure);
             Assert.Null(result);
             Assert.False(after.IsVersionCompleted);
             Assert.Equal(1UL, after.Version);
