@@ -63,6 +63,7 @@ using Bdgrz.Compliance.Features.Controls.Models;
 using Bdgrz.Compliance.Features.Criteria.Models;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
+using Bdgrz.Compliance.Tests.Testing;
 namespace Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 
 public sealed class ReadinessCatalogSupportGapTests
@@ -373,22 +374,7 @@ public sealed class ReadinessCatalogSupportGapTests
     }
 
     internal static ReadinessBoundaryInput Boundary(Uuid tenantId, Uuid programId,
-        IReadOnlyList<string> categories, DateTimeOffset asOf)
-    {
-        var boundaryId = Uuid.CreateVersion4();
-        var versionId = Uuid.CreateVersion4();
-        var actor = Uuid.CreateVersion4();
-        return new ReadinessBoundaryInput(boundaryId,
-        [
-            new BoundaryVersionView(tenantId, boundaryId, programId, versionId, 1,
-                new BoundaryContent("Service boundary", "readiness", categories, []), "approved",
-                DateOnly.FromDateTime(asOf.AddDays(-1).UtcDateTime), actor, "Author", asOf.AddDays(-2)),
-        ],
-        [
-            new BoundaryDecisionView(tenantId, boundaryId, Uuid.CreateVersion4(), versionId, 1,
-                "approve", actor, "Approver", "Approved", asOf.AddDays(-1), null, null, null),
-        ]);
-    }
+        IReadOnlyList<string> categories, DateTimeOffset asOf) => ReadinessTestData.Boundary(tenantId, programId, categories, asOf);
 
     static ReadinessSourceSet Sources(params ReadinessBoundaryInput[] boundaries) =>
         ReadinessSourceSet.Empty with { Boundaries = boundaries };

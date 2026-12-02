@@ -492,7 +492,7 @@ public sealed class ReadinessAssessmentHandlerTests
             selectedEdition: catalog.Edition.EditionId,
             sourceFactory: (tenant, program, asOf) => ReadinessSourceSet.Empty with
             {
-                Boundaries = [ReadinessCatalogSupportGapTests.Boundary(tenant, program,
+                Boundaries = [ReadinessTestData.Boundary(tenant, program,
                     ["security", "availability", "processing_integrity", "confidentiality", "privacy"], asOf)],
             });
 
@@ -520,7 +520,7 @@ public sealed class ReadinessAssessmentHandlerTests
     public async Task ShouldUseExactAsOfEditionMetadataGivenLaterProgramRemap()
     {
         // Arrange
-        var baseline = ControlCriterionMappingHandlerTests.TestCatalog();
+        var baseline = ControlMappingTestData.TestCatalog();
         var first = baseline.GetEdition(Edition)! with
         {
             SupportGaps = [new CriteriaSupportGap("security", "test_support", "Earlier declared note.")],
@@ -534,7 +534,7 @@ public sealed class ReadinessAssessmentHandlerTests
         var fixture = await Fixture.CreateAsync(catalog: catalog,
             sourceFactory: (tenant, program, _) => ReadinessSourceSet.Empty with
             {
-                Boundaries = [boundary ??= ReadinessCatalogSupportGapTests.Boundary(tenant,
+                Boundaries = [boundary ??= ReadinessTestData.Boundary(tenant,
                     program, ["security"], DateTimeOffset.UtcNow.AddHours(-4))],
             });
         var remappedAt = DateTimeOffset.UtcNow.AddHours(-2);
@@ -571,7 +571,7 @@ public sealed class ReadinessAssessmentHandlerTests
     public async Task ShouldRetainDeclaredGapAndPlanGivenAnnotationAndEquivalentReassessment()
     {
         // Arrange
-        var baseline = ControlCriterionMappingHandlerTests.TestCatalog();
+        var baseline = ControlMappingTestData.TestCatalog();
         var edition = baseline.GetEdition(Edition)! with
         {
             SupportGaps = [new CriteriaSupportGap("security", "test_support", "Declared limitation remains.")],
@@ -581,7 +581,7 @@ public sealed class ReadinessAssessmentHandlerTests
         var fixture = await Fixture.CreateAsync(catalog: catalog,
             sourceFactory: (tenant, program, _) => ReadinessSourceSet.Empty with
             {
-                Boundaries = [boundary ??= ReadinessCatalogSupportGapTests.Boundary(tenant,
+                Boundaries = [boundary ??= ReadinessTestData.Boundary(tenant,
                     program, ["security"], DateTimeOffset.UtcNow.AddHours(-4))],
             });
         var asOf = DateTimeOffset.UtcNow.AddHours(-2);
@@ -610,7 +610,7 @@ public sealed class ReadinessAssessmentHandlerTests
     public async Task ShouldKeepCatalogGapGivenMetMappingRulesAndManagementAcknowledgment()
     {
         // Arrange
-        var baseline = ControlCriterionMappingHandlerTests.TestCatalog();
+        var baseline = ControlMappingTestData.TestCatalog();
         var edition = baseline.GetEdition(Edition)! with
         {
             SupportGaps = [new CriteriaSupportGap("security", "test_support", "Declared limitation remains.")],
@@ -620,7 +620,7 @@ public sealed class ReadinessAssessmentHandlerTests
         var fixture = await Fixture.CreateAsync(catalog: catalog,
             sourceFactory: (tenant, program, _) => ReadinessSourceSet.Empty with
             {
-                Boundaries = [boundary ??= ReadinessCatalogSupportGapTests.Boundary(tenant,
+                Boundaries = [boundary ??= ReadinessTestData.Boundary(tenant,
                     program, ["security"], DateTimeOffset.UtcNow.AddHours(-4))],
             });
         await fixture.MapAsync("CC6.1", fixture.ReviewedAt);
@@ -752,7 +752,7 @@ public sealed class ReadinessAssessmentHandlerTests
             Func<Uuid, Uuid, DateTimeOffset, ReadinessSourceSet>? sourceFactory = null,
             DateTimeOffset? approvedAt = null)
         {
-            var provider = ReadinessTestServices.Build(catalog ?? ControlCriterionMappingHandlerTests.TestCatalog(),
+            var provider = ReadinessTestServices.Build(catalog ?? ControlMappingTestData.TestCatalog(),
                 new EmptyReadinessSources(sourceFactory));
             var fixture = new Fixture { Provider = provider };
             var now = approvedAt is { } approved && approved < DateTimeOffset.UtcNow.AddDays(-1)

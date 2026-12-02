@@ -111,8 +111,5 @@ public sealed class MethodologyTemplateTests
         Assert.Equal(RbacIds.Member(Uuid.Empty, ReviewerId), replayView.Versions.Single().Review!.ReviewedByMemberId);
     }
 
-    internal static MethodologyTemplateContent Content(string summary) => new(
-        "SOC 2 starter methodology", "Original control procedures for firm use.", "soc2",
-        [new("cc6-1-access-review", "control", "Review privileged access",
-            summary, [new(Uuid.CreateVersion4(), "CC6.1")])]);
+    internal static MethodologyTemplateContent Content(string summary) => MethodologyTemplateTestData.Content(summary);
 }

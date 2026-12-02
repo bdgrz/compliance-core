@@ -7,6 +7,7 @@ using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.Providers.Projections;
 using Bdgrz.Compliance.Features.Risks.Aggregates;
 using Bdgrz.Compliance.Features.Risks.Models;
+using Bdgrz.Compliance.Tests.Testing;
 namespace Bdgrz.Compliance.Tests.Features.Risks.Tests;
 
 public sealed class RiskMethodTests
@@ -77,6 +78,5 @@ public sealed class RiskMethodTests
         Assert.NotEqual(id, RiskMethod.IdFor(Uuid.CreateVersion4(), ProgramId));
     }
 
-    internal static IReadOnlyList<string> Scale(int count = 5) =>
-        [.. Enumerable.Range(1, count).Select(level => $"Level {level}")];
+    internal static IReadOnlyList<string> Scale(int count = 5) => RiskMethodTestData.Scale(count);
 }

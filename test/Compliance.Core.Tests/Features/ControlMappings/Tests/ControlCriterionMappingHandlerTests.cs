@@ -381,21 +381,7 @@ public sealed class ControlCriterionMappingHandlerTests
         ? Result.Success
         : Result.Failure(new RequestError(RequestErrorKind.Conflict, failure.Message!));
 
-    internal static CriteriaCatalog TestCatalog()
-    {
-        CriteriaCatalogEdition Edition(Uuid id, string label) => new(id, "tsc", label,
-            DateTimeOffset.UnixEpoch, true, "Test coverage.", "https://example.com",
-            "identifiers_and_original_summaries", []);
-        IEnumerable<Criterion> Entries(Uuid id) =>
-        [
-            new(id, "CC6.1", "CC6.1", "security", "criterion", null, "Access is protected."),
-            new(id, "CC6.2", "CC6.2", "security", "criterion", null, "Accounts are approved."),
-            new(id, FocusIdentifier, null, "security", "point_of_focus", "CC6.1",
-                "Access software restricts access."),
-        ];
-        return new CriteriaCatalog([Edition(CurrentEdition, "current"), Edition(NextEdition, "next")],
-            Entries(CurrentEdition).Concat(Entries(NextEdition)).ToArray());
-    }
+    internal static CriteriaCatalog TestCatalog() => ControlMappingTestData.TestCatalog();
 
     internal sealed class Fixture
     {

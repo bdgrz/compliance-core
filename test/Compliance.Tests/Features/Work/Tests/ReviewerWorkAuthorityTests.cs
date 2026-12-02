@@ -610,13 +610,13 @@ public sealed class ReviewerWorkAuthorityTests
             }
             else if (kind == "mapping")
             {
-                await PersonalMappingDecisionTransportTests.HttpAsync(Provider, GuestUserId,
+                await MappingDecisionTestDispatch.HttpAsync(Provider, GuestUserId,
                     new ReviewControlCriterionMapping(Uuid.CreateVersion4(), Operations.TenantId, Operations.ProgramId,
                         pending.Id, pending.Revision, "reject", "Reviewed independently."), error);
             }
             else
             {
-                await PersonalMappingDecisionTransportTests.HttpAsync(Provider, GuestUserId,
+                await MappingDecisionTestDispatch.HttpAsync(Provider, GuestUserId,
                     new ReviewCriterionApplicability(Uuid.CreateVersion4(), Operations.TenantId, Operations.ProgramId,
                         pending.Id, pending.Revision, "reject", "Reviewed independently."), error);
             }

@@ -153,7 +153,7 @@ public sealed class RiskMethodPublicationTests
         }
 
         public PublishRiskMethodVersion Request(long expected, int appetite) => new(Tenant, Program, expected,
-            RiskMethodTests.Scale(), RiskMethodTests.Scale(), appetite);
+            RiskMethodTestData.Scale(), RiskMethodTestData.Scale(), appetite);
         public RequestContext<PublishRiskMethodVersion> Context(PublishRiskMethodVersion request, Uuid? user = null) => new(request,
             new ClaimsPrincipal(new ClaimsIdentity([new Claim("iss", "bdgrz"), new Claim("sub", (user ?? User).ToString()),
                 new Claim("email", "method@example.test")], "BdgrzSession")));

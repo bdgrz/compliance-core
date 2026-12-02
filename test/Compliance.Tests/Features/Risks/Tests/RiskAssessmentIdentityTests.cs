@@ -27,7 +27,7 @@ public sealed class RiskAssessmentIdentityTests
         var actor = RbacIds.Member(tenant, user);
         var now = DateTimeOffset.UtcNow;
         var methodOwner = new RiskMethodRules(tenant, program);
-        Assert.Null(methodOwner.Publish(program, 0, RiskMethodTests.Scale(), RiskMethodTests.Scale(), 12,
+        Assert.Null(methodOwner.Publish(program, 0, RiskMethodTestData.Scale(), RiskMethodTestData.Scale(), 12,
             Bdgrz.Compliance.Features.AccessControl.Models.ActorReference.ForMember(actor, "Author"), now));
         var method = methodOwner.GetVersion(1)!;
         var request = new RecordRiskAssessment(Uuid.CreateVersion4(), tenant, program, risk, 0, method.Version,

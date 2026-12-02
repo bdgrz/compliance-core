@@ -122,7 +122,7 @@ public sealed class MethodologyTemplateContributionTests
         var share = await contribution.Views.ShareAsync(TenantId, ContributionId);
         await using var template = new MethodologyTemplateScenario(Now);
         Assert.True((await template.CreateAsync(new CreateMethodologyTemplate(TemplateId,
-            MethodologyTemplateTests.Content("Platform authored procedure."), "Initial version."), TemplateAuthorId)).IsSuccess);
+            MethodologyTemplateTestData.Content("Platform authored procedure."), "Initial version."), TemplateAuthorId)).IsSuccess);
         var initial = await template.Views.ReadAsync(TemplateId);
         var content = initial!.Versions[^1].Content with
         {

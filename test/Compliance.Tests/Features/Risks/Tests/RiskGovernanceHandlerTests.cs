@@ -571,8 +571,8 @@ public sealed class RiskGovernanceHandlerTests
                         null), assessor, "Assessor", now));
             var method = new RiskMethodRules(fixture.TenantId, fixture.ProgramId);
             await ProgramManagementServices.SeedAsync(provider, method, item => Command(
-                item.Publish(fixture.ProgramId, 0, RiskMethodTests.Scale(),
-                    RiskMethodTests.Scale(), 12, ActorReference.ForMember(assessor, "Lead"),
+                item.Publish(fixture.ProgramId, 0, RiskMethodTestData.Scale(),
+                    RiskMethodTestData.Scale(), 12, ActorReference.ForMember(assessor, "Lead"),
                     now)));
             var methodVersion = (await ProgramManagementServices.HydrateAsync(provider,
                 new RiskMethodRules(fixture.TenantId, fixture.ProgramId))).Current!;
