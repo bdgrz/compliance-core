@@ -26,7 +26,7 @@ static class ComplianceCoreJsonMetadata
         return options;
     }
 
-    sealed class CompositeContext : JsonSerializerContext
+    sealed class CompositeContext : JsonSerializerContext, IJsonTypeInfoResolver
     {
         readonly JsonSerializerOptions _options;
 
@@ -35,5 +35,8 @@ static class ComplianceCoreJsonMetadata
         protected override JsonSerializerOptions GeneratedSerializerOptions => _options;
 
         public override JsonTypeInfo? GetTypeInfo(Type type) => Resolver.GetTypeInfo(type, Options);
+
+        JsonTypeInfo? IJsonTypeInfoResolver.GetTypeInfo(Type type, JsonSerializerOptions options) =>
+            Resolver.GetTypeInfo(type, options);
     }
 }
