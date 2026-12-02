@@ -56,6 +56,7 @@ else
 static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
 {
     var builder = WebApplication.CreateBuilder(args);
+    builder.Configuration.AddComplianceEnvironmentAliases();
     // Configuration includes environment variables; reading it here also lets a test host set
     // its mode without mutating the process environment.
     hostMode = ComplianceHostModeParser.Parse(builder.Configuration["COMPLIANCE_HOST_MODE"]);
@@ -3413,6 +3414,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
 static async Task RunWorkerAsync(string[] args)
 {
     var builder = Host.CreateApplicationBuilder(args);
+    builder.Configuration.AddComplianceEnvironmentAliases();
     var developerAuthentication = builder.Configuration.GetValue("BDGRZ_DEVELOPER_AUTH", false) ||
         string.Equals(
             builder.Configuration["Compliance:Authentication:Mode"],

@@ -19,6 +19,7 @@ public static class WorkerProgram
 
     internal static void Configure(HostApplicationBuilder builder)
     {
+        builder.Configuration.AddComplianceEnvironmentAliases();
         var developerAuthentication = builder.Configuration.GetValue("BDGRZ_DEVELOPER_AUTH", false) ||
             string.Equals(builder.Configuration["Compliance:Authentication:Mode"], "Development",
                 StringComparison.OrdinalIgnoreCase);

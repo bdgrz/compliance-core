@@ -44,6 +44,7 @@ public sealed class McpProgram
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.Configuration.AddComplianceEnvironmentAliases();
         builder.Services.AddProblemDetails(options =>
         {
             options.CustomizeProblemDetails = context =>

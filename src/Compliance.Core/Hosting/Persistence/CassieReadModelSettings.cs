@@ -8,6 +8,7 @@ static class CassieReadModelSettings
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var connectionString = configuration["Cassie:ConnectionString"]
+            ?? Environment.GetEnvironmentVariable("CASSIE_CONNECTION_STRING")
             ?? Environment.GetEnvironmentVariable("Cassie__ConnectionString");
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Configure Cassie:ConnectionString for Compliance read models.");

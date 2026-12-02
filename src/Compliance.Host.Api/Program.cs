@@ -46,6 +46,7 @@ await RunApiAsync(args);
 static async Task RunApiAsync(string[] args)
 {
     var builder = WebApplication.CreateBuilder(args);
+    builder.Configuration.AddComplianceEnvironmentAliases();
     builder.Services.AddSingleton<MatcherPolicy, QuerySelectorMatcherPolicy>();
     builder.Services.AddSingleton<Microsoft.AspNetCore.Mvc.ApiExplorer.IApiDescriptionProvider, SharedQueryApiDescriptionProvider>();
     builder.Services.AddProblemDetails(options =>

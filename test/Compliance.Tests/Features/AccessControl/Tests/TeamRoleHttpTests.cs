@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cntryl.Portia;
 using Microsoft.AspNetCore.Http;
 using Bdgrz.Compliance.Features.AccessControl;
@@ -7,10 +8,10 @@ namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 
 public sealed class TeamRoleHttpTests
 {
-    static readonly Uuid Tenant = Uuid.CreateVersion4();
+    static readonly Uuid Tenant = Uuid.Parse("11f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture);
     static readonly Uuid Team = Uuid.CreateVersion4();
     static readonly Uuid Role = Uuid.CreateVersion4();
-    static readonly Uuid Scope = Uuid.CreateVersion4();
+    static readonly Uuid Scope = Uuid.Parse("22f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture);
 
     [Fact]
     public void ShouldBindOrganizationDefaultGivenNoScopeParameters()
@@ -76,11 +77,10 @@ public sealed class TeamRoleHttpTests
     [Theory]
     [InlineData("shared_resource")]
     [InlineData("organization")]
-    public void ShouldRejectScopeGivenMissingResourceTypeOrForeignOrganization(string kind)
+    public void ShouldRejectWithoutBindingGivenScopeInconsistentWithItsKind(string kind)
     {
         // Arrange
-        var context = Request($"?expected_revision=1&scope_kind={kind}&scope_id=22f455d2-fb10-4f28-a157-23e18e706e70");
-        context.Request.Headers["Tenant-Id"] = "11f455d2-fb10-4f28-a157-23e18e706e70";
+        var context = Request($"?expected_revision=1&scope_kind={kind}&scope_id={Scope}");
 
         // Act
         var error = Record.Exception(() => TeamRoleHttp.BindRemove(context));
