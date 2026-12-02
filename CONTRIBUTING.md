@@ -18,9 +18,8 @@ Native AMD64 and ARM64 container qualification runs after successful CI on
 or deployment qualification.
 
 Pull requests into `main` require the `Backend` check on the final head.
-`ci.yml` runs code quality, unit tests, and Cassie tests in parallel. Each job
-builds its own checkout. `Backend` requires all three jobs to pass. Select **Run Fitz, web, and
-end-to-end tests** when dispatching CI to add the Fitz and E2E jobs. Container
+`ci.yml` runs code quality, unit, Cassie, Fitz, and E2E tests in parallel. Each
+job builds its own checkout. `Backend` requires every lane to pass. Container
 builds remain in `containers.yml`, after successful CI on `main` or manual dispatch.
 
 ## Change workflow
@@ -53,13 +52,12 @@ than a product parent waiting on client acceptance.
 
 For backend behavior, the focused .NET test build runs Portia generation,
 Cntryl.Conventions and analyzers with warnings as errors. Current acceptance
-uses focused and full units; directly required configured integration checks
-supplement them. Broad E2E/browser and native-client validation remain separately
-scoped. Native publish checks trimming and architecture-specific runtime
+uses focused and full units plus the configured integration checks. Native-client
+validation remains separately scoped. Native publish checks trimming and architecture-specific runtime
 behavior during release qualification.
 
 Tag tests that access a live Cassie instance with `[Trait("Category", "CassieIntegration")]`.
-The unit job has no Cassie service. The opt-in Fitz job runs broker integration
+The unit job has no Cassie service. The Fitz job runs broker integration
 tests outside the E2E namespace. The E2E job runs full workflows and web tests.
 
 ```console
@@ -72,7 +70,7 @@ export Cassie__ConnectionString="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
 dotnet test Compliance.slnx --configuration Release --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
 ```
 
-This repository's feature CI checks formatting, build and backend units. Native
+This repository's feature CI checks formatting, build, backend units and integration lanes. Native
 AOT images are built by `containers.yml`; retain the release checks above.
 Client unit/build checks run in their owning repositories. A default-off feature
 flag preserves unfinished behavior without changing authority or proving the
