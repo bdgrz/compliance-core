@@ -329,7 +329,8 @@ sealed class ApplicationImportHost : IAsyncDisposable
             var registration = Assert.Single(Services.GetServices<WorkloadRegistration>(),
                 candidate => candidate.Name == workload);
             var projector = (Projector)Services.GetRequiredService(registration.ComponentType);
-            await new ProjectorScenario(new TenantId(TenantId.ToString())).RunAsync(projector);
+            if (projector.Pattern.IsTenantTemplate)
+                await new ProjectorScenario(new TenantId(TenantId.ToString())).RunAsync(projector);
             var runner = new ProjectorRunner(Events);
             var checkpoint = _checkpoints.GetValueOrDefault(workload, ProjectionCheckpoint.Start);
             while (true)
