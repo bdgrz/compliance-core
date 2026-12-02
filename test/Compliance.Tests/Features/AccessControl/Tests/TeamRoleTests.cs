@@ -268,7 +268,8 @@ public sealed class TeamRoleTests
         await using var scope = provider.CreateAsyncScope();
         var invalidScope = kind == "shared_resource"
             ? new AccessGrantScope(AccessGrantScopeKind.SharedResource, Uuid.CreateVersion4())
-            : new AccessGrantScope(AccessGrantScopeKind.Organization, Uuid.CreateVersion4());
+            : new AccessGrantScope(AccessGrantScopeKind.Organization,
+                Uuid.Parse("22f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture));
         var command = new RemoveTeamRole(TenantId, TeamId, RoleId, 0, invalidScope);
 
         // Act

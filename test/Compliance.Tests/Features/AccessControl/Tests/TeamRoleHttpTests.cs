@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cntryl.Portia;
 using Microsoft.AspNetCore.Http;
 using Bdgrz.Compliance.Features.AccessControl;
@@ -7,10 +8,10 @@ namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 
 public sealed class TeamRoleHttpTests
 {
-    static readonly Uuid Tenant = Uuid.CreateVersion4();
+    static readonly Uuid Tenant = Uuid.Parse("11f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture);
     static readonly Uuid Team = Uuid.CreateVersion4();
     static readonly Uuid Role = Uuid.CreateVersion4();
-    static readonly Uuid Scope = Uuid.CreateVersion4();
+    static readonly Uuid Scope = Uuid.Parse("22f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture);
 
     [Fact]
     public void ShouldBindOrganizationDefaultGivenNoScopeParameters()
