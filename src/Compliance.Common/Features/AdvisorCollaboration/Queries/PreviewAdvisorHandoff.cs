@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.AdvisorCollaboration.Queries;
 /// <summary>Previews the exact selected source content in an unshared advisor handoff.</summary>
 [Discriminator("bdgrz.advisor-collaboration.preview-advisor-handoff", 1)]
 public sealed record PreviewAdvisorHandoff(Uuid TenantId, Uuid ProgramId, Uuid HandoffId)
-    : IRequest<AdvisorHandoffPreviewView>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<AdvisorHandoffPreviewView>, IProgramScopedRequest, ICallable;

@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Risks.Queries;
 
 [Discriminator("bdgrz.risk.draft.get", 1)]
 public sealed record GetRiskDraft(Uuid TenantId, Uuid ProgramId, Uuid RiskId,
-    long? MinimumRevision = null) : IRequest<RiskDraftView>, IProgramScopedRequest, ICallable;
+    long? MinimumRevision = null) : IReadOnlyRequest, IRequest<RiskDraftView>, IProgramScopedRequest, ICallable;

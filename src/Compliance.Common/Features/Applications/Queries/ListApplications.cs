@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Applications.Queries;
 
 [Discriminator("bdgrz.application.list", 1)]
 public sealed record ListApplications(Uuid TenantId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ApplicationView>>, IRestrictedApplicationResourceReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ApplicationView>>, IRestrictedApplicationResourceReadRequest, ICallable;

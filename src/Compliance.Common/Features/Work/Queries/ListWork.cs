@@ -12,4 +12,4 @@ namespace Bdgrz.Compliance.Features.Work.Queries;
 /// </summary>
 [Discriminator("bdgrz.work.list", 1)]
 public sealed record ListWork(Uuid TenantId, Uuid ProgramId, string? Scope = null,
-    int? HorizonDays = null, string? Search = null) : IRequest<WorkQueueView>, IProgramReadRequest, ICallable;
+    int? HorizonDays = null, string? Search = null) : IReadOnlyRequest, IRequest<WorkQueueView>, IProgramReadRequest, ICallable;

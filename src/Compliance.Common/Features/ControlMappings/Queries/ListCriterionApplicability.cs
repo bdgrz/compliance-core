@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.ControlMappings.Queries;
 [Discriminator("bdgrz.criterion_applicability.list", 1)]
 public sealed record ListCriterionApplicability(Uuid TenantId, Uuid ProgramId,
     Uuid? EditionId = null, string? Status = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<CriterionApplicabilityView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<CriterionApplicabilityView>>, IProgramReadRequest, ICallable;

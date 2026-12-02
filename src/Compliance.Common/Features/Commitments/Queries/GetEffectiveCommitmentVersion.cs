@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Commitments.Queries;
 [Discriminator("bdgrz.commitment.version.effective.get", 1)]
 public sealed record GetEffectiveCommitmentVersion(Uuid TenantId, Uuid ProgramId,
     Uuid DraftId, DateOnly EffectiveOn)
-    : IRequest<CommitmentVersionView>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CommitmentVersionView>, IProgramScopedRequest, ICallable;

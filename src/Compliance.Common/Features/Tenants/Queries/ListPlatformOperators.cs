@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Tenants.Queries;
 /// <summary>Lists active platform operators. The directory may lag the source streams.</summary>
 [Discriminator("bdgrz.platform.operator.list", 1)]
 public sealed record ListPlatformOperators(int? Limit = null, string? Cursor = null)
-    : IRequest<Page<PlatformOperatorDirectoryEntry>>, ICallable, IPlatformOperatorRequest;
+    : IReadOnlyRequest, IRequest<Page<PlatformOperatorDirectoryEntry>>, ICallable, IPlatformOperatorRequest;

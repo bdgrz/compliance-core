@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Evaluations.Queries;
 [Discriminator("bdgrz.control.evaluation.plan.version.get", 1)]
 public sealed record GetControlEvaluationPlanVersion(Uuid TenantId, Uuid ProgramId,
     Uuid ControlId, Uuid PlanVersionId)
-    : IRequest<ControlEvaluationPlanVersionView>, IControlOperationRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ControlEvaluationPlanVersionView>, IControlOperationRequest, ICallable;

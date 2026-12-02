@@ -4,4 +4,4 @@ using Bdgrz.Compliance.Features.Remediation.Models;
 namespace Bdgrz.Compliance.Features.Remediation.Queries;
 
 [Discriminator("bdgrz.waiver.get", 1)]
-public sealed record GetWaiver(Uuid TenantId, Uuid WaiverId) : IRequest<WaiverView>, ITenantAccessRequest, ICallable;
+public sealed record GetWaiver(Uuid TenantId, Uuid WaiverId) : IReadOnlyRequest, IRequest<WaiverView>, ITenantAccessRequest, ICallable;

@@ -24505,8 +24505,7 @@
         "test/Compliance.Tests/Features/AccessControl/Tests/AccessGrantPermissionAuthorizerTests.cs",
         "test/Compliance.Tests/Features/AccessControl/Tests/AttestClientRbacManagementWallTests.cs",
         "test/Compliance.Tests/Features/AccessControl/Tests/DeleteTeamRequestScenarioTests.cs",
-        "test/Compliance.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs",
-        "test/Compliance.Tests/RequestScenarioJsonContext.cs"
+        "test/Compliance.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs"
       ],
       "note": ""
     },
@@ -36305,8 +36304,7 @@
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantAuthorizerTests.cs",
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantRequestScenarioTests.cs",
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantSlugAvailabilityGuardTests.cs",
-        "test/Compliance.Tests/Features/Tenants/Tests/TenantContractCompatibilityTests.cs",
-        "test/Compliance.Tests/RequestScenarioJsonContext.cs"
+        "test/Compliance.Tests/Features/Tenants/Tests/TenantContractCompatibilityTests.cs"
       ],
       "note": ""
     },

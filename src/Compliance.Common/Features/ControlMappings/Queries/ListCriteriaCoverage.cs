@@ -15,4 +15,4 @@ namespace Bdgrz.Compliance.Features.ControlMappings.Queries;
 public sealed record ListCriteriaCoverage(Uuid TenantId, Uuid ProgramId,
     Uuid? EditionId = null, string? Category = null, string? Kind = null,
     string? CoverageState = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<CriterionCoverageView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<CriterionCoverageView>>, IProgramReadRequest, ICallable;

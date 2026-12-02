@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Readiness.Queries;
 [Discriminator("bdgrz.readiness.type_i_entry.list", 1)]
 public sealed record ListTypeIEntryDecisions(Uuid TenantId, Uuid ProgramId,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<TypeIEntryDecisionView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<TypeIEntryDecisionView>>, IProgramReadRequest, ICallable;

@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.TechnologyInventory.Queries;
 [Discriminator("bdgrz.inventory.location.revision.list", 1)]
 public sealed record ListLocationRevisions(Uuid TenantId, Uuid LocationId, int? Limit = null,
     string? Cursor = null, long? MinimumRevision = null)
-    : IRequest<Page<LocationView>>, ITechnologyInventoryRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<LocationView>>, ITechnologyInventoryRequest, ICallable;

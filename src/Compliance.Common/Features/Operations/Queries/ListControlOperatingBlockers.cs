@@ -10,4 +10,4 @@ namespace Bdgrz.Compliance.Features.Operations.Queries;
 [Discriminator("bdgrz.control.operating_blockers.list", 1)]
 public sealed record ListControlOperatingBlockers(Uuid TenantId, Uuid ProgramId,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ControlOperatingBlockerView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ControlOperatingBlockerView>>, IProgramReadRequest, ICallable;

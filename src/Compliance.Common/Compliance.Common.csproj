@@ -2,5 +2,6 @@
   <ItemGroup>
     <PackageReference Include="Cntryl.Fitz.Extensions" />
     <PackageReference Include="Cntryl.Portia.Abstractions" />
+    <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
   </ItemGroup>
 </Project>

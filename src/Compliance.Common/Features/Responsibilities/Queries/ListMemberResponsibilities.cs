@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Responsibilities.Queries;
 
 [Discriminator("bdgrz.member.responsibilities.list", 1)]
 public sealed record ListMemberResponsibilities(Uuid TenantId, Uuid UserId)
-    : IRequest<IReadOnlyList<ResponsibilityAssignmentView>>, IRbacManagementRequest, ICallable;
+    : IReadOnlyRequest, IRequest<IReadOnlyList<ResponsibilityAssignmentView>>, IRbacManagementRequest, ICallable;

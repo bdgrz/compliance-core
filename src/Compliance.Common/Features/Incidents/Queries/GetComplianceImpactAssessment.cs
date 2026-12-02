@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Incidents.Queries;
 /// <summary>Reads the feature state required by the linked product workflow.</summary>
 [Discriminator("bdgrz.incidents.get-compliance-impact-assessment", 2)]
 public sealed record GetComplianceImpactAssessment(Uuid TenantId, Uuid ProgramId, Uuid IncidentId)
-    : IRequest<ComplianceIncidentImpactAssessmentView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ComplianceIncidentImpactAssessmentView>, IProgramReadRequest, ICallable;

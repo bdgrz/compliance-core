@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.TechnologyInventory.Queries;
 
 [Discriminator("bdgrz.inventory.location.get", 1)]
 public sealed record GetLocation(Uuid TenantId, Uuid LocationId, long? MinimumRevision = null)
-    : IRequest<LocationView>, ITechnologyInventoryRequest, ICallable;
+    : IReadOnlyRequest, IRequest<LocationView>, ITechnologyInventoryRequest, ICallable;

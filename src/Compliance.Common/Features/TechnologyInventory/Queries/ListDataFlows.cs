@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.TechnologyInventory.Queries;
 
 [Discriminator("bdgrz.inventory.data_flow.list", 1)]
 public sealed record ListDataFlows(Uuid TenantId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<DataFlowView>>, ITechnologyInventoryReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<DataFlowView>>, ITechnologyInventoryReadRequest, ICallable;

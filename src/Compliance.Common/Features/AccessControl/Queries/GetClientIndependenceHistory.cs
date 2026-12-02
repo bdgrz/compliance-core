@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.AccessControl.Queries;
 
 [Discriminator("bdgrz.independence.history.get", 1)]
 public sealed record GetClientIndependenceHistory(Uuid TenantId)
-    : IRequest<IndependenceHistoryView>, IIndependenceAdministrationRequest, ICallable;
+    : IReadOnlyRequest, IRequest<IndependenceHistoryView>, IIndependenceAdministrationRequest, ICallable;
