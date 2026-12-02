@@ -167,13 +167,14 @@ public sealed class InformationAssetTypeIBaselineSourceContributorTests
             }, AssetId, (ulong)index + 1)).ToArray();
         if (attached.Length > 0)
             await events.AppendAsync(stream, 0, attached);
-        var checkpoint = await CheckpointAfterAsync(events);
+        var inventoryCheckpoint = await SourceCheckpoint.AtEndAsync(events, TechnologyInventoryStreams.TenantPattern(TenantId));
+        var setupCheckpoint = await SourceCheckpoint.AtEndAsync(events, EventStreamPattern.ForPattern(TenantId.ToString()));
         var source = new AggregateScenario<InformationAsset>(new InformationAsset(TenantId, AssetId))
             .Given(attached).Aggregate;
         var latest = Assert.IsType<InformationAssetRevisionRecorded>(attached.Last());
         var view = new InformationAssetView(TenantId, AssetId, latest.Revision, latest.Content,
             "manual", latest.Actor, latest.ChangedAt);
-        var inventory = new TechnologyInventoryReader(view, checkpoint);
+        var inventory = new TechnologyInventoryReader(view, inventoryCheckpoint);
         var aggregateReader = new AssetAggregateReader(source);
         var inventoryConsistency = new TechnologyInventoryReadConsistency(inventory,
             aggregateReader, events);
@@ -184,9 +185,9 @@ public sealed class InformationAssetTypeIBaselineSourceContributorTests
                 ["security", "availability", "confidentiality", "processing_integrity", "privacy"],
                 [entry]), "approved", new DateOnly(2026, 6, 1), AuthorId, "Examiner", DayOne);
         var boundary = new BoundaryView(TenantId, BoundaryId, ProgramId, null, version, null, 1);
-        var boundaries = new BoundaryDirectory(boundary, version, checkpoint);
+        var boundaries = new BoundaryDirectory(boundary, version, setupCheckpoint);
         var boundaryConsistency = new ProgramSetupWorkReadConsistency(
-            new ProgramDirectory(checkpoint), boundaries, events);
+            new ProgramDirectory(setupCheckpoint), boundaries, events);
         var visibility = new TechnologyInventoryRestrictedVisibility(
             new PermissionAuthorizer(restrictedReadAllowed), new ScopedPermissionAuthorizer());
         var contributor = new InformationAssetTypeIBaselineSourceContributor(aggregateReader,
@@ -207,15 +208,6 @@ public sealed class InformationAssetTypeIBaselineSourceContributorTests
         Uuid.CreateVersion4(), "type_i", "Audit Firm", new DateOnly(2026, 6, 30), null,
         ["security", "availability", "confidentiality", "processing_integrity", "privacy"],
         BoundaryId, [], "draft", 1, DayOne, AuthorId, "Examiner");
-
-    static async Task<ProjectionCheckpoint> CheckpointAfterAsync(InMemoryEventStore events)
-    {
-        var cursor = EventCursor.Start;
-        await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString()),
-                           cursor, CancellationToken.None))
-            cursor = record.NextCursor;
-        return new ProjectionCheckpoint(cursor);
-    }
 
     sealed record FixtureState(InformationAssetTypeIBaselineSourceContributor Contributor,
         TypeIBaselineSourceReadContext Context);

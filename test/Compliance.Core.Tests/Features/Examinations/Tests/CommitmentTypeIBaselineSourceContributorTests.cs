@@ -461,8 +461,10 @@ public sealed class CommitmentTypeIBaselineSourceContributorTests
                 history.Add(DomainEventSeed.Attach(fact, draftId, (ulong)history.Count + 1));
             }
         }
-        var checkpoint = await CheckpointAfterAsync(events);
-        var directory = new CommitmentDirectory(draftId, draft.ReadVersions(), checkpoint);
+        var commitmentCheckpoint = await SourceCheckpoint.AtEndAsync(events,
+            EventStreamPattern.ForPattern(TenantId.ToString(), CommitmentDraft.Area));
+        var setupCheckpoint = await SourceCheckpoint.AtEndAsync(events, EventStreamPattern.ForPattern(TenantId.ToString()));
+        var directory = new CommitmentDirectory(draftId, draft.ReadVersions(), commitmentCheckpoint);
         var content = unavailableContent is { } unavailable
             ? new UnreadableChange(source.Content, unavailable) : source.Content;
         var commitments = new CommitmentReader(source.Reader, source.Events, content);
@@ -479,9 +481,9 @@ public sealed class CommitmentTypeIBaselineSourceContributorTests
                 ["security", "availability", "confidentiality", "processing_integrity", "privacy"],
                 entries), "approved", new DateOnly(2026, 1, 1), AuthorId, "Examiner", DayOne);
         var boundary = new BoundaryView(TenantId, BoundaryId, ProgramId, null, version, null, 1);
-        var boundaries = new BoundaryDirectory(boundary, version, checkpoint);
+        var boundaries = new BoundaryDirectory(boundary, version, setupCheckpoint);
         var boundaryConsistency = new ProgramSetupWorkReadConsistency(
-            new ProgramDirectory(checkpoint), boundaries, events);
+            new ProgramDirectory(setupCheckpoint), boundaries, events);
         var sourceReader = new CommitmentTypeIBaselineSourceReader(commitments, events, content,
             versionConsistency, commitmentConsistency, boundaries, boundaryConsistency);
         ITypeIBaselineSourceContributor contributor = family switch
@@ -515,16 +517,6 @@ public sealed class CommitmentTypeIBaselineSourceContributorTests
         Uuid.CreateVersion4(), "type_i", "Audit Firm", new DateOnly(2026, 6, 30), null,
         ["security", "availability", "confidentiality", "processing_integrity", "privacy"],
         BoundaryId, [], "draft", 1, DayOne, AuthorId, "Examiner");
-
-    static async Task<ProjectionCheckpoint> CheckpointAfterAsync(InMemoryEventStore events)
-    {
-        var cursor = EventCursor.Start;
-        await foreach (var record in events.ReadAsync(
-                           EventStreamPattern.ForPattern(TenantId.ToString(), "commitment-drafts"),
-                           cursor, CancellationToken.None))
-            cursor = record.NextCursor;
-        return new ProjectionCheckpoint(cursor);
-    }
 
     sealed record FixtureState(Uuid DraftId,
         ITypeIBaselineSourceContributor Contributor,

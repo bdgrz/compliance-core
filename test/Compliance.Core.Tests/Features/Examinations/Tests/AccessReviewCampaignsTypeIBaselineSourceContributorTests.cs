@@ -141,14 +141,11 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         var services = scope.ServiceProvider;
         var events = services.GetRequiredService<IDomainEventReader>();
         var records = new List<DomainEventRecord>();
-        var cursor = EventCursor.Start;
         await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(fixture.TenantId.ToString()),
             EventCursor.Start, CancellationToken.None))
-        {
             records.Add(record);
-            if (record.Stream == AccessReviewEffects.CampaignStream(fixture.TenantId, campaignId))
-                cursor = record.NextCursor;
-        }
+        var checkpoint = await SourceCheckpoint.AtEndAsync(events,
+            EventStreamPattern.ForPattern(fixture.TenantId.ToString(), AccessReviewCampaign.Area));
         var cutoff = fixture.Clock.GetUtcNow().AddDays(1);
         var receipts = new ScriptedNativeEventReceipts();
         foreach (var record in records)
@@ -156,7 +153,7 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         var view = await fixture.CampaignAsync(campaignId);
         var directory = new CampaignDirectory(new AccessReviewCampaignSummaryView(fixture.TenantId, campaignId,
             view.Name, view.Deadline, view.Status, view.Items.Count, view.SnapshotId, view.LaunchedAt, null, null),
-            new ProjectionCheckpoint(cursor));
+            checkpoint);
         var contributor = new AccessReviewCampaignsTypeIBaselineSourceContributor(directory,
             services.GetRequiredService<IAggregateReader>(), events,
             services.GetRequiredService<AccessReviewReader>(), services.GetRequiredService<IImmutableContentStore>());
@@ -204,14 +201,11 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         var proofs = await content.ReadJsonAsync<IReadOnlyList<BulkItemDecisionProof>>(fixture.TenantId.ToString(), publication.SourceProofs!);
         var sibling = proofs.Single(proof => proof.ItemId == selected[1]);
         var records = new List<DomainEventRecord>();
-        var cursor = EventCursor.Start;
         await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(fixture.TenantId.ToString()),
             EventCursor.Start, CancellationToken.None))
-        {
             records.Add(record);
-            if (record.Stream == campaign.Stream)
-                cursor = record.NextCursor;
-        }
+        var checkpoint = await SourceCheckpoint.AtEndAsync(events,
+            EventStreamPattern.ForPattern(fixture.TenantId.ToString(), AccessReviewCampaign.Area));
         var omittedId = excludedProof switch
         {
             "publication" => publication.Metadata.EventId,
@@ -228,7 +222,7 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
                 ? cutoff.AddMilliseconds(1) : cutoff);
         var view = await fixture.CampaignAsync(campaignId);
         var directory = new CampaignDirectory(new AccessReviewCampaignSummaryView(fixture.TenantId, campaignId, view.Name,
-            view.Deadline, view.Status, view.Items.Count, view.SnapshotId, view.LaunchedAt, null, null), new ProjectionCheckpoint(cursor));
+            view.Deadline, view.Status, view.Items.Count, view.SnapshotId, view.LaunchedAt, null, null), checkpoint);
         var contributor = new AccessReviewCampaignsTypeIBaselineSourceContributor(directory, reader, events,
             services.GetRequiredService<AccessReviewReader>(), content);
         var engagement = new ExaminationEngagementView(fixture.TenantId, fixture.ProgramId, Uuid.CreateVersion4(), "type_i",
@@ -508,7 +502,8 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         }
 
         var checkpoint = directoryCaughtUp
-            ? await CheckpointAfterAsync((IDomainEventReader)events)
+            ? await SourceCheckpoint.AtEndAsync((IDomainEventReader)events,
+                EventStreamPattern.ForPattern(TenantId.ToString(), AccessReviewCampaign.Area))
             : new ProjectionCheckpoint(EventCursor.Start);
         var directory = new CampaignDirectory(new AccessReviewCampaignSummaryView(TenantId, CampaignId, header.Name,
             deadline, finalSnapshotId is null ? AccessReviewCampaign.Active : AccessReviewCampaign.Completed, 1,
@@ -516,16 +511,6 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
         return new FixtureState(new AccessReviewCampaignsTypeIBaselineSourceContributor(directory,
             services.GetRequiredService<IAggregateReader>(), (IDomainEventReader)events,
             services.GetRequiredService<AccessReviewReader>(), content), scope, provider);
-    }
-
-    static async Task<ProjectionCheckpoint> CheckpointAfterAsync(IDomainEventReader events)
-    {
-        var cursor = EventCursor.Start;
-        await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(
-                           TenantId.ToString(), AccessReviewCampaign.Area), cursor,
-                           CancellationToken.None))
-            cursor = record.NextCursor;
-        return new ProjectionCheckpoint(cursor);
     }
 
     sealed record FixtureState(ITypeIBaselineSourceContributor Contributor, AsyncServiceScope Scope,
