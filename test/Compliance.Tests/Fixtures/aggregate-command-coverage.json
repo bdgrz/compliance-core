@@ -19344,21 +19344,13 @@
     {
       "request": "ApplyCampaignWorkforceChange",
       "contract": "src/Compliance.Common/Features/PolicyDistribution/Commands/ApplyCampaignWorkforceChange.cs",
-      "classification": "command",
+      "classification": "confirmed_command_gap",
       "interfaces": "IRequest, IPolicyCampaignReceiver",
-      "handlers": [
-        {
-          "name": "ProposeFindingClosureHandler",
-          "source": "src/Compliance.Core/Features/Remediation/Handlers/ProposeFindingClosureHandler.cs",
-          "registered": true
-        }
-      ],
-      "handlerRegistration": true,
+      "handlers": [],
+      "handlerRegistration": false,
       "helperServices": [],
       "directAggregateReferences": [],
-      "aggregateTargets": [
-        "FindingAggregate"
-      ],
+      "aggregateTargets": [],
       "testSymbolReferences": [],
       "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
