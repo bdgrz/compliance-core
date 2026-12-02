@@ -22,6 +22,41 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 public sealed class CompatibilityJsonContextTests
 {
     [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenTemplateApplicationHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var record = new MethodologyTemplateRecordContent("access", "control", "Access", "Summary", []);
+        var content = new MethodologyTemplateContent("name", "description", "soc2", [record]);
+        var version = new MethodologyTemplateVersionView(id, id, 1, "approved", content, "hash", id,
+            "author", at, null, null, null, null, "initial");
+        var draft = new TemplateApplicationDraftView("access", "control", id, "draft", null, null, null);
+        var proposal = new TemplateApplicationSuccessorProposalView(version, "hash", "adopt", "author", id, at);
+        var decision = new TemplateApplicationSuccessorDecisionView(id, 1, "adopt", "reason", id, "reviewer", at);
+        var state = new TemplateApplicationView(id, id, id, "applied", 1, id, id, 1, "hash", "key", "digest",
+            version, [draft], [proposal], [decision], true, id, "requester", at, id, "actor", at);
+        var legacy = new
+        {
+            state.TenantId, state.ProgramId, state.TemplateApplicationId, state.Status, state.Revision,
+            state.TemplateId, state.TemplateVersionId, state.TemplateVersionNumber, state.TemplateContentSha256,
+            state.ApplicationKey, state.SourceVersion, state.Drafts, state.SuccessorProposals,
+            state.SuccessorDecisions, state.IsActivated, state.RequestedByMemberId, state.RequestedByDisplay,
+            state.RequestedAt, state.ActorMemberId, state.ActorDisplay, state.UpdatedAt,
+        };
+
+        // Act and assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), JsonSerializer.SerializeToUtf8Bytes(
+            TemplateApplicationDigestProjection.From(state), CompatibilityJsonContext.Get<TemplateApplicationDigestProjection>()));
+        AssertLegacy(draft);
+        AssertLegacy(proposal);
+        AssertLegacy(decision);
+
+        static void AssertLegacy<T>(T value) => Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(value),
+            JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()));
+    }
+
+    [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenMethodologyTemplateHistory()
     {
         // Arrange
