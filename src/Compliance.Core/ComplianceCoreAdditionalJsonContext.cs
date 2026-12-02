@@ -443,4 +443,13 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(Bdgrz.Compliance.Features.Workforce.Events.PersonMemberLinkRefused))]
 [JsonSerializable(typeof(Bdgrz.Compliance.Features.Workforce.Events.PersonUnlinkedFromMember))]
 [JsonSerializable(typeof(Bdgrz.Compliance.Features.Readiness.Models.ReadinessComputedGapFingerprint))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.MethodologyTemplates.Models.MethodologyTemplateCreationIntent))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.Examinations.Commands.OpenExamination))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.Evidence.Commands.ChangeArtifactHandlingClass))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.Readiness.Commands.DecideTypeIEntryV3))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.Risks.Commands.RaiseRiskReassessmentTrigger))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.Workforce.Commands.LinkPersonToMember))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.PolicyDistribution.Commands.SetAcknowledgementWording))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.Readiness.Commands.RecordReadinessAssessment))]
+[JsonSerializable(typeof(Bdgrz.Compliance.Features.TechnologyInventory.Commands.ClassifyInformationAsset))]
 sealed partial class ComplianceCoreAdditionalJsonContext : JsonSerializerContext;
