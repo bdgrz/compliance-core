@@ -1,6 +1,7 @@
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Aggregates;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 
 namespace Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
@@ -137,6 +138,45 @@ public sealed class TemplateVersionApplicationTests
         Assert.True(replay.Aggregate.IsCompleted);
         Assert.Equal(new TemplateApplicationOutcomeCounts(0, 0, 1), replay.Aggregate.Counts);
         Assert.Empty(replay.PendingEvents);
+    }
+
+    [Fact]
+    public void ShouldRejectPrematureCompletionGivenReplayedOpeningWithoutOutcomes()
+    {
+        // Arrange
+        var tenant = Uuid.CreateVersion4();
+        var source = Uuid.CreateVersion4();
+        var replay = new AggregateScenario<TemplateVersionApplication>(new TemplateVersionApplication(
+            tenant, ProgramId, TemplateId, 1));
+        var opened = new TemplateVersionApplicationOpened(tenant, ProgramId, TemplateId, 1, source, ["control"]);
+        var completed = new TemplateVersionApplicationCompleted(tenant, ProgramId, TemplateId, 1, source,
+            new TemplateApplicationOutcomeCounts(0, 0, 0));
+
+        // Act
+        var error = Record.Exception(() => replay.Given(opened, completed));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(error);
+    }
+
+    [Fact]
+    public void ShouldRejectDuplicateOutcomeGivenReplayedEntryAlreadyHasTerminalFact()
+    {
+        // Arrange
+        var tenant = Uuid.CreateVersion4();
+        var source = Uuid.CreateVersion4();
+        var replay = new AggregateScenario<TemplateVersionApplication>(new TemplateVersionApplication(
+            tenant, ProgramId, TemplateId, 1));
+        var opened = new TemplateVersionApplicationOpened(tenant, ProgramId, TemplateId, 1, source, ["control", "risk"]);
+        var outcome = new TemplateEntryOutcome("control", "created", Uuid.CreateVersion4(), null);
+        var first = new TemplateEntryOutcomeRecorded(tenant, ProgramId, TemplateId, 1, source, outcome);
+        var duplicate = new TemplateEntryOutcomeRecorded(tenant, ProgramId, TemplateId, 1, source, outcome);
+
+        // Act
+        var error = Record.Exception(() => replay.Given(opened, first, duplicate));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(error);
     }
 
     static readonly Uuid ProgramId = Uuid.CreateVersion4();

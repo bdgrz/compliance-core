@@ -157,9 +157,7 @@ public sealed class MethodologyTemplateContribution : Aggregate
     }
 
     void Apply(MethodologyTemplateContributionAccepted fact)
-    {
-        Set(fact, "accepted", fact.Revision, fact.Content, fact.OccurredAt, fact.ActingUserId);
-    }
+        => Set(fact, "accepted", fact.Revision, fact.Content, fact.OccurredAt, fact.ActingUserId);
 
     bool CanAppend<T>(T fact, Uuid memberId, Uuid userId, ImmutableContentRef content, string kind, bool platform)
         where T : DomainEvent, INativeOperationFact

@@ -204,6 +204,10 @@ sealed class OperationsFixture
                 .AddRequestHandler<RaiseFindingHandler>()
                 .AddRequestHandler<RaiseOccurrenceFindingHandler>()
                 .AddRequestHandler<ReviseFindingHandler>()
+                .AddRequestHandler<ReviseFindingAnalysisHandler>()
+                .AddRequestHandler<ProposeFindingClosureHandler>()
+                .AddRequestHandler<ReviewFindingClosureHandler>()
+                .AddRequestHandler<WithdrawFindingClosureHandler>()
                 .AddRequestHandler<AddCorrectiveActionHandler>()
                 .AddRequestHandler<CompleteCorrectiveActionHandler>()
                 .AddRequestHandler<CancelCorrectiveActionHandler>()
@@ -609,15 +613,56 @@ sealed class OperationsFixture
     /// <summary>Accepts a closure as a reviewer over personal HTTP, runs its process, and returns the finding view.</summary>
     public async Task<FindingView> CloseAsync(Uuid userId, FindingView finding, Uuid? waiverId = null)
     {
-        var before = await GetFindingAsync(finding.FindingId);
-        var reported = await ReportCorrectiveActionOutcomesAsync(finding.FindingId);
-        // Account only for delivery performed by this helper; preserve any pre-existing stale revision.
-        var request = Close(finding, waiverId,
-            expectedRevision: finding.Revision + reported.Revision - before.Revision);
-        var accepted = await PersonalReadinessClosureTransportTests.CloseHttpAsync(Provider, userId, request);
+        await ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        finding = await GetFindingAsync(finding.FindingId);
+        if (finding.ClosureProposal is null)
+        {
+            var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(
+                this,
+                EvidenceInspectionOutcome.Clean
+            );
+            var proposer = userId == LeadUserId && finding.OwnerMemberId != LeadMemberId
+                ? User(finding.OwnerMemberId)
+                : LeadUserId;
+            finding = await AsAsync(
+                proposer,
+                ProposeFindingClosureHandlerTests.Command(this, finding, artifact)
+            );
+        }
+        var proposal = finding.ClosureProposal!;
+        var review = new ReviewFindingClosure(
+            Uuid.CreateVersion4(),
+            TenantId,
+            ProgramId,
+            finding.FindingId,
+            finding.Revision,
+            proposal.ClosureId,
+            proposal.ProposalRevision,
+            true,
+            SeparationOfDutiesWaiverId: waiverId
+        );
+        await using var scope = Provider.CreateAsyncScope();
+        var handler = ActivatorUtilities.CreateInstance<ReviewFindingClosureHandler>(scope.ServiceProvider);
+        var accepted = await handler.HandleAsync(
+            ProposeFindingClosureHandlerTests.Context(review, userId),
+            CancellationToken.None
+        );
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
-        await RunClosureAsync(finding.FindingId, request.CommandId);
+        await RunClosureAsync(finding.FindingId, review.CommandId);
         return await GetFindingAsync(finding.FindingId);
+    }
+
+    Uuid User(Uuid memberId)
+    {
+        if (memberId == OwnerMemberId)
+            return OwnerUserId;
+        if (memberId == BackupMemberId)
+            return BackupUserId;
+        if (memberId == ReviewerMemberId)
+            return ReviewerUserId;
+        if (memberId == ApproverMemberId)
+            return ApproverUserId;
+        throw new InvalidOperationException("The fixture member has no known user.");
     }
 
     /// <summary>Starts and drives the materialization process of every admitted action of the finding.</summary>

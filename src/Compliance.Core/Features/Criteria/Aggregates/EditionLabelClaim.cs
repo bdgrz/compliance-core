@@ -320,24 +320,13 @@ public sealed class EditionLabelClaim : Aggregate
     }
 
     void ApplyFence(EditionLabelReservationFenced fact)
-    {
-
-        if (Selected(fact.EditionId, fact.OperationId))
-            _selectedFence = fact;
-    }
+        => _selectedFence = Selected(fact.EditionId, fact.OperationId) ? fact : _selectedFence;
 
     void ApplyRefusal(EditionLabelReservationRefused fact)
-    {
-
-        if (Selected(fact.EditionId, fact.OperationId))
-            _selectedRefusal = fact;
-    }
+        => _selectedRefusal = Selected(fact.EditionId, fact.OperationId) ? fact : _selectedRefusal;
 
     void ApplyConfirmed(EditionLabelConfirmed fact)
-    {
-
-        _current!.Confirmed = fact;
-    }
+        => _current!.Confirmed = fact;
 
     void ApplyReleased(EditionLabelReleased fact)
     {

@@ -99,9 +99,7 @@ public sealed class ExaminationSignOff : Aggregate
     }
 
     void Apply(ExaminationSignedOff ev)
-    {
-        _current = ev.State!;
-    }
+        => _current = ev.State!;
 
     static ExaminationSignOffContent? NormalizeContent(ExaminationSignOffContent? content)
     {

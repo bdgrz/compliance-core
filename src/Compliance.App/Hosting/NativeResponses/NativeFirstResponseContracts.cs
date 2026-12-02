@@ -290,7 +290,7 @@ static class NativeFirstResponseContracts
         or "AssignServiceEngagementStaff"
         or "CancelApplicationImport"
         or "CloseCampaign"
-        or "CloseFinding"
+        or "ReviewFindingClosure"
         or "CompleteAccessReviewCampaign"
         or "CompleteIdentityRecovery"
         or "CreateAuditResponseDraft"

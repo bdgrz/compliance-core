@@ -45,10 +45,7 @@ public sealed class CriteriaSeedImport : Aggregate
     }
 
     void Apply(CriteriaSeedImportCompleted fact)
-    {
-
-        _completed = fact;
-    }
+        => _completed = fact;
 
     bool Valid(Uuid operationId, Uuid requestEventId, string version, string fingerprint, Uuid publicationEventId) =>
         requestEventId != Uuid.Empty && publicationEventId != Uuid.Empty &&

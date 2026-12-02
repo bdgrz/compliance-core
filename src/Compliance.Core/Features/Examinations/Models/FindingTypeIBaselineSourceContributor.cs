@@ -180,6 +180,10 @@ public sealed class FindingTypeIBaselineSourceContributor(
     {
         FindingRaisedV2 ev => ev.Revision,
         FindingRevisedV2 ev => ev.Revision,
+        FindingAnalysisRevised ev => ev.Revision,
+        FindingClosureProposed ev => ev.Revision,
+        FindingClosureWithdrawn ev => ev.Revision,
+        FindingClosureReturned ev => ev.Revision,
         CorrectiveActionAdmitted ev => ev.Revision,
         FindingAcceptanceLinkedV2 ev => ev.Revision,
         FindingClosureAccepted ev => ev.Revision,
@@ -212,6 +216,9 @@ public sealed class FindingTypeIBaselineSourceContributor(
         {
             case FindingRaisedV2 value:
                 Add(value.LinksManifest);
+                break;
+            case FindingClosureProposed value:
+                Add(value.ActionsReliedOn.Content);
                 break;
             case CorrectiveActionAdmitted value:
                 Add(intent = value.Intent);
@@ -287,6 +294,10 @@ public sealed class FindingTypeIBaselineSourceContributor(
     {
         FindingRaisedV2 => "finding_raised",
         FindingRevisedV2 => "finding_revised",
+        FindingAnalysisRevised => "finding_analysis_revised",
+        FindingClosureProposed => "finding_closure_proposed",
+        FindingClosureWithdrawn => "finding_closure_withdrawn",
+        FindingClosureReturned => "finding_closure_returned",
         CorrectiveActionAdmitted => "corrective_action_admitted",
         FindingAcceptanceLinkedV2 => "finding_acceptance_linked",
         FindingClosureAccepted => "finding_closure_accepted",

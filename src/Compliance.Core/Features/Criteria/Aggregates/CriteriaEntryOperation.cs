@@ -128,10 +128,7 @@ public sealed class CriteriaEntryOperation : Aggregate
     }
 
     void Apply(CriterionEntryOperationClaimed fact)
-    {
-
-        _claim = fact;
-    }
+        => _claim = fact;
 
     void Apply(CriterionEntryOperationSeedClaimed fact)
     {
