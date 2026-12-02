@@ -1,6 +1,7 @@
 using System.Reflection;
 using Bdgrz.Compliance.Tests.Testing;
 using Cntryl.Portia;
+using Cntryl.Portia.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Bdgrz.Compliance.Features.AccessControl.History;
 using Bdgrz.Compliance.Features.AccessControl.Models;
@@ -48,6 +49,88 @@ public sealed class PracticeIndependenceCommitmentTests
     static readonly ImmutableContentRef Intent = new(Uuid.Parse("00000000-0000-4000-8000-0000000000f5",
         System.Globalization.CultureInfo.InvariantCulture), new string('c', 64), 2, "application/json",
         "engagement-independence-intent.v1");
+
+    [Theory]
+    [InlineData("reserve", "root")]
+    [InlineData("reserve", "logical")]
+    [InlineData("reserve", "generation")]
+    [InlineData("commit", "root")]
+    [InlineData("commit", "logical")]
+    [InlineData("commit", "generation")]
+    [InlineData("settle", "root")]
+    [InlineData("settle", "logical")]
+    [InlineData("settle", "generation")]
+    public void ShouldRefuseWithoutFactGivenInvalidSourceUseIdentity(string command, string invalid)
+    {
+        // Arrange
+        var tenant = Uuid.CreateVersion4();
+        var owner = new PracticeIndependenceCommitment(tenant, PracticeSubjectKind.Staff, Uuid.CreateVersion4(),
+            practice: "attest", engagementId: Uuid.CreateVersion4());
+        var root = invalid == "root" ? Uuid.Empty : Uuid.CreateVersion4();
+        var logical = invalid == "logical" ? Uuid.Empty : Uuid.CreateVersion4();
+        var operation = new OperationProvenance(logical, root, null, command,
+            ActorReference.ForFirmStaff(Uuid.CreateVersion4(), "Staff"), owner.Stream, "initial", 1,
+            new string('a', 64), IndependenceHost.At, owner.Stream, owner.Stream);
+        var generation = invalid == "generation" ? -1 : 1;
+
+        // Act
+        var result = command switch
+        {
+            "reserve" => owner.Reserve(operation, Intent, generation),
+            "commit" => owner.Commit(operation, Intent, generation, "attest", Uuid.CreateVersion4()),
+            _ => owner.SettleReservation(operation, Intent, generation),
+        };
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Empty(new AggregateScenario<PracticeIndependenceCommitment>(owner).PendingEvents);
+    }
+
+    [Fact]
+    public void ShouldRetainLiveCommitmentUntilSettlementGivenReplayedReservationAndCommitment()
+    {
+        // Arrange
+        var (owner, key, reserved, committed, settled) = ReplayFacts();
+        _ = DomainEventSeed.Attach(reserved, owner.Id, 1);
+        _ = DomainEventSeed.Attach(committed, owner.Id, 2);
+        _ = DomainEventSeed.Attach(settled, owner.Id, 3);
+        var live = new AggregateScenario<PracticeIndependenceCommitment>(owner)
+            .Given(reserved, committed).Aggregate;
+
+        // Act
+        var afterSettlement = new AggregateScenario<PracticeIndependenceCommitment>(
+            new PracticeIndependenceCommitment(owner.TenantId, owner.Kind, owner.SubjectId, selectedReservation: key))
+            .Given(reserved, committed, settled).Aggregate;
+
+        // Assert
+        Assert.Equal(committed, live.CommitmentOf(key));
+        Assert.True(live.Uses.HasActiveUse);
+        Assert.Equal(committed, afterSettlement.CommitmentOf(key));
+        Assert.False(afterSettlement.Uses.HasActiveUse);
+        Assert.Equal(1UL, afterSettlement.Revision);
+        Assert.Equal("attest", afterSettlement.Practice);
+    }
+
+    static (PracticeIndependenceCommitment Owner, ReservationKey Key, PracticeIndependenceReserved Reserved,
+        PracticeIndependenceCommitted Committed, PracticeIndependenceReservationSettled Settled) ReplayFacts()
+    {
+        var owner = new PracticeIndependenceCommitment(Uuid.CreateVersion4(), PracticeSubjectKind.Staff, Uuid.CreateVersion4());
+        var stream = owner.Stream;
+        var root = Uuid.CreateVersion4();
+        var engagement = Uuid.CreateVersion4();
+        var actor = new ActorReference("firm_staff", Uuid.CreateVersion4().ToString(), "Staff");
+        OperationProvenance Operation(string command) => new(Uuid.CreateVersion4(), root, null, command,
+            actor, stream, "initial", 1, new string('a', 64), IndependenceHost.At, stream, stream, stream);
+        var key = new ReservationKey(root, stream, 1, stream, "actual_staff_assignment");
+        return (owner, key,
+            new PracticeIndependenceReserved(stream, 0, 1, Intent, null,
+                Operation(nameof(ReservePracticeIndependence)), null, null, "attest", engagement),
+            new PracticeIndependenceCommitted(stream, 1, 1, Intent, null,
+                Operation(nameof(CommitPracticeIndependence)), null, null, "attest", engagement),
+            new PracticeIndependenceReservationSettled(stream, 1, 1, Intent, null,
+                Operation(nameof(SettlePracticeIndependenceReservation)), null, null));
+    }
 
     [Fact]
     public async Task ShouldKeepIndependentPracticeReservationsGivenSameRootOnDifferentFirstOwners()

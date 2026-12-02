@@ -77,7 +77,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
         {
             Acceptance.Observe(committed);
             var slot = Slot(committed.Operation, committed.Generation);
-            var reservation = ActiveReservations().SingleOrDefault(value => Slot(value.Operation, value.Generation) == slot);
+            _liveCommitted.Add(slot, committed);
 
             _first ??= committed;
             _latest = committed;
@@ -141,7 +141,8 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream || IntendedPractice is null || IntendedEngagementId == Uuid.Empty)
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.RootOperationId == Uuid.Empty || generation < 0 ||
+            IntendedPractice is null || IntendedEngagementId == Uuid.Empty)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A reservation is recorded on its subject for a declared practice and engagement."));
         var ready = PrepareReservation(operation.RootOperationId, IntendedPractice);
@@ -161,7 +162,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream)
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.RootOperationId == Uuid.Empty || generation < 0)
             return Result.Failure(new RequestError(RequestErrorKind.Validation, "A commitment is recorded on its subject stream."));
         var slot = Slot(operation, generation);
         var reservation = ActiveReservations().SingleOrDefault(value => Slot(value.Operation, value.Generation) == slot);
@@ -185,7 +186,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream)
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.RootOperationId == Uuid.Empty || generation < 0)
             return Result.Failure(new RequestError(RequestErrorKind.Validation, "A settlement is recorded on its subject stream."));
         Uses.RequireForAppend(SourceUsePurpose.ActualStaffAssignment, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
