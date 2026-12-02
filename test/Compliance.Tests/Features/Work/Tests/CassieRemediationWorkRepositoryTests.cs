@@ -193,14 +193,20 @@ public sealed class CassieRemediationWorkRepositoryTests
         var cancelledWork = await work.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
         var cancelledClosures = await closures.LoadProgramAsync(fixture.TenantId, fixture.ProgramId);
 
+        Assert.Equal("cancelled", Assert.Single(cancelled.CorrectiveActions).Status);
         Assert.True(cancelledWork.IsSuccess, cancelledWork.Error?.Message);
         Assert.Empty(cancelledWork.Value);
         Assert.True(cancelledClosures.IsSuccess, cancelledClosures.Error?.Message);
         Assert.Empty(cancelledClosures.Value);
 
         closureCheckpoint = await closures.LoadCheckpointAsync(fixture.TenantId);
+        var resolved = await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        var outcome = Assert.Single((await fixture.FindingHistoryAsync(finding.FindingId)).Facts
+            .OfType<FindingCorrectiveActionResolved>());
+        Assert.Equal(action.ActionId, outcome.ActionId);
+        Assert.Equal("cancelled", outcome.Outcome);
         var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(fixture, EvidenceInspectionOutcome.Clean);
-        var proposal = ProposeFindingClosureHandlerTests.Command(fixture, cancelled, artifact);
+        var proposal = ProposeFindingClosureHandlerTests.Command(fixture, resolved, artifact);
         var handler = ActivatorUtilities.CreateInstance<ProposeFindingClosureHandler>(scope.ServiceProvider);
         var proposed = await handler.HandleAsync(ProposeFindingClosureHandlerTests.Context(proposal, fixture.OwnerUserId),
             CancellationToken.None);
