@@ -231,7 +231,7 @@ public sealed class MethodologyTemplateContributionRules
 
     static bool ContainsSourceIdentity(MethodologyTemplateRecordContent content, Uuid tenantId, Uuid sourceRecordId)
     {
-        var serialized = JsonSerializer.Serialize(content);
+        var serialized = JsonSerializer.Serialize(content, CompatibilityJsonContext.Get<MethodologyTemplateRecordContent>());
         return serialized.Contains(tenantId.ToString(), StringComparison.OrdinalIgnoreCase) ||
             serialized.Contains(sourceRecordId.ToString(), StringComparison.OrdinalIgnoreCase);
     }
@@ -285,30 +285,9 @@ public sealed class MethodologyTemplateContributionRules
     { ProposedContent = FreezeContent(state.ProposedContent) };
     static MethodologyTemplateRecordContent FreezeContent(MethodologyTemplateRecordContent content) => content with
     { CriteriaReferences = Freeze(content.CriteriaReferences.ToArray()) };
-    static string StateDigest(MethodologyTemplateContributionView state) => Digest(new
-    {
-        state.TenantId,
-        state.ContributionId,
-        state.Status,
-        state.Revision,
-        state.SourceRecordId,
-        state.SourceRecordVersion,
-        state.ProposedContent,
-        state.DeidentificationRationale,
-        state.ProposedByMemberId,
-        state.ProposedByDisplay,
-        state.ProposedAt,
-        state.Review,
-        state.AcceptanceId,
-        state.AcceptanceRationale,
-        state.AcceptedByMemberId,
-        state.AcceptedByDisplay,
-        state.AcceptedAt,
-        state.ActorMemberId,
-        state.ActorDisplay,
-        state.UpdatedAt,
-    });
-    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+    static string StateDigest(MethodologyTemplateContributionView state) => Digest(ContributionDigestProjection.From(state));
+    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static bool Bounded(string? value, int min, int max) => value is not null && value.Trim().Length >= min &&
         value.Trim().Length <= max && !value.Any(char.IsControl);
     static bool Token(string? value, int max) => Bounded(value, 1, max) && value!.Trim().All(character =>

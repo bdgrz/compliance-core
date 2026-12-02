@@ -1316,7 +1316,7 @@ public sealed class TypeIIPeriodRules
     static bool Sha256(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
     static string IdKey(Uuid id) => id.ToString();
     static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     bool ValidIdentity() => _tenantId != Uuid.Empty && _programId != Uuid.Empty && Id != Uuid.Empty;
     static bool ValidActor(Uuid id, string? display, DateTimeOffset at) => id != Uuid.Empty &&
         Bounded(display, 1, 200) && at != default;

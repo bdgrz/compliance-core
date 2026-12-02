@@ -44,7 +44,6 @@ using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
 using Bdgrz.Compliance.Tests.Features.Commitments.Tests;
@@ -67,21 +66,18 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
 using Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 using Cntryl.Fitz;
 using Cntryl.Portia;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Bdgrz.Compliance.Tests.Testing;
 namespace Bdgrz.Compliance.Tests.Hosting.Persistence;
 
 public sealed class EventPersistenceFrameTests
@@ -413,17 +409,7 @@ public sealed class EventPersistenceFrameTests
         return ev;
     }
 
-    internal static ServiceProvider Compose()
-    {
-        var services = new ServiceCollection();
-        _ = services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?>
-            {
-                ["Fitz:Endpoint"] = "ws://fitz:4090/ws",
-                ["Fitz:ApplicationName"] = "compliance",
-            }).Build());
-        return services.BuildServiceProvider();
-    }
+    internal static ServiceProvider Compose() => PersistenceTestServices.Compose();
 
     static PersistenceEventStore Guard(IEventStore inner, IDomainEventSerializer serializer) =>
         new(inner, serializer);

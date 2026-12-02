@@ -521,37 +521,15 @@ public sealed class TemplateApplicationRules
         AcceptedContributions = Freeze((version.AcceptedContributions ?? []).ToArray()),
     };
 
-    static string DigestState(TemplateApplicationView state) => Digest(new
-    {
-        state.TenantId,
-        state.ProgramId,
-        state.TemplateApplicationId,
-        state.Status,
-        state.Revision,
-        state.TemplateId,
-        state.TemplateVersionId,
-        state.TemplateVersionNumber,
-        state.TemplateContentSha256,
-        state.ApplicationKey,
-        state.SourceVersion,
-        state.Drafts,
-        state.SuccessorProposals,
-        state.SuccessorDecisions,
-        state.IsActivated,
-        state.RequestedByMemberId,
-        state.RequestedByDisplay,
-        state.RequestedAt,
-        state.ActorMemberId,
-        state.ActorDisplay,
-        state.UpdatedAt,
-    });
+    static string DigestState(TemplateApplicationView state) => Digest(TemplateApplicationDigestProjection.From(state));
 
     static bool Prefix<T>(IReadOnlyList<T> prior, IReadOnlyList<T> next) => prior.Count <= next.Count &&
         prior.Zip(next).All(pair => Digest(pair.First) == Digest(pair.Second));
     static TemplateApplicationSuccessorProposalView? LastProposal(
         IReadOnlyList<TemplateApplicationSuccessorProposalView> proposals) =>
         proposals.Count == 0 ? null : proposals[^1];
-    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static bool Sha256(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     static string NormalizeHash(string value) => value.ToLowerInvariant();
     static string Clean(string? value) => value?.Trim() ?? string.Empty;

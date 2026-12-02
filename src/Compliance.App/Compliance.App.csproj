@@ -14,5 +14,28 @@
   <ItemGroup>
     <ProjectReference Include="../Compliance.Common/Compliance.Common.csproj" />
     <ProjectReference Include="../Compliance.Core/Compliance.Core.csproj" />
+    <ProjectReference Include="../Compliance.Hosting/Compliance.Hosting.csproj" />
+    <ProjectReference Include="../Compliance.Hosting.Web/Compliance.Hosting.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Integration.TestSupport" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.E2E.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Hosting/Health/**/*.cs" />
+    <Compile Remove="Hosting/TenantPathLogRedaction.cs" />
+    <Compile Remove="Hosting/WorkDigestDispatchBackgroundService.cs" />
+    <Compile Remove="Hosting/AuthorizationDenialLog.cs" />
+    <Compile Remove="Features/Authentication/BdgrzSessionTokens.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthenticationClientConfiguration.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthenticationMode.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthenticationResource.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthenticationSchemes.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthenticationServiceCollectionExtensions.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthenticationSettings.cs" />
+    <Compile Remove="Features/Authentication/ComplianceAuthorizationPolicies.cs" />
+    <Compile Remove="Features/Authentication/HttpAdmissionCredentialResolver.cs" />
   </ItemGroup>
 </Project>

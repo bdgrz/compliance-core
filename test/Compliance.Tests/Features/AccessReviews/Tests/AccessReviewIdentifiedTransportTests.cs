@@ -49,7 +49,6 @@ using Bdgrz.Compliance.Features.Tenants.Processes;
 using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -71,13 +70,10 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -264,17 +260,17 @@ public sealed class AccessReviewIdentifiedTransportTests
     static async Task<Arranged> ArrangeAsync(WebApplicationFactory<Program> factory, HttpClient manager,
         HttpClient? approver = null)
     {
-        var managerUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(manager,
+        var managerUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(manager,
             $"access-manager-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
         if (approver is not null)
-            await TenantInvitationE2ETests.LoginAsync(approver, $"access-approver-{Guid.NewGuid():N}@example.com");
+            await TenantInvitationTestSupport.LoginAsync(approver, $"access-approver-{Guid.NewGuid():N}@example.com");
         var (tenant, application, instance) = (Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4());
         var managerMember = RbacIds.Member(tenant, managerUser);
         var now = DateTimeOffset.UtcNow.AddDays(-10);
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, managerUser), member => member.Register());
-        await ControlOperationE2ETests.SeedAsync(factory, new DeclaredApplication(tenant, application),
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, managerUser), member => member.Register());
+        await ControlOperationTestSupport.SeedAsync(factory, new DeclaredApplication(tenant, application),
             declared => Plain(declared.Declare("Payroll", "Run payroll", null, managerMember, "Manager", now)));
-        await ControlOperationE2ETests.SeedAsync(factory, new DeclaredSystemInstance(tenant, instance),
+        await ControlOperationTestSupport.SeedAsync(factory, new DeclaredSystemInstance(tenant, instance),
             declared => Plain(declared.Declare(application, "Production", "aws_account", null, null,
                 Uuid.CreateVersion4(), "Seeder", now)));
         return new Arranged($"/api/v1/tenants/{tenant}", application, instance);

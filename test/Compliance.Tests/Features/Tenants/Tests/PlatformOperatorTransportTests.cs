@@ -127,7 +127,7 @@ public sealed class PlatformOperatorTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        await TenantInvitationE2ETests.LoginAsync(client, "not-an-operator@example.com");
+        await TenantInvitationTestSupport.LoginAsync(client, "not-an-operator@example.com");
         var target = Uuid.CreateVersion4();
 
         // Act
@@ -244,7 +244,7 @@ public sealed class PlatformOperatorTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        await TenantInvitationE2ETests.LoginAsync(client, "not-an-operator-mcp@example.com");
+        await TenantInvitationTestSupport.LoginAsync(client, "not-an-operator-mcp@example.com");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"));
         var user = Uuid.CreateVersion4();
 
@@ -340,7 +340,7 @@ public sealed class PlatformOperatorTransportTests
 
     static async Task<Uuid> LoginAndSeedAsync(WebApplicationFactory<Program> factory, HttpClient client)
     {
-        var actor = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "operator-transport@example.com"), CultureInfo.InvariantCulture);
+        var actor = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "operator-transport@example.com"), CultureInfo.InvariantCulture);
         await using var scope = factory.Services.CreateAsyncScope();
         var operation = Uuid.CreateVersion4();
         var owner = new PlatformOperator(actor, operation);

@@ -36,7 +36,8 @@ public static class FindingContentIdentityFactory
             finding.Links, finding.CorrectiveActions,
             finding.Acceptances.Select(item => item with { State = "recorded" }).ToArray(),
             closures, finding.History, finding.RaisedBy, finding.RaisedAt);
-        var payload = JsonSerializer.SerializeToUtf8Bytes(content);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(content,
+            CompatibilityJsonContext.Get<FindingSourceContent>());
         var domain = Encoding.UTF8.GetBytes(Domain);
         var material = new byte[domain.Length + payload.Length];
         domain.CopyTo(material, 0);
@@ -47,7 +48,7 @@ public static class FindingContentIdentityFactory
         return new(versionId, finding.Revision, digest);
     }
 
-    sealed record FindingSourceContent(Uuid TenantId, Uuid ProgramId, Uuid FindingId,
+    internal sealed record FindingSourceContent(Uuid TenantId, Uuid ProgramId, Uuid FindingId,
         long Revision, FindingSource Source, string Title, string Description,
         string Severity, string AffectedScope, Uuid OwnerMemberId, DateOnly DueOn,
         string? RootCause, string Status, IReadOnlyList<FindingLink> Links,

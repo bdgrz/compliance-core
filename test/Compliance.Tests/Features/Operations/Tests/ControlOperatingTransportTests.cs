@@ -54,7 +54,6 @@ using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -75,13 +74,10 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -351,18 +347,18 @@ public sealed class ControlOperatingTransportTests
     static async Task<Arranged> ArrangeAsync(WebApplicationFactory<Program> factory, HttpClient owner,
         HttpClient other)
     {
-        var ownerUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(owner,
+        var ownerUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(owner,
             $"operating-owner-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
-        var otherUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(other,
+        var otherUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(other,
             $"operating-other-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
         var (tenant, program) = (Uuid.CreateVersion4(), Uuid.CreateVersion4());
         var controlId = ControlDraft.IdFor(tenant, program, "AC-E2E");
         var effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-60);
         var ownerMember = RbacIds.Member(tenant, ownerUser);
         var otherMember = RbacIds.Member(tenant, otherUser);
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, ownerUser), member => member.Register());
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, otherUser), member => member.Register());
-        await ControlOperationE2ETests.SeedApprovedControlAsync(factory, tenant, program, controlId, ownerMember,
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, ownerUser), member => member.Register());
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, otherUser), member => member.Register());
+        await ControlOperationTestSupport.SeedApprovedControlAsync(factory, tenant, program, controlId, ownerMember,
             effectiveFrom);
         return new Arranged($"/api/v1/tenants/{tenant}/programs/{program}/controls/{controlId}", tenant, program, controlId,
             ownerMember, otherMember, effectiveFrom);

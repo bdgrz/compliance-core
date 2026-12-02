@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Cntryl.Conventions.Testing.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Cntryl.Conventions.Testing.CodeFixes" PrivateAssets="all" />
+    <PackageReference Include="Cntryl.Fitz.Testing" />
+    <PackageReference Include="Cntryl.Portia.Mcp.Testing" />
+    <PackageReference Include="Cntryl.Portia.Testing" />
+    <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Compliance.Common/Compliance.Common.csproj" />
+    <ProjectReference Include="../../src/Compliance.Core/Compliance.Core.csproj" />
+    <ProjectReference Include="../../src/Compliance.App/Compliance.App.csproj" />
+    <ProjectReference Include="../Compliance.TestSupport/Compliance.TestSupport.csproj" />
+    <ProjectReference Include="../Compliance.Integration.TestSupport/Compliance.Integration.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="E2E/full-stack.compose.yml" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Compliance.Integration.TestSupport/E2E/BrokerCollectionDefinition.cs"
+             Link="E2E/BrokerCollectionDefinition.cs" />
+    <Content Include="../Compliance.Integration.TestSupport/E2E/compose.yml" Link="E2E/compose.yml"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Compliance.Integration.TestSupport/E2E/recovery.compose.yml" Link="E2E/recovery.compose.yml"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

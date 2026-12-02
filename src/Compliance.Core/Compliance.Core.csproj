@@ -16,5 +16,16 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bdgrz.Compliance.App" />
     <InternalsVisibleTo Include="Bdgrz.Compliance.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Core.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Worker" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Hosting" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Hosting.Web" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.TestSupport" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Integration.TestSupport" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.E2E.Tests" />
   </ItemGroup>
 </Project>

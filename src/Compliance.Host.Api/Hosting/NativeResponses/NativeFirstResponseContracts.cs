@@ -1,0 +1,324 @@
+using Bdgrz.Compliance.Features.AccessControl.Commands;
+using Bdgrz.Compliance.Features.AccessControl.Models;
+using Bdgrz.Compliance.Features.AccessReviews.Commands;
+using Bdgrz.Compliance.Features.AdvisorCollaboration.Commands;
+using Bdgrz.Compliance.Features.Applications.Commands;
+using Bdgrz.Compliance.Features.Applications.Models;
+using Bdgrz.Compliance.Features.AttestRecords.Commands;
+using Bdgrz.Compliance.Features.AuditorRequests.Commands;
+using Bdgrz.Compliance.Features.AuditorRequests.Processes;
+using Bdgrz.Compliance.Features.AuditPackages.Commands;
+using Bdgrz.Compliance.Features.AuditPackages.Rules;
+using Bdgrz.Compliance.Features.AuditPopulations.Commands;
+using Bdgrz.Compliance.Features.AuditPopulations.Models;
+using Bdgrz.Compliance.Features.Boundaries.Commands;
+using Bdgrz.Compliance.Features.Changes.Commands;
+using Bdgrz.Compliance.Features.Commitments.Commands;
+using Bdgrz.Compliance.Features.ControlMappings.Commands;
+using Bdgrz.Compliance.Features.ControlMappings.History;
+using Bdgrz.Compliance.Features.Controls.Commands;
+using Bdgrz.Compliance.Features.Controls.Contracts;
+using Bdgrz.Compliance.Features.Evaluations.Commands;
+using Bdgrz.Compliance.Features.Evidence.Commands;
+using Bdgrz.Compliance.Features.Evidence.Models;
+using Bdgrz.Compliance.Features.Examinations.Commands;
+using Bdgrz.Compliance.Features.Exports.Commands;
+using Bdgrz.Compliance.Features.Incidents.Commands;
+using Bdgrz.Compliance.Features.Incidents.Rules;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Commands;
+using Bdgrz.Compliance.Features.NativeOperations.History;
+using Bdgrz.Compliance.Features.Operations.Commands;
+using Bdgrz.Compliance.Features.Operations.History;
+using Bdgrz.Compliance.Features.Policies.Commands;
+using Bdgrz.Compliance.Features.PolicyDistribution.Commands;
+using Bdgrz.Compliance.Features.PolicyDistribution.Queries;
+using Bdgrz.Compliance.Features.Processes.Processes;
+using Bdgrz.Compliance.Features.Programs.Commands;
+using Bdgrz.Compliance.Features.Programs.Readers;
+using Bdgrz.Compliance.Features.Providers.Commands;
+using Bdgrz.Compliance.Features.Readiness.Commands;
+using Bdgrz.Compliance.Features.Readiness.Rules;
+using Bdgrz.Compliance.Features.Remediation.Commands;
+using Bdgrz.Compliance.Features.Remediation.Processes;
+using Bdgrz.Compliance.Features.Responsibilities.Commands;
+using Bdgrz.Compliance.Features.Retention.Commands;
+using Bdgrz.Compliance.Features.Retention.Models;
+using Bdgrz.Compliance.Features.Risks.Commands;
+using Bdgrz.Compliance.Features.SourceFacts.Models;
+using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
+using Bdgrz.Compliance.Features.SystemDescription.Commands;
+using Bdgrz.Compliance.Features.SystemDescription.Projections;
+using Bdgrz.Compliance.Features.TechnologyInventory.Commands;
+using Bdgrz.Compliance.Features.Tenants.Commands;
+using Bdgrz.Compliance.Features.Tenants.Models;
+using Bdgrz.Compliance.Features.Tenants.Processes;
+using Bdgrz.Compliance.Features.UserIdentities.Commands;
+using Bdgrz.Compliance.Features.Work.Commands;
+using Bdgrz.Compliance.Features.Workforce.Commands;
+namespace Bdgrz.Compliance.Hosting.NativeResponses;
+
+/// <summary>Fixed, unambiguous success contracts selected in the accepted 2026-10-23 catalogs; native receipts override these fallbacks.</summary>
+static class NativeFirstResponseContracts
+{
+    public static bool ImmediateUnit(string command) => command is
+        "DesignatePrimaryOrgAdmin"
+        or "ReleasePrimaryOrgAdmin"
+        or "AcceptTemplateContribution"
+        or "AcceptTenantInvitation"
+        or "ActivateTenant"
+        or "AmendAuditPackage"
+        or "AmendAuditPopulation"
+        or "AmendTypeIBaseline"
+        or "AmendTypeIIPeriodClose"
+        or "ApplyMethodologyTemplate"
+        or "ApproveApplicationSuccessor"
+        or "ApproveArtifactDisclosure"
+        or "ApproveArtifactDisposition"
+        or "ApproveAuditPackageDisclosure"
+        or "ApproveAuditPackageValidationOverride"
+        or "ApproveBoundary"
+        or "ApproveCommitmentDraft"
+        or "ApproveControl"
+        or "ApproveManagementAssertion"
+        or "ApproveMethodologyTemplateVersion"
+        or "ApproveProgramRollover"
+        or "ApproveSystemDescription"
+        or "ApproveTypeIIOperatingPlan"
+        or "ApproveTypeIIPeriodClose"
+        or "AssessComplianceIncident"
+        or "AssessSignificantChange"
+        or "AssignArtifactHandlingPolicy"
+        or "AssignAuditorRequest"
+        or "AssignResponsibility"
+        or "AssignRiskOwner"
+        or "AssignRolePermission"
+        or "AssignTeamRole"
+        or "BindSystemDescriptionSources"
+        or "BindSystemDescriptionToExamination"
+        or "CancelRiskTreatmentAction"
+        or "ChangeTenantSlug"
+        or "ChooseRiskTreatment"
+        or "ClassifyAuditPopulationRow"
+        or "CleanupRetiredMembershipRelationship"
+        or "CloseAdvisorHandoff"
+        or "CompleteEmailChallenge"
+        or "CompleteMemberRetirement"
+        or "CompleteTenantOffboarding"
+        or "ConfigureTenantIdentityProvider"
+        or "ConfirmTenantSlug"
+        or "ConfirmTenantSlugSurrender"
+        or "CorrectAdvisorFeedback"
+        or "CorrelateApplicationImportRow"
+        or "CorrelatePersonMembership"
+        or "CreateAdvisorHandoff"
+        or "CreateAuditPackage"
+        or "CreateExaminationEngagement"
+        or "CreateMethodologyTemplate"
+        or "CreateSystemDescriptionDraft"
+        or "DefineAuditPopulation"
+        or "DefineRole"
+        or "DefineTeam"
+        or "DeleteRole"
+        or "DeleteTeam"
+        or "DeliverAuditResponse"
+        or "DeliverWeeklyWorkDigest"
+        or "DesignateControlOwnerPerson"
+        or "DisableTenantIdentityProvider"
+        or "DiscardBoundaryDraft"
+        or "DiscardControlDraft"
+        or "DiscardPolicyDraft"
+        or "ExecuteArtifactDisposition"
+        or "FreezeApplicationImportOmissionProposal"
+        or "FreezeAuditPopulation"
+        or "FreezeTypeIBaseline"
+        or "FreezeTypeIIPeriodClose"
+        or "GenerateAuditPopulation"
+        or "GenerateDueControlOccurrences"
+        or "GrantAccess"
+        or "InviteGuestConsultant"
+        or "InviteOrganizationMember"
+        or "InviteTenantMember"
+        or "IssueEmailChallenge"
+        or "LinkImpactReviewWork"
+        or "MarkAdvisorHandoffReadyForReview"
+        or "OffboardTenant"
+        or "PlaceArtifactEngagementHold"
+        or "PlaceArtifactLegalHold"
+        or "ProposeDeidentifiedTemplateContribution"
+        or "ProposeProgramRollover"
+        or "ProposeSystemDescriptionSuccessor"
+        or "ProposeTemplateSuccessorAdoption"
+        or "ProposeTypeIIOperatingPlan"
+        or "ProvisionGuestProgramAccess"
+        or "RaiseEvaluationDeviationFinding"
+        or "ReactivateTenant"
+        or "ReconcileAuditPopulation"
+        or "ReconcileWorkforceSourceObservation"
+        or "RecordArtifactDisclosureDelivery"
+        or "RecordArtifactDispositionResult"
+        or "RecordArtifactRetentionBasis"
+        or "RecordAuditPopulationFacts"
+        or "RecordAuditorRequest"
+        or "RecordAuditorResponseDisposition"
+        or "RecordClientExportBuildResult"
+        or "RecordClientExportDelivery"
+        or "RecordComplianceIncident"
+        or "RecordComplianceIncidentResolution"
+        or "RecordComplianceIncidentSystemDescriptionDecision"
+        or "RecordEmailChallengeDeliveryFailed"
+        or "RecordEmailChallengeDeliverySent"
+        or "RecordEngagementReportIssued"
+        or "RecordEvidenceArtifactInspection"
+        or "RecordExaminationOutcome"
+        or "RecordManagementAssertion"
+        or "RecordManagementExaminationReview"
+        or "RecordManagementRepresentationLetter"
+        or "RecordOwnAttestRecordDelivery"
+        or "RecordOwnAttestRecordPackageResult"
+        or "RecordSignificantChange"
+        or "RecordSignificantChangeSystemDescriptionDecision"
+        or "RecordSystemDescriptionNoChangeDecision"
+        or "RecordTemplateSuccessorDisposition"
+        or "RecordTenantIdentityProviderTestResult"
+        or "RecordWorkDigestDelivery"
+        or "RegisterMember"
+        or "RegisterTenantOwner"
+        or "RegisterTenantSlug"
+        or "RejectTenantSlug"
+        or "RejectTenantSlugSurrender"
+        or "ReleaseArtifactEngagementHold"
+        or "ReleaseArtifactLegalHold"
+        or "ReleaseEvidenceArtifactQuarantine"
+        or "RemoveRolePermission"
+        or "RemoveTeamRole"
+        or "RenameRole"
+        or "ReopenAuditorRequest"
+        or "RequestClientExport"
+        or "RequestOwnAttestRecordPackage"
+        or "RequestTenantSlugSurrender"
+        or "ReserveEmail"
+        or "ResolveAdvisorFeedback"
+        or "ResolveWorkforceObservation"
+        or "RespondToAdvisorFeedback"
+        or "RetireApplication"
+        or "RetireClientService"
+        or "RetireCommitment"
+        or "RetireControl"
+        or "RetireControlCriterionMapping"
+        or "RetireMethodologyTemplate"
+        or "RetireRiskControlTreatment"
+        or "RetireSystemInstance"
+        or "ReviewAuditResponse"
+        or "ReviewBoundary"
+        or "ReviewCommitmentDraft"
+        or "ReviewControl"
+        or "ReviewControlCriterionMapping"
+        or "ReviewCriterionApplicability"
+        or "ReviewMethodologyTemplate"
+        or "ReviewRiskControlTreatment"
+        or "ReviewSystemDescription"
+        or "ReviewTemplateContribution"
+        or "ReviewTypeIIOperatingPlan"
+        or "ReviseAdvisorHandoffSelection"
+        or "ReviseApplication"
+        or "ReviseAuditPopulationDefinition"
+        or "ReviseAuditResponseDraft"
+        or "ReviseAuditorRequest"
+        or "ReviseBoundaryDraft"
+        or "ReviseClientService"
+        or "ReviseCommitmentDraft"
+        or "ReviseComplianceIncident"
+        or "ReviseControlDraft"
+        or "ReviseDataFlow"
+        or "ReviseExaminationEngagement"
+        or "ReviseInformationAsset"
+        or "ReviseMethodologyTemplateDraft"
+        or "ReviseMethodologyTemplateDraftV3"
+        or "ReviewMethodologyTemplateDraft"
+        or "ApproveMethodologyTemplateDraft"
+        or "DiscardMethodologyTemplateDraft"
+        or "StartMethodologyTemplateDraft"
+        or "ReviseProgram"
+        or "ReviseRiskDraft"
+        or "ReviseRiskTreatmentAction"
+        or "ReviseSignificantChange"
+        or "ReviseSystemDescriptionDraft"
+        or "ReviseSystemInstance"
+        or "ReviseTechnologyComponent"
+        or "ReviewWaiver"
+        or "RevokeWaiver"
+        or "StartWorkRelationship"
+        or "StartLeave"
+        or "EndLeave"
+        or "EndWorkRelationship"
+        or "ChangeManager"
+        or "ChangePersonDetails"
+        or "ChangeServiceIdentityOwner"
+        or "ChangeServiceIdentityPurpose"
+        or "ReviewServiceIdentity"
+        or "DisableServiceIdentity"
+        or "EnableServiceIdentity"
+        or "RetireServiceIdentity"
+        or "ChangeDepartment"
+        or "ChangeSponsor"
+        or "CorrectWorkRelationshipDates"
+        or "RevokeAccessGrant"
+        or "RevokeAdvisorHandoff"
+        or "RevokeArtifactDisclosure"
+        or "RevokeResponsibility"
+        or "RotateTenantIdentityProviderCredentials"
+        or "SelectProgramCriteriaEdition"
+        or "SignManagementRepresentationLetter"
+        or "StartIdentityRecovery"
+        or "SubmitAuditResponse"
+        or "SurrenderTenantSlug"
+        or "SuspendTenant"
+        or "TestTenantIdentityProvider"
+        or "ValidateAuditPackage"
+        or "WithdrawEvidenceSupport"
+        or "WithdrawControlProposal"
+        or "WithdrawCriterionNotApplicable";
+    public static bool Pending(string command) => command is
+        "AcceptApplicationImport"
+        or "AcceptServiceEngagement"
+        or "AcknowledgeEngagementManagement"
+        or "AcknowledgePolicy"
+        or "AddCorrectiveAction"
+        or "AmendSampleSelection"
+        or "AmendTypeIIObservationPeriod"
+        or "ApproveCampaignWaiver"
+        or "AssignServiceEngagementStaff"
+        or "CancelApplicationImport"
+        or "CloseCampaign"
+        or "CloseFinding"
+        or "CompleteAccessReviewCampaign"
+        or "CompleteIdentityRecovery"
+        or "CreateAuditResponseDraft"
+        or "DecideReadiness"
+        or "DecideTypeIEntry"
+        or "EvaluateClientIndependence"
+        or "IssueArtifactDownload"
+        or "LinkProviderCoverageGapRiskAcceptance"
+        or "RecordAdvisorFeedback"
+        or "RecordAuditPackageDelivery"
+        or "RecordAuditorRequestComment"
+        or "RecordBulkAccessDecision"
+        or "RecordFirmProfessionalDutyDesignation"
+        or "RecordLocation"
+        or "RecordOperationalProcess"
+        or "RecordPartnerIndependenceEvaluation"
+        or "RecordProvider"
+        or "RecordProviderReview"
+        or "RecordSampleSelection"
+        or "RecordTrainingCompletion"
+        or "RegisterFirmStaff"
+        or "RequestAuditPackageBuild"
+        or "ResolveAuditorRequest"
+        or "ReviewRiskTreatmentActionCompletion"
+        or "ReviseLocation"
+        or "ReviseOperationalProcess"
+        or "ReviseProvider"
+        or "RevokeFirmProfessionalDutyDesignation"
+        or "RunReadinessAssessment"
+        or "StartTypeIIObservationPeriod";
+}

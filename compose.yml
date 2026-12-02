@@ -1,6 +1,6 @@
 # Local development topology. This is not a production deployment manifest.
 #
-# One API process and three worker replicas:
+# One API, one MCP host, and three worker replicas:
 #   cp .env.template .env
 #   cp .env.secrets-template .env.secrets
 #   docker compose --env-file .env --env-file .env.secrets up --build
@@ -21,6 +21,13 @@ x-app-environment: &app-environment
   # The package token is for the build secret only, never the running application.
   GITHUB_TOKEN: ""
 
+x-app-build: &app-build
+  context: .
+  args:
+    GITHUB_ACTOR: "${GITHUB_ACTOR:-github}"
+  secrets:
+    - github_token
+
 x-app-common: &app-common
   # Optional files preserve the existing shell-only development setup. The explicit
   # environment entries above override host-only connection settings and the build token.
@@ -29,13 +36,6 @@ x-app-common: &app-common
       required: false
     - path: .env.secrets
       required: false
-  build:
-    context: .
-    dockerfile: src/Compliance.App/Dockerfile
-    args:
-      GITHUB_ACTOR: "${GITHUB_ACTOR:-github}"
-    secrets:
-      - github_token
   restart: unless-stopped
   depends_on:
     - broker
@@ -45,19 +45,34 @@ services:
   api:
     <<: *app-common
     container_name: api
+    build:
+      <<: *app-build
+      dockerfile: src/Compliance.Host.Api/Dockerfile
     environment:
       <<: *app-environment
-      COMPLIANCE_HOST_MODE: api
     ports:
       - "127.0.0.1:${COMPLIANCE_HTTP_PORT:-8080}:8080"
 
+  mcp:
+    <<: *app-common
+    container_name: mcp
+    build:
+      <<: *app-build
+      dockerfile: src/Compliance.Host.Mcp/Dockerfile
+    environment:
+      <<: *app-environment
+    ports:
+      - "127.0.0.1:${COMPLIANCE_MCP_HTTP_PORT:-8081}:8080"
+
   worker:
     <<: *app-common
+    build:
+      <<: *app-build
+      dockerfile: src/Compliance.Host.Worker/Dockerfile
     deploy:
       replicas: 3
     environment:
       <<: *app-environment
-      COMPLIANCE_HOST_MODE: worker
 
   broker:
     container_name: broker

@@ -13,7 +13,7 @@ namespace Bdgrz.Compliance.Tests.Features.Work.Tests;
 public sealed class CorrectiveActionCancellationWorkTests
 {
     [Fact]
-    public async Task ShouldReplaceActionWorkWithIndependentClosureWorkGivenCancellationProjected()
+    public async Task ShouldRemoveActionWorkWithoutClosureWorkGivenCancellationProjected()
     {
         // Arrange
         await using var database = await CassieRepositoryTestDatabase.OpenAsync();
@@ -52,11 +52,7 @@ public sealed class CorrectiveActionCancellationWorkTests
         Assert.True(actionWork.IsSuccess, actionWork.Error?.Message);
         Assert.Empty(actionWork.Value);
         Assert.True(closureWork.IsSuccess, closureWork.Error?.Message);
-        var candidate = Assert.Single(closureWork.Value);
-        Assert.Equal(FindingClosureWork.Kind, candidate.Kind);
-        Assert.Contains(fixture.OwnerMemberId, candidate.Excluded);
-        Assert.Contains(fixture.LeadMemberId, candidate.Excluded);
-        Assert.DoesNotContain(fixture.ApproverMemberId, candidate.Excluded);
+        Assert.Empty(closureWork.Value);
         var resolved = Assert.Single(cancelled.CorrectiveActions);
         Assert.Null(resolved.CompletedByMemberId);
         Assert.Equal(fixture.LeadMemberId, resolved.CancelledByMemberId);

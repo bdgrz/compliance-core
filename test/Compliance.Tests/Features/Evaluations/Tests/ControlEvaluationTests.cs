@@ -38,7 +38,6 @@ using Bdgrz.Compliance.Tests.Features.Operations.Tests;
 using Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Workforce.Tests;

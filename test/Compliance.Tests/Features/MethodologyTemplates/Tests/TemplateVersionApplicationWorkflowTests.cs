@@ -197,7 +197,7 @@ public sealed class TemplateVersionApplicationWorkflowTests
             await ProgramSeeds.WriteAsync(fixture.Scenario.Reader, fixture.Scenario.Writer,
                 fixture.Scenario.Events, fixture.Scenario.Content, program);
             Assert.True((await fixture.Scenario.CreateAsync(new CreateMethodologyTemplate(fixture.Template,
-                MethodologyTemplateTests.Content("Review access quarterly."), "Initial"), author)).IsSuccess);
+                MethodologyTemplateTestData.Content("Review access quarterly."), "Initial"), author)).IsSuccess);
             Assert.True((await fixture.Scenario.ReviewAsync(new ReviewMethodologyTemplate(Uuid.CreateVersion4(),
                 fixture.Template, 1, "approved", "Reviewed"), reviewer)).IsSuccess);
             Assert.True((await fixture.Scenario.PublishAsync(new ApproveMethodologyTemplateVersion(Uuid.CreateVersion4(),

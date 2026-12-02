@@ -21,7 +21,6 @@ using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.AdvisorCollaboration.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -32,7 +31,6 @@ using Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 using Bdgrz.Compliance.Tests.Features.Examinations.Tests;
 using Bdgrz.Compliance.Tests.Features.Exports.Tests;
 using Bdgrz.Compliance.Tests.Features.Incidents.Tests;
-using Bdgrz.Compliance.Tests.Features.Independence.Tests;
 using Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 using Bdgrz.Compliance.Tests.Features.NamedRecords.Tests;
 using Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
@@ -44,10 +42,8 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -156,7 +152,7 @@ public sealed class RiskMethodPublicationTests
         }
 
         public PublishRiskMethodVersion Request(long expected, int appetite) => new(Tenant, Program, expected,
-            RiskMethodTests.Scale(), RiskMethodTests.Scale(), appetite);
+            RiskMethodTestData.Scale(), RiskMethodTestData.Scale(), appetite);
         public RequestContext<PublishRiskMethodVersion> Context(PublishRiskMethodVersion request, Uuid? user = null) => new(request,
             new ClaimsPrincipal(new ClaimsIdentity([new Claim("iss", "bdgrz"), new Claim("sub", (user ?? User).ToString()),
                 new Claim("email", "method@example.test")], "BdgrzSession")));

@@ -51,7 +51,7 @@ public sealed class BoundaryNativeHttpTests
         // Arrange
         await using var factory = ProviderHttpMcpTests.CreateFactory();
         using var client = factory.CreateClient();
-        var author = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "boundary-native-author@example.test"), CultureInfo.InvariantCulture);
+        var author = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "boundary-native-author@example.test"), CultureInfo.InvariantCulture);
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var boundary = Uuid.CreateVersion4();

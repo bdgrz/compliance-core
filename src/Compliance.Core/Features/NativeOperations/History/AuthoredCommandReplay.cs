@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Cntryl.Portia;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.AccessControl.Readers;
@@ -31,11 +32,13 @@ namespace Bdgrz.Compliance.Features.NativeOperations.History;
 /// <summary>Builds and compares authored bindings while retained owners migrate their business facts.</summary>
 public static class AuthoredCommandReplay
 {
-    public static OperationProvenance Create(Aggregate owner, Uuid commandId, string kind,
-        Uuid actorId, long? expectedRevision, object authoredIntent, DateTimeOffset acceptedAt,
+    /// <summary>Builds provenance using the caller's explicit serialization contract for the authored intent.</summary>
+    /// <remarks>Use the original General JSON settings when comparing with digests created by earlier versions.</remarks>
+    public static OperationProvenance Create<T>(Aggregate owner, Uuid commandId, string kind,
+        Uuid actorId, long? expectedRevision, T authoredIntent, JsonTypeInfo<T> authoredIntentTypeInfo, DateTimeOffset acceptedAt,
         string actorKind = "member")
     {
-        var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(authoredIntent)))
+        var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(authoredIntent, authoredIntentTypeInfo)))
             .ToLowerInvariant();
         // Presentation names and candidate clocks are not authored operation identity.
         var actor = new ActorReference(actorKind, actorId.ToString(), actorId.ToString());

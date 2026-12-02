@@ -49,7 +49,7 @@ public sealed class RiskTreatmentIdentityTests
         var actor = RbacIds.Member(tenant, user);
         var now = DateTimeOffset.UtcNow;
         var method = new RiskMethodRules(tenant, program);
-        Assert.Null(method.Publish(program, 0, RiskMethodTests.Scale(), RiskMethodTests.Scale(), 12,
+        Assert.Null(method.Publish(program, 0, RiskMethodTestData.Scale(), RiskMethodTestData.Scale(), 12,
             ActorReference.ForMember(actor, "Author"), now));
         var owner = new RiskEvaluationRules(tenant, risk, command);
         Assert.Null(owner.RecordAssessment(program, 0, Uuid.CreateVersion4(), method.Current!, "inherent", 2, 2,
@@ -86,7 +86,7 @@ public sealed class RiskTreatmentIdentityTests
         var actor = RbacIds.Member(tenant, user);
         var now = DateTimeOffset.UtcNow;
         var method = new RiskMethodRules(tenant, program);
-        Assert.Null(method.Publish(program, 0, RiskMethodTests.Scale(), RiskMethodTests.Scale(), 12,
+        Assert.Null(method.Publish(program, 0, RiskMethodTestData.Scale(), RiskMethodTestData.Scale(), 12,
             ActorReference.ForMember(actor, "Author"), now));
         var owner = new RiskEvaluationRules(tenant, risk, command);
         Assert.Null(owner.RecordAssessment(program, 0, command, method.Current!, "inherent", 2, 2,

@@ -234,8 +234,9 @@ public sealed class ManagementRepresentationLetter : Aggregate
 
     static bool ValidActor(Uuid actor, string display, DateTimeOffset at) => actor != Uuid.Empty &&
         Bounded(display, 1, 200) && at != default;
-    static string Digest<T>(T value) => Convert.ToHexString(
-        System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)))
+    static string Digest(ManagementRepresentationLetterContent value) => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value,
+            CompatibilityJsonContext.Get<ManagementRepresentationLetterContent>())))
         .ToLowerInvariant();
     CommandFailure StaleRevision() => CommandFailure.ForVersion(
         VersionedRecordRules.StaleRevision("management representation letter", Revision));

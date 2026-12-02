@@ -51,7 +51,6 @@ using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -72,13 +71,10 @@ using Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -208,14 +204,14 @@ public sealed class FindingTransportTests
 
     static async Task<Scope> ArrangeAsync(WebApplicationFactory<Program> factory, HttpClient lead, HttpClient reviewer)
     {
-        var leadUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(lead,
+        var leadUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(lead,
             $"finding-lead-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
-        var reviewerUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(reviewer,
+        var reviewerUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(reviewer,
             $"finding-reviewer-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
         var (tenant, program) = (Uuid.CreateVersion4(), Uuid.CreateVersion4());
         var owner = RbacIds.Member(tenant, leadUser);
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, leadUser), member => member.Register());
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, reviewerUser), member => member.Register());
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, leadUser), member => member.Register());
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, reviewerUser), member => member.Register());
         return new Scope($"/api/v1/tenants/{tenant}/programs/{program}", owner);
     }
 

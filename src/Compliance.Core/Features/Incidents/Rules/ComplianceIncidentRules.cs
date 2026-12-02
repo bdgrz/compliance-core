@@ -620,22 +620,8 @@ public sealed class ComplianceIncidentRules
         Uuid actor, string display, DateTimeOffset at) => NormalizeContent(content) is { } normalized &&
         state.Current is { } current && current.ContentSha256 == Digest(normalized) &&
         current.RecordedByMemberId == actor && current.RecordedByDisplay == display.Trim() && current.RecordedAt == at;
-    static string AssessmentDigest(ComplianceIncidentImpactAssessmentView item) => Digest(new
-    {
-        item.Significance,
-        item.Rationale,
-        item.ScopeImpactReviewed,
-        item.ControlImpactReviewed,
-        item.RiskImpactReviewed,
-        item.VendorImpactReviewed,
-        item.ImpactDomains,
-        item.AffectedRecords,
-        item.FollowUpWorkIds,
-        item.EvidenceArtifactIds,
-        item.RequiresSystemDescriptionReview,
-        item.CustomerDataAffected,
-        item.AvailabilitySlaAffected,
-    });
+    static string AssessmentDigest(ComplianceIncidentImpactAssessmentView item) =>
+        Digest(IncidentAssessmentDigestProjection.From(item));
 
     /// <summary>Returns the canonical digest of the assessed facts, excluding actor attribution.</summary>
     public static string AssessmentSha256(ComplianceIncidentImpactAssessmentView item)
@@ -662,7 +648,7 @@ public sealed class ComplianceIncidentRules
     static bool ValidUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
         uri.Scheme is "https" or "http";
     static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static string IdKey(Uuid id) => id.ToString();
     static string Clean(string? value) => value?.Trim() ?? string.Empty;
     static bool Bounded(string? value, int minimum, int maximum) => value is not null &&

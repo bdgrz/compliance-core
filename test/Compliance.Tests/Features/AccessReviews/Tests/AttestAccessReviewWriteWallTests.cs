@@ -14,7 +14,6 @@ using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 using Bdgrz.Compliance.Tests.Features.AdvisorCollaboration.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
 using Bdgrz.Compliance.Tests.Features.Commitments.Tests;
@@ -24,7 +23,6 @@ using Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 using Bdgrz.Compliance.Tests.Features.Examinations.Tests;
 using Bdgrz.Compliance.Tests.Features.Exports.Tests;
 using Bdgrz.Compliance.Tests.Features.Incidents.Tests;
-using Bdgrz.Compliance.Tests.Features.Independence.Tests;
 using Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 using Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
 using Bdgrz.Compliance.Tests.Features.Operations.Tests;
@@ -33,10 +31,8 @@ using Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
 using Bdgrz.Compliance.Tests.Features.Workforce.Tests;
@@ -148,7 +144,7 @@ public sealed class AttestAccessReviewWriteWallTests
         await fixture.Source.ClassifyStandardAsync(populationId);
         var launched = await fixture.Source.LaunchAsync(populationId);
         var campaign = await fixture.Source.CampaignAsync(launched.CampaignId);
-        var itemId = AccessReviewCampaignTests.ItemId(campaign, "ada", "deploy");
+        var itemId = AccessReviewCampaignFacts.ItemId(campaign, "ada", "deploy");
 
         // Act
         var success = (await fixture.SendAsync(fixture.Source.ReviewerUserId,
@@ -171,7 +167,7 @@ public sealed class AttestAccessReviewWriteWallTests
         await fixture.Source.ClassifyStandardAsync(populationId);
         var launched = await fixture.Source.LaunchAsync(populationId);
         var campaign = await fixture.Source.CampaignAsync(launched.CampaignId);
-        var itemId = AccessReviewCampaignTests.ItemId(campaign, "ada", "deploy");
+        var itemId = AccessReviewCampaignFacts.ItemId(campaign, "ada", "deploy");
         await AttestAssignmentHistoryFixture.SeedAsync(fixture.Provider, fixture.Source.TenantId, fixture.Source.ReviewerUserId);
         var before = await fixture.SendAsync(fixture.Source.ReviewerUserId,
             new GetAccessReviewCampaign(fixture.Source.TenantId, launched.CampaignId));

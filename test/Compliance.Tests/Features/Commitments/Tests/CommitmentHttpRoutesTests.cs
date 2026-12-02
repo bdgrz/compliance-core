@@ -34,7 +34,6 @@ using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -55,13 +54,10 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -86,7 +82,7 @@ public sealed class CommitmentHttpRoutesTests
         using var client = factory.CreateClient();
         using var reviewerClient = factory.CreateClient();
         using var approverClient = factory.CreateClient();
-        var author = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "commitment-http-author@example.test"), CultureInfo.InvariantCulture);
+        var author = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "commitment-http-author@example.test"), CultureInfo.InvariantCulture);
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var service = Uuid.CreateVersion4();
@@ -122,7 +118,7 @@ public sealed class CommitmentHttpRoutesTests
         Assert.Equal(HttpStatusCode.OK, historical.StatusCode);
         using var original = JsonDocument.Parse(await historical.Content.ReadAsStringAsync());
         Assert.Equal("First statement", original.RootElement.GetProperty("statement").GetString());
-        var reviewer = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(reviewerClient, "commitment-http-reviewer@example.test"), CultureInfo.InvariantCulture);
+        var reviewer = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(reviewerClient, "commitment-http-reviewer@example.test"), CultureInfo.InvariantCulture);
         Assert.NotEqual(author, reviewer);
         using var reviewed = await reviewerClient.PutAsJsonAsync($"{path}/reviews/{review}", new
         {
@@ -137,7 +133,7 @@ public sealed class CommitmentHttpRoutesTests
         });
         Assert.True(reviewed.StatusCode == HttpStatusCode.OK, await reviewed.Content.ReadAsStringAsync());
         await CatchUpAsync(factory.Services, tenant);
-        var approver = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(approverClient, "commitment-http-approver@example.test"), CultureInfo.InvariantCulture);
+        var approver = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(approverClient, "commitment-http-approver@example.test"), CultureInfo.InvariantCulture);
         Assert.NotEqual(author, approver);
         Assert.NotEqual(reviewer, approver);
         using var preview = await client.GetAsync($"{path}/impact-preview?expected_revision=2");

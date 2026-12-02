@@ -39,7 +39,6 @@ using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -81,7 +80,7 @@ public sealed class AdvisorNativeHttpTests
                     new PermissionBackedAccessGrantPermissionAuthorizer(provider.GetRequiredService<IPermissionAuthorizer>()));
             }));
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "advisor-http@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "advisor-http@example.test"), CultureInfo.InvariantCulture);
         var program = new ProgramRules(source.TenantId, source.ProgramId);
         Assert.Null(program.Create("Advisor HTTP", new ProgramPlan(null, null, null, null, null, null),
             RbacIds.Member(source.TenantId, user), "Program author", source.Clock.GetUtcNow()));

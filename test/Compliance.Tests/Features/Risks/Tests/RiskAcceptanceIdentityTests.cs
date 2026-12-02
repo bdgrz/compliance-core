@@ -63,7 +63,7 @@ public sealed class RiskAcceptanceIdentityTests
         var now = DateTimeOffset.UtcNow;
         var expires = now.AddMonths(6);
         var method = new RiskMethodRules(tenant, program);
-        Assert.Null(method.Publish(program, 0, RiskMethodTests.Scale(), RiskMethodTests.Scale(), 12,
+        Assert.Null(method.Publish(program, 0, RiskMethodTestData.Scale(), RiskMethodTestData.Scale(), 12,
             ActorReference.ForMember(approver, "Author"), now));
         var owner = new RiskEvaluationRules(tenant, risk, command);
         Assert.Null(owner.RecordAssessment(program, 0, Uuid.CreateVersion4(), method.Current!, "inherent", 2, 2,

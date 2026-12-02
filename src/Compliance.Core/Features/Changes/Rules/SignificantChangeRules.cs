@@ -585,22 +585,11 @@ public sealed class SignificantChangeRules
         NormalizeImpact(content) is { } normalized && existing.ContentVersion == state.CurrentVersionNumber &&
         existing.AssessedByMemberId == actor && existing.AssessedByDisplay == display.Trim() &&
         existing.AssessedAt == at && AssessmentDigest(existing) == Digest(normalized);
-    static string AssessmentDigest(SignificantChangeImpactView item) => Digest(new
-    {
-        item.Significance,
-        item.Rationale,
-        item.ChangesSystemBoundary,
-        item.ChangesServiceCommitment,
-        item.ChangesKeyControl,
-        item.ChangesInScopeInfrastructure,
-        item.ImpactDomains,
-        item.AffectedRecords,
-        item.RelatedReviewWorkIds,
-        item.RelatedCorrectiveActionIds,
-        item.RelatedExceptionIds,
-        item.EvidenceArtifactIds,
-        item.RequiresSystemDescriptionReview,
-    });
+    static string AssessmentDigest(SignificantChangeImpactView item) => Digest(new SignificantChangeImpactContent(
+        item.Significance, item.Rationale, item.ChangesSystemBoundary, item.ChangesServiceCommitment,
+        item.ChangesKeyControl, item.ChangesInScopeInfrastructure, item.ImpactDomains, item.AffectedRecords,
+        item.RelatedReviewWorkIds, item.RelatedCorrectiveActionIds, item.RelatedExceptionIds,
+        item.EvidenceArtifactIds, item.RequiresSystemDescriptionReview));
 
     /// <summary>Returns the canonical digest of the assessed facts, excluding actor attribution.</summary>
     public static string AssessmentSha256(SignificantChangeImpactView item)
@@ -627,7 +616,7 @@ public sealed class SignificantChangeRules
     static bool ValidUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
         uri.Scheme is "https" or "http";
     static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static string IdKey(Uuid id) => id.ToString();
     static string Clean(string? value) => value?.Trim() ?? string.Empty;
     static bool Bounded(string? value, int minimum, int maximum) => value is not null &&

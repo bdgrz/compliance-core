@@ -17,6 +17,8 @@
     <ProjectReference Include="../../src/Compliance.Common/Compliance.Common.csproj" />
     <ProjectReference Include="../../src/Compliance.Core/Compliance.Core.csproj" />
     <ProjectReference Include="../../src/Compliance.App/Compliance.App.csproj" />
+    <ProjectReference Include="../Compliance.TestSupport/Compliance.TestSupport.csproj" />
+    <ProjectReference Include="../Compliance.Integration.TestSupport/Compliance.Integration.TestSupport.csproj" />
   </ItemGroup>
 
   <ItemGroup>

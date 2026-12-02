@@ -685,7 +685,8 @@ public sealed class ProviderTypeIBaselineSourceContributor(
             ? null
             : System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(providerContent,
                 ComplianceCoreJsonContext.Default.ProviderContent));
-        return JsonSerializer.SerializeToElement(node);
+        return JsonSerializer.SerializeToElement(node,
+            CompatibilityJsonContext.Get<System.Text.Json.Nodes.JsonObject>());
     }
 
     static ProviderView ProviderViewFor(Uuid tenantId, Uuid providerId, long revision,

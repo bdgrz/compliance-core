@@ -27,7 +27,6 @@ using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
 using Bdgrz.Compliance.Tests.Features.Workforce.Tests;
@@ -41,6 +40,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Trait("Category", "CassieIntegration")]
 [Collection("Cassie test server")]
 [Trait("Category", "CassieIntegration")]
 public sealed class CampaignReceiverPreparationRaceTests

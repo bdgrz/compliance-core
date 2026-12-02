@@ -878,16 +878,8 @@ with(StringComparer.Ordinal),         "csv", "json"
         Uuid closeSnapshotId, string closeSnapshotSha256,
         IReadOnlyList<AuditPopulationSourceSnapshotView> sourceSnapshots,
         IReadOnlyList<AuditPopulationRowView> rows,
-        AuditPopulationReconciliationView reconciliation) => Digest(new
-        {
-            AuditPopulationDefinitionId = definitionId,
-            Definition = definition,
-            CloseSnapshotId = closeSnapshotId,
-            ContentSha256 = closeSnapshotSha256,
-            SourceSnapshots = sourceSnapshots,
-            Rows = rows,
-            Reconciliation = reconciliation
-        });
+        AuditPopulationReconciliationView reconciliation) => Digest(new PopulationDigestProjection(
+            definitionId, definition, closeSnapshotId, closeSnapshotSha256, sourceSnapshots, rows, reconciliation));
 
     static bool ValidSourceSnapshot(AuditPopulationSourceSnapshotView item) =>
         item.SnapshotId != Uuid.Empty && item.Version > 0 && Bounded(item.SourceReference, 1, 1000) &&
@@ -903,7 +895,7 @@ with(StringComparer.Ordinal),         "csv", "json"
         prior.Zip(next).All(pair => Digest(pair.First) == Digest(pair.Second));
 
     static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static string IdKey(Uuid id) => id.ToString();
     static string Clean(string? value) => value?.Trim() ?? string.Empty;
     static bool Bounded(string? value, int minimum, int maximum) => value is not null &&

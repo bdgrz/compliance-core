@@ -178,7 +178,7 @@ public sealed class FirmStaffTransportTests
 
     static async Task LoginAndSeedAsync(WebApplicationFactory<Program> factory, HttpClient client)
     {
-        var actor = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "firm-staff-transport@example.com"),
+        var actor = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "firm-staff-transport@example.com"),
             CultureInfo.InvariantCulture);
         await using var scope = factory.Services.CreateAsyncScope();
         var operation = Uuid.CreateVersion4();

@@ -3,8 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Evidence.Commands;
 using Bdgrz.Compliance.Features.Kernel.Services;
-using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.NativeOperations.Models;
 using Bdgrz.Compliance.Features.Proofs.Models;
 using Cntryl.Portia;
@@ -16,6 +16,30 @@ public sealed class CoreJsonMetadataCompatibilityTests
     static readonly Uuid First = Uuid.Parse("11111111-1111-4111-8111-111111111111", CultureInfo.InvariantCulture);
     static readonly Uuid Second = Uuid.Parse("22222222-2222-4222-8222-222222222222", CultureInfo.InvariantCulture);
     static readonly Uuid Third = Uuid.Parse("33333333-3333-4333-8333-333333333333", CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void ShouldResolveMetadataGivenDurableIntentTypes()
+    {
+        // Arrange
+        Type[] types =
+        [
+            typeof(MethodologyTemplateCreationIntent),
+            typeof(Bdgrz.Compliance.Features.Examinations.Commands.OpenExamination),
+            typeof(ChangeArtifactHandlingClass),
+            typeof(Bdgrz.Compliance.Features.Readiness.Commands.DecideTypeIEntryV3),
+            typeof(Bdgrz.Compliance.Features.Risks.Commands.RaiseRiskReassessmentTrigger),
+            typeof(Bdgrz.Compliance.Features.Workforce.Commands.LinkPersonToMember),
+            typeof(Bdgrz.Compliance.Features.PolicyDistribution.Commands.SetAcknowledgementWording),
+            typeof(Bdgrz.Compliance.Features.Readiness.Commands.RecordReadinessAssessment),
+            typeof(Bdgrz.Compliance.Features.TechnologyInventory.Commands.ClassifyInformationAsset),
+        ];
+
+        // Act
+        var metadata = types.Select(ComplianceCoreJsonMetadata.Default.GetTypeInfo).ToArray();
+
+        // Assert
+        Assert.All(metadata, info => Assert.NotNull(info));
+    }
 
     [Theory]
     [InlineData(false)]

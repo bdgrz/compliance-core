@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Bdgrz.Compliance</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Cntryl.Portia.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <ProjectReference Include="../Compliance.Core/Compliance.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bdgrz.Compliance.App" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp.Tests" />
+  </ItemGroup>
+</Project>

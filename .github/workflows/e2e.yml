@@ -1,0 +1,147 @@
+name: E2E
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  COMPLIANCE_E2E_API_IMAGE: bdgrz-api:ci-${{ github.sha }}
+  COMPLIANCE_E2E_MCP_IMAGE: bdgrz-mcp:ci-${{ github.sha }}
+  COMPLIANCE_E2E_WORKER_IMAGE: bdgrz-worker:ci-${{ github.sha }}
+  Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
+  COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
+
+jobs:
+  images:
+    name: Build ${{ matrix.host.name }} image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        host:
+          - name: api
+            dockerfile: src/Compliance.Host.Api/Dockerfile
+          - name: mcp
+            dockerfile: src/Compliance.Host.Mcp/Dockerfile
+          - name: worker
+            dockerfile: src/Compliance.Host.Worker/Dockerfile
+          - name: legacy
+            dockerfile: src/Compliance.App/Dockerfile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Build and export image
+        env:
+          HOST_NAME: ${{ matrix.host.name }}
+          DOCKERFILE: ${{ matrix.host.dockerfile }}
+        run: |
+          image="bdgrz-${HOST_NAME}:ci-${GITHUB_SHA}"
+          mkdir -p "$RUNNER_TEMP/e2e-image"
+          docker build --platform linux/amd64 --file "$DOCKERFILE" --tag "$image" \
+            --build-arg "GITHUB_ACTOR=$GITHUB_ACTOR" \
+            --secret id=github_token,env=GITHUB_TOKEN .
+          docker image inspect --format '{{.Id}}' "$image" > "$RUNNER_TEMP/e2e-image/image.id"
+          docker image save --output "$RUNNER_TEMP/e2e-image/image.tar" "$image"
+          cd "$RUNNER_TEMP/e2e-image"
+          sha256sum image.tar > image.sha256
+
+      - name: Upload image
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-image-${{ github.run_id }}-${{ matrix.host.name }}
+          path: ${{ runner.temp }}/e2e-image/
+          if-no-files-found: error
+          compression-level: 1
+          overwrite: true
+          retention-days: 14
+
+  tests:
+    name: E2E tests
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download host images
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/e2e-images
+          pattern: e2e-image-${{ github.run_id }}-*
+
+      - name: Load and verify host images
+        run: |
+          for host in api mcp worker legacy; do
+            image_dir="$RUNNER_TEMP/e2e-images/e2e-image-${GITHUB_RUN_ID}-${host}"
+            (cd "$image_dir" && sha256sum --check image.sha256)
+            docker image load --input "$image_dir/image.tar"
+            expected_id=$(cat "$image_dir/image.id")
+            actual_id=$(docker image inspect --format '{{.Id}}' "bdgrz-${host}:ci-${GITHUB_SHA}")
+            test "$actual_id" = "$expected_id"
+          done
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Compliance.slnx
+
+      - name: Build
+        run: dotnet build Compliance.slnx --configuration Release --no-restore
+
+      - name: Start Cassie test service
+        run: |
+          docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
+            --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
+
+      - name: Test all services
+        run: |
+          dotnet test test/Compliance.E2E.Tests/bin/Release/net11.0/Bdgrz.Compliance.E2E.Tests.dll \
+            --filter 'Category=FullStackE2E' -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Test API host
+        run: |
+          dotnet test test/Compliance.Host.Api.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Api.Tests.dll \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Test MCP host
+        run: |
+          dotnet test test/Compliance.Host.Mcp.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Mcp.Tests.dll \
+            --filter 'Category=WebIntegration' -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Test E2E scenarios
+        run: |
+          dotnet test test/Compliance.E2E.Tests/bin/Release/net11.0/Bdgrz.Compliance.E2E.Tests.dll \
+            --filter 'Category=BrokerIntegration' -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Test legacy web scenarios
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --filter 'Category=WebIntegration' --logger trx --results-directory "$RUNNER_TEMP/test-results" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload failed test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+
+      - name: Stop Cassie test service
+        if: ${{ always() }}
+        run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down

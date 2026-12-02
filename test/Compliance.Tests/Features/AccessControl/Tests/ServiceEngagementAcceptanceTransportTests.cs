@@ -35,7 +35,6 @@ using Bdgrz.Compliance.Features.Tenants.Processes;
 using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -57,13 +56,10 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
@@ -180,7 +176,7 @@ public sealed class ServiceEngagementAcceptanceTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        await TenantInvitationE2ETests.LoginAsync(client, "acceptance-routes@example.com");
+        await TenantInvitationTestSupport.LoginAsync(client, "acceptance-routes@example.com");
         var path = $"/api/v1/tenants/{Uuid.CreateVersion4()}/service-engagements";
         var engagement = Uuid.CreateVersion4();
 
@@ -204,7 +200,7 @@ public sealed class ServiceEngagementAcceptanceTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        await TenantInvitationE2ETests.LoginAsync(client, "acceptance-denied@example.com");
+        await TenantInvitationTestSupport.LoginAsync(client, "acceptance-denied@example.com");
         var path = $"/api/v1/tenants/{Uuid.CreateVersion4()}/service-engagements/{Uuid.CreateVersion4()}";
 
         // Act
@@ -223,9 +219,9 @@ public sealed class ServiceEngagementAcceptanceTransportTests
     {
         var partner = factory.CreateClient();
         var client = factory.CreateClient();
-        var partnerUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(partner, "acceptance-partner@example.com"),
+        var partnerUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(partner, "acceptance-partner@example.com"),
             CultureInfo.InvariantCulture);
-        await TenantInvitationE2ETests.LoginAsync(client, "acceptance-client@example.com");
+        await TenantInvitationTestSupport.LoginAsync(client, "acceptance-client@example.com");
         var tenant = Uuid.CreateVersion4();
         await PersonalDecisionFacts.SeedPartnerAsync(factory.Services, tenant, null, "advisory", partnerUser);
         var lead = await FirmStaffFacts.RegisterAsync(factory.Services, Uuid.CreateVersion4(), Uuid.CreateVersion4(),

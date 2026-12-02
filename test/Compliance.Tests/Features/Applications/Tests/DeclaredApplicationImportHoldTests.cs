@@ -25,7 +25,6 @@ using Bdgrz.Compliance.Tests.Features.Incidents.Tests;
 using Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
 using Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Work.Tests;
 using Bdgrz.Compliance.Features.Applications.Aggregates;
 using Bdgrz.Compliance.Features.Applications.Commands;

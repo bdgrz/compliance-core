@@ -1,0 +1,91 @@
+x-host-environment: &host-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  DOTNET_ENVIRONMENT: Development
+  ASPNETCORE_HTTP_PORTS: "8080"
+  BDGRZ_DEVELOPER_AUTH: "true"
+  BDGRZ_SESSION_SIGNING_KEY: ${E2E_SESSION_KEY:?required}
+  Compliance__EmailDelivery__ActiveTokenKeyId: e2e
+  Compliance__EmailDelivery__TokenKeys__e2e: ${E2E_EMAIL_TOKEN_KEY:?required}
+  Fitz__Endpoint: ws://broker:4090/ws
+  Fitz__ApplicationName: compliance-e2e
+  Fitz__StartupTimeoutSeconds: "60"
+  Cassie__ConnectionString: Host=cassie;Port=5432;Database=postgres;Username=root;Password=${E2E_CASSIE_PASSWORD:?required};SSL Mode=Disable;Timeout=30
+
+x-host: &host
+  restart: on-failure
+  pull_policy: never
+  depends_on:
+    - broker
+    - cassie
+  environment: *host-environment
+
+services:
+  api:
+    <<: *host
+    image: ${COMPLIANCE_E2E_API_IMAGE:?required}
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        protocol: tcp
+
+  mcp:
+    <<: *host
+    image: ${COMPLIANCE_E2E_MCP_IMAGE:?required}
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        protocol: tcp
+
+  worker:
+    <<: *host
+    image: ${COMPLIANCE_E2E_WORKER_IMAGE:?required}
+
+  broker:
+    image: ghcr.io/cntryl/fitz:latest
+    restart: on-failure
+    stop_signal: SIGINT
+    stop_grace_period: 15s
+    depends_on:
+      - storage
+    environment:
+      FITZ_AUTH_REQUIRED: "false"
+      FITZ_ADMIN_AUTH_MODE: open
+      FITZ_HTTP_PORT: "4090"
+      FITZ_TCP_PORT: "4091"
+      FITZ_STORAGE_MODE: cloud
+      FITZ_STORAGE_PROVIDER: s3-compatible
+      FITZ_STORAGE_ENDPOINT: http://storage:9000
+      FITZ_STORAGE_BUCKET: compliance-e2e
+      FITZ_STORAGE_PREFIX: e2e
+      FITZ_STORAGE_CACHE_PATH: /data/cache
+      FITZ_STORAGE_CLOUD_DURABILITY: background
+      AWS_ACCESS_KEY_ID: ${E2E_STORAGE_ACCESS_KEY:?required}
+      AWS_SECRET_ACCESS_KEY: ${E2E_STORAGE_SECRET_KEY:?required}
+    volumes:
+      - fitz_cache:/data
+
+  cassie:
+    image: ghcr.io/cntryl/cassie:latest
+    init: true
+    environment:
+      CASSIE_STORAGE_MODE: local
+      CASSIE_STORAGE_PATH: /data/cassie
+      CASSIE_ROOT_PASSWORD: ${E2E_CASSIE_PASSWORD:?required}
+      CASSIE_ALLOW_INSECURE_NON_LOOPBACK_LISTEN: "1"
+    volumes:
+      - cassie_data:/data
+
+  storage:
+    image: ghcr.io/sqrzl/sqrzl-emulator:latest
+    environment:
+      SQRZL_BLOBS_PATH: /app/blobs
+      SQRZL_ACCESS_KEY_ID: ${E2E_STORAGE_ACCESS_KEY:?required}
+      SQRZL_SECRET_ACCESS_KEY: ${E2E_STORAGE_SECRET_KEY:?required}
+      SQRZL_BUCKET_LIST: compliance-e2e
+    volumes:
+      - storage_data:/app/blobs
+
+volumes:
+  fitz_cache:
+  cassie_data:
+  storage_data:

@@ -8,11 +8,16 @@ Compliance is a Native AOT ASP.NET Core backend built on Portia. The web client 
 | --- | --- |
 | `src/Compliance.Common` | Contracts and primitives shared across process boundaries |
 | `src/Compliance.Core` | Application composition and Portia/Fitz infrastructure |
-| `src/Compliance.App` | ASP.NET Core API and worker host |
-| `test/Compliance.Tests` | Backend tests; the fast gate runs unit tests only |
+| `src/Compliance.Host.Api` | HTTP API and OpenAPI host |
+| `src/Compliance.Host.Mcp` | MCP HTTP host |
+| `src/Compliance.Host.Worker` | Projection, reactor, and background worker host |
+| `src/Compliance.Hosting`, `src/Compliance.Hosting.Web` | Shared host configuration and HTTP hosting support |
+| `src/Compliance.App` | Legacy combined host retained for compatibility and existing integration tests |
+| `test/Compliance.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests` | Project-owned tests |
+| `test/Compliance.Tests` | Existing backend unit and integration suites |
 | [bdgrz/compliance-web](https://github.com/bdgrz/compliance-web) | Web client source and client-specific tests in a separate repository |
 
-Dependencies point inward: App references Core and Common; Core references Common; Common does not reference either host layer. All code uses the `Bdgrz.Compliance` root namespace and `Bdgrz.Compliance.*` assembly names.
+Dependencies point inward: the hosts use shared hosting and core projects; Core references Common. Common does not reference the hosts. All code uses the `Bdgrz.Compliance` root namespace and `Bdgrz.Compliance.*` assembly names.
 
 The web client consumes the backend API contract and owns its source, build, and
 test configuration in its separate repository.
@@ -54,7 +59,7 @@ dotnet build Compliance.slnx --configuration Release --no-restore
 docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
 export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
-dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration"
 ```
 
 `Directory.Packages.props` centrally selects direct package versions and compatible transitive versions through NuGet transitive pinning. Microsoft.OpenApi stays on its compatible 2.x line because ASP.NET Core 10 requires a version below 3.0.0.
@@ -64,27 +69,29 @@ dotnet test Compliance.slnx --configuration Release --no-build --no-restore --fi
 This checkout uses Portia 0.18.1 and Fitz .NET 4.5.3. Local Compose uses the `latest`
 Fitz and Cassie images; it does not migrate or delete existing data volumes.
 
-The read models use `Cntryl.Portia.Cassie` and its native Cassie client; Fitz remains the event store. Application startup creates the application read-model tables before workers start; Portia owns projection transactions, checkpointing, concurrency and retry behavior. Configure `CASSIE_CONNECTION_STRING` (or the existing `Cassie:ConnectionString` configuration setting) on API and worker hosts. The [implementation ledger](docs/proposed/implementation-progress.md) tracks the remaining Fitz read-store conversions.
+The read models use `Cntryl.Portia.Cassie` and its native Cassie client; Fitz remains the event store. Application startup creates the application read-model tables before workers start; Portia owns projection transactions, checkpointing, concurrency and retry behavior. Configure `CASSIE_CONNECTION_STRING` (or the existing `Cassie:ConnectionString` configuration setting) on API, MCP, and worker hosts. The [implementation ledger](docs/proposed/implementation-progress.md) tracks the remaining Fitz read-store conversions.
 
-The repository tests above use a separate memory-backed Cassie service and isolated native databases. Stop that service with `docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml down` before starting the development topology on the same ports. Development Compose uses persistent Cassie storage.
+The repository tests above use a separate local-disk Cassie service and isolated native databases. Stop that service with `docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml down` before starting the development topology on the same ports. Development Compose uses persistent Cassie storage.
 
-Compose starts one API, three workers, Fitz, Cassie, and the Sqrzl S3 emulator:
+Compose starts one API, one MCP host, three workers, Fitz, Cassie, and the Sqrzl S3 emulator:
 
 ```console
 docker compose --env-file .env --env-file .env.secrets up --build
 ```
 
-The app is available at `http://127.0.0.1:8080`.
+The API is available at `http://127.0.0.1:8080` and MCP at `http://127.0.0.1:8081/mcp`. Set `COMPLIANCE_HTTP_PORT` and `COMPLIANCE_MCP_HTTP_PORT` to change the published ports. An ingress can route `/mcp` and the API through the same external origin.
 
-To run the app directly while its dependencies remain in Compose:
+To run the hosts directly while their dependencies remain in Compose, start the dependencies and run each host in a separate shell with the same environment:
 
 ```console
 docker compose --env-file .env --env-file .env.secrets up --detach storage broker cassie
 export CASSIE_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-local-secret;SSL Mode=Disable;Timeout=30'
-ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Compliance.App
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8080 dotnet run --project src/Compliance.Host.Api
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8081 dotnet run --project src/Compliance.Host.Mcp
+DOTNET_ENVIRONMENT=Development dotnet run --project src/Compliance.Host.Worker
 ```
 
-`COMPLIANCE_HOST_MODE` accepts `standalone` (the default), `api`, or `worker`. Local Compose enables email-based developer authentication with `BDGRZ_DEVELOPER_AUTH=true`. The application rejects developer authentication in every other environment.
+The legacy `Compliance.App` host still accepts `COMPLIANCE_HOST_MODE=standalone`, `api`, or `worker` for compatibility. The separate host projects select their role by executable. Local Compose enables email-based developer authentication with `BDGRZ_DEVELOPER_AUTH=true`; developer authentication is rejected outside Development.
 
 Any signed-in user with a verified email address may create an organization. Suspension, reactivation, and platform tenant listings require a current operator. Configure `PlatformOperators:UserIds:0`, `PlatformOperators:UserIds:1`, and so on with the initial Bdgrz platform user UUIDs. The configuration seeds an empty roster once; subsequent HTTP or MCP grants and revocations are authoritative, and restart never restores a revoked operator. An operator cannot revoke the last operator or grant an unknown platform user UUID. Local developer identities are treated as operators only while developer authentication is enabled.
 
@@ -107,15 +114,14 @@ For Entra, put the delegated API scope (for example, `api://.../Compliance.Read`
 
 ## HTTP boundaries and operations
 
-- Application APIs live under `/api/v1`.
-- Unknown `/api/*` routes return an API error. The backend does not serve SPA assets or client-side routes.
+- Application APIs live under `/v1`.
+- The backend does not serve SPA assets or client-side routes.
 - OpenAPI 3.1 is exposed at `/openapi/v1.json` and `/openapi/v1.yml`. API-user operations declare the existing `bdgrz_session` cookie (`BdgrzSessionCookie`) or bearer JWT (`BdgrzBearer`) as alternative authentication mechanisms. Request authorizers still verify actor identity, tenant membership, and operation permissions. Anonymous routes have no global API-user security requirement.
 - `/health/live` reports that the process can answer HTTP.
-- `/health/ready` and the compatibility alias `/healthz` become healthy after hosted startup, including the initial Fitz connection and worker startup.
+- `/health/ready` and the compatibility alias `/healthz` become healthy after the host's startup completes. The API and MCP hosts expose their own HTTP health endpoints.
 - API errors use RFC Problem Details and include a `trace_id`.
-- Authenticated users can reserve, list, inspect, and verify their own email addresses under
-  `/api/v1/users/{user_id}/email-addresses`. Challenge issuance and completion use Portia commands.
-  `GET /api/v1/users/{user_id}/email-addresses/{email_address}/challenges/status` reports
+- Authenticated users can reserve, list, inspect, and verify their own email addresses. Challenge issuance and completion use Portia commands.
+  `GET /v1/email-challenges` reports
   `not_issued`, `pending`, `failed`, `delivered`, `expired`, or `verified` to the owner.
   Email ownership and verification are HTTP-only; they are not MCP tools.
 
@@ -126,7 +132,7 @@ because an SES retry after a lost response can duplicate a message. SES acceptan
 delivery; Portia reports accepted, rejected, or unknown, and unknown attempts are never resent
 automatically. Neither events nor responses contain the plaintext token. Configure the active key ID with `COMPLIANCE_EMAIL_DELIVERY_ACTIVE_TOKEN_KEY_ID` and pair
 `COMPLIANCE_EMAIL_DELIVERY_TOKEN_KEY_ID_0` with the corresponding 32-byte base64
-`COMPLIANCE_EMAIL_DELIVERY_TOKEN_KEY_VALUE_0`. Use the same key ring and active key ID on API and
+`COMPLIANCE_EMAIL_DELIVERY_TOKEN_KEY_VALUE_0`. Use the same key ring and active key ID on API, MCP, and
 worker hosts; use additional indexes for previous keys. Keep a previous key configured until all
 challenges and invitations issued with it expire (up to 7 days). Reissuing replaces a challenge and
 invalidates its previous token. The templates support local mock delivery by default.
@@ -148,8 +154,7 @@ organization queries, lifecycle, and slug operations use both HTTP and MCP.
 Weekly digests use the same Portia SES sender and from address as email verification and tenant
 invitations. Development defaults to an in-process mock transport; setting
 `Compliance:EmailDelivery:Mode=smtp` selects the compatibility SMTP transport. In non-Development
-deployments, configure SES and the digest link settings on each API and worker host; startup
-validates these settings for both roles.
+deployments, configure SES and the digest link settings on each host; startup validates these settings.
 
 The digest link settings are:
 
@@ -161,12 +166,10 @@ The digest link settings are:
 The client deployment must supply its actual route template and origin. The backend does not ship
 or assume a user-facing route. Do not use a queue `ActionPath` or an API URL as the email link; the
 client route should open the work item and obtain current authorized data from
-`GET /api/v1/tenants/{tenant_id}/programs/{program_id}/work/{work_item_id}`. Opening a link grants
+`GET /v1/work/{work_item_id}` with its required tenant context. Opening a link grants
 no access by itself.
 
-`COMPLIANCE_HOST_MODE=standalone` (the default) runs the API and digest worker together. Use
-`COMPLIANCE_HOST_MODE=api` for an API-only process and `COMPLIANCE_HOST_MODE=worker` for a
-dedicated worker. The digest sweep runs only in standalone and worker modes. It polls every
+The digest sweep runs in `Compliance.Host.Worker`. The legacy combined host also runs it in standalone and worker modes. It polls every
 60 seconds by default; retry defaults are three attempts, a five-minute retry delay, a six-day
 retry window, and a three-minute attempt lease. These values can be tuned with the corresponding
 `COMPLIANCE_WORK_DIGEST_*` settings shown in `.env.template`. In Development, an absent origin or
@@ -174,8 +177,8 @@ route leaves the digest worker inactive; other environments require both.
 
 Platform operators supporting IT operations can inspect a single tenant member and week through
 the read-only endpoint:
-`GET /api/v1/platform/tenants/{tenant_id}/members/{member_id}/work-digest-dispatches/{week_of}`
-(`week_of` is `YYYY-MM-DD`). The same read-only request is exposed to authorized platform
+`GET /v1/system/members/{member_id}/work-digest-dispatches?week_of=YYYY-MM-DD`
+with the `Tenant-Id` header. The same read-only request is exposed to authorized platform
 operators through MCP as `GetWorkDigestDispatchStatus`. Tenant administrator or member privileges
 alone do not grant this cross-tenant operational view. The response contains delivery state and
 attempt metadata, but no recipient address, message body, SMTP/provider response, or source work
@@ -191,18 +194,12 @@ Backend feature development uses TDD with unit tests. The backend unit-test
 command is:
 
 ```console
-dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration"
 ```
 
-This repository's pull request CI runs formatting, build, and backend unit
-tests. After successful CI on `main`, `containers.yml` builds and publishes
-Native AOT images on native AMD64 and ARM64 runners; it does not run as a
-feature pull-request check.
-End-to-end validation is planned for a later phase after features work
-independently. See [CONTRIBUTING.md](CONTRIBUTING.md) for the current delivery
-loop.
+Pull request CI runs code quality, unit, Cassie, Fitz, and E2E test jobs in parallel; the E2E lane also includes web integration tests. The named project test suites run alongside the existing `Compliance.Tests` suite. See [CONTRIBUTING.md](CONTRIBUTING.md) for the current delivery loop.
 
-The publish workflow runs only after CI succeeds (or by explicit manual dispatch), rebuilds the validated commit on native runners, pushes architecture digests, and assembles a multi-platform manifest. Images include BuildKit provenance and SBOM attestations. `sha-<commit>` and `latest` tags are emitted; a SemVer tag is created only when it does not already exist.
+Each host has a Dockerfile that publishes a separate Native AOT executable using a chiseled runtime with ICU and time-zone data. The publish workflow runs only after CI succeeds (or by explicit manual dispatch), builds each host on native AMD64 and ARM64 runners, and assembles multi-platform manifests. Images include BuildKit provenance and SBOM attestations. `sha-<commit>` and `latest` tags are emitted; a SemVer tag is created only when it does not already exist.
 
 ## Versioning and observability
 

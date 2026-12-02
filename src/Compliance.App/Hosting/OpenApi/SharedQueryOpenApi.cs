@@ -2,6 +2,7 @@ using Bdgrz.Compliance.Features.Applications.Queries;
 using Cntryl.Portia;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.OpenApi;
 
 namespace Bdgrz.Compliance.Hosting.OpenApi;
@@ -19,7 +20,10 @@ public sealed class SharedQueryApiDescriptionProvider : IApiDescriptionProvider
                 .OfType<PortiaOpenApiOperation>().SingleOrDefault()?.RequestType;
             var variant = SharedQueryOpenApi.Variants.FirstOrDefault(item => item.RequestType == requestType);
             if (variant is not null && description.HttpMethod == "GET")
+            {
                 description.RelativePath = variant.SyntheticPath.TrimStart('/');
+                description.RoutePattern = RoutePatternFactory.Parse(variant.SyntheticPath);
+            }
         }
     }
 

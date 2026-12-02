@@ -68,7 +68,6 @@ using Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 using Bdgrz.Compliance.Tests.Features.AccessReviews.Tests;
 using Bdgrz.Compliance.Tests.Features.Applications.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditPackages.Tests;
-using Bdgrz.Compliance.Tests.Features.AuditPopulations.Tests;
 using Bdgrz.Compliance.Tests.Features.AuditorRequests.Tests;
 using Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 using Bdgrz.Compliance.Tests.Features.Changes.Tests;
@@ -92,13 +91,10 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Tests.Features.Workforce.Tests;
@@ -263,7 +259,7 @@ public sealed class WorkSourceCompositionTests
             .When(new GetWorkItem(fixture.TenantId, fixture.ProgramId, evidenceItem.WorkItemId))
             .ExpectFailure(RequestErrorKind.NotFound);
 
-        var decision = await PersonalAccessReviewTransportTests.SendHttpAsync(provider,
+        var decision = await AccessReviewDispatch.SendHttpAsync(provider,
             fixture.LeadUserId, new RecordAccessDecision(Uuid.CreateVersion4(), fixture.TenantId, reviewCampaignId,
                 reviewItemId, 1, "keep", "The access is still required."));
         Assert.True(decision.IsSuccess, decision.Error?.Message);
@@ -328,7 +324,7 @@ public sealed class WorkSourceCompositionTests
         var review = Assert.Single(before.Value.Items);
 
         // Act
-        var decision = await PersonalAccessReviewTransportTests.SendHttpAsync(provider,
+        var decision = await AccessReviewDispatch.SendHttpAsync(provider,
             fixture.LeadUserId, new RecordAccessDecision(Uuid.CreateVersion4(), fixture.TenantId, campaignId,
                 itemId, 1, "revoke", "The access is no longer required."));
         Assert.True(decision.IsSuccess, decision.Error?.Message);
@@ -344,7 +340,7 @@ public sealed class WorkSourceCompositionTests
             Search = WorkSource.AccessReviewRemediation,
         }).ExpectSuccess();
 
-        var providerChange = await PersonalAccessReviewTransportTests.SendHttpAsync(provider,
+        var providerChange = await AccessReviewDispatch.SendHttpAsync(provider,
             fixture.ApproverUserId, new RecordAccessRemediationChange(Uuid.CreateVersion4(), fixture.TenantId,
                 campaignId, itemId, 2, "CASE-42", "Removed the provider-side grant.",
                 DateTimeOffset.UtcNow));
@@ -453,7 +449,7 @@ public sealed class WorkSourceCompositionTests
         var permissions = new RestrictedReadPermissions(fixture.Permissions, fixture.LeadUserId);
         await using var database = await CassieRepositoryTestDatabase.OpenAsync();
         await using var provider = CreateProvider(fixture, database.ConnectionString, permissions, permissions);
-        var decision = await PersonalAccessReviewTransportTests.SendHttpAsync(provider,
+        var decision = await AccessReviewDispatch.SendHttpAsync(provider,
             fixture.LeadUserId, new RecordAccessDecision(Uuid.CreateVersion4(), fixture.TenantId, campaignId,
                 itemId, 1, "revoke", "The access is no longer required."));
         Assert.True(decision.IsSuccess, decision.Error?.Message);
@@ -563,7 +559,7 @@ public sealed class WorkSourceCompositionTests
     {
         var unresolved = await SeedReviewCampaignAsync(fixture);
         var remediation = await SeedReviewCampaignAsync(fixture);
-        var result = await PersonalAccessReviewTransportTests.SendHttpAsync(provider,
+        var result = await AccessReviewDispatch.SendHttpAsync(provider,
             fixture.LeadUserId, new RecordAccessDecision(Uuid.CreateVersion4(), fixture.TenantId,
                 remediation.CampaignId, remediation.ItemId, 1, "revoke",
                 "The assignment is no longer required."));

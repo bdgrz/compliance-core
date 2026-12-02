@@ -41,7 +41,7 @@ public sealed class AuditorRequestReadHttpTests
                 services.AddSingleton(fixture.Content);
             }));
         using var client = factory.CreateClient();
-        await TenantInvitationE2ETests.LoginAsync(client, "auditor-request-reader@example.test");
+        await TenantInvitationTestSupport.LoginAsync(client, "auditor-request-reader@example.test");
         var route = $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/auditor-requests/{requestId}";
 
         // Act

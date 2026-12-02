@@ -11,7 +11,6 @@ using Bdgrz.Compliance.Tests.Features.Examinations.Tests;
 using Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
 using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
-using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.UserIdentities.Tests;
 using Bdgrz.Compliance.Features.Programs.Aggregates;
 using Bdgrz.Compliance.Features.Programs.Models;

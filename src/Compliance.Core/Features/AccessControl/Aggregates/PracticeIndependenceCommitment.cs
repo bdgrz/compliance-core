@@ -78,6 +78,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
             Acceptance.Observe(committed);
             var slot = Slot(committed.Operation, committed.Generation);
             _liveCommitted.Add(slot, committed);
+
             _first ??= committed;
             _latest = committed;
             _revision++;
