@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bdgrz.Compliance;
+using Bdgrz.Compliance.Features.AccessControl;
 using Bdgrz.Compliance.Features.AccessControl.Services;
 using Bdgrz.Compliance.Features.Applications.Commands;
 using Bdgrz.Compliance.Features.Applications.Queries;
@@ -35,6 +36,7 @@ using Bdgrz.Compliance.Features.UserIdentities.Queries;
 using Bdgrz.Compliance.Features.UserIdentities.Readers;
 using Bdgrz.Compliance.Hosting;
 using Bdgrz.Compliance.Hosting.NativeResponses;
+using Bdgrz.Compliance.Hosting.OpenApi;
 using Cntryl.Portia;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -57,6 +59,8 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
     // Configuration includes environment variables; reading it here also lets a test host set
     // its mode without mutating the process environment.
     hostMode = ComplianceHostModeParser.Parse(builder.Configuration["COMPLIANCE_HOST_MODE"]);
+    builder.Services.AddSingleton<MatcherPolicy, QuerySelectorMatcherPolicy>();
+    builder.Services.AddSingleton<Microsoft.AspNetCore.Mvc.ApiExplorer.IApiDescriptionProvider, SharedQueryApiDescriptionProvider>();
     builder.Services.AddProblemDetails(options =>
     {
         options.CustomizeProblemDetails = context =>
@@ -482,6 +486,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
     builder.Services.Configure<OpenApiOptions>("v1", options =>
     {
         options.AddDocumentTransformer<ComplianceOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<SharedQueryOpenApi>();
         options.AddOperationTransformer<ComplianceOpenApiSecurityTransformer>();
     });
     builder.Services.AddHttpContextAccessor();
@@ -1770,7 +1775,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
                 .OnBind(Program.BindAuditorRequestResponsesRead)
                 .Parameter<Uuid>("tenant_id", PortiaHttpParameterLocation.Header, required: true)
                 .Parameter<Uuid>("program_id", PortiaHttpParameterLocation.Query, required: true)
-                .Parameter<Uuid>("auditor_request_id", PortiaHttpParameterLocation.Route, required: true)
+                .Parameter<Uuid>("auditor_request_id", PortiaHttpParameterLocation.Query, required: true)
                 .Parameter<int?>("limit", PortiaHttpParameterLocation.Query, required: false)
                 .Parameter<string?>("cursor", PortiaHttpParameterLocation.Query, required: false))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
@@ -1910,7 +1915,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("AccessReviews");
     app.MapPortiaGet<ListAccessPopulations, Page<AccessPopulationSummaryView>>(
-            "/v1/access-populations?system_instance_id={system_instance_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/access-populations", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("AccessReviews");
     app.MapPortiaPut<ExemptMissingAccessPopulation, AccessPopulationExceptionView>(
@@ -1946,7 +1951,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("AccessReviews");
     app.MapPortiaGet<ListAccessExpectations, AccessExpectationsView>(
-            "/v1/access-expectations?system_instance_id={system_instance_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/access-expectations", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("AccessReviews");
     app.MapPortiaPut<LaunchAccessReviewCampaign, AccessReviewCampaignRegistration>(
@@ -2462,7 +2467,8 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
                 .OnBind(Program.BindApplicationRevisionAsync)
                 .Accepts<ApplicationRevisionHttpBody>("application/json", isOptional: true, "*/*")
                 .Parameter<Uuid>("tenant_id", PortiaHttpParameterLocation.Header, required: true)
-                .Parameter<Uuid>("command_id", PortiaHttpParameterLocation.Route, required: true).OnNativeResult()).WithNativeFirstResponse<ReviseApplication>()
+                .Parameter<Uuid>("application_id", PortiaHttpParameterLocation.Route, required: true)
+                .Parameter<Uuid>("command_id", PortiaHttpParameterLocation.Query, required: true).OnNativeResult()).WithNativeFirstResponse<ReviseApplication>()
         .AddOpenApiOperationTransformer(Program.PreserveApplicationHttpSchemaAsync)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Applications");
@@ -2490,8 +2496,24 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
             "conflict without exposing the canonical source sequence.")
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Applications");
+    // Reject unsupported or repeated selectors without falling through to another read.
+    foreach (var (path, key) in new[]
+    {
+        ("/v1/application-relationships", "direction"),
+        ("/v1/application-boundary-references", "system_instance_id"),
+        ("/v1/application-import-rows", "state"),
+        ("/v1/application-imports/{batch_id}/omission-proposal", "view"),
+    })
+    {
+        app.MapGet(path, () => Results.BadRequest())
+            .WithMetadata(QuerySelectorMetadata.Invalid(key))
+            .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+            .ExcludeFromDescription();
+    }
+
     app.MapPortiaGet<ListApplicationRelationships, ApplicationRelationshipPage>(
-            "/v1/application-relationships?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-relationships", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Missing("direction"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("List directed relationships from an application")
         .WithDescription("relationship_revision, expected_relationship_revision, and minimum_revision " +
@@ -2510,7 +2532,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Applications");
     app.MapPortiaGet<ListApplicationRevisions, Page<ApplicationRevisionView>>(
-            "/v1/application-revisions?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-revisions", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Applications");
     app.MapPortiaPost<RecordApplicationRelationship, PortiaCreateOutcome<ApplicationRelationshipRegistration>>(
@@ -2525,7 +2547,8 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .WithSummary("Remove a directed application relationship")
         .WithTags("Applications");
     app.MapPortiaGet<ListDirectedApplicationRelationships, Page<ApplicationRelationshipView>>(
-            "/v1/application-relationships?application_id={application_id}&direction=outgoing", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-relationships", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Present("direction"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("List incoming or outgoing application relationships")
         .WithTags("Applications");
@@ -2539,22 +2562,24 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("System instances");
     app.MapPortiaGet<GetSystemInstance, SystemInstanceView>(
-            "/v1/system-instances/{system_instance_id}?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/system-instances/{system_instance_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("System instances");
     app.MapPortiaGet<ListSystemInstances, Page<SystemInstanceView>>(
-            "/v1/system-instances?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/system-instances", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("System instances");
     app.MapPortiaGet<ListApplicationBoundaryReferences,
             Page<ApplicationBoundaryReferenceView>>(
-            "/v1/application-boundary-references?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-boundary-references", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Missing("system_instance_id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("List current draft and approved boundary references for an application")
         .WithTags("Applications");
     app.MapPortiaGet<ListSystemInstanceBoundaryReferences,
             Page<ApplicationBoundaryReferenceView>>(
-            "/v1/application-boundary-references?system_instance_id={system_instance_id}&application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-boundary-references", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Present("system_instance_id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("List current draft and approved boundary references for a system instance")
         .WithTags("System instances");
@@ -2584,12 +2609,12 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .WithSummary("Approve an effective-dated access-review scope decision")
         .WithTags("System instances");
     app.MapPortiaGet<GetAccessReviewScope, AccessReviewScopeView>(
-            "/v1/system-instances/{system_instance_id}/access-review-scope?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/system-instances/{system_instance_id}/access-review-scope", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("Read the effective access-review scope decision and its history")
         .WithTags("System instances");
     app.MapPortiaGet<ListAccessReviewScopes, Page<AccessReviewScopeStatusView>>(
-            "/v1/access-review-scopes?application_id={application_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/access-review-scopes", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("List the projected access-review scope status of an application's system instances")
         .WithTags("Applications");
@@ -2670,20 +2695,24 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Application imports");
     app.MapPortiaGet<ListApplicationImportRows, Page<ApplicationImportRowView>>(
-            "/v1/application-import-rows?batch_id={batch_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-import-rows", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Missing("state"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Application imports");
     app.MapPortiaGet<PreviewApplicationImport, Page<ApplicationImportPreviewRow>>(
-            "/v1/application-import-rows?batch_id={batch_id}&state=preview", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-import-rows", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Literal("state", "preview"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Application imports");
     app.MapPortiaGet<PreviewMissingApplicationImportRows, Page<ApplicationImportMissingRow>>(
-            "/v1/application-import-rows?batch_id={batch_id}&state=missing", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-import-rows", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Literal("state", "missing"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("Preview complete-source omissions as blocked retirement proposals")
         .WithTags("Application imports");
     app.MapPortiaGet<PreviewApplicationImportOmissionProposal, ApplicationImportOmissionPreview>(
-            "/v1/application-imports/{batch_id}/omission-proposal?view=preview", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/application-imports/{batch_id}/omission-proposal", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Literal("view", "preview"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Application imports");
     app.MapPortiaPut<FreezeApplicationImportOmissionProposal>(
@@ -2693,6 +2722,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .WithTags("Application imports");
     app.MapPortiaGet<GetApplicationImportOmissionProposal, ApplicationImportOmissionProposalView>(
             "/v1/application-imports/{batch_id}/omission-proposal", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+        .WithMetadata(QuerySelectorMetadata.Missing("view"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Application imports");
     app.MapPortiaPut<CreateClientService, ClientServiceRegistration>(
@@ -2732,7 +2762,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<ListProgramBoundaries, Page<BoundaryView>>(
-            "/v1/boundaries?program_id={program_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/boundaries", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaPut<ReviseBoundaryDraft>(
@@ -2765,11 +2795,11 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .WithDescription("The type query value must be control_owner, evidence_contributor, assigned_reviewer, access_reviewer, corrective_action_owner, or policy_approver.")
         .WithTags("Responsibilities");
     app.MapPortiaGet<GetBoundaryVersion, BoundaryVersionView>(
-            "/v1/boundary-versions/{version_id}?boundary_id={boundary_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/boundary-versions/{version_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<ListBoundaryVersions, Page<BoundaryVersionView>>(
-            "/v1/boundary-versions?boundary_id={boundary_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/boundary-versions", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<GetEffectiveBoundaryVersion, BoundaryVersionView>(
@@ -2777,11 +2807,11 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<GetBoundaryDecision, BoundaryDecisionView>(
-            "/v1/boundary-decisions/{decision_id}?boundary_id={boundary_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/boundary-decisions/{decision_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<ListBoundaryDecisions, Page<BoundaryDecisionView>>(
-            "/v1/boundary-decisions?boundary_id={boundary_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/boundary-decisions", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<GetSeparationOfDutiesWaiver, SeparationOfDutiesWaiverView>(
@@ -2838,7 +2868,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Snapshots");
     app.MapPortiaGet<PreviewBoundaryImpact, BoundaryImpactPreview>(
-            "/v1/boundary-versions/{draft_version_id}/impact?boundary_id={boundary_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
+            "/v1/boundary-versions/{draft_version_id}/impact", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaPut<ReviewBoundary>(
@@ -2916,7 +2946,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
     app.MapPortiaPut<AssignTeamRole>("/v1/teams/{team_id}/role-assignments/{role_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<AssignTeamRole>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Teams");
-    app.MapPortiaDelete<RemoveTeamRole>("/v1/teams/{team_id}/role-assignments/{role_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<RemoveTeamRole>()
+    app.MapPortiaDelete<RemoveTeamRole>("/v1/teams/{team_id}/role-assignments/{role_id}", config => TeamRoleHttp.ConfigureRemove(config).OnNativeResult()).WithNativeFirstResponse<RemoveTeamRole>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Teams");
     app.MapPortiaPut<DefineRole>("/v1/roles/{role_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<DefineRole>()
@@ -3437,7 +3467,7 @@ public partial class Program
 
     internal static ListRequestResponses BindAuditorRequestResponsesRead(HttpContext context) => new(
         ApplicationRouteId(context, "tenant_id"), ApplicationRouteId(context, "program_id"),
-        ApplicationRouteId(context, "auditor_request_id"), AuditorReadLimit(context), PortiaHttpBinding.ReadQuery(context, "cursor"));
+        ApplicationQueryId(context, "auditor_request_id"), AuditorReadLimit(context), PortiaHttpBinding.ReadQuery(context, "cursor"));
 
     internal static GetSampleSelection BindAuditorSampleSelectionRead(HttpContext context) => new(
         ApplicationRouteId(context, "tenant_id"), ApplicationRouteId(context, "program_id"),
@@ -3488,10 +3518,13 @@ public partial class Program
             8, "SystemOwnerPersonId", true, true, out var systemOwnerSupplied);
         var accessOwner = ReadApplicationValue<ReviseApplication, Uuid?>(context, body, options,
             9, "AccessOwnerPersonId", true, true, out var accessOwnerSupplied);
-        // The command id and tenant come from the route; the application is named by the body, so the
-        // application-scoped declaration route and this revision route never share a template.
-        return new ReviseApplication(ApplicationRouteId(context, "command_id"), ApplicationRouteId(context, "tenant_id"),
-            Read<Uuid>(2, "ApplicationId", false, false),
+        var applicationId = ApplicationRouteId(context, "application_id");
+        var suppliedApplicationId = ReadApplicationValue<ReviseApplication, Uuid>(context, body, options,
+            2, "ApplicationId", false, true, out var applicationIdSupplied);
+        if (applicationIdSupplied && suppliedApplicationId != applicationId)
+            throw new BadHttpRequestException("Application identity does not match the route.");
+        return new ReviseApplication(ApplicationQueryId(context, "command_id"), ApplicationRouteId(context, "tenant_id"),
+            applicationId,
             Read<long>(3, "ExpectedRevision", false, false), Read<string>(4, "Name", false, false),
             Read<string>(5, "Purpose", false, false), Read<string?>(6, "OwnerReference", true, false),
             classification, systemOwner, accessOwner, Read<bool?>(10, "IsRestricted", true, true),
@@ -3531,6 +3564,13 @@ public partial class Program
 
         T Read<T>(int index, string name, bool nullable, bool hasDefault) =>
             ReadApplicationValue<PreviewApplicationChange, T>(context, body, options, index, name, nullable, hasDefault, out _);
+    }
+
+    static Uuid ApplicationQueryId(HttpContext context, string name)
+    {
+        var raw = PortiaHttpBinding.ReadQuery(context, name);
+        return Uuid.TryParse(raw, CultureInfo.InvariantCulture, out var value) && value != Uuid.Empty
+            ? value : throw new BadHttpRequestException($"Invalid request identity '{name}'.");
     }
 
     static Uuid ApplicationRouteId(HttpContext context, string name)
@@ -3578,8 +3618,7 @@ public partial class Program
 // metadata above. Nonnullable UUID/bool documentation preserves Portia's current export shape.
 readonly record struct ApplicationRevisionHttpBody
 {
-    [JsonRequired]
-    public Uuid ApplicationId { get; init; }
+    public Uuid? ApplicationId { get; init; }
     [JsonRequired]
     public long ExpectedRevision { get; init; }
     [JsonRequired]
