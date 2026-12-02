@@ -35,19 +35,18 @@ public sealed class TeamRoleHttpTests
     [InlineData("program", AccessGrantScopeKind.Program)]
     [InlineData("engagement", AccessGrantScopeKind.Engagement)]
     [InlineData("shared_resource", AccessGrantScopeKind.SharedResource)]
-    [InlineData("application", AccessGrantScopeKind.Application)]
-    [InlineData("system_instance", AccessGrantScopeKind.SystemInstance)]
     public void ShouldBindExactAssignmentScopeGivenScopeParameters(string wireKind, AccessGrantScopeKind kind)
     {
         // Arrange
         var resource = kind == AccessGrantScopeKind.SharedResource ? "&scope_resource_type=data_flow" : "";
-        var context = Request($"?expected_revision=3&scope_kind={wireKind}&scope_id={Scope}{resource}");
+        var scopeId = kind == AccessGrantScopeKind.Organization ? Tenant : Scope;
+        var context = Request($"?expected_revision=3&scope_kind={wireKind}&scope_id={scopeId}{resource}");
 
         // Act
         var request = TeamRoleHttp.BindRemove(context);
 
         // Assert
-        Assert.Equal(new AccessGrantScope(kind, Scope,
+        Assert.Equal(new AccessGrantScope(kind, scopeId,
             kind == AccessGrantScopeKind.SharedResource ? "data_flow" : null), request.Scope);
         Assert.Equal(3UL, request.ExpectedRevision);
     }
@@ -60,6 +59,9 @@ public sealed class TeamRoleHttpTests
     [InlineData("?expected_revision=1&scope_id=bad")]
     [InlineData("?expected_revision=1&scope_kind=invalid&scope_id=bad")]
     [InlineData("?expected_revision=1&scope_resource_type=data_flow")]
+    [InlineData("?expected_revision=1&scope_kind=application&scope_id=22f455d2-fb10-4f28-a157-23e18e706e70")]
+    [InlineData("?expected_revision=1&scope_kind=system_instance&scope_id=22f455d2-fb10-4f28-a157-23e18e706e70")]
+    [InlineData("?expected_revision=1&scope_kind=shared_resource&scope_id=22f455d2-fb10-4f28-a157-23e18e706e70&scope_resource_type=%20%20")]
     public void ShouldRejectIncompleteOrAmbiguousSelectionGivenInvalidQuery(string query)
     {
         // Arrange

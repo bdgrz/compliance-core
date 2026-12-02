@@ -261,15 +261,21 @@ public sealed class TeamRoleTests
     [Theory]
     [InlineData("shared_resource")]
     [InlineData("organization")]
+    [InlineData("application")]
+    [InlineData("system_instance")]
     public async Task ShouldRefuseWithoutFactGivenInvalidRemovalScopeAndNoAssignment(string kind)
     {
         // Arrange
         await using var provider = Services();
         await using var scope = provider.CreateAsyncScope();
-        var invalidScope = kind == "shared_resource"
-            ? new AccessGrantScope(AccessGrantScopeKind.SharedResource, Uuid.CreateVersion4())
-            : new AccessGrantScope(AccessGrantScopeKind.Organization,
-                Uuid.Parse("22f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture));
+        var foreign = Uuid.Parse("22f455d2-fb10-4f28-a157-23e18e706e70", CultureInfo.InvariantCulture);
+        var invalidScope = kind switch
+        {
+            "shared_resource" => new AccessGrantScope(AccessGrantScopeKind.SharedResource, foreign),
+            "organization" => new AccessGrantScope(AccessGrantScopeKind.Organization, foreign),
+            "application" => new AccessGrantScope(AccessGrantScopeKind.Application, foreign),
+            _ => new AccessGrantScope(AccessGrantScopeKind.SystemInstance, foreign),
+        };
         var command = new RemoveTeamRole(TenantId, TeamId, RoleId, 0, invalidScope);
 
         // Act
@@ -280,6 +286,35 @@ public sealed class TeamRoleTests
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
         Assert.Equal(0UL, owner.Version);
+    }
+
+    [Theory]
+    [InlineData(AccessGrantScopeKind.Program)]
+    [InlineData(AccessGrantScopeKind.Engagement)]
+    [InlineData(AccessGrantScopeKind.SharedResource)]
+    public async Task ShouldRemoveOnlySelectedAssignmentGivenValidScope(AccessGrantScopeKind kind)
+    {
+        // Arrange
+        await using var provider = Services();
+        await using var scope = provider.CreateAsyncScope();
+        var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
+        var selected = new AccessGrantScope(kind, Uuid.CreateVersion4(),
+            kind == AccessGrantScopeKind.SharedResource ? "data_flow" : null);
+        Assert.True((await bus.SendAsync(new AssignTeamRole(TenantId, TeamId, RoleId, 0), RequestActor.System)).IsSuccess);
+        Assert.True((await bus.SendAsync(new AssignTeamRole(TenantId, TeamId, RoleId, 0, selected), RequestActor.System)).IsSuccess);
+
+        // Act
+        var result = await bus.SendAsync(new RemoveTeamRole(TenantId, TeamId, RoleId, 1, selected), RequestActor.System);
+        var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
+        var selectedOwner = await reader.HydrateAsync(new TeamRole(TenantId, TeamId, RoleId, scope: selected));
+        var organizationOwner = await reader.HydrateAsync(new TeamRole(TenantId, TeamId, RoleId));
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.False(selectedOwner.IsAssigned);
+        Assert.Equal(2UL, selectedOwner.Version);
+        Assert.True(organizationOwner.IsAssigned);
+        Assert.Equal(1UL, organizationOwner.Version);
     }
 
     [Fact]
