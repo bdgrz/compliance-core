@@ -51,6 +51,43 @@ public sealed class PracticeIndependenceCommitmentTests
         System.Globalization.CultureInfo.InvariantCulture), new string('c', 64), 2, "application/json",
         "engagement-independence-intent.v1");
 
+    [Theory]
+    [InlineData("reserve", "root")]
+    [InlineData("reserve", "logical")]
+    [InlineData("reserve", "generation")]
+    [InlineData("commit", "root")]
+    [InlineData("commit", "logical")]
+    [InlineData("commit", "generation")]
+    [InlineData("settle", "root")]
+    [InlineData("settle", "logical")]
+    [InlineData("settle", "generation")]
+    public void ShouldRefuseWithoutFactGivenInvalidSourceUseIdentity(string command, string invalid)
+    {
+        // Arrange
+        var tenant = Uuid.CreateVersion4();
+        var owner = new PracticeIndependenceCommitment(tenant, PracticeSubjectKind.Staff, Uuid.CreateVersion4(),
+            practice: "attest", engagementId: Uuid.CreateVersion4());
+        var root = invalid == "root" ? Uuid.Empty : Uuid.CreateVersion4();
+        var logical = invalid == "logical" ? Uuid.Empty : Uuid.CreateVersion4();
+        var operation = new OperationProvenance(logical, root, null, command,
+            ActorReference.ForFirmStaff(Uuid.CreateVersion4(), "Staff"), owner.Stream, "initial", 1,
+            new string('a', 64), IndependenceHost.At, owner.Stream, owner.Stream);
+        var generation = invalid == "generation" ? -1 : 1;
+
+        // Act
+        var result = command switch
+        {
+            "reserve" => owner.Reserve(operation, Intent, generation),
+            "commit" => owner.Commit(operation, Intent, generation, "attest", Uuid.CreateVersion4()),
+            _ => owner.SettleReservation(operation, Intent, generation),
+        };
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Empty(new AggregateScenario<PracticeIndependenceCommitment>(owner).PendingEvents);
+    }
+
     [Fact]
     public void ShouldRetainLiveCommitmentUntilSettlementGivenReplayedReservationAndCommitment()
     {

@@ -70,23 +70,14 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
         On<PracticeIndependenceReserved>(reserved =>
         {
             Acceptance.Observe(reserved);
-            if (reserved.Owner != Stream || reserved.Operation.Owner != Stream || reserved.Operation.RootOperationId == Uuid.Empty ||
-                reserved.EngagementId == Uuid.Empty || reserved.Practice is not (Advisory or Attest) ||
-                reserved.Revision != (long)_revision || Practice is not null && Practice != reserved.Practice ||
-                ActiveReservations().Any(other => other.Practice != reserved.Practice))
-                throw new InvalidOperationException("A subject reserves one practice at a time and never contradicts its permanent wall.");
+
             Uses.ApplyGranted(SourceUsePurpose.ActualStaffAssignment, reserved);
         });
         On<PracticeIndependenceCommitted>(committed =>
         {
             Acceptance.Observe(committed);
             var slot = Slot(committed.Operation, committed.Generation);
-            var reservation = ActiveReservations().SingleOrDefault(value => Slot(value.Operation, value.Generation) == slot);
-            if (committed.Owner != Stream || committed.Operation.Owner != Stream || reservation is null ||
-                reservation.Practice != committed.Practice ||
-                reservation.EngagementId != committed.EngagementId || Practice is not null && Practice != committed.Practice ||
-                committed.Revision != (long)_revision + 1 || !_liveCommitted.TryAdd(slot, committed))
-                throw new InvalidOperationException("A commitment follows its exact active reservation once and never contradicts the permanent practice.");
+            _liveCommitted.Add(slot, committed);
             _first ??= committed;
             _latest = committed;
             _revision++;
@@ -149,7 +140,8 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream || IntendedPractice is null || IntendedEngagementId == Uuid.Empty)
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.RootOperationId == Uuid.Empty || generation < 0 ||
+            IntendedPractice is null || IntendedEngagementId == Uuid.Empty)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A reservation is recorded on its subject for a declared practice and engagement."));
         var ready = PrepareReservation(operation.RootOperationId, IntendedPractice);
@@ -169,7 +161,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream)
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.RootOperationId == Uuid.Empty || generation < 0)
             return Result.Failure(new RequestError(RequestErrorKind.Validation, "A commitment is recorded on its subject stream."));
         var slot = Slot(operation, generation);
         var reservation = ActiveReservations().SingleOrDefault(value => Slot(value.Operation, value.Generation) == slot);
@@ -193,7 +185,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream)
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.RootOperationId == Uuid.Empty || generation < 0)
             return Result.Failure(new RequestError(RequestErrorKind.Validation, "A settlement is recorded on its subject stream."));
         Uses.RequireForAppend(SourceUsePurpose.ActualStaffAssignment, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
