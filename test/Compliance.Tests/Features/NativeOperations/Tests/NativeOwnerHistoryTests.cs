@@ -81,6 +81,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
 
+[Collection("Cassie test server")]
 [Trait("Category", "CassieIntegration")]
 public sealed class NativeOwnerHistoryTests
 {
@@ -91,7 +92,7 @@ public sealed class NativeOwnerHistoryTests
     public async Task ShouldExcludeAuditSessionFactsGivenNativeHistoryAtCapturedOwnerCut()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = TrainingRequirementIdentity.IdFor(host.Tenant, host.Program, "TR-SEC");
         var auditId = Uuid.CreateVersion4();
@@ -119,7 +120,7 @@ public sealed class NativeOwnerHistoryTests
     public async Task ShouldKeepOriginalHistoryCutGivenSuccessorCommitsDuringReadComposition()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = await TrainingSeed.DefineAsync(host.Provider, host.Tenant, host.Program, "TR-SEC", Content,
             host.ManagerActor, host.Clock.GetUtcNow());
@@ -148,7 +149,7 @@ public sealed class NativeOwnerHistoryTests
     public async Task ShouldClassifyExactSourceFailureGivenMissingOrContradictoryHistory(string fault, bool transient)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = await TrainingSeed.DefineAsync(host.Provider, host.Tenant, host.Program, "TR-SEC", Content,
             host.ManagerActor, host.Clock.GetUtcNow());
@@ -177,7 +178,7 @@ public sealed class NativeOwnerHistoryTests
     public async Task ShouldRejectWrongLogicalBodyDigestGivenVerifiedImmutableRequirementBytes()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = await TrainingSeed.DefineAsync(host.Provider, host.Tenant, host.Program, "TR-SEC", Content,
             host.ManagerActor, host.Clock.GetUtcNow());

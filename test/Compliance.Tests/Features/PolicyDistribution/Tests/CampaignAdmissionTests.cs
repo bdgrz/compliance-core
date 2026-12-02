@@ -10,6 +10,7 @@ using Bdgrz.Compliance.Features.PolicyDistribution.Models;
 using Bdgrz.Compliance.Features.PolicyDistribution.Rules;
 using Bdgrz.Compliance.Features.PolicyDistribution.Services;
 using Bdgrz.Compliance.Features.Processes.Processes;
+using Bdgrz.Compliance.Features.Programs.Readers;
 using Bdgrz.Compliance.Features.Providers.Rules;
 using Bdgrz.Compliance.Features.Responsibilities.Models;
 using Bdgrz.Compliance.Features.TechnologyInventory.Models;
@@ -43,14 +44,36 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Collection("Cassie test server")]
 [Trait("Category", "CassieIntegration")]
 public sealed class CampaignAdmissionTests
 {
     [Fact]
+    public async Task ShouldExposeOnlySeededProgramGivenInitializedCampaignHost()
+    {
+        // Arrange
+        await using var host = await CampaignHost.CreateAsync();
+        await host.SeedAsync();
+        var directory = host.Scope.ServiceProvider.GetRequiredService<IProgramDirectoryReader>();
+
+        // Act
+        var program = await directory.GetAsync(host.Tenant, host.Program);
+        var foreign = await directory.GetAsync(Uuid.CreateVersion4(), host.Program);
+        var checkpoint = await directory.LoadCheckpointAsync(host.Tenant);
+
+        // Assert
+        Assert.NotNull(program);
+        Assert.Equal(host.Program, program.ProgramId);
+        Assert.Equal(host.Tenant, program.TenantId);
+        Assert.Null(foreign);
+        Assert.NotEqual(ProjectionCheckpoint.Start, checkpoint);
+    }
+
+    [Fact]
     public async Task ShouldAdmitAcknowledgementAndReturnFixedAcceptanceGivenPersonalHttp()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var request = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -78,7 +101,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldReturnOriginalAcceptanceGivenExactRetryAfterLaterOwnerChange()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var request = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -105,7 +128,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldConflictGivenSameIdentityWithChangedActorIntentEpisodeOrOriginalRevision()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var request = host.Acknowledge(campaign, host.OfflinePerson, 1);
@@ -133,7 +156,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldRejectGivenMissingOrMalformedIdentity()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var before = (await host.CampaignAsync(campaign)).CommittedStreamPosition;
@@ -158,7 +181,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldRejectWithoutAppendGivenStaleExpectedCampaignRevision()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var before = (await host.CampaignAsync(campaign)).CommittedStreamPosition;
@@ -177,7 +200,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldRejectWithoutAppendGivenChangedMaterialTextOrWrongKind()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var policy = await host.LaunchAsync();
         var training = await host.LaunchAsync(CampaignHost.TrainingSubject);
@@ -211,7 +234,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldRejectSecondResultOfSamePersonGivenAnotherCommand()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var first = await host.SendAsync(host.Acknowledge(campaign, host.OfflinePerson, 1), host.Manager);
@@ -230,7 +253,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldAdmitTrainingCompletionAndWaiverWithAcceptedAcknowledgmentGivenManagementCaller()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync(CampaignHost.TrainingSubject);
         var completion = new RecordTrainingCompletion(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign,
@@ -295,7 +318,7 @@ public sealed class CampaignAdmissionTests
     public async Task ShouldRejectResultAdmissionGivenSealedOrClosedCampaign()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var closing = await host.SendAsync(new CloseCampaign(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign,
