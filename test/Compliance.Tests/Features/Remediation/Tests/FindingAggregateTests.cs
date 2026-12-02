@@ -14,6 +14,7 @@ namespace Bdgrz.Compliance.Tests.Features.Remediation.Tests;
 public sealed class FindingAggregateTests
 {
     static readonly ActorReference Lead = ActorReference.ForMember(Uuid.CreateVersion4(), "Lead");
+    static readonly ActorReference Reviewer = ActorReference.ForMember(Uuid.CreateVersion4(), "Reviewer");
 
     [Fact]
     public void ShouldRaiseAtRevisionOneGivenOwnFindingOperation()
@@ -212,13 +213,14 @@ public sealed class FindingAggregateTests
         var owner = Raised(out _, action);
         Assert.True(owner.AdmitAction(Op(owner, action, nameof(AddCorrectiveAction), 1),
             NativeFacts.Ref(ChildAdmissionIntent.Schema), NativeFacts.Ref()).IsSuccess);
-        var derived = Op(owner, Uuid.CreateVersion4(), nameof(CloseFinding), owner.Revision) with
+        var derived = Op(owner, Uuid.CreateVersion4(), nameof(ProposeFindingClosure), owner.Revision) with
         {
             RootOperationId = Uuid.CreateVersion4(),
         };
 
         // Act
-        var result = owner.AcceptClosure(derived, NativeFacts.Ref(ClosureIntent.Schema), NativeFacts.Ref());
+        var result = owner.ProposeClosure(derived, Uuid.CreateVersion4(), 0, ClosureTerms(),
+            Actions(owner), NativeFacts.Ref(), NativeFacts.Ref());
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
@@ -254,20 +256,20 @@ public sealed class FindingAggregateTests
         Assert.True(owner.AdmitAction(Op(owner, action, nameof(AddCorrectiveAction), 1),
             NativeFacts.Ref(ChildAdmissionIntent.Schema), NativeFacts.Ref()).IsSuccess);
         Resolve(owner, action);
-        Assert.True(owner.AcceptClosure(Op(owner, Uuid.CreateVersion4(), nameof(CloseFinding), owner.Revision),
-            NativeFacts.Ref(ClosureIntent.Schema), NativeFacts.Ref()).IsSuccess);
+        _ = ProposeAndReview(owner, Uuid.CreateVersion4(), NativeFacts.Ref(ClosureIntent.Schema));
 
         // Act
         var revise = owner.Revise(Op(owner, Uuid.CreateVersion4(), nameof(ReviseFinding), owner.Revision),
             Revision("low"), NativeFacts.Ref(), NativeFacts.Ref());
-        var secondClosure = owner.AcceptClosure(Op(owner, Uuid.CreateVersion4(), nameof(CloseFinding), owner.Revision),
-            NativeFacts.Ref(ClosureIntent.Schema), NativeFacts.Ref());
+        var secondClosure = owner.ProposeClosure(
+            Op(owner, Uuid.CreateVersion4(), nameof(ProposeFindingClosure), owner.Revision),
+            Uuid.CreateVersion4(), 0, ClosureTerms(), Actions(owner), NativeFacts.Ref(), NativeFacts.Ref());
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, revise.Error?.Kind);
         Assert.Equal(RequestErrorKind.Conflict, secondClosure.Error?.Kind);
         Assert.NotNull(owner.PendingClosure);
-        Assert.Equal(4, Pending(owner));
+        Assert.Equal(5, Pending(owner));
     }
 
     [Fact]
@@ -284,7 +286,7 @@ public sealed class FindingAggregateTests
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.NotNull(owner.PendingClosure);
         Assert.Null(owner.Closed);
-        Assert.Equal(4, Pending(owner));
+        Assert.Equal(5, Pending(owner));
     }
 
     [Fact]
@@ -305,7 +307,7 @@ public sealed class FindingAggregateTests
         Assert.Null(owner.PendingClosure);
         Assert.Equal(1, owner.Closed!.FindingGeneration);
         Assert.Equal(RequestErrorKind.Conflict, revise.Error?.Kind);
-        Assert.Equal(5, Pending(owner));
+        Assert.Equal(6, Pending(owner));
     }
 
     [Fact]
@@ -372,7 +374,7 @@ public sealed class FindingAggregateTests
         Assert.NotNull(closed.Closed);
         Assert.Equal(1, closed.Generation);
         Assert.Equal(1, Pending(open));
-        Assert.Equal(5, Pending(closed));
+        Assert.Equal(6, Pending(closed));
     }
 
     [Fact]
@@ -387,9 +389,8 @@ public sealed class FindingAggregateTests
         Assert.True(source.Revise(Op(source, Uuid.CreateVersion4(), nameof(ReviseFinding), 2), Revision("moderate"),
             NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
         Resolve(source, action);
-        var closeOp = Op(source, closureRoot, nameof(CloseFinding), source.Revision);
         var intent = NativeFacts.Ref(ClosureIntent.Schema);
-        Assert.True(source.AcceptClosure(closeOp, intent, NativeFacts.Ref()).IsSuccess);
+        var closeOp = ProposeAndReview(source, closureRoot, intent);
         Assert.True(source.CompleteClosure(Child(closeOp, "CompleteFindingClosure"), NativeFacts.Ref(),
             NativeFacts.Ref(), intent, NativeFacts.Ref()).IsSuccess);
         Assert.True(source.Reopen(Op(source, Uuid.CreateVersion4(), nameof(ReopenFinding), source.Revision),
@@ -406,7 +407,7 @@ public sealed class FindingAggregateTests
             NativeFacts.Ref(ChildAdmissionIntent.Schema), NativeFacts.Ref());
 
         // Assert
-        Assert.Equal(7, owner.Revision);
+        Assert.Equal(8, owner.Revision);
         Assert.Equal(2, owner.Generation);
         Assert.Equal("moderate", owner.Severity);
         Assert.Null(owner.Closed);
@@ -449,11 +450,31 @@ public sealed class FindingAggregateTests
         Assert.True(owner.Raise(Op(owner, id, nameof(RaiseFinding), null), Terms(), NativeFacts.Ref(),
             NativeFacts.Ref(), NativeFacts.Ref(), initial).IsSuccess);
         Resolve(owner, initial.Operation.LogicalId);
-        closeOp = Op(owner, Uuid.CreateVersion4(), nameof(CloseFinding), owner.Revision);
         intent = NativeFacts.Ref(ClosureIntent.Schema);
-        Assert.True(owner.AcceptClosure(closeOp, intent, NativeFacts.Ref()).IsSuccess);
+        closeOp = ProposeAndReview(owner, Uuid.CreateVersion4(), intent);
         return owner;
     }
+
+    static OperationProvenance ProposeAndReview(FindingAggregate owner, Uuid reviewId, ImmutableContentRef intent)
+    {
+        var closureId = Uuid.CreateVersion4();
+        var proposal = Op(owner, Uuid.CreateVersion4(), nameof(ProposeFindingClosure), owner.Revision);
+        Assert.True(owner.ProposeClosure(proposal, closureId, 0, ClosureTerms(), Actions(owner),
+            NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
+
+        var review = Op(owner, reviewId, nameof(ReviewFindingClosure), owner.Revision) with { Actor = Reviewer };
+        Assert.True(owner.ReviewClosure(review, closureId, 1, true, null, null, intent,
+            NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
+        return review;
+    }
+
+    static FindingClosureTerms ClosureTerms() => new(
+        [new FindingClosureArtifactVersion(Uuid.CreateVersion4(), new string('a', 64))],
+        "Verified removal.", "Resolution is complete.");
+
+    static ImmutableSelectionManifest Actions(FindingAggregate owner) => new(
+        NativeFacts.Ref(), FindingContent.AdmittedChildSchema, owner.AdmittedCount,
+        SelectionOrder.CanonicalKey, new string('b', 64));
 
     static OperationProvenance Op(FindingAggregate owner, Uuid logicalId, string kind, long? expected) =>
         FindingContent.Provenance(logicalId, kind, owner.Stream, Lead, expected is null ? null : (ulong)expected.Value,

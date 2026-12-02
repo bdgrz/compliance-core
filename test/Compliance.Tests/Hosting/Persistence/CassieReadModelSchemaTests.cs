@@ -1,5 +1,8 @@
 using Bdgrz.Compliance.Hosting.Persistence;
 using Bdgrz.Compliance.Tests.Testing;
+using Cntryl.Cassie;
+using Cntryl.Cassie.Commands;
+using Cntryl.Cassie.Connection;
 using Microsoft.Extensions.Configuration;
 
 namespace Bdgrz.Compliance.Tests.Hosting.Persistence;
@@ -15,6 +18,7 @@ public sealed class CassieReadModelSchemaTests
         var poolName = Guid.NewGuid().ToString("N");
         var broken = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
         var previousConnection = broken.ConnectionString;
+        var previousDatabase = new CassieConnectionStringBuilder(previousConnection).Database;
         await CassieRepositoryTestDatabase.WithSchemaSetupAsync(async () =>
         {
             await using var connection = await broken.DataSource.OpenConnectionAsync();
@@ -30,10 +34,171 @@ public sealed class CassieReadModelSchemaTests
         await using var query = read.CreateCommand();
         query.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_name = 'workforce_people'";
         var table = await query.ExecuteScalarAsync();
+        var discardedDatabase = await FindDatabaseAsync(current, previousDatabase);
 
         // Assert
         Assert.NotEqual(previousConnection, current.ConnectionString);
         Assert.Equal("workforce_people", table);
+        Assert.Null(discardedDatabase);
+    }
+
+    [Fact]
+    public async Task ShouldDropDatabaseGivenLeaseSetupFails()
+    {
+        // Arrange
+        var poolName = Guid.NewGuid().ToString("N");
+        var initial = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
+        var database = new CassieConnectionStringBuilder(initial.ConnectionString).Database;
+        await initial.DisposeAsync();
+        await using var observer = await CassieRepositoryTestDatabase.OpenAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(async () =>
+        {
+            await using var failed = await CassieRepositoryTestDatabase.OpenAsync(
+                ["SELECT value FROM missing_lease_setup_table"], poolName);
+        });
+        var discardedDatabase = await FindDatabaseAsync(observer, database);
+
+        // Assert
+        var failure = Assert.IsType<CassieException>(error);
+        Assert.Contains("missing_lease_setup_table", failure.Message, StringComparison.Ordinal);
+        Assert.Null(discardedDatabase);
+    }
+
+    [Fact]
+    public async Task ShouldReclaimDatabaseAndReportResetFailureGivenDisposedDataSource()
+    {
+        // Arrange
+        var administratorConnectionString = Environment.GetEnvironmentVariable("COMPLIANCE_CASSIE_TEST_CONNECTION_STRING")
+            ?? "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15";
+        await using var administrator = new CassieDataSource(administratorConnectionString);
+        CassieRepositoryTestDatabase? lease = null;
+        Exception? resetFailure = null;
+        object? discardedDatabase = null;
+
+        try
+        {
+            lease = await CassieRepositoryTestDatabase.OpenAsync(poolName: Guid.NewGuid().ToString("N"));
+            var database = new CassieConnectionStringBuilder(lease.ConnectionString).Database;
+            await lease.DataSource.DisposeAsync();
+
+            // Act
+            resetFailure = await Record.ExceptionAsync(async () => await lease.DisposeAsync());
+            discardedDatabase = await FindDatabaseAsync(administrator, database);
+        }
+        finally
+        {
+            if (lease is not null)
+            {
+                var database = new CassieConnectionStringBuilder(lease.ConnectionString).Database;
+                try
+                {
+                    // If setup failed before the act, discard the lease instead of pooling it.
+                    await lease.DataSource.DisposeAsync();
+                    try
+                    {
+                        await lease.DisposeAsync();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // The intentionally disposed source makes this reset failure expected.
+                    }
+                }
+                finally
+                {
+                    if (await FindDatabaseAsync(administrator, database) is not null)
+                        await DeleteTestDatabaseAsync(administrator, lease.ConnectionString, database);
+                }
+            }
+        }
+
+        // Assert
+        Assert.IsType<ObjectDisposedException>(resetFailure);
+        Assert.Null(discardedDatabase);
+    }
+
+    [Fact]
+    public async Task ShouldPreserveResetFailureGivenDatabaseCleanupAlsoFails()
+    {
+        // Arrange
+        var administratorConnectionString = Environment.GetEnvironmentVariable("COMPLIANCE_CASSIE_TEST_CONNECTION_STRING")
+            ?? "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15";
+        await using var administrator = new CassieDataSource(administratorConnectionString);
+        var lease = await CassieRepositoryTestDatabase.OpenAsync(poolName: Guid.NewGuid().ToString("N"));
+        var database = new CassieConnectionStringBuilder(lease.ConnectionString).Database;
+        Exception? failure;
+
+        try
+        {
+            await DeleteTestDatabaseAsync(administrator, lease.ConnectionString, database);
+            await lease.DataSource.DisposeAsync();
+
+            // Act
+            failure = await Record.ExceptionAsync(async () => await lease.DisposeAsync());
+        }
+        finally
+        {
+            await lease.DataSource.DisposeAsync();
+            try
+            {
+                await lease.DisposeAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                // If setup failed early, discard the deliberately unusable lease.
+            }
+            if (await FindDatabaseAsync(administrator, database) is not null)
+                await DeleteTestDatabaseAsync(administrator, lease.ConnectionString, database);
+        }
+
+        // Assert
+        var resetFailure = Assert.IsType<ObjectDisposedException>(failure);
+        Assert.IsAssignableFrom<Exception>(resetFailure.Data["Compliance.CassieTestCleanupException"]);
+    }
+
+    [Fact]
+    public async Task ShouldDropDatabaseGivenTableCleanupFailsAfterResetFailure()
+    {
+        // Arrange
+        var administratorConnectionString = Environment.GetEnvironmentVariable("COMPLIANCE_CASSIE_TEST_CONNECTION_STRING")
+            ?? "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15";
+        await using var administrator = new CassieDataSource(administratorConnectionString);
+        var lease = await CassieRepositoryTestDatabase.OpenAsync(poolName: Guid.NewGuid().ToString("N"));
+        var database = new CassieConnectionStringBuilder(lease.ConnectionString).Database;
+        var tableFailure = new IOException("Injected table cleanup failure.");
+        Exception? failure;
+        object? remaining;
+
+        try
+        {
+            await CassieRepositoryTestDatabase.WithSchemaSetupAsync(() => DeleteTestTablesAsync(lease.ConnectionString));
+            lease.RemoveDiscardedTablesAsync = _ => Task.FromException(tableFailure);
+            await lease.DataSource.DisposeAsync();
+
+            // Act
+            failure = await Record.ExceptionAsync(async () => await lease.DisposeAsync());
+            remaining = await FindDatabaseAsync(administrator, database);
+        }
+        finally
+        {
+            await lease.DataSource.DisposeAsync();
+            try
+            {
+                await lease.DisposeAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Discard a lease if setup failed before its reset was attempted.
+            }
+            if (await FindDatabaseAsync(administrator, database) is not null)
+                await DeleteTestDatabaseAsync(administrator, lease.ConnectionString, database);
+        }
+
+        // Assert
+        var resetFailure = Assert.IsType<ObjectDisposedException>(failure);
+        Assert.Same(tableFailure, resetFailure.Data["Compliance.CassieTestCleanupException"]);
+        Assert.Null(remaining);
     }
 
     [Fact]
@@ -180,4 +345,46 @@ public sealed class CassieReadModelSchemaTests
         // Assert
         Assert.Equal(configured, connectionString);
     }
+
+    static Task<object?> FindDatabaseAsync(CassieRepositoryTestDatabase observer, string name) =>
+        FindDatabaseAsync(observer.DataSource, name);
+
+    static async Task<object?> FindDatabaseAsync(CassieDataSource observer, string name)
+    {
+        await using var connection = await observer.OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT datname FROM pg_catalog.pg_database WHERE datname = @name";
+        _ = command.Parameters.Add(new CassieParameter { ParameterName = "name", Value = name });
+        return await command.ExecuteScalarAsync();
+    }
+
+    static Task DeleteTestDatabaseAsync(CassieDataSource observer, string connectionString, string name) =>
+        CassieRepositoryTestDatabase.WithSchemaSetupAsync(async () =>
+        {
+            await DeleteTestTablesAsync(connectionString);
+
+            await using var administrator = await observer.OpenConnectionAsync();
+            await using var drop = administrator.CreateCommand();
+            drop.CommandText = "DROP DATABASE " + Quote(name);
+            _ = await drop.ExecuteNonQueryAsync();
+        });
+
+    static async Task DeleteTestTablesAsync(string connectionString)
+    {
+        await using var source = new CassieDataSource(connectionString);
+        await using var connection = await source.OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT table_schema, table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE'";
+        var tables = new List<(string Schema, string Name)>();
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync())
+                tables.Add((reader.GetString(0), reader.GetString(1)));
+        foreach (var table in tables)
+        {
+            command.CommandText = "DROP TABLE " + Quote(table.Schema) + "." + Quote(table.Name);
+            _ = await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    static string Quote(string value) => "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }
