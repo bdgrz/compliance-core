@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.TechnologyInventory.Queries;
 
 [Discriminator("bdgrz.inventory.operational_process.list", 1)]
 public sealed record ListOperationalProcesses(Uuid TenantId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<OperationalProcessView>>, ITechnologyInventoryRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<OperationalProcessView>>, ITechnologyInventoryRequest, ICallable;

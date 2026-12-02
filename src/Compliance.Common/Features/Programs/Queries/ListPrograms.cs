@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Programs.Queries;
 
 [Discriminator("bdgrz.program.list", 1)]
 public sealed record ListPrograms(Uuid TenantId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ProgramView>>, IProgramManagementRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ProgramView>>, IProgramManagementRequest, ICallable;

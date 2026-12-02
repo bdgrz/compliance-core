@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.AccessControl.Queries;
 
 [Discriminator("bdgrz.firm-staff.list", 1)]
 public sealed record GetFirmStaffDirectory
-    : IRequest<FirmStaffDirectoryView>, IFirmStaffAdministrationRequest, ICallable;
+    : IReadOnlyRequest, IRequest<FirmStaffDirectoryView>, IFirmStaffAdministrationRequest, ICallable;

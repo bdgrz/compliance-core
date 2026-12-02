@@ -13,7 +13,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -57,6 +57,23 @@ jobs:
 
       - name: Build
         run: dotnet build Compliance.slnx --configuration Release --no-restore
+
+      - name: Verify generated digest metadata
+        id: digest_regression
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.Kernel.Tests.GeneratedDigestMetadataTests' \
+            --logger 'console;verbosity=normal' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Verify OIDC identity proof selection
+        id: identity_regression
+        if: ${{ success() || (failure() && steps.digest_regression.outcome == 'failure') }}
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.UserIdentities.Tests.OidcIdentityProofSelectionTests' \
+            --logger 'console;verbosity=normal' \
+            -- RunConfiguration.TreatNoTestsAsError=true
 
   tests:
     name: ${{ matrix.name }}

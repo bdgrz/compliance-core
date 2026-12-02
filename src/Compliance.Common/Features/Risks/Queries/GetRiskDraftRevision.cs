@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Risks.Queries;
 
 [Discriminator("bdgrz.risk.draft.revision.get", 1)]
 public sealed record GetRiskDraftRevision(Uuid TenantId, Uuid ProgramId, Uuid RiskId,
-    long Revision) : IRequest<RiskDraftRevisionView>, IProgramScopedRequest, ICallable;
+    long Revision) : IReadOnlyRequest, IRequest<RiskDraftRevisionView>, IProgramScopedRequest, ICallable;

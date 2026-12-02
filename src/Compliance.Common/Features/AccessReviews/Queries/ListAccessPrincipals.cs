@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.AccessReviews.Queries;
 [Discriminator("bdgrz.access_population.principals.list", 1)]
 public sealed record ListAccessPrincipals(Uuid TenantId, Uuid PopulationId,
     string? Gap = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<AccessPrincipalView>>, IAccessReviewRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<AccessPrincipalView>>, IAccessReviewRequest, ICallable;

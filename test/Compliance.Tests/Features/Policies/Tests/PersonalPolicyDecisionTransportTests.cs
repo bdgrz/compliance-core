@@ -76,6 +76,7 @@ using Bdgrz.Compliance.Features.Tenants.Authorizers;
 using Bdgrz.Compliance.Features.Tenants.Readers;
 namespace Bdgrz.Compliance.Tests.Features.Policies.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalPolicyDecisionTransportTests
 {
     [Fact]

@@ -44,10 +44,10 @@ Persistence and infrastructure use:
 - Fitz/Cassie and the standalone app/worker topology are not interchangeable with unit-test
   fixtures; integration tests and broker tests should declare the required category and setup.
 
-Native AOT and source generation are intentional. Keep serializable transport types registered
-in the appropriate JSON context, typically `src/Compliance.App/ComplianceJsonContext.cs`,
-`src/Compliance.Core/ComplianceCoreJsonContext.cs`, or `ComplianceCoreAdditionalJsonContext.cs`.
-Project composition and generated metadata belong at project roots rather than under features.
+Portia generates JSON metadata for its transports. The remaining System.Text.Json contexts
+provide metadata for application-owned serialization, including persistence, content digests,
+and ASP.NET endpoints that serialize directly. Project composition and shared JSON metadata
+belong at project roots.
 
 HTTP and MCP both dispatch through transport-independent requests, authorization, guards,
 and handlers. Preserve the existing `/api/v1` behavior unless an explicitly scoped change also

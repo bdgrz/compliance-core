@@ -18,4 +18,4 @@ namespace Bdgrz.Compliance.Features.Tenants.Queries;
 [Discriminator("bdgrz.tenant-membership.list-mine", 1)]
 public sealed record ListMyTenants(
     int? Limit = null,
-    string? Cursor = null) : IRequest<Page<TenantMembershipSummary>>, ICallable;
+    string? Cursor = null) : IReadOnlyRequest, IRequest<Page<TenantMembershipSummary>>, ICallable;

@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 [Discriminator("bdgrz.snapshot.workforce_roster.list", 1)]
 public sealed record ListWorkforceRosterSnapshots(Uuid TenantId, int? Limit = null,
     string? Cursor = null)
-    : IRequest<Page<PopulationSnapshotSummary>>, IWorkforceRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<PopulationSnapshotSummary>>, IWorkforceRequest, ICallable;

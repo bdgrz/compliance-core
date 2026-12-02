@@ -98,6 +98,7 @@ namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
 [Trait("Category", "CassieIntegration")]
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class TrainingRequirementTests
 {
     static readonly Uuid Tenant = Uuid.Parse("11111111-1111-4111-8111-111111111111", CultureInfo.InvariantCulture);

@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Providers.Queries;
 
 [Discriminator("bdgrz.provider.reviews.list", 1)]
 public sealed record ListProviderReviews(Uuid TenantId, Uuid ProviderId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ProviderReviewView>>, IProviderRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ProviderReviewView>>, IProviderRequest, ICallable;

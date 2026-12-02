@@ -72,8 +72,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
     var developerAuthentication = authentication is null;
     var portia = builder.Services.AddCompliance(builder.Configuration, developerAuthentication,
         requireRealEmailDelivery: !builder.Environment.IsDevelopment());
-    // AddPortia returns the same builder and lets this host contribute its generated JSON context.
-    builder.Services.AddPortia()
+    portia
         .AddHttp()
         .AddRequestHandler<ReviseApplicationMcpInputHandler>()
         .AddRequestHandler<PreviewApplicationChangeMcpInputHandler>()
@@ -3662,11 +3661,3 @@ readonly record struct ApplicationPreviewHttpBody
     public string? ApplicationKind { get; init; }
     public string? Criticality { get; init; }
 }
-
-[PortiaJsonContext]
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
-[JsonSerializable(typeof(ApplicationRevisionHttpBody))]
-[JsonSerializable(typeof(ApplicationPreviewHttpBody))]
-[JsonSerializable(typeof(ReviseApplicationMcpInput))]
-[JsonSerializable(typeof(PreviewApplicationChangeMcpInput))]
-sealed partial class ApplicationRevisionHttpJsonContext : JsonSerializerContext;

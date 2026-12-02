@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 /// <summary>Reads a bounded page of published criteria editions.</summary>
 [Discriminator("bdgrz.criteria.runtime.editions.list", 1)]
 public sealed record ListRuntimeCriteriaEditions(Uuid TenantId, int? Limit = null, string? Cursor = null)
-    : IRequest<RuntimeCriteriaEditionsPage>, ITenantAccessRequest, ICallable;
+    : IReadOnlyRequest, IRequest<RuntimeCriteriaEditionsPage>, ITenantAccessRequest, ICallable;

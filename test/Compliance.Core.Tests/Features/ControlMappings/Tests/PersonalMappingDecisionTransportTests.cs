@@ -84,6 +84,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 namespace Bdgrz.Compliance.Tests.Features.ControlMappings.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalMappingDecisionTransportTests
 {
     [Theory]

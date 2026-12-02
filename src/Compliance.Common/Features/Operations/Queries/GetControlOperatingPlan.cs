@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Operations.Queries;
 
 [Discriminator("bdgrz.control.operating_plan.get", 1)]
 public sealed record GetControlOperatingPlan(Uuid TenantId, Uuid ProgramId, Uuid ControlId)
-    : IRequest<ControlOperatingPlanSetView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ControlOperatingPlanSetView>, IProgramReadRequest, ICallable;

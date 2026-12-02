@@ -9,4 +9,4 @@ namespace Bdgrz.Compliance.Features.TechnologyInventory.Queries;
 /// <summary>Lists current draft and current or historical approved boundary references, after source catchup.</summary>
 public sealed record ListInformationAssetBoundaryReferences(Uuid TenantId, Uuid InformationAssetId,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ApplicationBoundaryReferenceView>>, ITechnologyInventoryReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ApplicationBoundaryReferenceView>>, ITechnologyInventoryReadRequest, ICallable;

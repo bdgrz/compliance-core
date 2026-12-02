@@ -46,6 +46,7 @@ using Bdgrz.Compliance.Features.Readiness.Readers;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalTypeIEntryTransportTests
 {
     [Theory]

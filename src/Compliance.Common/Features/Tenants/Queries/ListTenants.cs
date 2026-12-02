@@ -11,4 +11,4 @@ namespace Bdgrz.Compliance.Features.Tenants.Queries;
 /// </summary>
 [Discriminator("bdgrz.platform.tenant.list", 1)]
 public sealed record ListTenants(int? Limit = null, string? Cursor = null)
-    : IRequest<Page<TenantView>>, ICallable, IPlatformOperatorRequest;
+    : IReadOnlyRequest, IRequest<Page<TenantView>>, ICallable, IPlatformOperatorRequest;

@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Risks.Queries;
 
 [Discriminator("bdgrz.risk.governance.get", 1)]
 public sealed record GetRiskGovernance(Uuid TenantId, Uuid ProgramId, Uuid RiskId)
-    : IRequest<RiskGovernanceView>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<RiskGovernanceView>, IProgramScopedRequest, ICallable;

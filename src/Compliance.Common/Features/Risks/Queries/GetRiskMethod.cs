@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Risks.Queries;
 
 [Discriminator("bdgrz.risk.method.get", 1)]
 public sealed record GetRiskMethod(Uuid TenantId, Uuid ProgramId)
-    : IRequest<RiskMethodVersionView>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<RiskMethodVersionView>, IProgramScopedRequest, ICallable;

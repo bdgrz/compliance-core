@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 
 [Discriminator("bdgrz.criteria.editions.list", 1)]
 public sealed record ListCriteriaCatalogEditions(Uuid TenantId)
-    : IRequest<IReadOnlyList<CriteriaCatalogEdition>>, ITenantAccessRequest, ICallable;
+    : IReadOnlyRequest, IRequest<IReadOnlyList<CriteriaCatalogEdition>>, ITenantAccessRequest, ICallable;

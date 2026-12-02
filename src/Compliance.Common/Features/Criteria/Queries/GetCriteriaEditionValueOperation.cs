@@ -9,4 +9,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 [Discriminator("bdgrz.criteria.edition-value.operation.get", 1)]
 public sealed record GetCriteriaEditionValueOperation(Uuid EditionId, string TargetKind, string? Field,
     string? Category, string? Code, Uuid OperationId)
-    : IRequest<CriteriaOperationReceipt>, IPlatformOperatorRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CriteriaOperationReceipt>, IPlatformOperatorRequest, ICallable;

@@ -79,6 +79,7 @@ namespace Bdgrz.Compliance.Tests.Features.NativeOperations.Tests;
 
 [Trait("Category", "CassieIntegration")]
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class NativeOwnerHistoryTests
 {
     static readonly TrainingRequirementContent Content = new("Security awareness", "Complete original content",

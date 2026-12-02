@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 [Discriminator("bdgrz.workforce.source.list", 1)]
 public sealed record ListWorkforceSourceObservations(Uuid TenantId, string? TargetKind = null,
     Uuid? TargetId = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<WorkforceSourceView>>, IWorkforceRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<WorkforceSourceView>>, IWorkforceRequest, ICallable;

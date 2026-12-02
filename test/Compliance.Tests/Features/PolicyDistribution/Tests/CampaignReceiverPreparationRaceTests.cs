@@ -42,6 +42,7 @@ namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
 [Trait("Category", "CassieIntegration")]
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class CampaignReceiverPreparationRaceTests
 {
     [Theory]

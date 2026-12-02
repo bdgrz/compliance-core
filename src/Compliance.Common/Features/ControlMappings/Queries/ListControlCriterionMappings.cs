@@ -9,4 +9,4 @@ namespace Bdgrz.Compliance.Features.ControlMappings.Queries;
 public sealed record ListControlCriterionMappings(Uuid TenantId, Uuid ProgramId,
     Uuid? ControlId = null, Uuid? EditionId = null, string? Status = null,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ControlCriterionMappingView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ControlCriterionMappingView>>, IProgramReadRequest, ICallable;

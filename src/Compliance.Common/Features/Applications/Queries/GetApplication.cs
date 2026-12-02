@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Applications.Queries;
 [Discriminator("bdgrz.application.get", 1)]
 public sealed record GetApplication(Uuid TenantId, Uuid ApplicationId,
     long? MinimumRevision = null)
-    : IRequest<ApplicationView>, IRestrictedApplicationResourceReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ApplicationView>, IRestrictedApplicationResourceReadRequest, ICallable;

@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.AccessControl.Queries;
 
 [Discriminator("bdgrz.firm-staff.assignable.list", 1)]
 public sealed record ListAssignableFirmStaff(Uuid TenantId)
-    : IRequest<FirmStaffDirectoryView>, IIndependenceAdministrationRequest, ICallable;
+    : IReadOnlyRequest, IRequest<FirmStaffDirectoryView>, IIndependenceAdministrationRequest, ICallable;

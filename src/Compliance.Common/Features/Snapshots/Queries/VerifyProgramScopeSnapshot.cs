@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Snapshots.Queries;
 
 [Discriminator("bdgrz.snapshot.program_scope.verify", 1)]
 public sealed record VerifyProgramScopeSnapshot(Uuid TenantId, Uuid SnapshotId)
-    : IRequest<ProgramScopeSnapshotVerification>, ISnapshotProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ProgramScopeSnapshotVerification>, ISnapshotProgramReadRequest, ICallable;
