@@ -36,7 +36,11 @@ jobs:
         run: dotnet build Compliance.slnx --configuration Release --no-restore
 
       - name: Build host images
-        run: docker compose --parallel 1 build api mcp worker
+        run: |
+          docker compose --parallel 1 build api mcp worker
+          docker build --file src/Compliance.App/Dockerfile --tag bdgrz-legacy:ci \
+            --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" \
+            --secret id=github_token,env=GITHUB_TOKEN .
 
       - name: Start Cassie test service
         run: |

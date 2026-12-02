@@ -43,11 +43,17 @@ jobs:
       matrix:
         host:
           - name: api
+            suffix: -api
             dockerfile: src/Compliance.Host.Api/Dockerfile
           - name: mcp
+            suffix: -mcp
             dockerfile: src/Compliance.Host.Mcp/Dockerfile
           - name: worker
+            suffix: -worker
             dockerfile: src/Compliance.Host.Worker/Dockerfile
+          - name: legacy
+            suffix: ''
+            dockerfile: src/Compliance.App/Dockerfile
         arch:
           - platform: linux/amd64
             runner: ubuntu-24.04
@@ -79,7 +85,7 @@ jobs:
           context: .
           file: ${{ matrix.host.dockerfile }}
           platforms: ${{ matrix.arch.platform }}
-          outputs: type=image,name=${{ env.IMAGE }}-${{ matrix.host.name }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ env.IMAGE }}${{ matrix.host.suffix }},push-by-digest=true,name-canonical=true,push=true
           build-args: GITHUB_ACTOR=${{ github.actor }}
           secrets: github_token=${{ github.token }}
           cache-from: type=gha,scope=${{ matrix.host.name }}-${{ matrix.arch.artifact }}
@@ -103,7 +109,7 @@ jobs:
           retention-days: 1
 
   merge:
-    name: Merge ${{ matrix.host }} manifest
+    name: Merge ${{ matrix.host.name }} manifest
     needs:
       - version
       - build
@@ -115,14 +121,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [api, mcp, worker]
+        host:
+          - name: api
+            suffix: -api
+          - name: mcp
+            suffix: -mcp
+          - name: worker
+            suffix: -worker
+          - name: legacy
+            suffix: ''
 
     steps:
       - name: Download digests
         uses: actions/download-artifact@v8
         with:
           path: /tmp/digests
-          pattern: digest-${{ matrix.host }}-*
+          pattern: digest-${{ matrix.host.name }}-*
           merge-multiple: true
 
       - name: Set up Docker Buildx
@@ -138,7 +152,7 @@ jobs:
       - name: Create manifest
         working-directory: /tmp/digests
         env:
-          HOST_IMAGE: ${{ env.IMAGE }}-${{ matrix.host }}
+          HOST_IMAGE: ${{ env.IMAGE }}${{ matrix.host.suffix }}
           SEMVER: ${{ needs.version.outputs.semver }}
         run: |
           tags=(-t "${HOST_IMAGE}:sha-${SOURCE_SHA}")

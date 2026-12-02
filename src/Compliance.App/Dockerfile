@@ -8,6 +8,8 @@ COPY .editorconfig Directory.Build.props Directory.Packages.props NuGet.Config g
 COPY src/Directory.Build.props src/
 COPY src/Compliance.Common/Compliance.Common.csproj src/Compliance.Common/
 COPY src/Compliance.Core/Compliance.Core.csproj src/Compliance.Core/
+COPY src/Compliance.Hosting/Compliance.Hosting.csproj src/Compliance.Hosting/
+COPY src/Compliance.Hosting.Web/Compliance.Hosting.Web.csproj src/Compliance.Hosting.Web/
 COPY src/Compliance.App/Compliance.App.csproj src/Compliance.App/
 
 ARG GITHUB_ACTOR
