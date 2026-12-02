@@ -1,5 +1,8 @@
 using Bdgrz.Compliance.Hosting.Persistence;
 using Bdgrz.Compliance.Tests.Testing;
+using Cntryl.Cassie;
+using Cntryl.Cassie.Commands;
+using Cntryl.Cassie.Connection;
 using Microsoft.Extensions.Configuration;
 
 namespace Bdgrz.Compliance.Tests.Hosting.Persistence;
@@ -15,6 +18,7 @@ public sealed class CassieReadModelSchemaTests
         var poolName = Guid.NewGuid().ToString("N");
         var broken = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
         var previousConnection = broken.ConnectionString;
+        var previousDatabase = new CassieConnectionStringBuilder(previousConnection).Database;
         await CassieRepositoryTestDatabase.WithSchemaSetupAsync(async () =>
         {
             await using var connection = await broken.DataSource.OpenConnectionAsync();
@@ -30,10 +34,36 @@ public sealed class CassieReadModelSchemaTests
         await using var query = read.CreateCommand();
         query.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_name = 'workforce_people'";
         var table = await query.ExecuteScalarAsync();
+        var discardedDatabase = await FindDatabaseAsync(current, previousDatabase);
 
         // Assert
         Assert.NotEqual(previousConnection, current.ConnectionString);
         Assert.Equal("workforce_people", table);
+        Assert.Null(discardedDatabase);
+    }
+
+    [Fact]
+    public async Task ShouldDropDatabaseGivenLeaseSetupFails()
+    {
+        // Arrange
+        var poolName = Guid.NewGuid().ToString("N");
+        var initial = await CassieRepositoryTestDatabase.OpenAsync(poolName: poolName);
+        var database = new CassieConnectionStringBuilder(initial.ConnectionString).Database;
+        await initial.DisposeAsync();
+        await using var observer = await CassieRepositoryTestDatabase.OpenAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(async () =>
+        {
+            await using var failed = await CassieRepositoryTestDatabase.OpenAsync(
+                ["SELECT value FROM missing_lease_setup_table"], poolName);
+        });
+        var discardedDatabase = await FindDatabaseAsync(observer, database);
+
+        // Assert
+        var failure = Assert.IsType<CassieException>(error);
+        Assert.Contains("missing_lease_setup_table", failure.Message, StringComparison.Ordinal);
+        Assert.Null(discardedDatabase);
     }
 
     [Fact]
@@ -179,5 +209,14 @@ public sealed class CassieReadModelSchemaTests
 
         // Assert
         Assert.Equal(configured, connectionString);
+    }
+
+    static async Task<object?> FindDatabaseAsync(CassieRepositoryTestDatabase observer, string name)
+    {
+        await using var connection = await observer.DataSource.OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT datname FROM pg_catalog.pg_database WHERE datname = @name";
+        _ = command.Parameters.Add(new CassieParameter { ParameterName = "name", Value = name });
+        return await command.ExecuteScalarAsync();
     }
 }

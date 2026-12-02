@@ -69,7 +69,7 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
             command.CommandText = $"CREATE DATABASE {databaseName}";
             _ = await command.ExecuteNonQueryAsync(ct);
             var builder = new CassieConnectionStringBuilder(configured) { Database = databaseName };
-            available = new AvailableDatabase(builder.ConnectionString);
+            available = new AvailableDatabase(builder.ConnectionString, configured, databaseName);
         }
         var database = new CassieRepositoryTestDatabase(available, pool);
         try
@@ -130,6 +130,8 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
         try
         {
             reuse = await ResetTablesAsync(reuse);
+            if (!reuse)
+                await DropTablesAsync();
         }
         finally
         {
@@ -138,8 +140,26 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
         }
         if (reuse)
             _pool.Push(_available);
-        // Failed leases are never reused. The dedicated memory-backed test service
-        // reclaims remaining metadata; the pinned engine cannot drop emptied DBs (#1183).
+        else
+        {
+            await using var administrator = new CassieDataSource(_available.AdministratorConnectionString);
+            await using var connection = await administrator.OpenConnectionAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "DROP DATABASE " + Quote(_available.DatabaseName);
+            _ = await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    async Task DropTablesAsync()
+    {
+        var tables = await ReadTablesAsync();
+        await using var connection = await DataSource.OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        foreach (var (schema, table) in tables)
+        {
+            command.CommandText = "DROP TABLE " + Qualified(schema, table);
+            _ = await command.ExecuteNonQueryAsync();
+        }
     }
 
     async Task<bool> ResetTablesAsync(bool reuse)
@@ -178,9 +198,11 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
     static string Qualified(string schema, string table) => Quote(schema) + "." + Quote(table);
     static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
-    sealed class AvailableDatabase(string connectionString)
+    sealed class AvailableDatabase(string connectionString, string administratorConnectionString, string databaseName)
     {
         public string ConnectionString { get; } = connectionString;
+        public string AdministratorConnectionString { get; } = administratorConnectionString;
+        public string DatabaseName { get; } = databaseName;
         public HashSet<string>? StandardTables { get; set; }
     }
 }
