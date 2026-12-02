@@ -106,8 +106,8 @@ public sealed class AuditOutcome : Aggregate
         NormalizeContent(content) is { } normalized && Digest(normalized) == state.ContentSha256 &&
         actor == state.RecordedByMemberId;
 
-    static string Digest<T>(T content) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content))).ToLowerInvariant();
+    static string Digest(AuditOutcomeContent content) => Convert.ToHexString(
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<AuditOutcomeContent>()))).ToLowerInvariant();
     static bool Fits(DomainEvent ev) => DomainEventPayload.Size(ev) <= MaximumEventBytes;
     static CommandFailure Invalid(string message) => CommandFailure.InvalidContent(message);
     static bool Bounded(string? value, int minimum, int maximum) => value is not null &&

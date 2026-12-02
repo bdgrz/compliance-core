@@ -945,7 +945,8 @@ with(StringComparer.Ordinal),         "management", "auditor", "product_calculat
         StringComparer.Ordinal.Equals(attempt.ResultFingerprint, BuildResultFingerprint(output));
 
     static string BuildResultFingerprint(AuditPackageBuildOutput? output) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(output)))
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(output,
+            CompatibilityJsonContext.Get<AuditPackageBuildOutput?>())))
             .ToLowerInvariant();
 
     AuditPackageView Freeze(AuditPackageView state) => state with

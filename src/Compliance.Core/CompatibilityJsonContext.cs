@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Applications.Models;
+using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Exports.Models;
 using Bdgrz.Compliance.Features.Operations.Handlers;
@@ -18,6 +19,10 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(StartTypeIIObservationPeriodHandler.OpeningManifest))]
 [JsonSerializable(typeof(TypeIIPlanContent))]
 [JsonSerializable(typeof(ManagementRepresentationLetterContent))]
+[JsonSerializable(typeof(ManagementAssertionContent))]
+[JsonSerializable(typeof(ExaminationSignOffContent))]
+[JsonSerializable(typeof(AuditOutcomeContent))]
+[JsonSerializable(typeof(AuditPackageBuildOutput))]
 [JsonSerializable(typeof(ClientExportContent))]
 [JsonSerializable(typeof(ClientExportBuildAttemptView))]
 [JsonSerializable(typeof(ClientExportAttestDeliveryView))]

@@ -446,8 +446,8 @@ public sealed class TypeIIPlan : Aggregate
         Digest(normalized) == version.ContentSha256 && version.ProposedByMemberId == actor &&
         version.ProposedByDisplay == display.Trim() && at != default && at >= version.ProposedAt;
 
-    static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+    static string Digest(TypeIIPlanContent value) => Convert.ToHexString(
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<TypeIIPlanContent>()))).ToLowerInvariant();
     bool ValidIdentity() => _tenantId != Uuid.Empty && _programId != Uuid.Empty && Id != Uuid.Empty;
     static bool ValidActor(Uuid id, string? display, DateTimeOffset at) => id != Uuid.Empty &&
         Bounded(display, 1, 200) && at != default;

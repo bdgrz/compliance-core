@@ -374,8 +374,8 @@ public sealed class ManagementAssertion : Aggregate
             display, at, reason);
     }
 
-    static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+    static string Digest(ManagementAssertionContent value) => Convert.ToHexString(
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<ManagementAssertionContent>()))).ToLowerInvariant();
 
     static bool SameInitial(ManagementAssertionView state, ManagementAssertionContent? content,
         Uuid actorId) =>

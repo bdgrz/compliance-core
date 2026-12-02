@@ -176,8 +176,8 @@ public sealed class ExaminationSignOff : Aggregate
         StringComparer.OrdinalIgnoreCase.Equals(state.ApproverRole, role.Trim()) &&
         state.ApproverDisplay == display.Trim() && state.SignedOffAt == at;
 
-    static string Digest<T>(T content) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content))).ToLowerInvariant();
+    static string Digest(ExaminationSignOffContent content) => Convert.ToHexString(
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<ExaminationSignOffContent>()))).ToLowerInvariant();
     static CommandFailure Invalid(string message) => CommandFailure.InvalidContent(message);
     static string NormalizeHash(string value) => value.ToLowerInvariant();
     static bool Bounded(string? value, int minimum, int maximum) => value is not null &&

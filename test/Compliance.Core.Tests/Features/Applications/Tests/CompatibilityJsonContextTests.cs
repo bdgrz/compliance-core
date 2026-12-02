@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.Applications.Models;
+using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Operations.Handlers;
 using Bdgrz.Compliance.Features.Remediation.Models;
@@ -11,6 +12,41 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenExaminationAndPackageContent()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var reference = new ExaminationContentReference("assessment", id, id, 2, "hash");
+        var signer = new ManagementAssertionSigner(id, "Lead");
+        var outcome = new AuditOutcomeContent(id, "program", id, "snapshot", id, 1, id,
+            "manifest", "auditor", "clean", "summary", "report", null, null, new DateOnly(2026, 1, 2));
+        var signOff = new ExaminationSignOffContent(id, "program", id, "snapshot", id, 1, id,
+            "manifest", id, 1, "assertion", id, "letter", id, "outcome", [reference], [id],
+            [id], "approve", "comments", [signer])
+        {
+            Commitments = [new(id, "follow up", id, new DateOnly(2026, 2, 3), "finding", id, 1, "source")],
+        };
+        var assertion = new ManagementAssertionContent(id, "program", id, "snapshot", id, "description",
+            id, 1, id, "manifest", "authored", null, "assertion", [reference], [signer]);
+        var output = new AuditPackageBuildOutput(id, "manifest", [], id, "archive", 42, null);
+        AuditPackageBuildOutput? missingOutput = null;
+
+        // Act
+        var outcomeBytes = JsonSerializer.SerializeToUtf8Bytes(outcome, CompatibilityJsonContext.Get<AuditOutcomeContent>());
+        var signOffBytes = JsonSerializer.SerializeToUtf8Bytes(signOff, CompatibilityJsonContext.Get<ExaminationSignOffContent>());
+        var assertionBytes = JsonSerializer.SerializeToUtf8Bytes(assertion, CompatibilityJsonContext.Get<ManagementAssertionContent>());
+        var outputBytes = JsonSerializer.SerializeToUtf8Bytes(output, CompatibilityJsonContext.Get<AuditPackageBuildOutput>());
+        var missingBytes = JsonSerializer.SerializeToUtf8Bytes(missingOutput, CompatibilityJsonContext.Get<AuditPackageBuildOutput?>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(outcome), outcomeBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(signOff), signOffBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(assertion), assertionBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(output), outputBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(missingOutput), missingBytes);
+    }
+
     [Fact]
     public void ShouldPreserveExistingCursorJsonGivenGeneratedMetadata()
     {
