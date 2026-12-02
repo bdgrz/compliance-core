@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Remediation.Queries;
 [Discriminator("bdgrz.findings.list", 1)]
 public sealed record ListFindings(Uuid TenantId, Uuid ProgramId, string? ReadinessStatus = null,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<FindingView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<FindingView>>, IProgramReadRequest, ICallable;

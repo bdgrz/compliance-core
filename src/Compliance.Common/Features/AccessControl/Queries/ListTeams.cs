@@ -17,4 +17,4 @@ public sealed record ListTeams(
     int? Limit = null,
     string? Cursor = null,
     string? Search = null,
-    string? Sort = null) : IRequest<Page<TeamView>>, ITenantAccessRequest, ICallable;
+    string? Sort = null) : IReadOnlyRequest, IRequest<Page<TeamView>>, ITenantAccessRequest, ICallable;

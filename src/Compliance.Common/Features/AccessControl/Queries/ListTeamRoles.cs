@@ -19,4 +19,4 @@ public sealed record ListTeamRoles(
     int? Limit = null,
     string? Cursor = null,
     string? Search = null,
-    string? Sort = null) : IRequest<Page<TeamRoleView>>, ITenantAccessRequest, ICallable;
+    string? Sort = null) : IReadOnlyRequest, IRequest<Page<TeamRoleView>>, ITenantAccessRequest, ICallable;

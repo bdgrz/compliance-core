@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.PolicyDistribution.Queries;
 [Discriminator("bdgrz.campaign.get", 1)]
 public sealed record GetCampaign(Uuid TenantId, Uuid ProgramId, Uuid CampaignId,
     DateOnly? AsOf = null)
-    : IRequest<CampaignView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CampaignView>, IProgramReadRequest, ICallable;

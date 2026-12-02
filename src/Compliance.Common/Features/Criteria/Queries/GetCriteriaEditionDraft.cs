@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 /// <summary>Reads one edition's draft, publication and label-transition state.</summary>
 [Discriminator("bdgrz.criteria.edition.draft.get", 1)]
 public sealed record GetCriteriaEditionDraft(Uuid EditionId)
-    : IRequest<CriteriaEditionDraftView>, IPlatformOperatorRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CriteriaEditionDraftView>, IPlatformOperatorRequest, ICallable;

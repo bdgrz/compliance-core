@@ -19344,13 +19344,21 @@
     {
       "request": "ApplyCampaignWorkforceChange",
       "contract": "src/Compliance.Common/Features/PolicyDistribution/Commands/ApplyCampaignWorkforceChange.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest, IPolicyCampaignReceiver",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ProposeFindingClosureHandler",
+          "source": "src/Compliance.Core/Features/Remediation/Handlers/ProposeFindingClosureHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [],
       "directAggregateReferences": [],
-      "aggregateTargets": [],
+      "aggregateTargets": [
+        "FindingAggregate"
+      ],
       "testSymbolReferences": [],
       "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
@@ -24497,8 +24505,7 @@
         "test/Compliance.Tests/Features/AccessControl/Tests/AccessGrantPermissionAuthorizerTests.cs",
         "test/Compliance.Tests/Features/AccessControl/Tests/AttestClientRbacManagementWallTests.cs",
         "test/Compliance.Tests/Features/AccessControl/Tests/DeleteTeamRequestScenarioTests.cs",
-        "test/Compliance.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs",
-        "test/Compliance.Tests/RequestScenarioJsonContext.cs"
+        "test/Compliance.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs"
       ],
       "note": ""
     },
@@ -36297,8 +36304,7 @@
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantAuthorizerTests.cs",
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantRequestScenarioTests.cs",
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantSlugAvailabilityGuardTests.cs",
-        "test/Compliance.Tests/Features/Tenants/Tests/TenantContractCompatibilityTests.cs",
-        "test/Compliance.Tests/RequestScenarioJsonContext.cs"
+        "test/Compliance.Tests/Features/Tenants/Tests/TenantContractCompatibilityTests.cs"
       ],
       "note": ""
     },

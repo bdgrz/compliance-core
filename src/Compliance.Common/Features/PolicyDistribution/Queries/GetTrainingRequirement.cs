@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.PolicyDistribution.Queries;
 [Discriminator("bdgrz.training_requirement.get", 1)]
 public sealed record GetTrainingRequirement(Uuid TenantId, Uuid ProgramId,
     Uuid RequirementId, long? Version = null)
-    : IRequest<TrainingRequirementView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<TrainingRequirementView>, IProgramReadRequest, ICallable;

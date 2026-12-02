@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 /// <remarks>An unknown or unobserved outcome remains pending; absence is not a refusal.</remarks>
 [Discriminator("bdgrz.criteria.operation.get", 1)]
 public sealed record GetCriteriaOperation(Uuid EditionId, Uuid OperationId, string? Identifier = null)
-    : IRequest<CriteriaOperationReceipt>, IPlatformOperatorRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CriteriaOperationReceipt>, IPlatformOperatorRequest, ICallable;

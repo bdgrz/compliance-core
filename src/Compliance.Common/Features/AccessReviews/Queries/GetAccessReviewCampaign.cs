@@ -9,4 +9,4 @@ namespace Bdgrz.Compliance.Features.AccessReviews.Queries;
 /// </summary>
 [Discriminator("bdgrz.access_review.campaign.get", 1)]
 public sealed record GetAccessReviewCampaign(Uuid TenantId, Uuid CampaignId)
-    : IRequest<AccessReviewCampaignView>, IAccessReviewParticipantRequest, ICallable;
+    : IReadOnlyRequest, IRequest<AccessReviewCampaignView>, IAccessReviewParticipantRequest, ICallable;

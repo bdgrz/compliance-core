@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.UserIdentities.Queries;
 
 [Discriminator("bdgrz.email-address.list", 1)]
 public sealed record ListEmailAddresses(Uuid UserId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<EmailAddressView>>, IEmailOwnershipRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<EmailAddressView>>, IEmailOwnershipRequest, ICallable;

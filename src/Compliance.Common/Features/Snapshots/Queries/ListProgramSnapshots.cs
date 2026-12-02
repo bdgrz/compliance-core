@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Snapshots.Queries;
 [Discriminator("bdgrz.snapshot.program.list", 1)]
 public sealed record ListProgramSnapshots(Uuid TenantId, Uuid ProgramId,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<SnapshotView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<SnapshotView>>, IProgramReadRequest, ICallable;

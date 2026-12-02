@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.AuditPackages.Queries;
 /// <summary>Reads the feature state required by the linked product workflow.</summary>
 [Discriminator("bdgrz.audit-packages.list-audit-packages", 1)]
 public sealed record ListAuditPackages(Uuid TenantId, Uuid ProgramId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<AuditPackageSummaryView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<AuditPackageSummaryView>>, IProgramReadRequest, ICallable;

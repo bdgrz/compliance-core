@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Evidence.Queries;
 
 [Discriminator("bdgrz.evidence.support.get", 1)]
 public sealed record GetEvidenceSupport(Uuid TenantId, Uuid ProgramId, Uuid EvidenceSupportId)
-    : IRequest<EvidenceSupportStatusView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<EvidenceSupportStatusView>, IProgramReadRequest, ICallable;

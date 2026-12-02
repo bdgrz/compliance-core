@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Policies.Queries;
 [Discriminator("bdgrz.policy.version.effective.get", 1)]
 public sealed record GetEffectivePolicyVersion(Uuid TenantId, Uuid ProgramId, Uuid PolicyId,
     DateOnly EffectiveOn)
-    : IRequest<PolicyVersionView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<PolicyVersionView>, IProgramReadRequest, ICallable;

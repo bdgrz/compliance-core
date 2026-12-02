@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bdgrz.Compliance.Features.Applications.Commands;
 using Bdgrz.Compliance.Features.AccessControl.Contracts;
 using Bdgrz.Compliance.Features.Criteria.Commands;
 using Bdgrz.Compliance.Features.Criteria.Events;
@@ -10,11 +11,33 @@ using Bdgrz.Compliance.Features.Criteria.Queries;
 using Bdgrz.Compliance.Features.Criteria.Readers;
 using Bdgrz.Compliance.Features.Tenants.Contracts;
 using Cntryl.Portia;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bdgrz.Compliance.Tests.Features.Criteria.Tests;
 
 public sealed class RuntimeCriteriaTransportContractTests
 {
+    [Fact]
+    public void ShouldAcceptQuotedRevisionGivenPortiaWebJsonOptions()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddPortia();
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredKeyedService<JsonSerializerOptions>(PortiaServiceKeys.Json);
+        var request = new ReviseApplication(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4(),
+            7, "Name", "Purpose", "Owner");
+        var json = JsonNode.Parse(JsonSerializer.Serialize(request, options))!.AsObject();
+        json["expected_revision"] = "7";
+
+        // Act
+        var result = JsonSerializer.Deserialize<ReviseApplication>(json.ToJsonString(), options);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(7, result.ExpectedRevision);
+    }
+
     [Fact]
     public void ShouldRequireExplicitFrameworkGivenDraftEditionWireContract()
     {

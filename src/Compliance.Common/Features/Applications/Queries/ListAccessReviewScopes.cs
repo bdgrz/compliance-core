@@ -11,5 +11,5 @@ namespace Bdgrz.Compliance.Features.Applications.Queries;
 [Discriminator("bdgrz.application.access_review_scopes.list", 1)]
 public sealed record ListAccessReviewScopes(Uuid TenantId, Uuid ApplicationId,
     DateTimeOffset? AsOf = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<AccessReviewScopeStatusView>>, IRestrictedApplicationResourceReadRequest,
+    : IReadOnlyRequest, IRequest<Page<AccessReviewScopeStatusView>>, IRestrictedApplicationResourceReadRequest,
         ICallable;

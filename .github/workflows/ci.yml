@@ -59,7 +59,25 @@ jobs:
       - name: Build
         run: dotnet build Compliance.slnx --configuration Release --no-restore
 
+      - name: Verify generated digest metadata
+        id: digest_regression
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.Kernel.Tests.GeneratedDigestMetadataTests' \
+            --logger 'console;verbosity=normal' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Verify OIDC identity proof selection
+        id: identity_regression
+        if: ${{ success() || (failure() && steps.digest_regression.outcome == 'failure') }}
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.UserIdentities.Tests.OidcIdentityProofSelectionTests' \
+            --logger 'console;verbosity=normal' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
       - name: Test
+        if: ${{ success() || (failure() && (steps.digest_regression.outcome == 'failure' || steps.identity_regression.outcome == 'failure')) }}
         run: |
           docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \

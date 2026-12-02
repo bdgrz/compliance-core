@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Evaluations.Queries;
 [Discriminator("bdgrz.control.evaluation.get", 1)]
 public sealed record GetControlEvaluation(Uuid TenantId, Uuid ProgramId, Uuid ControlId,
     Uuid EvaluationId)
-    : IRequest<ControlEvaluationView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ControlEvaluationView>, IProgramReadRequest, ICallable;

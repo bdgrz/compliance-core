@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Operations.Queries;
 [Discriminator("bdgrz.control.occurrences.list", 1)]
 public sealed record ListControlOccurrences(Uuid TenantId, Uuid ProgramId, Uuid ControlId,
     string? State = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ControlOccurrenceView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ControlOccurrenceView>>, IProgramReadRequest, ICallable;

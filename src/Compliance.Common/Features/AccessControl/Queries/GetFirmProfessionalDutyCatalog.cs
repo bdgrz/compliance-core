@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.AccessControl.Queries;
 
 [Discriminator("bdgrz.firm.professional-duty.catalog.get", 1)]
 public sealed record GetFirmProfessionalDutyCatalog
-    : IRequest<FirmProfessionalDutyCatalogView>, IProfessionalDutyAdministrationRequest, ICallable;
+    : IReadOnlyRequest, IRequest<FirmProfessionalDutyCatalogView>, IProfessionalDutyAdministrationRequest, ICallable;

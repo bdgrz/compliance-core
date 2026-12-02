@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.TechnologyInventory.Queries;
 [Discriminator("bdgrz.inventory.component.get", 1)]
 public sealed record GetTechnologyComponent(Uuid TenantId, Uuid ComponentId,
     long? MinimumRevision = null)
-    : IRequest<TechnologyComponentView>, ITechnologyInventoryRequest, ICallable;
+    : IReadOnlyRequest, IRequest<TechnologyComponentView>, ITechnologyInventoryRequest, ICallable;

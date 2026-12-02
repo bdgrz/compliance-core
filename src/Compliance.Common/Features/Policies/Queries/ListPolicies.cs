@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Policies.Queries;
 [Discriminator("bdgrz.policies.list", 1)]
 public sealed record ListPolicies(Uuid TenantId, Uuid ProgramId, int? Limit = null,
     string? Cursor = null)
-    : IRequest<Page<PolicySummaryView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<PolicySummaryView>>, IProgramReadRequest, ICallable;

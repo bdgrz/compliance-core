@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Tenants.Queries;
 [Discriminator("bdgrz.tenant-invitation.list", 1)]
 public sealed record ListTenantInvitations(Uuid TenantId, int? Limit = null,
     string? Cursor = null, string? EmailAddress = null)
-    : IRequest<Page<TenantInvitationView>>, IRbacManagementRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<TenantInvitationView>>, IRbacManagementRequest, ICallable;
