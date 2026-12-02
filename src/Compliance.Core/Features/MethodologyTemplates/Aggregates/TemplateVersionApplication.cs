@@ -33,6 +33,13 @@ public sealed class TemplateVersionApplication : Aggregate
     public bool IsOpened => ApplicationEventId != Uuid.Empty;
     public TemplateEntryOutcome? OutcomeFor(string entryKey) => _outcomes.GetValueOrDefault(entryKey);
     public TemplateEntryProposalBase? PreparedProposalFor(string entryKey) => _proposalBases.GetValueOrDefault(entryKey);
+    internal Uuid TenantId => _tenantId;
+    internal Uuid ProgramId => _programId;
+    internal Uuid TemplateId => _templateId;
+    internal long TemplateVersion => _version;
+    internal IReadOnlySet<string> Entries => _entries;
+    internal IReadOnlyDictionary<string, TemplateEntryOutcome> Outcomes => _outcomes;
+    internal IReadOnlyDictionary<string, TemplateEntryProposalBase> ProposalBases => _proposalBases;
 
     public Result PrepareProposal(TemplateEntryProposalBase proposal)
     {
@@ -105,27 +112,31 @@ public sealed class TemplateVersionApplication : Aggregate
     void Apply(TemplateVersionApplicationOpened fact)
     {
         RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-
         ApplicationEventId = fact.ApplicationEventId;
         ApplicationCommandId = fact.ApplicationCommandId;
         _entries.UnionWith(fact.EntryKeys);
     }
 
     void Apply(TemplateEntryProposalPrepared fact)
-        => RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
+    {
+        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
+        _proposalBases.Add(fact.ProposalBase.EntryKey, fact.ProposalBase);
+    }
 
-    static bool ValidProposal(TemplateEntryProposalBase? proposal) => proposal is not null && ValidKey(proposal.EntryKey) &&
+    internal static bool ValidProposal(TemplateEntryProposalBase? proposal) => proposal is not null && ValidKey(proposal.EntryKey) &&
         proposal.RecordKind is "control" or "policy" or "risk" && proposal.RecordId != Uuid.Empty &&
         (proposal.ApprovedVersionId is { } version && version != Uuid.Empty && proposal.ApprovedRevision is null ||
          proposal.ApprovedVersionId is null && proposal.ApprovedRevision is > 0);
 
     void Apply(TemplateEntryOutcomeRecorded fact)
-        => RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
+    {
+        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
+        _outcomes.Add(fact.Outcome.EntryKey, fact.Outcome);
+    }
 
     void Apply(TemplateVersionApplicationCompleted fact)
     {
         RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-
         IsCompleted = true;
     }
 
@@ -135,13 +146,13 @@ public sealed class TemplateVersionApplication : Aggregate
             throw new InvalidOperationException("The version application fact belongs to another tenant, program, template or version.");
     }
 
-    static bool ValidEntries(IReadOnlyList<string>? entries) => entries is { Count: <= 100 } &&
+    internal static bool ValidEntries(IReadOnlyList<string>? entries) => entries is { Count: <= 100 } &&
         entries.All(ValidKey) && entries.Distinct(StringComparer.Ordinal).Count() == entries.Count;
 
     static bool ValidKey(string? key) => key is { Length: > 0 and <= 200 } && key == key.Trim() &&
         key.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
 
-    static bool ValidOutcome(TemplateEntryOutcome? outcome) => outcome is not null && ValidKey(outcome.EntryKey) &&
+    internal static bool ValidOutcome(TemplateEntryOutcome? outcome) => outcome is not null && ValidKey(outcome.EntryKey) &&
         (outcome.Outcome is "created" or "proposed"
             ? outcome.RecordId is { } record && record != Uuid.Empty && outcome.RefusalReason is null
             : outcome.Outcome == "refused" && outcome.RecordId is null &&

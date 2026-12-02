@@ -41,6 +41,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Collection("Cassie test server")]
 [Trait("Category", "CassieIntegration")]
 public sealed class CampaignReceiverPreparationRaceTests
 {
@@ -50,7 +51,7 @@ public sealed class CampaignReceiverPreparationRaceTests
     public async Task ShouldReplayReceiverReceiptOrRequestedCancellationGivenEqualWinnerBeforeIntentReadFailure(bool cancel)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaignId = await host.LaunchAsync();
         var root = Uuid.CreateVersion4();
@@ -111,7 +112,7 @@ public sealed class CampaignReceiverPreparationRaceTests
     public async Task ShouldPreserveMissingWinnerClassificationAndProgrammerFaultGivenReceiverPreparationFailure(bool programmer)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var context = await SeedApplyAsync(host);
         var services = host.Scope.ServiceProvider;
         var fault = new ReadFailure(host.Content, programmer);
@@ -138,7 +139,7 @@ public sealed class CampaignReceiverPreparationRaceTests
     public async Task ShouldReplayOriginalReceiverWithoutIntentReadGivenAlreadyAcceptedNativeReceipt()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var context = await SeedApplyAsync(host);
         var services = host.Scope.ServiceProvider;
         var healthy = new ApplyPolicyParticipantResultHandler(services.GetRequiredService<IAggregateReader>(),
@@ -167,7 +168,7 @@ public sealed class CampaignReceiverPreparationRaceTests
     public async Task ShouldRecheckActualNativeReceiptGivenThrownExpectedPreparationFailure(bool commitWinner, bool cancel)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var context = await SeedApplyAsync(host);
         var command = context.Request;
         var services = host.Scope.ServiceProvider;
