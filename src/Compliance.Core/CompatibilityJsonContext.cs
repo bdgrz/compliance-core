@@ -5,6 +5,8 @@ using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Exports.Models;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Rules;
 using Bdgrz.Compliance.Features.Operations.Handlers;
 using Bdgrz.Compliance.Features.Programs.Models;
 using Bdgrz.Compliance.Features.Remediation.Models;
@@ -27,6 +29,9 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(ProgramRolloverContent))]
 [JsonSerializable(typeof(ProgramRolloverVersionView))]
 [JsonSerializable(typeof(ProgramRolloverApprovalView))]
+[JsonSerializable(typeof(MethodologyTemplateRecordContent))]
+[JsonSerializable(typeof(MethodologyTemplateReviewView))]
+[JsonSerializable(typeof(ContributionDigestProjection))]
 [JsonSerializable(typeof(ClientExportContent))]
 [JsonSerializable(typeof(ClientExportBuildAttemptView))]
 [JsonSerializable(typeof(ClientExportAttestDeliveryView))]

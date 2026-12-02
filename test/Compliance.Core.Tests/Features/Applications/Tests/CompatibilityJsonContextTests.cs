@@ -4,6 +4,8 @@ using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Rules;
 using Bdgrz.Compliance.Features.Operations.Handlers;
 using Bdgrz.Compliance.Features.Programs.Models;
 using Bdgrz.Compliance.Features.Remediation.Models;
@@ -13,6 +15,43 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenMethodologyContributionState()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var content = new MethodologyTemplateRecordContent("access", "control", "Access", "Summary", []);
+        var review = new MethodologyTemplateReviewView(id, "accepted", "reviewed", id, "reviewer", at);
+        var state = new MethodologyTemplateContributionView(id, id, "proposed", 1, id, 2, content,
+            "reason", id, "author", at, review, null, null, null, null, null, id, "actor", at, "hash");
+        var legacy = new
+        {
+            state.TenantId, state.ContributionId, state.Status, state.Revision, state.SourceRecordId,
+            state.SourceRecordVersion, state.ProposedContent, state.DeidentificationRationale,
+            state.ProposedByMemberId, state.ProposedByDisplay, state.ProposedAt, state.Review,
+            state.AcceptanceId, state.AcceptanceRationale, state.AcceptedByMemberId,
+            state.AcceptedByDisplay, state.AcceptedAt, state.ActorMemberId, state.ActorDisplay, state.UpdatedAt,
+        };
+
+        // Act
+        var stateBytes = JsonSerializer.SerializeToUtf8Bytes(ContributionDigestProjection.From(state),
+            CompatibilityJsonContext.Get<ContributionDigestProjection>());
+        var contentBytes = JsonSerializer.SerializeToUtf8Bytes(content,
+            CompatibilityJsonContext.Get<MethodologyTemplateRecordContent>());
+        var reviewBytes = JsonSerializer.SerializeToUtf8Bytes(review,
+            CompatibilityJsonContext.Get<MethodologyTemplateReviewView>());
+        MethodologyTemplateReviewView? missingReview = null;
+        var missingBytes = JsonSerializer.SerializeToUtf8Bytes(missingReview,
+            CompatibilityJsonContext.Get<MethodologyTemplateReviewView?>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), stateBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(content), contentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(review), reviewBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(missingReview), missingBytes);
+    }
+
     [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenRolloverContentAndHistory()
     {
