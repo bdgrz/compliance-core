@@ -13,20 +13,19 @@ permissions:
   packages: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
+  COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
 
 jobs:
-  backend:
-    name: Backend
+  quality:
+    name: Code quality
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      Cassie__ConnectionString: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
-      COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
 
     steps:
       - name: Checkout
@@ -59,13 +58,99 @@ jobs:
       - name: Build
         run: dotnet build Compliance.slnx --configuration Release --no-restore
 
-      - name: Test
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: unit
+            name: Unit tests
+            cassie: false
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration
+          - lane: cassie
+            name: Cassie tests
+            cassie: true
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category=CassieIntegration
+          - lane: fitz
+            name: Fitz tests
+            cassie: true
+            filter: Category=BrokerIntegration&FullyQualifiedName!~Bdgrz.Compliance.Tests.E2E.
+          - lane: e2e
+            name: E2E tests
+            cassie: true
+            filter: Category=WebIntegration|(Category=BrokerIntegration&FullyQualifiedName~Bdgrz.Compliance.Tests.E2E.)
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Compliance.slnx
+
+      - name: Build
+        run: dotnet build Compliance.slnx --configuration Release --no-restore
+
+      - name: Start Cassie test service
+        if: matrix.cassie
         run: |
           docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
-          dotnet test Compliance.slnx --configuration Release --no-build --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
+
+      - name: Test owned projects
+        if: matrix.lane == 'unit'
+        run: |
+          for project in Common Core Host.Mcp Host.Worker; do
+            dotnet test "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" \
+              -- RunConfiguration.TreatNoTestsAsError=true
+          done
+
+      - name: Test API host
+        if: matrix.lane == 'e2e'
+        run: |
+          dotnet test test/Compliance.Host.Api.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Api.Tests.dll \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Test
+        env:
+          TEST_FILTER: ${{ matrix.filter }}
+        run: |
+          dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll --filter "$TEST_FILTER" \
+            --logger trx --results-directory "$RUNNER_TEMP/test-results" \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload failed test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.lane }}-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
 
       - name: Stop Cassie test service
-        if: ${{ always() }}
+        if: ${{ always() && matrix.cassie }}
         run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+
+  backend:
+    name: Backend
+    if: ${{ always() }}
+    needs: [quality, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check required jobs
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          TEST_RESULT: ${{ needs.tests.result }}
+        run: |
+          printf 'Code quality: %s\nTests: %s\n' "$QUALITY_RESULT" "$TEST_RESULT"
+          [[ "$QUALITY_RESULT" == success && "$TEST_RESULT" == success ]]

@@ -96,8 +96,5 @@ public sealed class Provider : NamedRecord
     }
 
     void ObserveProviderApplied(INamedRecordAppliedFact fact)
-    {
-
-        ObserveApplied(fact);
-    }
+        => ObserveApplied(fact);
 }

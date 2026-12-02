@@ -64,10 +64,7 @@ public sealed class CriteriaEditionValueOperation : Aggregate
     }
 
     void Apply(CriteriaEditionValueOperationClaimed fact)
-    {
-
-        _claim = fact;
-    }
+        => _claim = fact;
 
     bool Valid(CriteriaEditionValueIntent intent, long generation, ActorAttribution actor, AccessAdmissionEvidence admission) =>
         CriteriaEditionValueRules.Shape(intent) && intent.EditionId == _editionId && intent.OperationId == _operationId &&

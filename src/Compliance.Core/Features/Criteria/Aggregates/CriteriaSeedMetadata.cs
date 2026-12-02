@@ -75,11 +75,7 @@ public sealed class CriteriaSeedMetadata : Aggregate
     }
 
     void Apply(CriteriaSeedMetadataRecorded fact)
-    {
-
-
-        _recorded = fact;
-    }
+        => _recorded = fact;
 
     static bool Valid(Uuid operationId, string? seedVersion, string? fingerprint, Uuid editionRequestEventId,
         string? framework, DateTimeOffset publishedAt, string? coverageNote, string? sourceUrl,

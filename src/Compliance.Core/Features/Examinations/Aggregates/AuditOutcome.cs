@@ -73,9 +73,7 @@ public sealed class AuditOutcome : Aggregate
     }
 
     void Apply(AuditOutcomeRecorded ev)
-    {
-        _current = ev.State!;
-    }
+        => _current = ev.State!;
 
     static AuditOutcomeContent? NormalizeContent(AuditOutcomeContent? content)
     {

@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This is the backend repository. `Compliance.slnx` contains the .NET projects: `src/Compliance.Common` holds backend contracts and primitives, `src/Compliance.Core` owns domain behavior and Portia/Fitz integration, and `src/Compliance.App` hosts the API and worker. Dependencies point inward: App → Core → Common. .NET tests live in `test/Compliance.Tests`, backend API contract tooling lives in `tools/`, and product and architecture decisions live in `docs/`.
+This is the backend repository. `Compliance.slnx` contains the .NET projects: `src/Compliance.Common` holds backend contracts and primitives, `src/Compliance.Core` owns domain behavior and Portia/Fitz integration, and `src/Compliance.Host.Api`, `src/Compliance.Host.Mcp`, and `src/Compliance.Host.Worker` are separate hosts. `Compliance.Hosting` and `Compliance.Hosting.Web` contain shared hosting code. `Compliance.App` is the legacy combined host retained for compatibility and existing tests. Dependencies point inward toward Core and Common. Project-owned tests live in `test/Compliance.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests`; `test/Compliance.Tests` retains the existing backend suites. Backend API contract tooling lives in `tools/`, and product and architecture decisions live in `docs/`.
 
 The web client is maintained in [bdgrz/compliance-web](https://github.com/bdgrz/compliance-web); the iOS and Android clients are maintained in their own repositories. Client implementation and client-specific tests belong in the owning repository. This backend owns API behavior, authorization, and the OpenAPI contract. Client repositories consume a pinned contract or generated client; they must not depend on `Compliance.Common` or reproduce backend authorization rules.
 
@@ -12,8 +12,8 @@ Use the .NET SDK selected by `global.json` and Docker Compose. Copy `.env.exampl
 
 - `dotnet restore Compliance.slnx`: restore .NET dependencies.
 - `dotnet build Compliance.slnx -c Release --no-restore`: compile with analyzers and warnings as errors.
-- `dotnet test Compliance.slnx -c Release --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"`: run the backend unit-test suite.
-- `docker compose up --build`: start the standalone app and its dependencies at `http://127.0.0.1:8080`.
+- `dotnet test Compliance.slnx -c Release --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration"`: run the backend unit-test suite.
+- `docker compose up --build`: start the API at `http://127.0.0.1:8080`, MCP at `http://127.0.0.1:8081/mcp`, workers, and dependencies.
 
 ## Coding Style & Naming Conventions
 
@@ -27,12 +27,12 @@ Backend tests use xUnit. For every backend behavior change, first add a focused 
 
 1. **Red:** write a focused backend unit test that demonstrates the missing behavior and run that test alone.
 2. **Green:** make the smallest backend change that passes the focused unit test. Run the backend unit-test suite when the change is ready for review.
-3. **PR:** open a focused backend PR after the unit-test suite passes. CI runs the repository's applicable format, build, and unit-test checks.
+3. **PR:** open a focused backend PR after the unit-test suite passes. CI runs code quality, unit, Cassie, Fitz, and E2E tests in parallel.
 4. **Adversarial review:** review the exact PR head for contract, authorization, tenant isolation, replay, and failure-mode gaps. Treat review findings as actionable until resolved or explicitly documented.
 5. **Refine and refactor:** address findings, simplify the implementation, and rerun the focused test plus the unit-test suite. Push the revised head and repeat review as needed.
 6. **Squash merge:** merge after the final PR head has passed required CI and the adversarial review is clear.
 
-For backend features, current acceptance is proved with focused and full unit tests. End-to-end validation is a later phase, after backend and client features work independently.
+For backend features, use focused and full unit tests and the applicable hosted checks. The existing E2E lane includes web integration tests.
 
 ## JEV and Backlog Workflow
 
@@ -69,4 +69,4 @@ Rules for aggregate rounds:
 
 ## Commits & Pull Requests
 
-Recent commits use `feat(scope): summary (#issue)` or `docs(scope): summary (#issue)`. Keep each branch reviewable and link its backend issue. A PR in this repository changes backend code or its API contract; link related client work rather than including client code. Complete the PR template’s summary, validation, and contract/operations sections, including authentication, wire compatibility, persistence, and deployment effects where relevant. Run the fast development loop above and require CI on the final PR head before squash merge. This repository's CI runs formatting, build, and backend unit tests. See `CONTRIBUTING.md` for branch and release rules and `SECURITY.md` for vulnerability reporting.
+Recent commits use `feat(scope): summary (#issue)` or `docs(scope): summary (#issue)`. Keep each branch reviewable and link its backend issue. A PR in this repository changes backend code or its API contract; link related client work rather than including client code. Complete the PR template’s summary, validation, and contract/operations sections, including authentication, wire compatibility, persistence, and deployment effects where relevant. Run the fast development loop above and require CI on the final PR head before squash merge. See `CONTRIBUTING.md` for branch and release rules and `SECURITY.md` for vulnerability reporting.

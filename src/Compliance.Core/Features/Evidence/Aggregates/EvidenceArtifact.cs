@@ -215,10 +215,7 @@ public sealed class EvidenceArtifact : Aggregate
     }
 
     void ApplyDownload(EvidenceArtifactDownloadIssued ev)
-    {
-
-        _revision = ev.Revision;
-    }
+        => _revision = ev.Revision;
 
     // Only a malware quarantine can be released; a detected secret or invalid upload never becomes available.
     public CommandFailure? ReleaseQuarantine(long expectedRevision, Uuid requestId,

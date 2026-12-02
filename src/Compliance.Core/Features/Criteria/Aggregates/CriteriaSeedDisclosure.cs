@@ -77,11 +77,7 @@ public sealed class CriteriaSeedDisclosure : Aggregate
     }
 
     void Apply(CriteriaSeedDisclosureRecorded fact)
-    {
-
-
-        _recorded = fact;
-    }
+        => _recorded = fact;
 
     static bool Valid(Uuid operationId, string? seedVersion, string? fingerprint, Uuid editionRequestEventId,
         string? note, ActorAttribution? actor) =>

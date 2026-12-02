@@ -1,6 +1,6 @@
 # Local development topology. This is not a production deployment manifest.
 #
-# One API process and three worker replicas:
+# One API, one MCP host, and three worker replicas:
 #   export GITHUB_ACTOR=your-github-username
 #   export GITHUB_TOKEN=your-read-packages-token
 #   docker compose up --build
@@ -19,14 +19,14 @@ x-app-environment: &app-environment
   Fitz__StartupTimeoutSeconds: "30"
   Cassie__ConnectionString: Host=cassie;Port=5432;Database=postgres;Username=root;Password=${CASSIE_ROOT_PASSWORD:-compliance-local-secret};SSL Mode=Disable;Timeout=30
 
+x-app-build: &app-build
+  context: .
+  args:
+    GITHUB_ACTOR: "${GITHUB_ACTOR:-github}"
+  secrets:
+    - github_token
+
 x-app-common: &app-common
-  build:
-    context: .
-    dockerfile: src/Compliance.App/Dockerfile
-    args:
-      GITHUB_ACTOR: "${GITHUB_ACTOR:-github}"
-    secrets:
-      - github_token
   restart: unless-stopped
   depends_on:
     - broker
@@ -36,19 +36,34 @@ services:
   api:
     <<: *app-common
     container_name: api
+    build:
+      <<: *app-build
+      dockerfile: src/Compliance.Host.Api/Dockerfile
     environment:
       <<: *app-environment
-      COMPLIANCE_HOST_MODE: api
     ports:
       - "127.0.0.1:${COMPLIANCE_HTTP_PORT:-8080}:8080"
 
+  mcp:
+    <<: *app-common
+    container_name: mcp
+    build:
+      <<: *app-build
+      dockerfile: src/Compliance.Host.Mcp/Dockerfile
+    environment:
+      <<: *app-environment
+    ports:
+      - "127.0.0.1:${COMPLIANCE_MCP_HTTP_PORT:-8081}:8080"
+
   worker:
     <<: *app-common
+    build:
+      <<: *app-build
+      dockerfile: src/Compliance.Host.Worker/Dockerfile
     deploy:
       replicas: 3
     environment:
       <<: *app-environment
-      COMPLIANCE_HOST_MODE: worker
 
   broker:
     container_name: broker
