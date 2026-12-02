@@ -47,6 +47,7 @@ using Bdgrz.Compliance.Features.AccessControl.Aggregates;
 using Bdgrz.Compliance.Features.AccessControl.Authorizers;
 using Bdgrz.Compliance.Features.Incidents.Commands;
 using Bdgrz.Compliance.Features.Programs.Models;
+using Bdgrz.Compliance.Features.Programs.Readers;
 using Bdgrz.Compliance.Features.Providers.Aggregates;
 using Bdgrz.Compliance.Features.Risks.Commands;
 using Bdgrz.Compliance.Features.Risks.Queries;
@@ -208,6 +209,7 @@ public sealed class AttestRiskManagementWriteWallTests
         services.AddSingleton<IEventStore>(events);
         services.AddSingleton<IImmutableContentStore>(source.Provider.GetRequiredService<IImmutableContentStore>());
         services.AddSingleton<IDomainEventReader>((IDomainEventReader)events);
+        services.AddSingleton<IProgramDirectoryReader, MissingProgramDirectory>();
         services.AddSingleton<IKvClient>(new InMemoryKvClient());
         services.AddSingleton<ITenantActivity>(new ActiveTenant());
         services.AddSingleton<ITenantMembershipDirectoryReader>(new Memberships(source.TenantId));

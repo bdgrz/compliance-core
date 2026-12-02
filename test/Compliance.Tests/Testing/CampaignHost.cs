@@ -148,6 +148,7 @@ sealed class CampaignHost : IAsyncDisposable
         var events = new InMemoryEventStore();
         services.AddSingleton<IEventStore>(events);
         services.AddSingleton<IDomainEventReader>(events);
+        services.AddSingleton<IProgramDirectoryReader, MissingProgramDirectory>();
         services.AddSingleton<IKvClient>(new InMemoryKvClient());
         if (content is not null)
             services.AddSingleton(content);
