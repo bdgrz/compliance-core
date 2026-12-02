@@ -27,17 +27,38 @@ The [domain model](docs/proposed/README.md) is the source of truth for business 
 ## Prerequisites
 
 - .NET SDK 11.0.100 (selected by `global.json`)
-- Docker with Compose
+- Docker with Compose 2.24.0 or later
 - A GitHub token that can read the Cntryl package registry
 
-Copy `.env.example` to `.env` and set `GITHUB_ACTOR` and `GITHUB_TOKEN` for .NET package restore. Run the backend checks independently:
+Copy `.env.template` to `.env` and `.env.secrets-template` to `.env.secrets`. Set
+`GITHUB_ACTOR` in `.env` and a GitHub Packages read token in `.env.secrets`. Both
+populated files are ignored by Git. Export them before running .NET commands; Compose
+reads them through the `--env-file` options shown below:
+
+```sh
+cp .env.template .env
+cp .env.secrets-template .env.secrets
+set -a
+. ./.env
+. ./.env.secrets
+set +a
+```
+
+For direct hosts, keep the password in `CASSIE_CONNECTION_STRING` consistent with
+`CASSIE_ROOT_PASSWORD`. Compose constructs its own connection string for the internal
+Cassie hostname. Existing .NET configuration keys remain supported for deployments
+that have not yet moved to the environment variable names in the templates.
+Compose passes the two files to both application roles, including any additional indexed
+key versions or operators. The GitHub package token is available to the image build only.
+
+Run the backend checks independently:
 
 ```console
 dotnet restore Compliance.slnx
 dotnet build Compliance.slnx --configuration Release --no-restore
-docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
-export Cassie__ConnectionString="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
+export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
 dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
 ```
 
@@ -45,16 +66,17 @@ dotnet test --solution Compliance.slnx --configuration Release --no-build --max-
 
 ## Running locally
 
-This checkout uses Portia 0.17.3 and Fitz .NET 4.5.3. Local Compose uses the `latest` Fitz and Cassie images; it does not migrate or delete existing data volumes.
+This checkout uses Portia 0.18.1 and Fitz .NET 4.5.3. Local Compose uses the `latest`
+Fitz and Cassie images; it does not migrate or delete existing data volumes.
 
-The read models use `Cntryl.Portia.Cassie` and its native Cassie client; Fitz remains the event store. Application startup creates the read-model tables; Portia owns projection transactions, checkpointing, concurrency and retry behavior. Configure `Cassie:ConnectionString` (or `Cassie__ConnectionString`) on all hosts. The [implementation ledger](docs/proposed/implementation-progress.md) tracks the remaining Fitz read-store conversions.
+The read models use `Cntryl.Portia.Cassie` and its native Cassie client; Fitz remains the event store. Application startup creates the application read-model tables before workers start; Portia owns projection transactions, checkpointing, concurrency and retry behavior. Configure `CASSIE_CONNECTION_STRING` (or the existing `Cassie:ConnectionString` configuration setting) on API, MCP, and worker hosts. The [implementation ledger](docs/proposed/implementation-progress.md) tracks the remaining Fitz read-store conversions.
 
-The repository tests above use a separate memory-backed Cassie service and isolated native databases. Stop that service with `docker compose -f test/Compliance.Tests/Cassie/compose.yml down` before starting the development topology on the same ports. Development Compose uses persistent Cassie storage.
+The repository tests above use a separate local-disk Cassie service and isolated native databases. Stop that service with `docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml down` before starting the development topology on the same ports. Development Compose uses persistent Cassie storage.
 
 Compose starts one API, one MCP host, three workers, Fitz, Cassie, and the Sqrzl S3 emulator:
 
 ```console
-docker compose up --build
+docker compose --env-file .env --env-file .env.secrets up --build
 ```
 
 The API is available at `http://127.0.0.1:8080` and MCP at `http://127.0.0.1:8081/mcp`. Set `COMPLIANCE_HTTP_PORT` and `COMPLIANCE_MCP_HTTP_PORT` to change the published ports. An ingress can route `/mcp` and the API through the same external origin.
@@ -62,8 +84,8 @@ The API is available at `http://127.0.0.1:8080` and MCP at `http://127.0.0.1:808
 To run the hosts directly while their dependencies remain in Compose, start the dependencies and run each host in a separate shell with the same environment:
 
 ```console
-docker compose up --detach storage broker cassie
-export Cassie__ConnectionString='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-local-secret;SSL Mode=Disable;Timeout=30'
+docker compose --env-file .env --env-file .env.secrets up --detach storage broker cassie
+export CASSIE_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-local-secret;SSL Mode=Disable;Timeout=30'
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8080 dotnet run --project src/Compliance.Host.Api
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8081 dotnet run --project src/Compliance.Host.Mcp
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Compliance.Host.Worker
@@ -81,11 +103,11 @@ Badgers delegates authentication to an external OpenID Connect provider such as 
 
 | Setting | Purpose |
 | --- | --- |
-| `Compliance__Authentication__Authority` | HTTPS issuer/authority URL |
-| `Compliance__Authentication__Audience` | Audience expected in API access tokens |
-| `Compliance__Authentication__ClientId` | Public browser application client ID |
-| `Compliance__Authentication__Scopes` | Space-delimited OIDC and API scopes; must include `openid` |
-| `Compliance__Authentication__AuthorizationAudience` | Optional Auth0-style `audience` authorization parameter |
+| `COMPLIANCE_AUTHENTICATION_AUTHORITY` | HTTPS issuer/authority URL |
+| `COMPLIANCE_AUTHENTICATION_AUDIENCE` | Audience expected in API access tokens |
+| `COMPLIANCE_AUTHENTICATION_CLIENT_ID` | Public browser application client ID |
+| `COMPLIANCE_AUTHENTICATION_SCOPES` | Space-delimited OIDC and API scopes; must include `openid` |
+| `COMPLIANCE_AUTHENTICATION_AUTHORIZATION_AUDIENCE` | Optional Auth0-style `audience` authorization parameter |
 | `BDGRZ_SESSION_SIGNING_KEY` | At least 32 bytes used to sign the HttpOnly Badgers session JWT |
 
 For Entra, put the delegated API scope (for example, `api://.../Compliance.Read`) in `Scopes`. For Auth0, set the API identifier in both the server `Audience` and, when needed, `AuthorizationAudience`.
@@ -104,15 +126,16 @@ For Entra, put the delegated API scope (for example, `api://.../Compliance.Read`
   Email ownership and verification are HTTP-only; they are not MCP tools.
 
 Development and tests default to `MockEmailChallengeDelivery`. Production defaults to Portia's
-Amazon SES sender. Set `Compliance:EmailDelivery:FromAddress`, `AWS_REGION`, and an AWS default-chain
-credential with SES send permission on the hosts that send email. The sender disables SDK retries
+Amazon SES sender. Set `COMPLIANCE_EMAIL_DELIVERY_FROM_ADDRESS`, `AWS_REGION`, and an AWS default-chain
+credential with SES send permission on every API and worker host. The sender disables SDK retries
 because an SES retry after a lost response can duplicate a message. SES acceptance is not inbox
 delivery; Portia reports accepted, rejected, or unknown, and unknown attempts are never resent
-automatically. Neither events nor responses contain the plaintext token. Keep an active 32-byte
-base64 token key under `Compliance:EmailDelivery:TokenKeys:<key-id>` and use the same key ring and
-active key ID on all hosts. Keep a previous key configured until all challenges and
-invitations issued with it expire (up to 7 days). Reissuing replaces a challenge and invalidates its
-previous token. The `.env.example` remains suitable for local mock delivery.
+automatically. Neither events nor responses contain the plaintext token. Configure the active key ID with `COMPLIANCE_EMAIL_DELIVERY_ACTIVE_TOKEN_KEY_ID` and pair
+`COMPLIANCE_EMAIL_DELIVERY_TOKEN_KEY_ID_0` with the corresponding 32-byte base64
+`COMPLIANCE_EMAIL_DELIVERY_TOKEN_KEY_VALUE_0`. Use the same key ring and active key ID on API, MCP, and
+worker hosts; use additional indexes for previous keys. Keep a previous key configured until all
+challenges and invitations issued with it expire (up to 7 days). Reissuing replaces a challenge and
+invalidates its previous token. The templates support local mock delivery by default.
 
 The API commits only a token hash and key ID under the client-chosen invitation ID; the invitation
 delivery process (not the invitation stream) derives the seven-day invitation token and keeps its
@@ -137,8 +160,8 @@ The digest link settings are:
 
 | Setting | Requirement |
 | --- | --- |
-| `Compliance__WorkDigest__ApplicationOrigin` | Canonical HTTPS origin supplied by deployment, with no path, query, fragment, or user information |
-| `Compliance__WorkDigest__ClientWorkItemRouteTemplate` | Client-owned root-relative route template containing `{tenant_id}`, `{tenant_slug}`, `{program_id}`, and `{work_item_id}` |
+| `COMPLIANCE_WORK_DIGEST_APPLICATION_ORIGIN` | Canonical HTTPS origin supplied by deployment, with no path, query, fragment, or user information |
+| `COMPLIANCE_WORK_DIGEST_CLIENT_WORK_ITEM_ROUTE_TEMPLATE` | Client-owned root-relative route template containing `{tenant_id}`, `{tenant_slug}`, `{program_id}`, and `{work_item_id}` |
 
 The client deployment must supply its actual route template and origin. The backend does not ship
 or assume a user-facing route. Do not use a queue `ActionPath` or an API URL as the email link; the
@@ -149,7 +172,7 @@ no access by itself.
 The digest sweep runs in `Compliance.Host.Worker`. The legacy combined host also runs it in standalone and worker modes. It polls every
 60 seconds by default; retry defaults are three attempts, a five-minute retry delay, a six-day
 retry window, and a three-minute attempt lease. These values can be tuned with the corresponding
-`Compliance__WorkDigest__*` settings shown in `.env.example`. In Development, an absent origin or
+`COMPLIANCE_WORK_DIGEST_*` settings shown in `.env.template`. In Development, an absent origin or
 route leaves the digest worker inactive; other environments require both.
 
 Platform operators supporting IT operations can inspect a single tenant member and week through
