@@ -61,9 +61,12 @@ public sealed class CompatibilityJsonContextTests
             state.UpdatedAt,
         };
 
-        // Act and assert
-        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), JsonSerializer.SerializeToUtf8Bytes(
-            TemplateApplicationDigestProjection.From(state), CompatibilityJsonContext.Get<TemplateApplicationDigestProjection>()));
+        // Act
+        var projectionBytes = JsonSerializer.SerializeToUtf8Bytes(TemplateApplicationDigestProjection.From(state),
+            CompatibilityJsonContext.Get<TemplateApplicationDigestProjection>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), projectionBytes);
         AssertLegacy(draft);
         AssertLegacy(proposal);
         AssertLegacy(decision);
@@ -92,9 +95,11 @@ public sealed class CompatibilityJsonContextTests
         var legacy = new { templateId, status, versions, retirementRationale, retiredEffectiveOn };
         var projection = new TemplateDigestProjection(id, status, versions, retirementRationale, retiredEffectiveOn);
 
-        // Act and assert
-        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy),
-            JsonSerializer.SerializeToUtf8Bytes(projection, CompatibilityJsonContext.Get<TemplateDigestProjection>()));
+        // Act
+        var projectionBytes = JsonSerializer.SerializeToUtf8Bytes(projection, CompatibilityJsonContext.Get<TemplateDigestProjection>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), projectionBytes);
         AssertLegacy(content);
         AssertLegacy(record);
         AssertLegacy(version);
@@ -136,9 +141,11 @@ public sealed class CompatibilityJsonContextTests
             Reconciliation = reconciliation,
         };
 
-        // Act and assert
-        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy),
-            JsonSerializer.SerializeToUtf8Bytes(projection, CompatibilityJsonContext.Get<PopulationDigestProjection>()));
+        // Act
+        var projectionBytes = JsonSerializer.SerializeToUtf8Bytes(projection, CompatibilityJsonContext.Get<PopulationDigestProjection>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), projectionBytes);
         AssertLegacy(content);
         AssertLegacy(definition);
         AssertLegacy(source);

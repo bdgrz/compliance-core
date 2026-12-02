@@ -141,7 +141,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Assert
         Assert.All(results, result => Assert.True(result.IsSuccess, result.Error?.Message));
         var defined = Assert.Single(facts.OfType<AuditPopulationDefinedV4>());
-        await using var persistence = EventPersistenceFrameTests.Compose();
+        await using var persistence = PersistenceTestServices.Compose();
         var serializer = persistence.GetRequiredService<IDomainEventSerializer>();
         Assert.Equal(defined, serializer.Deserialize(serializer.Serialize(defined)));
     }
@@ -289,7 +289,7 @@ public sealed partial class DefineAuditPopulationHandlerTests
         // Assert
         Assert.All(results, result => Assert.True(result.IsSuccess, result.Error?.Message));
         var generated = Assert.Single(facts.OfType<AuditPopulationGeneratedV4>());
-        await using var persistence = EventPersistenceFrameTests.Compose();
+        await using var persistence = PersistenceTestServices.Compose();
         var serializer = persistence.GetRequiredService<IDomainEventSerializer>();
         Assert.Equal(generated, serializer.Deserialize(serializer.Serialize(generated)));
     }
