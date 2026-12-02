@@ -27,6 +27,7 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
     public string ConnectionString { get; }
     public CassieDataSource DataSource { get; }
     public CassieProjectionDatabase Database { get; }
+    internal Func<CassieDataSource, Task> RemoveDiscardedTablesAsync { get; set; } = DropTablesAsync;
 
     public static async Task WithSchemaSetupAsync(Func<Task> setup, CancellationToken ct = default)
     {
@@ -170,7 +171,15 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
         {
             // Reset can fail because the lease source was disposed; reclaim through an independent source.
             await using (var cleanup = new CassieDataSource(_available.ConnectionString))
-                await DropTablesAsync(cleanup);
+                await RemoveDiscardedTablesAsync(cleanup);
+        }
+        catch (Exception error)
+        {
+            RecordFailure(error);
+        }
+
+        try
+        {
             await using var administrator = new CassieDataSource(_available.AdministratorConnectionString);
             await using var connection = await administrator.OpenConnectionAsync();
             await using var command = connection.CreateCommand();
