@@ -45,7 +45,7 @@ public static class AuthoredIntentDigest
     static readonly ConcurrentDictionary<IJsonTypeInfoResolver, JsonSerializerOptions> Options = new();
 
     /// <summary>Computes the lowercase SHA-256 hex digest of the canonical encoding of an intent registered in <see cref="ComplianceCoreJsonContext"/>.</summary>
-    public static string Compute<T>(T intent) where T : notnull => Compute(intent, ComplianceCoreJsonMetadata.Default);
+    public static string Compute<T>(T intent) where T : notnull => Compute(intent, ComplianceCoreJsonMetadata.Resolver);
 
     /// <summary>Computes the digest using the serialization metadata of <paramref name="resolver"/>.</summary>
     public static string Compute<T>(T intent, IJsonTypeInfoResolver resolver) where T : notnull

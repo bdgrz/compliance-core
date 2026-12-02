@@ -12,7 +12,7 @@ static class ComplianceCoreJsonMetadata
         ComplianceCoreAdditionalJsonContext.Default,
     ];
 
-    static readonly IJsonTypeInfoResolver Resolver = JsonTypeInfoResolver.Combine(Contexts);
+    public static IJsonTypeInfoResolver Resolver { get; } = JsonTypeInfoResolver.Combine(Contexts);
 
     public static JsonSerializerOptions Options { get; } = CreateOptions();
     public static JsonSerializerContext Default { get; } = new CompositeContext(Options);

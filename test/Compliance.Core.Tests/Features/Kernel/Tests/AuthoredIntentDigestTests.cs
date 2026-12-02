@@ -1,6 +1,7 @@
 using System.Globalization;
 using Cntryl.Portia;
 using Bdgrz.Compliance.Features.Incidents.Rules;
+using Bdgrz.Compliance.Features.Remediation.Commands;
 using Bdgrz.Compliance.Features.Kernel.Services;
 using Bdgrz.Compliance.Features.Operations.Models;
 using Bdgrz.Compliance.Features.Processes.Processes;
@@ -115,5 +116,20 @@ public sealed class AuthoredIntentDigestTests
         // Assert
         Assert.NotEqual(baseline, renamed);
         Assert.NotEqual(baseline, laterRevision);
+    }
+
+    [Fact]
+    public void ShouldComputeDigestGivenTypeRegisteredInAdditionalCoreContext()
+    {
+        // Arrange
+        var intent = new ReviseFindingAnalysis(Id, Id, Id, Id, 1, "Reviewed analysis.", "moderate", []);
+
+        // Act
+        var first = AuthoredIntentDigest.Compute(intent);
+        var second = AuthoredIntentDigest.Compute(intent);
+
+        // Assert
+        Assert.Equal(first, second);
+        Assert.Equal(64, first.Length);
     }
 }

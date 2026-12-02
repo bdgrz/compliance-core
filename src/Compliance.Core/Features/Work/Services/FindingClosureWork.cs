@@ -42,15 +42,25 @@ static class FindingClosureWork
         if (finding.Closed || finding.Proposal is not { } proposal ||
             finding.Actions.Any(static action => action.Status is not (FindingStates.Completed or FindingStates.Cancelled)))
             return null;
+        var excluded = proposal.Authors.ToHashSet();
+        excluded.Add(finding.OwnerMemberId);
+        foreach (var action in finding.Actions)
+        {
+            excluded.Add(action.OwnerMemberId);
+            if (action.CompletedByMemberId is { } completedBy)
+                excluded.Add(completedBy);
+            if (action.CancelledByMemberId is { } cancelledBy)
+                excluded.Add(cancelledBy);
+        }
         var identity = Uuid.CreateVersion5(finding.FindingId,
             $"finding-closure-review\n{proposal.ClosureId}\n{proposal.Revision.ToString(CultureInfo.InvariantCulture)}");
         return new WorkCandidate(WorkCandidate.IdFor(identity, Kind), Kind, finding.FindingId,
             null, finding.FindingId, $"Review finding closure: {finding.Title}",
             $"Closure proposal revision {proposal.Revision} awaits independent Compliance Lead review.",
             finding.DueOn, FindingStates.Materiality(finding.Severity), "review",
-            $"/api/v1/tenants/{finding.TenantId}/programs/{finding.ProgramId}/findings/{finding.FindingId}/closure-proposals/{proposal.ClosureId}/revisions/{proposal.Revision}/reviews",
+            $"/api/v1/findings/{finding.FindingId}/closure-proposals/{proposal.ClosureId}/revisions/{proposal.Revision}/reviews",
             new OperatingHolder(OperatingAuthority.ProgramManagerHolder, finding.ProgramId),
-            null, proposal.Authors.ToHashSet(), proposal.ProposedAt);
+            null, excluded, proposal.ProposedAt);
     }
 
     public static WorkCandidate? Candidate(FindingView finding) => Candidate(new FindingClosureWorkState(

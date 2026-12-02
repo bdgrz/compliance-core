@@ -112,6 +112,38 @@ public sealed class PracticeIndependenceCommitmentTests
         Assert.Equal("attest", afterSettlement.Practice);
     }
 
+    [Theory]
+    [InlineData("reservation_owner")]
+    [InlineData("reservation_practice")]
+    [InlineData("commitment_engagement")]
+    [InlineData("commitment_revision")]
+    public void ShouldRejectInvalidPracticeFactsGivenReplay(string fault)
+    {
+        // Arrange
+        var (owner, _, reserved, committed, _) = ReplayFacts();
+        var invalidReservation = fault switch
+        {
+            "reservation_owner" => reserved with { Owner = new EventStreamAddress("foreign", "foreign", "foreign") },
+            "reservation_practice" => reserved with { Practice = "invalid" },
+            _ => reserved,
+        };
+        var invalidCommitment = fault switch
+        {
+            "commitment_engagement" => committed with { EngagementId = Uuid.CreateVersion4() },
+            "commitment_revision" => committed with { Revision = 2 },
+            _ => committed,
+        };
+        var reservation = DomainEventSeed.Attach(invalidReservation, owner.Id, 1);
+        var commitment = DomainEventSeed.Attach(invalidCommitment, owner.Id, 2);
+
+        // Act
+        var error = Record.Exception(() => new AggregateScenario<PracticeIndependenceCommitment>(owner)
+            .Given(reservation, commitment));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(error);
+    }
+
     static (PracticeIndependenceCommitment Owner, ReservationKey Key, PracticeIndependenceReserved Reserved,
         PracticeIndependenceCommitted Committed, PracticeIndependenceReservationSettled Settled) ReplayFacts()
     {

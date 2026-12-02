@@ -88,9 +88,6 @@ public sealed class FindingClosureWorkTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await ReadyAsync(fixture, fixture.OwnerUserId);
-        finding = await fixture.AsAsync(fixture.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, finding.FindingId, finding.Revision, "high", fixture.LeadMemberId,
-            fixture.Today.AddDays(-7), "VPN", null, "Verification deadline passed."));
         var queue = await fixture.AsAsync(fixture.ApproverUserId,
             new ListWork(fixture.TenantId, fixture.ProgramId, "unassigned"));
         var item = Assert.Single(queue.Items);
@@ -115,7 +112,7 @@ public sealed class FindingClosureWorkTests
             new GetWorkDigest(fixture.TenantId, fixture.ProgramId));
 
         // Assert
-        Assert.Equal(new WorkCountsView(1, 1, 0, 1), mine.Counts);
+        Assert.Equal(new WorkCountsView(1, 1, 0, 0), mine.Counts);
         Assert.Equal(Assert.Single(mine.Items), detail.Item);
         Assert.Equal(item.WorkItemId, Assert.Single(reminders).WorkItemId);
         Assert.Equal(item.WorkItemId, Assert.Single(digest.Overdue).WorkItemId);
@@ -166,7 +163,7 @@ public sealed class FindingClosureWorkTests
     }
 
     [Fact]
-    public async Task ShouldDropPreviousAssignmentGivenFindingRevisionChange()
+    public async Task ShouldDropPreviousAssignmentGivenClosureProposalRevisionChange()
     {
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
@@ -176,9 +173,26 @@ public sealed class FindingClosureWorkTests
             fixture.ProgramId, candidate.WorkItemId, 0, fixture.ApproverMemberId));
 
         // Act
-        finding = await fixture.AsAsync(fixture.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, finding.FindingId, finding.Revision, "moderate", fixture.LeadMemberId,
-            finding.DueOn, "VPN", null, "Severity reassessed."));
+        var proposal = finding.ClosureProposal!;
+        finding = await fixture.AsAsync(fixture.LeadUserId, new WithdrawFindingClosure(
+            Uuid.CreateVersion4(),
+            fixture.TenantId,
+            fixture.ProgramId,
+            finding.FindingId,
+            finding.Revision,
+            proposal.ClosureId,
+            proposal.ProposalRevision
+        ));
+        var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(
+            fixture,
+            EvidenceInspectionOutcome.Clean
+        );
+        var nextProposal = ProposeFindingClosureHandlerTests.Command(fixture, finding, artifact) with
+        {
+            ClosureId = proposal.ClosureId,
+            PreviousProposalRevision = proposal.ProposalRevision,
+        };
+        finding = await fixture.AsAsync(fixture.LeadUserId, nextProposal);
         var queue = await fixture.AsAsync(fixture.ApproverUserId,
             new ListWork(fixture.TenantId, fixture.ProgramId, "unassigned"));
         var previous = await fixture.Scenario(fixture.ApproverUserId).When(
@@ -238,6 +252,12 @@ public sealed class FindingClosureWorkTests
             }
             await batch.CommitAsync(new ProjectionCheckpoint(cursor));
         }
+        var projected = await directory.LoadProjectedProgramAsync(
+            fixture.TenantId,
+            fixture.ProgramId,
+            CancellationToken.None
+        );
+        var projectedStates = await ReadProjectedStatesAsync(database);
         var captured = await consistency.CaptureAsync(fixture.TenantId, CancellationToken.None);
         await using var scope = fixture.Provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -249,15 +269,23 @@ public sealed class FindingClosureWorkTests
             applicabilityReader: services.GetRequiredService<ApplicabilityReader>(),
             evaluationReader: services.GetRequiredService<ControlEvaluationReader>(),
             riskGovernance: services.GetRequiredService<Bdgrz.Compliance.Features.Risks.Readers.RiskGovernanceReader>(),
-            evidenceRequests: services.GetRequiredService<Bdgrz.Compliance.Features.Evidence.Readers.EvidenceRequestReader>());
+            evidenceRequests: services.GetRequiredService<Bdgrz.Compliance.Features.Evidence.Readers.EvidenceRequestReader>(),
+            sourcePermissions: services.GetRequiredService<IPermissionAuthorizer>());
 
         // Act
         var read = await queue.ReadAsync(fixture.TenantId, fixture.ProgramId,
             new OperationsActor(fixture.ApproverUserId, fixture.ApproverMemberId, "Reviewer"),
             30, CancellationToken.None);
-        await fixture.AsAsync(fixture.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, finding.FindingId, finding.Revision, "moderate", fixture.LeadMemberId,
-            finding.DueOn, "VPN", null, "Review inputs changed."));
+        var proposal = finding.ClosureProposal!;
+        await fixture.AsAsync(fixture.LeadUserId, new WithdrawFindingClosure(
+            Uuid.CreateVersion4(),
+            fixture.TenantId,
+            fixture.ProgramId,
+            finding.FindingId,
+            finding.Revision,
+            proposal.ClosureId,
+            proposal.ProposalRevision
+        ));
         var changed = await consistency.ConfirmUnchangedAndCaughtUpAsync(fixture.TenantId,
             captured.Value, CancellationToken.None);
 
@@ -266,6 +294,11 @@ public sealed class FindingClosureWorkTests
         Assert.Equal(RequestErrorKind.Conflict, lagging.Error.Kind);
         Assert.True(lagging.Error.IsTransient);
         Assert.True(captured.IsSuccess);
+        Assert.NotNull(FindingClosureWork.Candidate(finding));
+        Assert.Single(projectedStates);
+        Assert.NotNull(FindingClosureWork.Candidate(Assert.Single(projectedStates)));
+        Assert.True(projected.IsSuccess, projected.Error?.Message);
+        Assert.Single(projected.Value!);
         Assert.True(read.IsSuccess);
         var entry = Assert.Single(read.Value.Entries);
         Assert.Equal(FindingClosureWork.Kind, entry.Item.Kind);
@@ -277,8 +310,48 @@ public sealed class FindingClosureWorkTests
 
     static async Task<FindingView> ReadyAsync(OperationsFixture fixture, Uuid completerUserId)
     {
-        var finding = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId,
-            fixture.Today);
-        return await fixture.AsAsync(completerUserId, fixture.Complete(finding, Assert.Single(finding.CorrectiveActions).ActionId, "Removed obsolete access.", OperationsFixture.FullSupport));
+        var finding = await fixture.RaiseFindingAsync(
+            fixture.LeadMemberId,
+            fixture.Today.AddDays(-8)
+        );
+        finding = await fixture.AddActionAsync(
+            finding,
+            fixture.OwnerMemberId,
+            fixture.Today,
+            $"Fix item due {fixture.Today:yyyy-MM-dd}."
+        );
+        finding = await fixture.AsAsync(completerUserId, fixture.Complete(finding,
+            Assert.Single(finding.CorrectiveActions).ActionId, "Removed obsolete access.",
+            OperationsFixture.FullSupport));
+        finding = await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(
+            fixture,
+            EvidenceInspectionOutcome.Clean
+        );
+        return await fixture.AsAsync(
+            fixture.LeadUserId,
+            ProposeFindingClosureHandlerTests.Command(fixture, finding, artifact)
+        );
+    }
+
+    static async Task<List<FindingClosureWorkState>> ReadProjectedStatesAsync(
+        CassieRepositoryTestDatabase database
+    )
+    {
+        var states = new List<FindingClosureWorkState>();
+        await using var connection = await database.DataSource.OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT payload FROM work_finding_closures";
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var state = System.Text.Json.JsonSerializer.Deserialize(
+                reader.GetString(0),
+                ComplianceCoreJsonContext.Default.FindingClosureWorkState
+            );
+            Assert.NotNull(state);
+            states.Add(state);
+        }
+        return states;
     }
 }

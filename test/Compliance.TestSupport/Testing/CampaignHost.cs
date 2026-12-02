@@ -36,6 +36,7 @@ using Bdgrz.Compliance.Features.PolicyDistribution.Projections;
 using Bdgrz.Compliance.Features.PolicyDistribution.Services;
 using Bdgrz.Compliance.Features.Processes.Processes;
 using Bdgrz.Compliance.Features.Programs.Readers;
+using Bdgrz.Compliance.Features.Programs.Projections;
 using Bdgrz.Compliance.Features.Programs.Rules;
 using Bdgrz.Compliance.Features.Providers.History;
 using Bdgrz.Compliance.Features.Providers.Rules;
@@ -91,16 +92,19 @@ sealed class CampaignHost : IAsyncDisposable
     public static readonly DateTimeOffset Start = new(2026, 10, 18, 12, 0, 0, TimeSpan.Zero);
 
     readonly ServiceProvider _provider;
+    readonly CassieRepositoryTestDatabase _database;
 
-    public CampaignHost(Func<IProcessRecordStore, IProcessRecordStore>? store = null,
+    CampaignHost(CassieRepositoryTestDatabase database, Func<IProcessRecordStore, IProcessRecordStore>? store = null,
         IImmutableContentStore? content = null)
     {
+        _database = database;
         Clock = new ManualClock(Start);
         var services = new ServiceCollection();
         services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Fitz:Endpoint"] = "ws://fitz:4090/ws",
             ["Fitz:ApplicationName"] = "compliance",
+            ["Cassie:ConnectionString"] = database.ConnectionString,
         }).Build(), developerAuthentication: true);
         var events = new InMemoryEventStore();
         services.AddSingleton<IEventStore>(events);
@@ -122,6 +126,21 @@ sealed class CampaignHost : IAsyncDisposable
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         Scope = _provider.CreateAsyncScope();
+    }
+
+    public static async Task<CampaignHost> CreateAsync(Func<IProcessRecordStore, IProcessRecordStore>? store = null,
+        IImmutableContentStore? content = null)
+    {
+        var database = await CassieRepositoryTestDatabase.OpenAsync();
+        try
+        {
+            return new CampaignHost(database, store, content);
+        }
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
     }
 
     public ManualClock Clock { get; }
@@ -172,6 +191,26 @@ sealed class CampaignHost : IAsyncDisposable
             Assert.True(person.Record("Offline", null, ManagerActor, Start).IsSuccess);
             return Result.Success;
         });
+        await ProjectProgramsAsync();
+    }
+
+    async Task ProjectProgramsAsync()
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var projection = services.GetRequiredService<IProgramDirectoryProjection>();
+        var checkpoint = await services.GetRequiredService<IProgramDirectoryReader>().LoadCheckpointAsync(Tenant);
+        var pattern = EventStreamPattern.ForPattern(Tenant.ToString());
+        await using var batch = await projection.BeginAsync(new ProjectionBatchContext(
+            new CheckpointIdentity("ProgramDirectory", pattern), checkpoint));
+        var cursor = checkpoint.Cursor;
+        await foreach (var record in services.GetRequiredService<IDomainEventReader>()
+                           .ReadAsync(pattern, cursor, CancellationToken.None))
+        {
+            await projection.ApplyAsync(record.Event);
+            cursor = record.NextCursor;
+        }
+        await batch.CommitAsync(new ProjectionCheckpoint(cursor));
     }
 
     public static CampaignSubject PolicySubject { get; } = new("policy", Uuid.CreateVersion4(), "POL-1",
@@ -322,8 +361,21 @@ sealed class CampaignHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await Scope.DisposeAsync();
-        await _provider.DisposeAsync();
+        try
+        {
+            try
+            {
+                await Scope.DisposeAsync();
+            }
+            finally
+            {
+                await _provider.DisposeAsync();
+            }
+        }
+        finally
+        {
+            await _database.DisposeAsync();
+        }
     }
 
     public sealed class ManualClock(DateTimeOffset now) : TimeProvider
