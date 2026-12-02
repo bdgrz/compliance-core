@@ -87,8 +87,8 @@ public sealed class TemplateApplicationCompletionHistoryTests
             NativeFactReference.Of(child.Stream, completed), history == "wrong_offset" ? 0UL :
                 hasOutcome ? 2UL : 1UL,
             Uuid.CreateVersion5(completed.Metadata.EventId, nameof(RecordTemplateApplicationCompleted)));
-        IAggregateReader reader = decorated
-            ? new TemplateVersionApplicationAggregateReader(scenario.Reader, scenario.Events)
+        var reader = decorated
+            ? (IAggregateReader)new TemplateVersionApplicationAggregateReader(scenario.Reader, scenario.Events)
             : scenario.Reader;
         var handler = new RecordTemplateApplicationCompletedHandler(scenario.Executor,
             new EventStoreSourceFactResolver(scenario.Events), scenario.Content, reader, scenario.Events);
