@@ -18,9 +18,8 @@ Native AMD64 and ARM64 container qualification runs after successful CI on
 or deployment qualification.
 
 Pull requests into `main` require the `Backend` check on the final head.
-`ci.yml` runs specification checks, restore, whitespace validation, and one
-Release build. The unit and Cassie jobs test that build in parallel. `Backend`
-requires both test jobs and code quality to pass. Select **Run Fitz, web, and
+`ci.yml` runs code quality, unit tests, and Cassie tests in parallel. Each job
+builds its own checkout. `Backend` requires all three jobs to pass. Select **Run Fitz, web, and
 end-to-end tests** when dispatching CI to add the Fitz and E2E jobs. Container
 builds remain in `containers.yml`, after successful CI on `main` or manual dispatch.
 
