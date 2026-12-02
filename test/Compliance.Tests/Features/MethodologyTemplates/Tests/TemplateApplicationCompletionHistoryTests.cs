@@ -1,4 +1,5 @@
 using Bdgrz.Compliance.Features.MethodologyTemplates.Aggregates;
+using Bdgrz.Compliance.Features.Content.Services;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Commands;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Handlers;
@@ -19,12 +20,11 @@ public sealed class TemplateApplicationCompletionHistoryTests
     public async Task ShouldAdvanceParentOnlyGivenCompleteExactChildHistory(bool hasOutcome)
     {
         // Arrange
-        await using var scenario = new MethodologyTemplateScenario(DateTimeOffset.UtcNow);
+        await using var scenario = new MethodologyTemplateScenario(new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.Zero));
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var template = Uuid.CreateVersion4();
         var command = Uuid.CreateVersion4();
-        var applicationEvent = Uuid.CreateVersion4();
         var parent = new TemplateApplication(tenant, program, template, true);
         var publication = new NativeFactReference(new MethodologyTemplate(template).Stream, Uuid.CreateVersion4(), 1);
         var manifest = new ImmutableContentRef(Uuid.CreateVersion4(), new string('a', 64), 20,
@@ -34,6 +34,10 @@ public sealed class TemplateApplicationCompletionHistoryTests
                 publication, 0, manifest, ["control"], [])), new RequestDispatchContext(RequestActor.System),
             CancellationToken.None);
         Assert.True(openedParent.IsSuccess);
+        var parentFacts = new List<DomainEvent>();
+        await foreach (var record in scenario.Events.ReadAsync(parent.Stream, 0, CancellationToken.None))
+            parentFacts.Add(record.Event);
+        var applicationEvent = Assert.IsType<MethodologyTemplateAppliedV4>(Assert.Single(parentFacts)).Metadata.EventId;
 
         var child = new TemplateVersionApplication(tenant, program, template, 1);
         var opened = DomainEventSeed.Attach(new TemplateVersionApplicationOpened(tenant, program, template, 1,
@@ -67,7 +71,8 @@ public sealed class TemplateApplicationCompletionHistoryTests
         }
         else
         {
-            Assert.True(failure is not null || result is { IsSuccess: false });
+            Assert.IsType<ImmutableContentIntegrityException>(failure);
+            Assert.Null(result);
             Assert.False(after.IsVersionCompleted);
             Assert.Equal(1UL, after.Version);
         }
