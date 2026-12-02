@@ -119,6 +119,45 @@ public sealed class CassieReadModelSchemaTests
     }
 
     [Fact]
+    public async Task ShouldPreserveResetFailureGivenDatabaseCleanupAlsoFails()
+    {
+        // Arrange
+        var administratorConnectionString = Environment.GetEnvironmentVariable("COMPLIANCE_CASSIE_TEST_CONNECTION_STRING")
+            ?? "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15";
+        await using var administrator = new CassieDataSource(administratorConnectionString);
+        var lease = await CassieRepositoryTestDatabase.OpenAsync(poolName: Guid.NewGuid().ToString("N"));
+        var database = new CassieConnectionStringBuilder(lease.ConnectionString).Database;
+        Exception? failure;
+
+        try
+        {
+            await DeleteTestDatabaseAsync(administrator, lease.ConnectionString, database);
+            await lease.DataSource.DisposeAsync();
+
+            // Act
+            failure = await Record.ExceptionAsync(async () => await lease.DisposeAsync());
+        }
+        finally
+        {
+            await lease.DataSource.DisposeAsync();
+            try
+            {
+                await lease.DisposeAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                // If setup failed early, discard the deliberately unusable lease.
+            }
+            if (await FindDatabaseAsync(administrator, database) is not null)
+                await DeleteTestDatabaseAsync(administrator, lease.ConnectionString, database);
+        }
+
+        // Assert
+        var resetFailure = Assert.IsType<ObjectDisposedException>(failure);
+        Assert.IsAssignableFrom<Exception>(resetFailure.Data["Compliance.CassieTestCleanupException"]);
+    }
+
+    [Fact]
     public async Task ShouldResetReadRowsAndCheckpointGivenDatabaseLeaseReused()
     {
         // Arrange

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using Bdgrz.Compliance.Hosting.Persistence;
 using Cntryl.Cassie.Connection;
 using Cntryl.Portia;
@@ -127,33 +128,81 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
         if (_disposed)
             return;
         _disposed = true;
+        Exception? failure = null;
+        var cleanupFailures = new List<Exception>();
+
         try
         {
             reuse = await ResetTablesAsync(reuse);
-            if (!reuse)
-                await DropTablesAsync();
         }
-        finally
+        catch (Exception error)
+        {
+            failure = error;
+            reuse = false;
+        }
+
+        try
         {
             Database.Dispose();
+        }
+        catch (Exception error)
+        {
+            RecordFailure(error);
+        }
+        try
+        {
             await DataSource.DisposeAsync();
         }
-        if (reuse)
-            _pool.Push(_available);
-        else
+        catch (Exception error)
         {
+            RecordFailure(error);
+        }
+
+        if (failure is not null)
+            reuse = false;
+        if (reuse)
+        {
+            _pool.Push(_available);
+            return;
+        }
+
+        try
+        {
+            // Reset can fail because the lease source was disposed; reclaim through an independent source.
+            await using (var cleanup = new CassieDataSource(_available.ConnectionString))
+                await DropTablesAsync(cleanup);
             await using var administrator = new CassieDataSource(_available.AdministratorConnectionString);
             await using var connection = await administrator.OpenConnectionAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = "DROP DATABASE " + Quote(_available.DatabaseName);
             _ = await command.ExecuteNonQueryAsync();
         }
+        catch (Exception error)
+        {
+            RecordFailure(error);
+        }
+
+        if (failure is not null)
+        {
+            if (cleanupFailures.Count > 0)
+                failure.Data["Compliance.CassieTestCleanupException"] = cleanupFailures.Count == 1
+                    ? cleanupFailures[0] : new AggregateException(cleanupFailures);
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        void RecordFailure(Exception error)
+        {
+            if (failure is null)
+                failure = error;
+            else
+                cleanupFailures.Add(error);
+        }
     }
 
-    async Task DropTablesAsync()
+    static async Task DropTablesAsync(CassieDataSource source)
     {
-        var tables = await ReadTablesAsync();
-        await using var connection = await DataSource.OpenConnectionAsync();
+        var tables = await ReadTablesAsync(source);
+        await using var connection = await source.OpenConnectionAsync();
         await using var command = connection.CreateCommand();
         foreach (var (schema, table) in tables)
         {
@@ -182,9 +231,13 @@ sealed class CassieRepositoryTestDatabase : IAsyncDisposable
         return true;
     }
 
-    async Task<IReadOnlyList<(string Schema, string Table)>> ReadTablesAsync(CancellationToken ct = default)
+    Task<IReadOnlyList<(string Schema, string Table)>> ReadTablesAsync(CancellationToken ct = default) =>
+        ReadTablesAsync(DataSource, ct);
+
+    static async Task<IReadOnlyList<(string Schema, string Table)>> ReadTablesAsync(CassieDataSource source,
+        CancellationToken ct = default)
     {
-        await using var connection = await DataSource.OpenConnectionAsync(ct);
+        await using var connection = await source.OpenConnectionAsync(ct);
         await using var command = connection.CreateCommand();
         // Cassie's table discovery is scoped to this connection's database.
         command.CommandText = "SELECT table_schema, table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE'";

@@ -105,7 +105,7 @@ jobs:
         if: matrix.lane == 'cassie'
         run: |
           dotnet test test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
-            --filter 'FullyQualifiedName~ShouldReclaimDatabaseAndReportResetFailureGivenDisposedDataSource' \
+            --filter 'FullyQualifiedName~ShouldReclaimDatabaseAndReportResetFailureGivenDisposedDataSource|FullyQualifiedName~ShouldPreserveResetFailureGivenDatabaseCleanupAlsoFails' \
             --logger trx --results-directory "$RUNNER_TEMP/cassie-reset-regression" \
             -- RunConfiguration.TreatNoTestsAsError=true
 
