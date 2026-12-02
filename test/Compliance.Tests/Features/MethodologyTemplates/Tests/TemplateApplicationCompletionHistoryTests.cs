@@ -16,6 +16,8 @@ namespace Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 
 public sealed class TemplateApplicationCompletionHistoryTests
 {
+    // The valid case covers a refusal; successful creation and proposal still need tests
+    // using real persisted destination acceptance facts.
     [Theory]
     [InlineData("valid", false)]
     [InlineData("valid", true)]

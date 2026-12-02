@@ -38,6 +38,7 @@ public sealed class TemplateVersionApplicationHistoryBoundaryTests
         {
             ["Fitz:Endpoint"] = "ws://127.0.0.1:4090/ws",
             ["Fitz:ApplicationName"] = "template-history-tests",
+            ["Cassie:ConnectionString"] = "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=unused;SSL Mode=Disable;Timeout=15",
         }).Build();
         var services = new ServiceCollection();
         services.AddLogging();
