@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
+using Bdgrz.Compliance.Features.Changes.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Incidents.Models;
 using Bdgrz.Compliance.Features.Incidents.Rules;
@@ -18,6 +19,53 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenSignificantChangeHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var content = new SignificantChangeContent(null, null, null, "Title", "Description", new DateOnly(2026, 1, 2),
+            null, id, [id], "high", "standard", [id]);
+        var affected = new SignificantChangeAffectedRecordReference("control", id, id, 2);
+        var impact = new SignificantChangeImpactContent("high", "reason", true, false, true, false,
+            ["security"], [affected], [id], [id], [id], [id], true);
+        var legacy = new
+        {
+            impact.Significance, impact.Rationale, impact.ChangesSystemBoundary, impact.ChangesServiceCommitment,
+            impact.ChangesKeyControl, impact.ChangesInScopeInfrastructure, impact.ImpactDomains, impact.AffectedRecords,
+            impact.RelatedReviewWorkIds, impact.RelatedCorrectiveActionIds, impact.RelatedExceptionIds,
+            impact.EvidenceArtifactIds, impact.RequiresSystemDescriptionReview,
+        };
+        var assessment = new SignificantChangeImpactView(1, impact.Significance, impact.Rationale,
+            impact.ChangesSystemBoundary, impact.ChangesServiceCommitment, impact.ChangesKeyControl,
+            impact.ChangesInScopeInfrastructure, impact.ImpactDomains, impact.AffectedRecords,
+            impact.RelatedReviewWorkIds, impact.RelatedCorrectiveActionIds, impact.RelatedExceptionIds,
+            impact.EvidenceArtifactIds, impact.RequiresSystemDescriptionReview, "pending", id, "reviewer", at);
+        var link = new SignificantChangeWorkLinkView(1, id, id, "actor", at);
+        var decision = new SignificantChangeSystemDescriptionDecisionView(1, "review", id, "reason", id, "actor", at);
+        var version = new SignificantChangeVersionView(1, content, "hash", id, "actor", at, "reason");
+        var view = new SignificantChangeView(id, id, id, "active", 1, 1, version, [version], [assessment],
+            [link], [decision], id, "actor", at);
+
+        // Act
+        var impactBytes = JsonSerializer.SerializeToUtf8Bytes(impact, CompatibilityJsonContext.Get<SignificantChangeImpactContent>());
+        var contentBytes = JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<SignificantChangeContent>());
+        var assessmentBytes = JsonSerializer.SerializeToUtf8Bytes(assessment, CompatibilityJsonContext.Get<SignificantChangeImpactView>());
+        var linkBytes = JsonSerializer.SerializeToUtf8Bytes(link, CompatibilityJsonContext.Get<SignificantChangeWorkLinkView>());
+        var decisionBytes = JsonSerializer.SerializeToUtf8Bytes(decision, CompatibilityJsonContext.Get<SignificantChangeSystemDescriptionDecisionView>());
+        var viewBytes = JsonSerializer.SerializeToUtf8Bytes(view, CompatibilityJsonContext.Get<SignificantChangeView>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), impactBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(impact), impactBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(content), contentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(assessment), assessmentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(link), linkBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(decision), decisionBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(view), viewBytes);
+    }
+
     [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenIncidentAssessmentAndHistory()
     {

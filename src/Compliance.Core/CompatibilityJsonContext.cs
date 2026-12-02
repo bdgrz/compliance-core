@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
+using Bdgrz.Compliance.Features.Changes.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Exports.Models;
 using Bdgrz.Compliance.Features.Incidents.Models;
@@ -43,6 +44,12 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(ComplianceIncidentImpactAssessmentView))]
 [JsonSerializable(typeof(ComplianceIncidentSystemDescriptionDecisionView))]
 [JsonSerializable(typeof(IncidentAssessmentDigestProjection))]
+[JsonSerializable(typeof(SignificantChangeContent))]
+[JsonSerializable(typeof(SignificantChangeImpactContent))]
+[JsonSerializable(typeof(SignificantChangeImpactView))]
+[JsonSerializable(typeof(SignificantChangeWorkLinkView))]
+[JsonSerializable(typeof(SignificantChangeSystemDescriptionDecisionView))]
+[JsonSerializable(typeof(SignificantChangeView))]
 [JsonSerializable(typeof(ClientExportContent))]
 [JsonSerializable(typeof(ClientExportBuildAttemptView))]
 [JsonSerializable(typeof(ClientExportAttestDeliveryView))]
