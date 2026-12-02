@@ -67,6 +67,36 @@ public sealed class CassieReadModelSchemaTests
     }
 
     [Fact]
+    public async Task ShouldReclaimDatabaseAndPreserveFailureGivenLeaseResetCannotOpenConnection()
+    {
+        // Arrange
+        var lease = await CassieRepositoryTestDatabase.OpenAsync(poolName: Guid.NewGuid().ToString("N"));
+        var connectionString = lease.ConnectionString;
+        var database = new CassieConnectionStringBuilder(connectionString).Database;
+        await using var observer = await CassieRepositoryTestDatabase.OpenAsync();
+        await lease.DataSource.DisposeAsync();
+        Exception? resetFailure;
+        object? discardedDatabase;
+
+        try
+        {
+            // Act
+            resetFailure = await Record.ExceptionAsync(async () => await lease.DisposeAsync());
+            discardedDatabase = await FindDatabaseAsync(observer, database);
+        }
+        finally
+        {
+            // A failing regression must not leave its own database in the shared test service.
+            if (await FindDatabaseAsync(observer, database) is not null)
+                await DeleteTestDatabaseAsync(observer, connectionString, database);
+        }
+
+        // Assert
+        Assert.IsType<ObjectDisposedException>(resetFailure);
+        Assert.Null(discardedDatabase);
+    }
+
+    [Fact]
     public async Task ShouldResetReadRowsAndCheckpointGivenDatabaseLeaseReused()
     {
         // Arrange
@@ -219,4 +249,31 @@ public sealed class CassieReadModelSchemaTests
         _ = command.Parameters.Add(new CassieParameter { ParameterName = "name", Value = name });
         return await command.ExecuteScalarAsync();
     }
+
+    static Task DeleteTestDatabaseAsync(CassieRepositoryTestDatabase observer, string connectionString, string name) =>
+        CassieRepositoryTestDatabase.WithSchemaSetupAsync(async () =>
+        {
+            await using (var source = new CassieDataSource(connectionString))
+            await using (var connection = await source.OpenConnectionAsync())
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT table_schema, table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE'";
+                var tables = new List<(string Schema, string Name)>();
+                await using (var reader = await command.ExecuteReaderAsync())
+                    while (await reader.ReadAsync())
+                        tables.Add((reader.GetString(0), reader.GetString(1)));
+                foreach (var table in tables)
+                {
+                    command.CommandText = "DROP TABLE " + Quote(table.Schema) + "." + Quote(table.Name);
+                    _ = await command.ExecuteNonQueryAsync();
+                }
+            }
+
+            await using var administrator = await observer.DataSource.OpenConnectionAsync();
+            await using var drop = administrator.CreateCommand();
+            drop.CommandText = "DROP DATABASE " + Quote(name);
+            _ = await drop.ExecuteNonQueryAsync();
+        });
+
+    static string Quote(string value) => "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }
