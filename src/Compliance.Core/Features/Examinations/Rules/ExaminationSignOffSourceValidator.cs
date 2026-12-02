@@ -297,7 +297,7 @@ static class ExaminationSignOffSourceValidator
         HashEquals(item.ContentSha256, reference.ContentSha256));
 
     static string Digest<T>(T value) => Convert.ToHexStringLower(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>())));
 
     static string IdKey(Uuid id) => id.ToString();
 

@@ -42,19 +42,33 @@ public sealed class CompatibilityJsonContextTests
             "plan", id, "baseline", id, "outcome", id, "description", [], []);
         var plan = new TypeIIPlanContent(id, id, "snapshot", id, new DateOnly(2026, 1, 2),
             new DateOnly(2026, 2, 2), "firm", ["security"], id, id, [], [], [], [], []);
+        var letter = new ManagementRepresentationLetterContent(id, "program", id, 1, id, "manifest",
+            id, 2, "assertion", "source", "reference", id, "artifact", new DateOnly(2026, 1, 2), []);
         IEnumerable<string[]> rows = new[] { new[] { "a", "b" }, new[] { "c", "d" } };
         var node = JsonNode.Parse("{\"content\":{\"version\":1},\"prior\":null}")!.AsObject();
 
-        // Act and assert: compare against the prior default serializer byte representation.
+        // Act
+        var findingBytes = JsonSerializer.SerializeToUtf8Bytes(finding,
+            CompatibilityJsonContext.Get<FindingContentIdentityFactory.FindingSourceContent>());
+        var openingBytes = JsonSerializer.SerializeToUtf8Bytes(opening,
+            CompatibilityJsonContext.Get<StartTypeIIObservationPeriodHandler.OpeningManifest>());
+        var planBytes = JsonSerializer.SerializeToUtf8Bytes(plan, CompatibilityJsonContext.Get<TypeIIPlanContent>());
+        var letterBytes = JsonSerializer.SerializeToUtf8Bytes(letter,
+            CompatibilityJsonContext.Get<ManagementRepresentationLetterContent>());
+        var rowBytes = JsonSerializer.SerializeToUtf8Bytes(rows, CompatibilityJsonContext.Get<IEnumerable<string[]>>());
+        var nodeBytes = JsonSerializer.SerializeToUtf8Bytes(node, CompatibilityJsonContext.Get<JsonObject>());
+
+        // Assert
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(finding),
-            JsonSerializer.SerializeToUtf8Bytes(finding, CompatibilityJsonContext.Get<FindingContentIdentityFactory.FindingSourceContent>()));
+            findingBytes);
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(opening),
-            JsonSerializer.SerializeToUtf8Bytes(opening, CompatibilityJsonContext.Get<StartTypeIIObservationPeriodHandler.OpeningManifest>()));
+            openingBytes);
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(plan),
-            JsonSerializer.SerializeToUtf8Bytes(plan, CompatibilityJsonContext.Get<TypeIIPlanContent>()));
+            planBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(letter), letterBytes);
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(rows),
-            JsonSerializer.SerializeToUtf8Bytes(rows, CompatibilityJsonContext.Get<IEnumerable<string[]>>()));
+            rowBytes);
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(node),
-            JsonSerializer.SerializeToUtf8Bytes(node, CompatibilityJsonContext.Get<JsonObject>()));
+            nodeBytes);
     }
 }

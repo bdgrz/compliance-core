@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
+using Bdgrz.Compliance.Features.Exports.Models;
 using Bdgrz.Compliance.Features.Operations.Handlers;
 using Bdgrz.Compliance.Features.Remediation.Models;
 
@@ -16,7 +17,11 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(FindingContentIdentityFactory.FindingSourceContent))]
 [JsonSerializable(typeof(StartTypeIIObservationPeriodHandler.OpeningManifest))]
 [JsonSerializable(typeof(TypeIIPlanContent))]
-internal sealed partial class CompatibilityJsonContext : JsonSerializerContext
+[JsonSerializable(typeof(ManagementRepresentationLetterContent))]
+[JsonSerializable(typeof(ClientExportContent))]
+[JsonSerializable(typeof(ClientExportBuildAttemptView))]
+[JsonSerializable(typeof(ClientExportAttestDeliveryView))]
+sealed partial class CompatibilityJsonContext : JsonSerializerContext
 {
     internal static JsonTypeInfo<T> Get<T>() => (JsonTypeInfo<T>)(Default.GetTypeInfo(typeof(T)) ??
         throw new InvalidOperationException($"No compatibility JSON metadata is registered for {typeof(T)}."));

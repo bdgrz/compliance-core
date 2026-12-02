@@ -508,7 +508,7 @@ with(StringComparer.Ordinal),         "organization", "engagement_collaboration"
     static bool Prefix<T>(IReadOnlyList<T> prior, IReadOnlyList<T> next) => prior.Count <= next.Count &&
         prior.Zip(next).All(pair => Digest(pair.First) == Digest(pair.Second));
     static bool ValidIds(IReadOnlyList<Uuid> ids) => ids.All(item => item != Uuid.Empty) && ids.Distinct().Count() == ids.Count;
-    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static bool Sha256(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     static string NormalizeHash(string value) => value.ToLowerInvariant();
     static string IdKey(Uuid id) => id.ToString();
