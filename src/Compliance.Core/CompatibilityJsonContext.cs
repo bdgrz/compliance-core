@@ -5,6 +5,8 @@ using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
 using Bdgrz.Compliance.Features.Exports.Models;
+using Bdgrz.Compliance.Features.Incidents.Models;
+using Bdgrz.Compliance.Features.Incidents.Rules;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Rules;
 using Bdgrz.Compliance.Features.Operations.Handlers;
@@ -37,6 +39,10 @@ namespace Bdgrz.Compliance;
 [JsonSerializable(typeof(TypeIIPeriodAmendmentView))]
 [JsonSerializable(typeof(TypeIIPeriodCloseApprovalView))]
 [JsonSerializable(typeof(TypeIIPeriodCloseSnapshotView))]
+[JsonSerializable(typeof(ComplianceIncidentContent))]
+[JsonSerializable(typeof(ComplianceIncidentImpactAssessmentView))]
+[JsonSerializable(typeof(ComplianceIncidentSystemDescriptionDecisionView))]
+[JsonSerializable(typeof(IncidentAssessmentDigestProjection))]
 [JsonSerializable(typeof(ClientExportContent))]
 [JsonSerializable(typeof(ClientExportBuildAttemptView))]
 [JsonSerializable(typeof(ClientExportAttestDeliveryView))]

@@ -4,6 +4,8 @@ using Bdgrz.Compliance.Features.AccessControl.Models;
 using Bdgrz.Compliance.Features.Applications.Models;
 using Bdgrz.Compliance.Features.AuditPackages.Models;
 using Bdgrz.Compliance.Features.Examinations.Models;
+using Bdgrz.Compliance.Features.Incidents.Models;
+using Bdgrz.Compliance.Features.Incidents.Rules;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Rules;
 using Bdgrz.Compliance.Features.Operations.Handlers;
@@ -16,6 +18,41 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 
 public sealed class CompatibilityJsonContextTests
 {
+    [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenIncidentAssessmentAndHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var content = new ComplianceIncidentContent(null, null, null, null, "Title", "Description", "security",
+            "high", at, at, id, true, false, [id], "standard", [id]);
+        var assessment = new ComplianceIncidentImpactAssessmentView(1, "high", "rationale", true, true,
+            false, true, ["security"], [new("control", id, id, 2)], [id], [id], true, true, false,
+            id, "reviewer", at);
+        var decision = new ComplianceIncidentSystemDescriptionDecisionView(1, "review", id, "reason", id, "reviewer", at);
+        var legacy = new
+        {
+            assessment.Significance, assessment.Rationale, assessment.ScopeImpactReviewed,
+            assessment.ControlImpactReviewed, assessment.RiskImpactReviewed, assessment.VendorImpactReviewed,
+            assessment.ImpactDomains, assessment.AffectedRecords, assessment.FollowUpWorkIds,
+            assessment.EvidenceArtifactIds, assessment.RequiresSystemDescriptionReview,
+            assessment.CustomerDataAffected, assessment.AvailabilitySlaAffected,
+        };
+
+        // Act
+        var projectionBytes = JsonSerializer.SerializeToUtf8Bytes(IncidentAssessmentDigestProjection.From(assessment),
+            CompatibilityJsonContext.Get<IncidentAssessmentDigestProjection>());
+        var contentBytes = JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<ComplianceIncidentContent>());
+        var assessmentBytes = JsonSerializer.SerializeToUtf8Bytes(assessment, CompatibilityJsonContext.Get<ComplianceIncidentImpactAssessmentView>());
+        var decisionBytes = JsonSerializer.SerializeToUtf8Bytes(decision, CompatibilityJsonContext.Get<ComplianceIncidentSystemDescriptionDecisionView>());
+
+        // Assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy), projectionBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(content), contentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(assessment), assessmentBytes);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(decision), decisionBytes);
+    }
+
     [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenTypeIIPeriodHistory()
     {
