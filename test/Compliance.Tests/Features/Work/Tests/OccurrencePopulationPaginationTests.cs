@@ -79,6 +79,7 @@ using Bdgrz.Compliance.Features.Work.Readers;
 namespace Bdgrz.Compliance.Tests.Features.Work.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class OccurrencePopulationPaginationTests
 {
     [Fact]

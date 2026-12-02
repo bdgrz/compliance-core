@@ -63,6 +63,7 @@ using Bdgrz.Compliance.Features.Workforce.Aggregates;
 using Bdgrz.Compliance.Features.Workforce.Commands;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonNativeIdentityTests
 {
     [Fact]

@@ -72,6 +72,7 @@ using Bdgrz.Compliance.Features.Workforce.Queries;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class CassieServiceIdentityDirectoryTests
 {
     static readonly DateTimeOffset Now = new(2026, 9, 30, 12, 0, 0, TimeSpan.Zero);

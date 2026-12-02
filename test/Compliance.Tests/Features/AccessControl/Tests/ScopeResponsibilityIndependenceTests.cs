@@ -90,6 +90,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class ScopeResponsibilityIndependenceTests
 {
     [Theory]

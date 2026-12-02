@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 namespace Bdgrz.Compliance.Tests.Hosting.Persistence;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class CassieReadModelSchemaTests
 {
     [Fact]

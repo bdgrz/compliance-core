@@ -57,6 +57,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 
 [Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class ScopeSnapshotTests
 {
     [Fact]

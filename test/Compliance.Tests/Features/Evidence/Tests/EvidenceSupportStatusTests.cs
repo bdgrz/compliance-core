@@ -14,6 +14,7 @@ using Bdgrz.Compliance.Tests.Testing;
 
 namespace Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class EvidenceSupportStatusTests
 {
     [Fact]

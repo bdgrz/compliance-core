@@ -70,6 +70,7 @@ using Bdgrz.Compliance.Features.Programs.Queries;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Programs.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class ProgramSetupWorkReadConsistencyTests
 {
     [Fact]

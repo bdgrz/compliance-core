@@ -78,6 +78,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 namespace Bdgrz.Compliance.Tests.Features.Programs.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class ProgramStageProjectionTests
 {
     static readonly Uuid Runner = Uuid.CreateVersion4();

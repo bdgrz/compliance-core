@@ -95,6 +95,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class AttestProgramManagementWriteWallTests
 {
     static readonly Uuid Tenant = Uuid.CreateVersion4();

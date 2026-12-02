@@ -68,6 +68,7 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 using Bdgrz.Compliance.Features.UserIdentities.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PolicyParticipantResultProcessTests
 {
     [Fact]

@@ -47,6 +47,7 @@ using Bdgrz.Compliance.Features.Responsibilities.Commands;
 using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Boundaries.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class BoundaryConsumerAuthorityTests
 {
     [Theory]

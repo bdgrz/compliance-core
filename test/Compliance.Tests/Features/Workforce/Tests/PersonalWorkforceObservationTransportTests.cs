@@ -82,6 +82,7 @@ using Bdgrz.Compliance.Features.Workforce.Commands;
 using Bdgrz.Compliance.Features.Workforce.Events;
 namespace Bdgrz.Compliance.Tests.Features.Workforce.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalWorkforceObservationTransportTests
 {
     [Theory]

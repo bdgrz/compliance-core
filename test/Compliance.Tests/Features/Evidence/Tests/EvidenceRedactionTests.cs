@@ -72,6 +72,7 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Evidence.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class EvidenceRedactionTests
 {
     static readonly Uuid Tenant = Uuid.CreateVersion4();
