@@ -156,19 +156,40 @@ public sealed class OidcIdentityProofSelectionTests
         var session = Session(user);
         switch (fault)
         {
-            case "provider_same": return new ClaimsPrincipal([provider, Provider(), session]);
-            case "provider_other": return new ClaimsPrincipal([provider, Provider("https://other.example/", "other"), session]);
-            case "session_same": return new ClaimsPrincipal([provider, session, Session(user)]);
-            case "session_other": return new ClaimsPrincipal([provider, session, Session(Uuid.CreateVersion4())]);
-            case "provider_sub": provider.AddClaim(Issued("sub", "other", Issuer)); break;
-            case "provider_nameidentifier": provider.AddClaim(Issued(ClaimTypes.NameIdentifier, "other", Issuer)); break;
-            case "provider_iss": provider.AddClaim(Issued("iss", "https://other.example/", Issuer)); break;
-            case "provider_subject_issuer": provider = Provider(subjectIssuer: "https://other.example/"); break;
-            case "session_sub": session.AddClaim(Issued("sub", Uuid.CreateVersion4().ToString(), "bdgrz")); break;
-            case "session_nameidentifier": session.AddClaim(Issued(ClaimTypes.NameIdentifier, Uuid.CreateVersion4().ToString(), "bdgrz")); break;
-            case "session_iss": session.AddClaim(Issued("iss", "https://other.example/", "bdgrz")); break;
-            case "session_subject_issuer": session = Session(user, "https://other.example/"); break;
-            default: throw new ArgumentOutOfRangeException(nameof(fault));
+            case "provider_same":
+                return new ClaimsPrincipal([provider, Provider(), session]);
+            case "provider_other":
+                return new ClaimsPrincipal([provider, Provider("https://other.example/", "other"), session]);
+            case "session_same":
+                return new ClaimsPrincipal([provider, session, Session(user)]);
+            case "session_other":
+                return new ClaimsPrincipal([provider, session, Session(Uuid.CreateVersion4())]);
+            case "provider_sub":
+                provider.AddClaim(Issued("sub", "other", Issuer));
+                break;
+            case "provider_nameidentifier":
+                provider.AddClaim(Issued(ClaimTypes.NameIdentifier, "other", Issuer));
+                break;
+            case "provider_iss":
+                provider.AddClaim(Issued("iss", "https://other.example/", Issuer));
+                break;
+            case "provider_subject_issuer":
+                provider = Provider(subjectIssuer: "https://other.example/");
+                break;
+            case "session_sub":
+                session.AddClaim(Issued("sub", Uuid.CreateVersion4().ToString(), "bdgrz"));
+                break;
+            case "session_nameidentifier":
+                session.AddClaim(Issued(ClaimTypes.NameIdentifier, Uuid.CreateVersion4().ToString(), "bdgrz"));
+                break;
+            case "session_iss":
+                session.AddClaim(Issued("iss", "https://other.example/", "bdgrz"));
+                break;
+            case "session_subject_issuer":
+                session = Session(user, "https://other.example/");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(fault));
         }
         return new ClaimsPrincipal([provider, session]);
     }
