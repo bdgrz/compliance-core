@@ -5,7 +5,8 @@ services:
     image: ghcr.io/cntryl/cassie:latest
     init: true
     environment:
-      CASSIE_STORAGE_MODE: memory
+      CASSIE_STORAGE_MODE: local
+      CASSIE_STORAGE_PATH: /tmp/compliance-cassie
       CASSIE_ROOT_PASSWORD: compliance-cassie-test
       CASSIE_ALLOW_INSECURE_NON_LOOPBACK_LISTEN: "1"
     ports:
