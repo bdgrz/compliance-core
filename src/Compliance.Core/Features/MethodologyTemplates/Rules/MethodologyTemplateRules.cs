@@ -495,8 +495,10 @@ public sealed class MethodologyTemplateRules
 
     static string StateDigest(Uuid templateId, string status,
         IReadOnlyList<MethodologyTemplateVersionView> versions, string? retirementRationale,
-        DateOnly? retiredEffectiveOn) => Digest(new { templateId, status, versions, retirementRationale, retiredEffectiveOn });
-    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+        DateOnly? retiredEffectiveOn) => Digest(new TemplateDigestProjection(templateId, status, versions,
+            retirementRationale, retiredEffectiveOn));
+    static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
     static bool Sha256(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     static bool Bounded(string? value, int minimum, int maximum) => value is not null &&
         value.Trim().Length >= minimum && value.Trim().Length <= maximum && !value.Any(char.IsControl);

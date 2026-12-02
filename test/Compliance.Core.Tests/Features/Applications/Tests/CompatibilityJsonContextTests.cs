@@ -22,6 +22,39 @@ namespace Bdgrz.Compliance.Tests.Features.Applications.Tests;
 public sealed class CompatibilityJsonContextTests
 {
     [Fact]
+    public void ShouldPreserveLegacyDigestBytesGivenMethodologyTemplateHistory()
+    {
+        // Arrange
+        var id = Uuid.Parse("00000001-1111-4111-8111-000000000001", System.Globalization.CultureInfo.InvariantCulture);
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var record = new MethodologyTemplateRecordContent("access", "control", "Access", "Summary", []);
+        var content = new MethodologyTemplateContent("name", "description", "soc2", [record]);
+        var review = new MethodologyTemplateReviewView(id, "approved", "reviewed", id, "reviewer", at);
+        var version = new MethodologyTemplateVersionView(id, id, 1, "draft", content, "hash", id,
+            "author", at, review, null, null, null, "initial");
+        IReadOnlyList<MethodologyTemplateVersionView> versions = [version];
+        IReadOnlyList<MethodologyTemplateContributionAcceptanceReference> contributions = [];
+        const string status = "active";
+        string? retirementRationale = null;
+        DateOnly? retiredEffectiveOn = null;
+        var templateId = id;
+        var legacy = new { templateId, status, versions, retirementRationale, retiredEffectiveOn };
+        var projection = new TemplateDigestProjection(id, status, versions, retirementRationale, retiredEffectiveOn);
+
+        // Act and assert
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(legacy),
+            JsonSerializer.SerializeToUtf8Bytes(projection, CompatibilityJsonContext.Get<TemplateDigestProjection>()));
+        AssertLegacy(content);
+        AssertLegacy(record);
+        AssertLegacy(version);
+        AssertLegacy(review);
+        AssertLegacy(contributions);
+
+        static void AssertLegacy<T>(T value) => Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(value),
+            JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()));
+    }
+
+    [Fact]
     public void ShouldPreserveLegacyDigestBytesGivenAuditPopulationHistory()
     {
         // Arrange
