@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       integration:
-        description: Run broker and web integration tests
+        description: Run Fitz, web, and end-to-end tests
         type: boolean
         default: false
 
@@ -131,11 +131,21 @@ jobs:
         run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
 
   integration:
-    name: Integration tests
+    name: ${{ matrix.name }}
     if: github.event_name == 'workflow_dispatch' && inputs.integration
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: fitz
+            name: Fitz tests
+            filter: Category=BrokerIntegration&FullyQualifiedName!~Bdgrz.Compliance.Tests.E2E.
+          - lane: e2e
+            name: E2E tests
+            filter: Category=WebIntegration|(Category=BrokerIntegration&FullyQualifiedName~Bdgrz.Compliance.Tests.E2E.)
 
     steps:
       - name: Checkout
@@ -159,8 +169,10 @@ jobs:
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
 
       - name: Test
+        env:
+          TEST_FILTER: ${{ matrix.filter }}
         run: |
-          dotnet test "$TEST_OUTPUT/Bdgrz.Compliance.Tests.dll" --filter 'Category=BrokerIntegration|Category=WebIntegration' \
+          dotnet test "$TEST_OUTPUT/Bdgrz.Compliance.Tests.dll" --filter "$TEST_FILTER" \
             --logger trx --results-directory "$RUNNER_TEMP/test-results" \
             -- RunConfiguration.TreatNoTestsAsError=true
 
@@ -168,7 +180,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: integration-test-results
+          name: ${{ matrix.lane }}-test-results
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
 

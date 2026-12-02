@@ -20,8 +20,8 @@ or deployment qualification.
 Pull requests into `main` require the `Backend` check on the final head.
 `ci.yml` runs specification checks, restore, whitespace validation, and one
 Release build. The unit and Cassie jobs test that build in parallel. `Backend`
-requires both test jobs and code quality to pass. Select **Run broker and web
-integration tests** when dispatching CI to add the integration job. Container
+requires both test jobs and code quality to pass. Select **Run Fitz, web, and
+end-to-end tests** when dispatching CI to add the Fitz and E2E jobs. Container
 builds remain in `containers.yml`, after successful CI on `main` or manual dispatch.
 
 ## Change workflow
@@ -60,8 +60,8 @@ scoped. Native publish checks trimming and architecture-specific runtime
 behavior during release qualification.
 
 Tag tests that access a live Cassie instance with `[Trait("Category", "CassieIntegration")]`.
-The unit job has no Cassie service. `BrokerIntegration` and `WebIntegration`
-run through the opt-in integration job.
+The unit job has no Cassie service. The opt-in Fitz job runs broker integration
+tests outside the E2E namespace. The E2E job runs full workflows and web tests.
 
 ```console
 dotnet restore Compliance.slnx
