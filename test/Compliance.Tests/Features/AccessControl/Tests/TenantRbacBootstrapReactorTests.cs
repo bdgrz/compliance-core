@@ -295,14 +295,14 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme"))
+        var scenario = new ReactorScenario()
             .RespondTo<AssignRolePermission>(Result.Failure(new RequestError(kind, "Not accepted.")));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, TypedReactionBus.For(scenario));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId), checkpoints);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
 
         // Assert
         Assert.Equal(kind, Assert.IsType<RequestError>(failure.Error).Kind);
@@ -341,14 +341,14 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme"))
+        var scenario = new ReactorScenario()
             .RespondTo<DefineTeam>(Result.Failure(new RequestError(RequestErrorKind.Validation, "Invalid.")));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, TypedReactionBus.For(scenario));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId), checkpoints);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
 
         // Assert
         Assert.Null(failure.InnerException);
@@ -377,11 +377,10 @@ public sealed class TenantRbacBootstrapReactorTests
         await using var scope = provider.CreateAsyncScope();
         var inner = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var bus = new InterruptedBus(inner, interruption);
-        var scenario = new ReactorScenario().Given(new TenantRegistered(tenantId, Uuid.CreateVersion4(),
-            "Acme", "acme", "Acme LLC", "admin@example.com"));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, bus);
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId, separateAdministrator: true), checkpoints);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
         var interrupted = bus.Grants[^1];
@@ -394,8 +393,11 @@ public sealed class TenantRbacBootstrapReactorTests
         Assert.Equal(standingAdminPermission ? RequestErrorKind.Conflict : RequestErrorKind.Forbidden, removal.Error?.Kind);
 
         // Act
-        await scenario.RunAsync(reactor);
-        await scenario.RunAsync(reactor);
+        await runner.RunAsync(reactor);
+        Assert.NotEqual(ProjectionCheckpoint.Start,
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+        await runner.RewindAsync(reactor);
+        await runner.RunAsync(reactor);
 
         // Assert
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
@@ -449,11 +451,10 @@ public sealed class TenantRbacBootstrapReactorTests
         await using var scope = provider.CreateAsyncScope();
         var inner = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var bus = new InterruptedBus(inner, interruption, interruptRoleLinks: true);
-        var scenario = new ReactorScenario().Given(new TenantRegistered(tenantId, Uuid.CreateVersion4(),
-            "Acme", "acme", "Acme LLC", "admin@example.com"));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, bus);
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId, separateAdministrator: true), checkpoints);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
         var interrupted = bus.RoleGrants[^1];
@@ -465,8 +466,11 @@ public sealed class TenantRbacBootstrapReactorTests
                 1), RequestActor.System)).IsSuccess);
 
         // Act
-        await scenario.RunAsync(reactor);
-        await scenario.RunAsync(reactor);
+        await runner.RunAsync(reactor);
+        Assert.NotEqual(ProjectionCheckpoint.Start,
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+        await runner.RewindAsync(reactor);
+        await runner.RunAsync(reactor);
 
         // Assert
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
@@ -484,6 +488,16 @@ public sealed class TenantRbacBootstrapReactorTests
         AssertGrantCatalog(tenantId, bus.Grants.Distinct());
         Assert.NotEqual(ProjectionCheckpoint.Start,
             await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern)));
+    }
+
+    static async Task<InMemoryEventStore> BootstrapSourceAsync(Uuid tenantId, bool separateAdministrator = false)
+    {
+        var events = new InMemoryEventStore();
+        var registered = DomainEventSeed.Attach(new TenantRegistered(tenantId, Uuid.CreateVersion4(),
+            "Acme", "acme", separateAdministrator ? "Acme LLC" : null,
+            separateAdministrator ? "admin@example.com" : null), tenantId, 1);
+        await events.AppendAsync(new EventStreamAddress("bdgrz", "tenants", tenantId.ToString()), 0, [registered]);
+        return events;
     }
 
     static ServiceProvider BootstrapServices() => RbacManagementServices.Build(allowed: true, portia => portia
