@@ -38,11 +38,27 @@ public sealed class CompatibilityJsonContextTests
             version, [draft], [proposal], [decision], true, id, "requester", at, id, "actor", at);
         var legacy = new
         {
-            state.TenantId, state.ProgramId, state.TemplateApplicationId, state.Status, state.Revision,
-            state.TemplateId, state.TemplateVersionId, state.TemplateVersionNumber, state.TemplateContentSha256,
-            state.ApplicationKey, state.SourceVersion, state.Drafts, state.SuccessorProposals,
-            state.SuccessorDecisions, state.IsActivated, state.RequestedByMemberId, state.RequestedByDisplay,
-            state.RequestedAt, state.ActorMemberId, state.ActorDisplay, state.UpdatedAt,
+            state.TenantId,
+            state.ProgramId,
+            state.TemplateApplicationId,
+            state.Status,
+            state.Revision,
+            state.TemplateId,
+            state.TemplateVersionId,
+            state.TemplateVersionNumber,
+            state.TemplateContentSha256,
+            state.ApplicationKey,
+            state.SourceVersion,
+            state.Drafts,
+            state.SuccessorProposals,
+            state.SuccessorDecisions,
+            state.IsActivated,
+            state.RequestedByMemberId,
+            state.RequestedByDisplay,
+            state.RequestedAt,
+            state.ActorMemberId,
+            state.ActorDisplay,
+            state.UpdatedAt,
         };
 
         // Act and assert
@@ -111,9 +127,13 @@ public sealed class CompatibilityJsonContextTests
         var projection = new PopulationDigestProjection(id, definition, id, "close", [source], [row], reconciliation);
         var legacy = new
         {
-            AuditPopulationDefinitionId = id, Definition = definition, CloseSnapshotId = id, ContentSha256 = "close",
+            AuditPopulationDefinitionId = id,
+            Definition = definition,
+            CloseSnapshotId = id,
+            ContentSha256 = "close",
             SourceSnapshots = (IReadOnlyList<AuditPopulationSourceSnapshotView>)new[] { source },
-            Rows = (IReadOnlyList<AuditPopulationRowView>)new[] { row }, Reconciliation = reconciliation,
+            Rows = (IReadOnlyList<AuditPopulationRowView>)new[] { row },
+            Reconciliation = reconciliation,
         };
 
         // Act and assert
@@ -145,10 +165,19 @@ public sealed class CompatibilityJsonContextTests
             ["security"], [affected], [id], [id], [id], [id], true);
         var legacy = new
         {
-            impact.Significance, impact.Rationale, impact.ChangesSystemBoundary, impact.ChangesServiceCommitment,
-            impact.ChangesKeyControl, impact.ChangesInScopeInfrastructure, impact.ImpactDomains, impact.AffectedRecords,
-            impact.RelatedReviewWorkIds, impact.RelatedCorrectiveActionIds, impact.RelatedExceptionIds,
-            impact.EvidenceArtifactIds, impact.RequiresSystemDescriptionReview,
+            impact.Significance,
+            impact.Rationale,
+            impact.ChangesSystemBoundary,
+            impact.ChangesServiceCommitment,
+            impact.ChangesKeyControl,
+            impact.ChangesInScopeInfrastructure,
+            impact.ImpactDomains,
+            impact.AffectedRecords,
+            impact.RelatedReviewWorkIds,
+            impact.RelatedCorrectiveActionIds,
+            impact.RelatedExceptionIds,
+            impact.EvidenceArtifactIds,
+            impact.RequiresSystemDescriptionReview,
         };
         var assessment = new SignificantChangeImpactView(1, impact.Significance, impact.Rationale,
             impact.ChangesSystemBoundary, impact.ChangesServiceCommitment, impact.ChangesKeyControl,
@@ -193,11 +222,19 @@ public sealed class CompatibilityJsonContextTests
         var decision = new ComplianceIncidentSystemDescriptionDecisionView(1, "review", id, "reason", id, "reviewer", at);
         var legacy = new
         {
-            assessment.Significance, assessment.Rationale, assessment.ScopeImpactReviewed,
-            assessment.ControlImpactReviewed, assessment.RiskImpactReviewed, assessment.VendorImpactReviewed,
-            assessment.ImpactDomains, assessment.AffectedRecords, assessment.FollowUpWorkIds,
-            assessment.EvidenceArtifactIds, assessment.RequiresSystemDescriptionReview,
-            assessment.CustomerDataAffected, assessment.AvailabilitySlaAffected,
+            assessment.Significance,
+            assessment.Rationale,
+            assessment.ScopeImpactReviewed,
+            assessment.ControlImpactReviewed,
+            assessment.RiskImpactReviewed,
+            assessment.VendorImpactReviewed,
+            assessment.ImpactDomains,
+            assessment.AffectedRecords,
+            assessment.FollowUpWorkIds,
+            assessment.EvidenceArtifactIds,
+            assessment.RequiresSystemDescriptionReview,
+            assessment.CustomerDataAffected,
+            assessment.AvailabilitySlaAffected,
         };
 
         // Act
@@ -227,7 +264,8 @@ public sealed class CompatibilityJsonContextTests
             "reason", id, "actor", at);
         var approval = new TypeIIPeriodCloseApprovalView([id], "rationale", id, "lead", "approver", at, 2);
         var snapshot = new TypeIIPeriodCloseSnapshotView(id, 1, [source], [id], [id], "hash", null,
-            null, [], [], id, "lead", "actor", at) { OriginalExpectedRevision = 2 };
+            null, [], [], id, "lead", "actor", at)
+        { OriginalExpectedRevision = 2 };
 
         // Act
         var contentBytes = JsonSerializer.SerializeToUtf8Bytes(content, CompatibilityJsonContext.Get<TypeIIPeriodCloseSnapshotContent>());
@@ -254,11 +292,26 @@ public sealed class CompatibilityJsonContextTests
             "reason", id, "author", at, review, null, null, null, null, null, id, "actor", at, "hash");
         var legacy = new
         {
-            state.TenantId, state.ContributionId, state.Status, state.Revision, state.SourceRecordId,
-            state.SourceRecordVersion, state.ProposedContent, state.DeidentificationRationale,
-            state.ProposedByMemberId, state.ProposedByDisplay, state.ProposedAt, state.Review,
-            state.AcceptanceId, state.AcceptanceRationale, state.AcceptedByMemberId,
-            state.AcceptedByDisplay, state.AcceptedAt, state.ActorMemberId, state.ActorDisplay, state.UpdatedAt,
+            state.TenantId,
+            state.ContributionId,
+            state.Status,
+            state.Revision,
+            state.SourceRecordId,
+            state.SourceRecordVersion,
+            state.ProposedContent,
+            state.DeidentificationRationale,
+            state.ProposedByMemberId,
+            state.ProposedByDisplay,
+            state.ProposedAt,
+            state.Review,
+            state.AcceptanceId,
+            state.AcceptanceRationale,
+            state.AcceptedByMemberId,
+            state.AcceptedByDisplay,
+            state.AcceptedAt,
+            state.ActorMemberId,
+            state.ActorDisplay,
+            state.UpdatedAt,
         };
 
         // Act
