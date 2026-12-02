@@ -2165,7 +2165,7 @@
       ],
       "emitters": [],
       "testSymbolReferences": [
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
       ],
       "disposition": "legacy_replay",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
@@ -2185,7 +2185,7 @@
         "src/Compliance.Core/Features/AuditPopulations/Aggregates/AuditPopulation.cs"
       ],
       "testSymbolReferences": [
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": "",
@@ -2351,7 +2351,7 @@
       ],
       "emitters": [],
       "testSymbolReferences": [
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
       ],
       "disposition": "legacy_replay",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
@@ -2371,7 +2371,7 @@
         "src/Compliance.Core/Features/AuditPopulations/Aggregates/AuditPopulation.cs"
       ],
       "testSymbolReferences": [
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": "",
@@ -14833,7 +14833,7 @@
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationAggregateTests.cs",
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationCapacityTests.cs",
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationNativeAdmissionTests.cs",
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs",
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs",
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/DefineAuditPopulationHandlerTests.cs"
       ],
       "commandRouteDisposition": "pending_command_route",
@@ -18084,7 +18084,7 @@
       "commandRequests": [],
       "internalReactionRequests": [],
       "testSymbolReferences": [
-        "test/Compliance.Tests/Features/Work/Tests/WeeklyScheduleOriginalResultTests.cs",
+        "test/Compliance.Core.Tests/Features/Work/Tests/WeeklyScheduleOriginalResultTests.cs",
         "test/Compliance.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
         "test/Compliance.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandIdentityTests.cs",
         "test/Compliance.Core.Tests/Features/Work/Tests/WeeklyWorkDigestLiveOwnerTests.cs",
@@ -24294,7 +24294,7 @@
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationCapacityTests.cs",
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationNativeAdmissionTests.cs",
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationNativeSourceTests.cs",
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs",
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs",
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/DefineAuditPopulationHandlerTests.cs"
       ],
       "note": ""
@@ -25591,7 +25591,7 @@
       ],
       "testSymbolReferences": [
         "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationCommandHandlerTests.cs",
-        "test/Compliance.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
+        "test/Compliance.Core.Tests/Features/AuditPopulations/Tests/AuditPopulationRootAdmissionTests.cs"
       ],
       "note": ""
     },
@@ -39669,7 +39669,7 @@
         "WeeklyWorkDigestRecipientResolver"
       ],
       "testSymbolReferences": [
-        "test/Compliance.Tests/Features/Work/Tests/WeeklyScheduleOriginalResultTests.cs",
+        "test/Compliance.Core.Tests/Features/Work/Tests/WeeklyScheduleOriginalResultTests.cs",
         "test/Compliance.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs"
       ],
       "note": ""
