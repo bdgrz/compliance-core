@@ -314,7 +314,8 @@ public sealed class TechnologyInventoryScopedGrantTests
             var memberId = RbacIds.Member(TenantId, UserId);
             var viewerRoleId = BuiltInRbac.ViewerRoleId(TenantId);
             var viewerTeamId = BuiltInRbac.ViewersTeamId(TenantId);
-            var leadRoleId = BuiltInRbac.ComplianceManagementRoleId(TenantId);
+            var manageOnly = condition == "manage_only";
+            var leadRoleId = manageOnly ? Uuid.CreateVersion4() : BuiltInRbac.ComplianceManagementRoleId(TenantId);
             await ProgramManagementServices.SeedAsync(Services, new Tenant(TenantId), tenant =>
             {
                 Assert.True(tenant.Register(UserId, "Acme", "scoped-inventory").IsSuccess);
@@ -326,11 +327,16 @@ public sealed class TechnologyInventoryScopedGrantTests
             await ProgramManagementServices.SeedAsync(Services, new Team(TenantId, viewerTeamId), team => team.Define("Viewers"));
             await RbacTeamRoleFacts.GrantAsync(Services, TenantId, viewerTeamId, viewerRoleId);
             await ProgramManagementServices.SeedAsync(Services, new TeamMember(TenantId, viewerTeamId, memberId), assignment => assignment.Assign(member.MembershipEpisodeId));
-            await RbacPermissionFacts.GrantAsync(Services, TenantId, viewerRoleId, RbacPermissions.TenantAccess);
-            await ProgramManagementServices.SeedAsync(Services, new Role(TenantId, leadRoleId), role => role.Define("Compliance Lead"));
-            await RbacPermissionFacts.GrantAsync(Services, TenantId, leadRoleId, RbacPermissions.TechnologyInventoryManage);
-            if (condition != "manage_only")
-                await RbacPermissionFacts.GrantAsync(Services, TenantId, leadRoleId, RbacPermissions.TechnologyInventoryRestrictedRead);
+            await RbacPermissionFacts.GrantBuiltInAsync(Services, TenantId, viewerRoleId, RbacPermissions.TenantAccess);
+            await ProgramManagementServices.SeedAsync(Services, new Role(TenantId, leadRoleId), role =>
+                role.Define(manageOnly ? "Scoped inventory manager" : "Compliance Lead"));
+            if (manageOnly)
+                await RbacPermissionFacts.GrantAsync(Services, TenantId, leadRoleId, RbacPermissions.TechnologyInventoryManage);
+            else
+            {
+                await RbacPermissionFacts.GrantBuiltInAsync(Services, TenantId, leadRoleId, RbacPermissions.TechnologyInventoryManage);
+                await RbacPermissionFacts.GrantBuiltInAsync(Services, TenantId, leadRoleId, RbacPermissions.TechnologyInventoryRestrictedRead);
+            }
             var author = ActorReference.ForMember(memberId, "Administrator");
             var assetIds = resourceType == TechnologyInventoryResourceTypes.InformationAsset
                 ? new[] { ResourceId, OtherAssetId } : [OtherAssetId];
