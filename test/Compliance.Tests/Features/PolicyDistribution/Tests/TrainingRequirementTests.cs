@@ -114,7 +114,7 @@ public sealed class TrainingRequirementTests
     public async Task ShouldReturnPendingOnlyForMissingContentGivenTrainingRequirementQuery(bool unavailable)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = await TrainingSeed.DefineAsync(host.Provider, host.Tenant, host.Program, "TR-SEC", Content,
             host.ManagerActor, host.Clock.GetUtcNow());
@@ -137,7 +137,7 @@ public sealed class TrainingRequirementTests
     public async Task ShouldKeepRequirementAuthorityBoundedGivenManyNativeVersions()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = TrainingRequirementIdentity.IdFor(host.Tenant, host.Program, "TR-SEC");
         var defined = await host.SendAsync(new DefineTrainingRequirement(id, host.Tenant, host.Program, "TR-SEC", Content),
@@ -223,7 +223,7 @@ public sealed class TrainingRequirementTests
     public async Task ShouldRegisterFirstVersionAndReplayOriginalRegistrationGivenExactRetryAfterRevision()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = TrainingRequirementIdentity.IdFor(host.Tenant, host.Program, "TR-SEC");
         var define = new DefineTrainingRequirement(id, host.Tenant, host.Program, "tr-sec", Content);
@@ -258,7 +258,7 @@ public sealed class TrainingRequirementTests
     public async Task ShouldRejectWithoutAppendGivenMismatchedIdentityOrInvalidContent()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = TrainingRequirementIdentity.IdFor(host.Tenant, host.Program, "TR-SEC");
 
@@ -292,7 +292,7 @@ public sealed class TrainingRequirementTests
         bool sameProgram)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = TrainingRequirementIdentity.IdFor(host.Tenant, host.Program, "TR-SEC");
         var program = sameProgram ? host.Program : Uuid.CreateVersion4();
@@ -317,7 +317,7 @@ public sealed class TrainingRequirementTests
     public async Task ShouldRejectStaleVersionAndKeepSoleVersionCounterGivenRevisions()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var id = TrainingRequirementIdentity.IdFor(host.Tenant, host.Program, "TR-SEC");
         await host.SendAsync(new DefineTrainingRequirement(id, host.Tenant, host.Program, "TR-SEC", Content),
@@ -347,7 +347,7 @@ public sealed class TrainingRequirementTests
     public async Task ShouldNotConflictGivenConcurrentDefinitionsOfDifferentRequirements()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var identifiers = Enumerable.Range(0, 8).Select(index => $"TR-{index}").ToArray();
 

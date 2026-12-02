@@ -59,7 +59,7 @@ public sealed class CampaignClosurePreparationTests
         bool cancel)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var commands = await SeedAsync(host);
         using var cancellation = new CancellationTokenSource();
         var winner = Result<ReceiverOutcome>.Failure(new RequestError(RequestErrorKind.Conflict, "No winner yet."));
@@ -98,7 +98,7 @@ public sealed class CampaignClosurePreparationTests
         bool cancel)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var commands = await SeedAsync(host);
         using var cancellation = new CancellationTokenSource();
         var winner = Result<ReceiverOutcome>.Failure(new RequestError(RequestErrorKind.Conflict, "No winner yet."));
@@ -135,7 +135,7 @@ public sealed class CampaignClosurePreparationTests
     public async Task ShouldReplayClosureWithoutIntentReadGivenAlreadyAcceptedNativeReceipt(bool abort)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var commands = await SeedAsync(host);
         var winner = await HandleAsync(host, commands, abort, host.Content, CancellationToken.None);
         Assert.True(winner.IsSuccess, winner.Error?.Message);
@@ -158,7 +158,7 @@ public sealed class CampaignClosurePreparationTests
     public async Task ShouldReplayCompletionWithOnlyRequiredSourceBindingGivenAlreadyAcceptedNativeReceipt(bool abort)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var commands = await SeedAsync(host);
         var winner = await HandleAsync(host, commands, abort, host.Content, CancellationToken.None);
         Assert.True(winner.IsSuccess, winner.Error?.Message);
@@ -180,7 +180,7 @@ public sealed class CampaignClosurePreparationTests
     public async Task ShouldRejectChangedManifestGivenAcceptedCompleteReceiptWithUnchangedNativeBinding()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var commands = await SeedAsync(host);
         var winner = await HandleAsync(host, commands, abort: false, host.Content, CancellationToken.None);
         Assert.True(winner.IsSuccess, winner.Error?.Message);
@@ -208,7 +208,7 @@ public sealed class CampaignClosurePreparationTests
     public async Task ShouldKeepPendingClosureGivenMissingOrCorruptRequiredImmutableBody(bool unavailable, bool intentBody)
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var commands = await SeedAsync(host);
         var store = new RequiredBodyStore(host.Content,
             intentBody ? ClosureIntent.Schema : SourceUseRequirement.Schema, unavailable);

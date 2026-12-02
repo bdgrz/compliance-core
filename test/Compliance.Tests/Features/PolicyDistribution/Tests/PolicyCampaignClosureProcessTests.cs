@@ -102,7 +102,7 @@ public sealed class PolicyCampaignClosureProcessTests
     {
         // Arrange
         var crash = new CrashAfterReplaces();
-        await using var host = new CampaignHost(crash.Wrap);
+        await using var host = await CampaignHost.CreateAsync(crash.Wrap);
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -131,7 +131,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldCloseWithExactTotalsAndSettleEveryUseGivenAppliedResults()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -168,7 +168,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldWaitForAdmittedResultToBeAppliedGivenClosureRacingMaterialization()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -194,7 +194,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldAdmitExactlyOneGivenAcknowledgementRacingCloseAtSameRevision()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var acknowledge = host.Acknowledge(campaign, host.LearnerPerson, 1);
@@ -218,7 +218,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldRejectStaleCloseAndLateAcknowledgementGivenAcknowledgedCampaign()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var acknowledged = await host.SendAsync(host.Acknowledge(campaign, host.LearnerPerson, 1), host.Learner);
@@ -244,7 +244,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldReturnOriginalAcceptanceGivenExactCloseRetryAfterClosureCompleted()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var close = new CloseCampaign(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign, "Done", 1);
@@ -274,7 +274,7 @@ public sealed class PolicyCampaignClosureProcessTests
     {
         // Arrange
         var crash = new CrashAfterReplaces();
-        await using var host = new CampaignHost(crash.Wrap);
+        await using var host = await CampaignHost.CreateAsync(crash.Wrap);
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -309,7 +309,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldCancelClosureAndFenceFinalizationGivenParticipantDivergingFromFrozenResults()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -342,7 +342,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldRefuseDelayedAcquisitionAndFinalizationGivenSettlementOrCancellationRecorded()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -374,7 +374,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldRejectWithoutAppendGivenWrongOrForgedSourceProof()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (ackId, closeId) = await AcknowledgeAndCloseAsync(host, campaign);
@@ -409,7 +409,7 @@ public sealed class PolicyCampaignClosureProcessTests
     public async Task ShouldRejectReceiversGivenNonSystemCaller()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
         var (_, closeId) = await AcknowledgeAndCloseAsync(host, campaign);

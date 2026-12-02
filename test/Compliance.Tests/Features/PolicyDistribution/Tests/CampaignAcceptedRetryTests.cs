@@ -37,7 +37,7 @@ public sealed class CampaignAcceptedRetryTests
     {
         // Arrange
         var content = new AudienceFailure(new FitzKvImmutableContentStore(new InMemoryKvClient()));
-        await using var host = new CampaignHost(content: content);
+        await using var host = await CampaignHost.CreateAsync(content: content);
         await host.SeedAsync();
         var campaignId = await host.LaunchAsync();
         var request = host.Acknowledge(campaignId, host.LearnerPerson, 1);
