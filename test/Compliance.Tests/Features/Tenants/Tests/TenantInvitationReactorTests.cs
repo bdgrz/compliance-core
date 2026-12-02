@@ -258,7 +258,7 @@ public sealed class TenantInvitationReactorTests
             .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The first administrator is still being provisioned.", isTransient: true)));
         var checkpoints = new InMemoryProjectionCheckpointStore();
-        using var logs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
+        using var logs = new CapturingLoggerProvider();
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(logs));
         var reactor = new TenantInvitationReactor(checkpoints, TypedReactionBus.For(scenario), _content,
             loggerFactory.CreateLogger<TenantInvitationReactor>());
@@ -443,7 +443,7 @@ public sealed class TenantInvitationReactorTests
             .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The first administrator must be client personnel.")));
         var checkpoints = new InMemoryProjectionCheckpointStore();
-        using var logs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
+        using var logs = new CapturingLoggerProvider();
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(logs));
         var policy = new TenantActivationPolicy(TimeSpan.FromMilliseconds(50), permanentFailureLimit: 3);
         var reactor = new TenantInvitationReactor(checkpoints, TypedReactionBus.For(scenario), _content,

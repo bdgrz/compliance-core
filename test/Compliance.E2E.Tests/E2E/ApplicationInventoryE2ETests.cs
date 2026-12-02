@@ -69,7 +69,7 @@ public sealed class ApplicationInventoryE2ETests(BrokerStackFixture broker)
     {
         // Arrange
         var applicationName = $"compliance-split-applications-{Guid.NewGuid():N}";
-        using var workerLogs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
+        using var workerLogs = new CapturingLoggerProvider();
         using var worker = BuildWorker(applicationName, workerLogs);
         await worker.StartAsync();
         await using var factory = E2EAppFactory.Create(broker, applicationName);

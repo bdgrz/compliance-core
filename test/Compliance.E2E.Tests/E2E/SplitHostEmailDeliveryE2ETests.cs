@@ -61,8 +61,8 @@ public sealed class SplitHostEmailDeliveryE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-email-retry-{Guid.NewGuid():N}";
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         var firstDelivery = new RecordingDelivery(pauseAfterSend: true);
-        var workerLogs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
-        var apiLogs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
+        var workerLogs = new CapturingLoggerProvider();
+        var apiLogs = new CapturingLoggerProvider();
         using var firstWorker = CreateWorker(applicationName, key, firstDelivery, workerLogs);
         await firstWorker.StartAsync();
         await using var factory = E2EAppFactory.Create(broker, applicationName)

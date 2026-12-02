@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using Bdgrz.Compliance;
@@ -176,38 +174,4 @@ public sealed class AuthorizationDenialLogE2ETests(BrokerStackFixture broker)
 
     sealed record TenantRegistrationDocument(
         [property: System.Text.Json.Serialization.JsonPropertyName("tenant_id")] string TenantId);
-
-    internal sealed record LogRecord(string Category, LogLevel Level, string? EventName, string Message,
-        IReadOnlyList<KeyValuePair<string, object?>> State, string? ExceptionText, long RecordedTimestamp)
-    {
-        public object? Value(string key) => State.FirstOrDefault(pair => pair.Key == key).Value;
-    }
-
-    internal sealed class CapturingLoggerProvider : ILoggerProvider
-    {
-        readonly ConcurrentQueue<LogRecord> _records = new();
-
-        public IReadOnlyCollection<LogRecord> Records => _records;
-
-        public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, _records);
-
-        public void Dispose()
-        {
-        }
-
-        sealed class CapturingLogger(string category, ConcurrentQueue<LogRecord> records) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                var values = state as IReadOnlyList<KeyValuePair<string, object?>> ?? [];
-                records.Enqueue(new LogRecord(category, logLevel, eventId.Name, formatter(state, exception),
-                    values.ToArray(), exception?.ToString(), Stopwatch.GetTimestamp()));
-            }
-        }
-    }
 }

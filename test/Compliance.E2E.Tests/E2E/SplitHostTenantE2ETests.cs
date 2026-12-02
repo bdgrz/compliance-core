@@ -900,7 +900,7 @@ public sealed class SplitHostTenantE2ETests(BrokerStackFixture broker)
         var applicationName = $"compliance-split-invite-{Guid.NewGuid():N}";
         var activationLag = new TransientTenantAccessPermissionLag();
         var activationProbe = new ActivationReactionProbe();
-        using var workerLogs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
+        using var workerLogs = new CapturingLoggerProvider();
         string WorkerFaults() => string.Join(";", workerLogs.Records
             .Where(record => record.Level >= LogLevel.Error &&
                              (record.Category.Contains("PortiaWorkloadService", StringComparison.Ordinal) ||

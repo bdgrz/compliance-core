@@ -98,7 +98,7 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
 
         var lag = new TransientTenantAccessPermissionLag();
         lag.TargetUser(heldUserId);
-        using var logs = new AuthorizationDenialLogE2ETests.CapturingLoggerProvider();
+        using var logs = new CapturingLoggerProvider();
         using var worker = BuildWorker(applicationName, lag, logs);
         await worker.StartAsync();
         var lifetime = worker.Services.GetRequiredService<IHostApplicationLifetime>();
