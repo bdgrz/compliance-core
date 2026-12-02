@@ -1558,9 +1558,9 @@ public sealed class SplitHostTenantE2ETests(BrokerStackFixture broker)
         start.Environment["COMPLIANCE_HOST_MODE"] = "worker";
         start.Environment["DOTNET_ENVIRONMENT"] = "Development";
         start.Environment["BDGRZ_DEVELOPER_AUTH"] = "true";
-        start.Environment["Fitz__Endpoint"] = broker.WebSocketEndpoint;
-        start.Environment["Fitz__ApplicationName"] = applicationName;
-        start.Environment["Fitz__StartupTimeoutSeconds"] = "30";
+        start.Environment["FITZ_ENDPOINT"] = broker.WebSocketEndpoint;
+        start.Environment["FITZ_APPLICATION_NAME"] = applicationName;
+        start.Environment["FITZ_STARTUP_TIMEOUT_SECONDS"] = "30";
         return Process.Start(start) ?? throw new InvalidOperationException("Could not start the worker host.");
     }
 

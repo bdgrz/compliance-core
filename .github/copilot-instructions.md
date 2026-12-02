@@ -61,8 +61,8 @@ Prerequisites:
 
 - .NET SDK `11.0.100`, selected by `global.json`.
 - Docker with Compose for integration/Cassie-backed validation.
-- Restore credentials for the GitHub/Cntryl package registry in `.env` as
-  `GITHUB_ACTOR` and `GITHUB_TOKEN`.
+- Copy `.env.template` and `.env.secrets-template` to `.env` and `.env.secrets`.
+  Set `GITHUB_ACTOR` in `.env` and `GITHUB_TOKEN` in `.env.secrets`, then export both files.
 
 Restore and build:
 
@@ -113,12 +113,12 @@ dotnet test Compliance.slnx --configuration Release --no-build --no-restore \
 For integration validation using the repository's isolated Cassie service:
 
 ```sh
-docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
-export Cassie__ConnectionString="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
+export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
 dotnet test Compliance.slnx --configuration Release --no-build --no-restore \
   --filter "Category!=BrokerIntegration&Category!=WebIntegration"
-docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml down
 ```
 
 Run the hand-authored spec/tool checks when changing proposed catalog or implementation
@@ -133,7 +133,7 @@ node tools/check-implementation-coverage.mjs
 Run locally with Docker Compose:
 
 ```sh
-docker compose up --build
+docker compose --env-file .env --env-file .env.secrets up --build
 ```
 
 The standalone app is available at `http://127.0.0.1:8080`.
@@ -170,7 +170,7 @@ The standalone app is available at `http://127.0.0.1:8080`.
 - Keep API errors as RFC Problem Details with `trace_id`. Authentication and authorization
   must fail closed, especially for tenant context and platform-operator operations.
 - Do not commit credentials or print API keys. Local environment values should remain in
-  `.env`, shell environment, or the documented key/configuration locations.
+  `.env.secrets`, shell environment, or the documented key/configuration locations.
 
 ## Domain and Delivery Workflow
 

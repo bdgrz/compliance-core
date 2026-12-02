@@ -66,9 +66,9 @@ tests outside the E2E namespace. The E2E job runs full workflows and web tests.
 dotnet restore Compliance.slnx
 dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
 dotnet build Compliance.slnx --configuration Release --no-restore
-docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
-export Cassie__ConnectionString="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
+export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
 dotnet test Compliance.slnx --configuration Release --no-restore --filter "Category!=BrokerIntegration&Category!=WebIntegration"
 ```
 

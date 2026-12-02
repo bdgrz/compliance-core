@@ -1,9 +1,9 @@
 # Local development topology. This is not a production deployment manifest.
 #
 # One API process and three worker replicas:
-#   export GITHUB_ACTOR=your-github-username
-#   export GITHUB_TOKEN=your-read-packages-token
-#   docker compose up --build
+#   cp .env.template .env
+#   cp .env.secrets-template .env.secrets
+#   docker compose --env-file .env --env-file .env.secrets up --build
 
 name: bdgrz
 
@@ -14,12 +14,21 @@ x-app-environment: &app-environment
   # Local Compose uses explicit development-only registration auth. Set ASPNETCORE_ENVIRONMENT
   # to Production and configure the provider-neutral external settings for deployment.
   BDGRZ_DEVELOPER_AUTH: "true"
-  Fitz__Endpoint: ws://broker:4090/ws
-  Fitz__ApplicationName: bdgrz
-  Fitz__StartupTimeoutSeconds: "30"
-  Cassie__ConnectionString: Host=cassie;Port=5432;Database=postgres;Username=root;Password=${CASSIE_ROOT_PASSWORD:-compliance-local-secret};SSL Mode=Disable;Timeout=30
+  FITZ_ENDPOINT: ws://broker:4090/ws
+  FITZ_APPLICATION_NAME: ${FITZ_APPLICATION_NAME:-bdgrz}
+  FITZ_STARTUP_TIMEOUT_SECONDS: ${FITZ_STARTUP_TIMEOUT_SECONDS:-30}
+  CASSIE_CONNECTION_STRING: Host=cassie;Port=5432;Database=postgres;Username=root;Password=${CASSIE_ROOT_PASSWORD:-compliance-local-secret};SSL Mode=Disable;Timeout=30
+  # The package token is for the build secret only, never the running application.
+  GITHUB_TOKEN: ""
 
 x-app-common: &app-common
+  # Optional files preserve the existing shell-only development setup. The explicit
+  # environment entries above override host-only connection settings and the build token.
+  env_file:
+    - path: .env
+      required: false
+    - path: .env.secrets
+      required: false
   build:
     context: .
     dockerfile: src/Compliance.App/Dockerfile
