@@ -9,4 +9,4 @@ namespace Bdgrz.Compliance.Features.Controls.Queries;
 [Discriminator("bdgrz.control.impact.preview", 1)]
 public sealed record PreviewControlImpact(Uuid TenantId, Uuid ProgramId, Uuid ControlId,
     long ExpectedRevision)
-    : IRequest<ControlImpactPreview>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ControlImpactPreview>, IProgramScopedRequest, ICallable;

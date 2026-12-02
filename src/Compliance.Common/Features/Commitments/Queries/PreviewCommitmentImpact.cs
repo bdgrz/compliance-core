@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Commitments.Queries;
 [Discriminator("bdgrz.commitment.impact.preview", 1)]
 public sealed record PreviewCommitmentImpact(Uuid TenantId, Uuid ProgramId, Uuid DraftId,
     long ExpectedRevision)
-    : IRequest<CommitmentImpactPreview>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CommitmentImpactPreview>, IProgramScopedRequest, ICallable;

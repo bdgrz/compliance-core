@@ -1,18 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Cntryl.Portia;
 
 namespace Bdgrz.Compliance;
 
 static class ComplianceCoreJsonMetadata
 {
-    static readonly JsonSerializerContext[] Contexts =
-    [
+    public static IJsonTypeInfoResolver Resolver { get; } = JsonTypeInfoResolver.Combine(
         ComplianceCoreJsonContext.Default,
         ComplianceCoreAdditionalJsonContext.Default,
-    ];
-
-    static readonly IJsonTypeInfoResolver Resolver = JsonTypeInfoResolver.Combine(Contexts);
+        PortiaJsonMetadata.Resolver);
 
     public static JsonSerializerOptions Options { get; } = CreateOptions();
     public static JsonSerializerContext Default { get; } = new CompositeContext(Options);

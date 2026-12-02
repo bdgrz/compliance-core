@@ -12,4 +12,4 @@ namespace Bdgrz.Compliance.Features.PolicyDistribution.Queries;
 [Discriminator("bdgrz.campaign.participants.list", 1)]
 public sealed record ListCampaignParticipants(Uuid TenantId, Uuid ProgramId, Uuid CampaignId,
     DateOnly? AsOf = null, string? State = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<CampaignParticipantView>>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<CampaignParticipantView>>, IProgramScopedRequest, ICallable;

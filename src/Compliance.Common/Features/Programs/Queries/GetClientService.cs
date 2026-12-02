@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Programs.Queries;
 [Discriminator("bdgrz.client-service.get", 1)]
 public sealed record GetClientService(Uuid TenantId, Uuid ServiceId,
     long? MinimumRevision = null)
-    : IRequest<ClientServiceView>, IClientServiceProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ClientServiceView>, IClientServiceProgramReadRequest, ICallable;

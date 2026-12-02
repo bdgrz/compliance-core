@@ -3,8 +3,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Bdgrz.Compliance.Features.Evidence.Commands;
 using Bdgrz.Compliance.Features.Kernel.Services;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Models;
 using Bdgrz.Compliance.Features.NativeOperations.Models;
+using Bdgrz.Compliance.Features.Proofs.Models;
 using Cntryl.Portia;
 
 namespace Bdgrz.Compliance.Tests.Features.Kernel.Tests;
@@ -37,6 +39,85 @@ public sealed class CoreJsonMetadataCompatibilityTests
 
         // Assert
         Assert.All(metadata, info => Assert.NotNull(info));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShouldSerializeConflictProofsGivenCurrentOrLegacyCreation(bool legacy)
+    {
+        // Arrange
+        var source = new EventStreamAddress("realm", "methodology", "name");
+        var required = new ImmutableContentRef(First, new string('a', 64), 7, "application/json", "required.v1");
+        SourceFactProof<T> Proof<T>(Uuid eventId) where T : DomainEvent =>
+            new(source, eventId, 2, 3, "event.v1", new string('b', 64), required, 4, 5);
+        object proofs = legacy
+            ? new MethodologyTemplateLegacyCreationConflictProofs(Proof<MethodologyTemplateNameClaimed>(First),
+                Proof<MethodologyTemplateCreated>(Second))
+            : new MethodologyTemplateCreationConflictProofs(Proof<MethodologyTemplateNameClaimed>(First),
+                Proof<MethodologyTemplateCreatedV4>(Second));
+        var type = proofs.GetType();
+
+        // Act
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(proofs, type, ComplianceCoreJsonMetadata.Default);
+        var restored = JsonSerializer.Deserialize(bytes, type, ComplianceCoreJsonMetadata.Default);
+        using var document = JsonDocument.Parse(bytes);
+
+        // Assert
+        Assert.Equal(proofs, restored);
+        Assert.Equal(First.ToString(), document.RootElement.GetProperty("claim").GetProperty("event_id").GetString());
+        Assert.Equal(Second.ToString(), document.RootElement.GetProperty("existing_creation").GetProperty("event_id").GetString());
+        Assert.Equal(ContentDigest.Sha256(bytes), ContentDigest.Sha256(proofs, type));
+    }
+
+    [Fact]
+    public void ShouldResolveMetadataGivenEveryPublicCommandContract()
+    {
+        // Arrange
+        var commands = typeof(Bdgrz.Compliance.Features.Examinations.Commands.ConfirmExaminationDates).Assembly
+            .GetTypes()
+            .Where(type => type.IsPublic && !type.IsAbstract && !type.ContainsGenericParameters &&
+                type.Namespace?.EndsWith(".Commands", StringComparison.Ordinal) == true &&
+                typeof(IRequestBase).IsAssignableFrom(type))
+            .ToArray();
+
+        // Act
+        var missing = commands.Where(type => ComplianceCoreJsonMetadata.Default.GetTypeInfo(type) is null)
+            .Select(type => type.FullName).ToArray();
+
+        // Assert
+        Assert.NotEmpty(commands);
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void ShouldResolveMetadataGivenExaminationClosureDigest()
+    {
+        // Arrange
+        var closure = new Bdgrz.Compliance.Features.Examinations.Models.ExaminationClosure(First, Second, Third);
+
+        // Act
+        var digest = AuthoredIntentDigest.Compute(closure);
+
+        // Assert
+        Assert.Equal("663201ad07bc81558c423d9193c880339fa4b93731a3e5da88cb0dd3fe46b2b6", digest);
+        Assert.NotEqual(digest, AuthoredIntentDigest.Compute(closure with { OutcomeId = First }));
+    }
+
+    [Fact]
+    public void ShouldDistinguishExaminationDateIntentsGivenChangedEvidence()
+    {
+        // Arrange
+        var request = new Bdgrz.Compliance.Features.Examinations.Commands.ConfirmExaminationDates(
+            First, Second, Third, First, 3,
+            new Bdgrz.Compliance.Features.Examinations.Models.ExaminationDates(null, null, null), "evidence-a");
+
+        // Act
+        var digest = AuthoredIntentDigest.Compute(request);
+
+        // Assert
+        Assert.Equal(digest, AuthoredIntentDigest.Compute(request with { }));
+        Assert.NotEqual(digest, AuthoredIntentDigest.Compute(request with { EvidenceReference = "evidence-b" }));
     }
 
     [Fact]

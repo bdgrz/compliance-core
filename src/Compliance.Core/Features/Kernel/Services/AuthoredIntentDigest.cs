@@ -35,17 +35,16 @@ using Bdgrz.Compliance.Features.Work.Models;
 namespace Bdgrz.Compliance.Features.Kernel.Services;
 
 /// <summary>
-/// Digest of the authored fields of an intent: the intent is serialized through the source-generated serializer
-/// context in declaration order with wire property names, timestamps normalized to UTC and decimals to G29, and the
-/// UTF-8 document is hashed. C# type and member names never enter the digest, so ordinary renames keep exact retries
-/// comparable; the wire contract is what changes it.
+/// Computes a SHA-256 digest of the authored fields in declaration order. The JSON uses wire property names,
+/// normalizes timestamps to UTC, and formats decimals as G29. Renaming types or members preserves the digest
+/// when the wire names and encoded values stay the same.
 /// </summary>
 public static class AuthoredIntentDigest
 {
     static readonly ConcurrentDictionary<IJsonTypeInfoResolver, JsonSerializerOptions> Options = new();
 
-    /// <summary>Computes the lowercase SHA-256 hex digest of the canonical encoding of an intent registered in <see cref="ComplianceCoreJsonContext"/>.</summary>
-    public static string Compute<T>(T intent) where T : notnull => Compute(intent, ComplianceCoreJsonMetadata.Default);
+    /// <summary>Computes the lowercase SHA-256 hex digest of an intent using Compliance JSON metadata.</summary>
+    public static string Compute<T>(T intent) where T : notnull => Compute(intent, ComplianceCoreJsonMetadata.Resolver);
 
     /// <summary>Computes the digest using the serialization metadata of <paramref name="resolver"/>.</summary>
     public static string Compute<T>(T intent, IJsonTypeInfoResolver resolver) where T : notnull

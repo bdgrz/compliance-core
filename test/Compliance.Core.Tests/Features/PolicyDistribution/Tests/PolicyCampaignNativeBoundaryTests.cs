@@ -40,13 +40,14 @@ using Bdgrz.Compliance.Features.SystemDescription.Aggregates;
 using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
+[Collection("Cassie test server")]
 public sealed class PolicyCampaignNativeBoundaryTests
 {
     [Fact]
     public async Task ShouldRetainOnlyCurrentAuthorityGivenManyReconciliationsAdmissionsAndCanceledClosures()
     {
         // Arrange
-        await using var host = new CampaignHost();
+        await using var host = await CampaignHost.CreateAsync();
         var campaignId = await host.LaunchAsync(CampaignHost.PolicySubject, host.OfflinePerson);
         var services = host.Scope.ServiceProvider;
         var reader = services.GetRequiredService<IAggregateReader>();

@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Applications.Queries;
 
 [Discriminator("bdgrz.application_import.rejected_report", 1)]
 public sealed record GetApplicationImportRejectedReport(Uuid TenantId, Uuid BatchId, long? MinimumRevision = null)
-    : IRequest<ApplicationImportRejectedReport>, IApplicationInventoryRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ApplicationImportRejectedReport>, IApplicationInventoryRequest, ICallable;

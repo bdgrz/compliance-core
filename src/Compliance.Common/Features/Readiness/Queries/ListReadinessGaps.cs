@@ -13,4 +13,4 @@ public sealed record ListReadinessGaps(Uuid TenantId, Uuid ProgramId, Uuid Asses
     string? PlanState = null, int? Limit = null, string? Cursor = null,
     Uuid? OwnerMemberId = null, string? Kind = null, string? RuleId = null,
     string? Subject = null)
-    : IRequest<Page<ReadinessGapView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ReadinessGapView>>, IProgramReadRequest, ICallable;

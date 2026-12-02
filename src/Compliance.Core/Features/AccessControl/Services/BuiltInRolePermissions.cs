@@ -68,6 +68,15 @@ static class BuiltInRolePermissions
             Bdgrz.Compliance.Features.Remediation.Contracts.CorrectiveActionPermissions.Change);
         foreach (var role in new[] { lead, contributor })
             yield return RbacPermissionEffects.Assign(tenantId, role,
+                Bdgrz.Compliance.Features.Remediation.Contracts.FindingAnalysisPermissions.Revise);
+        yield return RbacPermissionEffects.Assign(tenantId, lead,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Propose);
+        yield return RbacPermissionEffects.Assign(tenantId, lead,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Review);
+        yield return RbacPermissionEffects.Assign(tenantId, lead,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Reopen);
+        foreach (var role in new[] { lead, contributor })
+            yield return RbacPermissionEffects.Assign(tenantId, role,
                 Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record);
         yield return RbacPermissionEffects.Assign(tenantId, lead,
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Manage);

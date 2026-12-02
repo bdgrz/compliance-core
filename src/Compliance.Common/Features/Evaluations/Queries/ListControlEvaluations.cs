@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Evaluations.Queries;
 [Discriminator("bdgrz.control.evaluations.list", 1)]
 public sealed record ListControlEvaluations(Uuid TenantId, Uuid ProgramId, Uuid ControlId,
     string? State = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ControlEvaluationView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ControlEvaluationView>>, IProgramReadRequest, ICallable;

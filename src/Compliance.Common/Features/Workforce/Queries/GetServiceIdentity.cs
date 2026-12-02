@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 
 [Discriminator("bdgrz.workforce.service-identity.get", 1)]
 public sealed record GetServiceIdentity(Uuid TenantId, Uuid ServiceIdentityId,
-    long? MinimumRevision = null) : IRequest<ServiceIdentityView>, IWorkforceRequest, ICallable;
+    long? MinimumRevision = null) : IReadOnlyRequest, IRequest<ServiceIdentityView>, IWorkforceRequest, ICallable;

@@ -18,4 +18,4 @@ public sealed record ListRolePermissions(
     int? Limit = null,
     string? Cursor = null,
     string? Search = null,
-    string? Sort = null) : IRequest<Page<RolePermissionView>>, ITenantAccessRequest, ICallable;
+    string? Sort = null) : IReadOnlyRequest, IRequest<Page<RolePermissionView>>, ITenantAccessRequest, ICallable;

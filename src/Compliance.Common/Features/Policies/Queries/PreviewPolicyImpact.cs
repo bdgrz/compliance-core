@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Policies.Queries;
 [Discriminator("bdgrz.policy.impact.preview", 1)]
 public sealed record PreviewPolicyImpact(Uuid TenantId, Uuid ProgramId, Uuid PolicyId,
     long ExpectedRevision)
-    : IRequest<PolicyImpactPreview>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<PolicyImpactPreview>, IProgramReadRequest, ICallable;

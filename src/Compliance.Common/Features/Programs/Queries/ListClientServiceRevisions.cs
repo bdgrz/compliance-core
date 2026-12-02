@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Programs.Queries;
 [Discriminator("bdgrz.client-service.revisions.list", 1)]
 public sealed record ListClientServiceRevisions(Uuid TenantId, Uuid ServiceId,
     int? Limit = null, string? Cursor = null, long? MinimumServiceRevision = null)
-    : IRequest<Page<ClientServiceRevisionView>>, IClientServiceProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ClientServiceRevisionView>>, IClientServiceProgramReadRequest, ICallable;

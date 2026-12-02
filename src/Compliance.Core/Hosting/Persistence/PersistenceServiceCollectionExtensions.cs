@@ -23,6 +23,7 @@ using Bdgrz.Compliance.Features.Evaluations.Readers;
 using Bdgrz.Compliance.Features.Evidence.Readers;
 using Bdgrz.Compliance.Features.Examinations.Aggregates;
 using Bdgrz.Compliance.Features.Examinations.Readers;
+using Bdgrz.Compliance.Features.MethodologyTemplates.Readers;
 using Bdgrz.Compliance.Features.Operations.Readers;
 using Bdgrz.Compliance.Features.PolicyDistribution.Readers;
 using Bdgrz.Compliance.Features.Providers.Projections;
@@ -75,6 +76,8 @@ static class PersistenceServiceCollectionExtensions
                 provider.GetRequiredService<ISourceFactResolver>()));
         Decorate<IAggregateReader>(services, (provider, inner) =>
             new PracticeCommitmentAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>()));
+        Decorate<IAggregateReader>(services, (provider, inner) =>
+            new TemplateVersionApplicationAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>()));
         Decorate<IAggregateReader>(services, (provider, inner) =>
             new ClientServiceAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>()));
         Decorate<IAggregateReader>(services, (provider, inner) =>

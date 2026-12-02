@@ -5,6 +5,7 @@ using Bdgrz.Compliance.Features.MethodologyTemplates.Commands;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Events;
 using Bdgrz.Compliance.Features.MethodologyTemplates.Reactors;
 using Bdgrz.Compliance.Features.Proofs.Models;
+using Bdgrz.Compliance.Tests.Testing;
 
 namespace Bdgrz.Compliance.Tests.Features.MethodologyTemplates.Tests;
 
@@ -26,19 +27,22 @@ public sealed class MethodologyTemplateDraftConclusionTests
         fact.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), MethodologyTemplateDraft.Identity(template, draft),
             4, DateTimeOffset.UnixEpoch));
         var failure = new RequestError(RequestErrorKind.Conflict, "Line operation is pending.", true);
-        var scenario = new ReactorScenario().Given(fact);
+        var scenario = new ReactorScenario();
         scenario.RespondTo<PublishMethodologyTemplateVersion>(Result.Failure(failure));
         scenario.RespondTo<CloseMethodologyTemplateDraft>(Result.Failure(failure));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new MethodologyTemplateDraftConclusionReactor(checkpoints, scenario.Requests);
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
+        var events = new InMemoryEventStore();
+        await events.AppendAsync(new MethodologyTemplateDraft(template, draft).Stream, 0, [fact]);
+        var runner = new CheckpointReactorTestRunner(events, checkpoints);
 
         // Act
-        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         scenario.RespondTo<PublishMethodologyTemplateVersion>(Result.Success);
         scenario.RespondTo<CloseMethodologyTemplateDraft>(Result.Success);
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await runner.RunAsync(reactor);
         var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert

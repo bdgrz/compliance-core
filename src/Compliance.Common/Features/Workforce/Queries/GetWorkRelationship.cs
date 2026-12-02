@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 
 [Discriminator("bdgrz.workforce.work-relationship.get", 1)]
 public sealed record GetWorkRelationship(Uuid TenantId, Uuid RelationshipId,
-    long? MinimumRevision = null) : IRequest<WorkRelationshipView>, IWorkforceRequest, ICallable;
+    long? MinimumRevision = null) : IReadOnlyRequest, IRequest<WorkRelationshipView>, IWorkforceRequest, ICallable;

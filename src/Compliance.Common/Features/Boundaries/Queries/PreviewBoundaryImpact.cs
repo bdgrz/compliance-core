@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Boundaries.Queries;
 [Discriminator("bdgrz.boundary.impact.preview", 1)]
 public sealed record PreviewBoundaryImpact(Uuid TenantId, Uuid BoundaryId,
     Uuid DraftVersionId, long ExpectedRevision)
-    : IRequest<BoundaryImpactPreview>, IBoundaryProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<BoundaryImpactPreview>, IBoundaryProgramReadRequest, ICallable;

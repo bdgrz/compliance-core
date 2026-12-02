@@ -90,6 +90,7 @@ using Bdgrz.Compliance.Features.Tenants.Readers;
 using Bdgrz.Compliance.Tests;
 namespace Bdgrz.Compliance.Tests.Features.AccessControl.Tests;
 
+[Collection("Cassie test server")]
 [Trait("Category", "CassieIntegration")]
 public sealed class ScopeResponsibilityIndependenceTests
 {
@@ -198,6 +199,7 @@ public sealed class ScopeResponsibilityIndependenceTests
 
     sealed class Fixture : IAsyncDisposable
     {
+        CassieRepositoryTestDatabase _database = null!;
         public Uuid Tenant { get; } = Uuid.CreateVersion4();
         public Uuid User { get; } = Uuid.CreateVersion4();
         Uuid Assignee { get; } = Uuid.CreateVersion4();
@@ -215,12 +217,35 @@ public sealed class ScopeResponsibilityIndependenceTests
 
         public static async Task<Fixture> CreateAsync(string affiliation = "client_personnel")
         {
-            var fixture = new Fixture();
+            var fixture = new Fixture { _database = await CassieRepositoryTestDatabase.OpenAsync() };
+            try
+            {
+                await fixture.InitializeAsync(affiliation);
+                return fixture;
+            }
+            catch (Exception original)
+            {
+                try
+                {
+                    await fixture.DisposeAsync();
+                }
+                catch (Exception cleanup)
+                {
+                    original.Data["Compliance.FixtureCleanupException"] = cleanup;
+                }
+                throw;
+            }
+        }
+
+        async Task InitializeAsync(string affiliation)
+        {
+            var fixture = this;
             var services = new ServiceCollection();
             services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Fitz:Endpoint"] = "ws://fitz:4090/ws",
-                ["Fitz:ApplicationName"] = "compliance"
+                ["Fitz:ApplicationName"] = "compliance",
+                ["Cassie:ConnectionString"] = fixture._database.ConnectionString
             }).Build(), developerAuthentication: true);
             var store = new InMemoryEventStore();
             services.AddSingleton<IEventStore>(store);
@@ -254,6 +279,9 @@ public sealed class ScopeResponsibilityIndependenceTests
             foreach (var user in new[] { fixture.Assignee, fixture.Replacement })
                 await ProgramManagementServices.SeedAsync(fixture.Provider, new Member(fixture.Tenant, user), member => member.Register());
             await fixture.CatchUpAsync();
+            await using var verificationScope = fixture.Provider.CreateAsyncScope();
+            Assert.NotNull(await verificationScope.ServiceProvider.GetRequiredService<IProgramDirectoryReader>()
+                .GetAsync(fixture.Tenant, fixture.Program));
             var assigned = await fixture.AssignAsync(fixture.Assignee);
             Assert.True(assigned.IsSuccess, assigned.Error?.Message);
             var source = await ProgramManagementServices.HydrateAsync(fixture.Provider, new BoundaryRules(fixture.Tenant, fixture.DraftBoundary));
@@ -263,7 +291,6 @@ public sealed class ScopeResponsibilityIndependenceTests
             Assert.True(frozen.IsSuccess, frozen.Error?.Message);
             fixture.Snapshot = frozen.Value.SnapshotId;
             await fixture.CatchUpAsync();
-            return fixture;
         }
 
         RequestDispatchContext Context(string transport = "http") => new(ProgramManagementServices.Actor(User),
@@ -343,7 +370,18 @@ public sealed class ScopeResponsibilityIndependenceTests
             }
         }
 
-        public ValueTask DisposeAsync() => Provider.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (Provider is not null)
+                    await Provider.DisposeAsync();
+            }
+            finally
+            {
+                await _database.DisposeAsync();
+            }
+        }
     }
 
     sealed class Permissions : IPermissionAuthorizer

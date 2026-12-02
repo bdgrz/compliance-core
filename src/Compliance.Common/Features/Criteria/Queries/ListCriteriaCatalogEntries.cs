@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 public sealed record ListCriteriaCatalogEntries(Uuid TenantId, Uuid EditionId,
     string? Category = null, string? Kind = null, string? ParentIdentifier = null,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<Criterion>>, ITenantAccessRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<Criterion>>, ITenantAccessRequest, ICallable;

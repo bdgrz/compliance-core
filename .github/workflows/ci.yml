@@ -13,7 +13,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -25,7 +25,7 @@ jobs:
   quality:
     name: Code quality
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -57,6 +57,21 @@ jobs:
 
       - name: Build
         run: dotnet build Compliance.slnx --configuration Release --no-restore
+
+      - name: Verify generated digest metadata
+        id: digest_regression
+        run: |
+          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --minimum-expected-tests 1 -- \
+            --filter-query '/*/Bdgrz.Compliance.Tests.Features.Kernel.Tests.GeneratedDigestMetadataTests/*'
+
+      - name: Verify OIDC identity proof selection
+        id: identity_regression
+        if: ${{ success() || (failure() && steps.digest_regression.outcome == 'failure') }}
+        run: |
+          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+            --minimum-expected-tests 1 -- \
+            --filter-query '/*/Bdgrz.Compliance.Tests.Features.UserIdentities.Tests.OidcIdentityProofSelectionTests/*'
 
   tests:
     name: ${{ matrix.name }}

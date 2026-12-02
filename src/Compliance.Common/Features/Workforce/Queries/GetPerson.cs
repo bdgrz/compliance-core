@@ -5,4 +5,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 
 [Discriminator("bdgrz.workforce.person.get", 1)]
 public sealed record GetPerson(Uuid TenantId, Uuid PersonId, long? MinimumRevision = null)
-    : IRequest<PersonView>, IWorkforceRequest, ICallable;
+    : IReadOnlyRequest, IRequest<PersonView>, IWorkforceRequest, ICallable;

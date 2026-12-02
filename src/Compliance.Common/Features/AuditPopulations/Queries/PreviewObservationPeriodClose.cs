@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.AuditPopulations.Queries;
 /// <summary>Reads the feature state required by the linked product workflow.</summary>
 [Discriminator("bdgrz.audit-populations.preview-observation-period-close", 1)]
 public sealed record PreviewObservationPeriodClose(Uuid TenantId, Uuid ProgramId, Uuid ObservationPeriodId)
-    : IRequest<ObservationPeriodClosePreview>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ObservationPeriodClosePreview>, IProgramReadRequest, ICallable;

@@ -30,6 +30,8 @@ using Bdgrz.Compliance.Features.Tenants.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.PolicyDistribution.Tests;
 
 [Trait("Category", "CassieIntegration")]
+[Collection("Cassie test server")]
+[Trait("Category", "CassieIntegration")]
 public sealed class CampaignAcceptedRetryTests
 {
     [Fact]
@@ -37,7 +39,7 @@ public sealed class CampaignAcceptedRetryTests
     {
         // Arrange
         var content = new AudienceFailure(new FitzKvImmutableContentStore(new InMemoryKvClient()));
-        await using var host = new CampaignHost(content: content);
+        await using var host = await CampaignHost.CreateAsync(content: content);
         await host.SeedAsync();
         var campaignId = await host.LaunchAsync();
         var request = host.Acknowledge(campaignId, host.LearnerPerson, 1);

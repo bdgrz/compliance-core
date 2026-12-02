@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.SystemDescription.Queries;
 /// <summary>Reads the feature state required by the linked product workflow.</summary>
 [Discriminator("bdgrz.system-description.preview-system-description-impact", 1)]
 public sealed record PreviewSystemDescriptionImpact(Uuid TenantId, Uuid ProgramId, Uuid SystemDescriptionId)
-    : IRequest<SystemDescriptionImpactPreview>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<SystemDescriptionImpactPreview>, IProgramReadRequest, ICallable;

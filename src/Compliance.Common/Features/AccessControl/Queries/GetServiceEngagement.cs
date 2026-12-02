@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.AccessControl.Queries;
 
 [Discriminator("bdgrz.service-engagement.get", 1)]
 public sealed record GetServiceEngagement(Uuid TenantId, Uuid EngagementId)
-    : IRequest<ServiceEngagementView>, IIndependenceAdministrationRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ServiceEngagementView>, IIndependenceAdministrationRequest, ICallable;

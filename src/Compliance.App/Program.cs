@@ -72,8 +72,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
     var developerAuthentication = authentication is null;
     var portia = builder.Services.AddCompliance(builder.Configuration, developerAuthentication,
         requireRealEmailDelivery: !builder.Environment.IsDevelopment());
-    // AddPortia returns the same builder and lets this host contribute its generated JSON context.
-    builder.Services.AddPortia()
+    portia
         .AddHttp()
         .AddRequestHandler<ReviseApplicationMcpInputHandler>()
         .AddRequestHandler<PreviewApplicationChangeMcpInputHandler>()
@@ -417,6 +416,9 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
         .AddMcpTool<GetControlEvaluation>(tool => tool.ReadOnly())
         .AddMcpTool<ListControlEvaluations>(tool => tool.ReadOnly())
         .AddMcpTool<RaiseFinding>()
+        .AddMcpTool<ReviseFindingAnalysis>(tool => tool.Idempotent())
+        .AddMcpTool<ProposeFindingClosure>(tool => tool.Idempotent())
+        .AddMcpTool<WithdrawFindingClosure>(tool => tool.Idempotent().Destructive())
         .AddMcpTool<CancelCorrectiveAction>(tool => tool.Idempotent())
         .AddMcpTool<ChangeCorrectiveAction>(tool => tool.Idempotent())
         .AddMcpTool<RequestWaiver>(tool => tool.Idempotent())
@@ -1701,8 +1703,8 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
             "/v1/findings/{finding_id}", endpoint => endpoint.FromHeader(x => x.TenantId, "Tenant-Id"))
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
-    app.MapPortiaPut<ReviseFinding, FindingView>(
-            "/v1/findings/{finding_id}/revisions/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<ReviseFinding>()
+    app.MapPortiaPut<ReviseFindingAnalysis, FindingView>(
+            "/v1/findings/{finding_id}/analysis-revisions/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<ReviseFindingAnalysis>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
     app.MapPortiaPut<AddCorrectiveAction, OperationAcceptedResponse>(
@@ -1735,8 +1737,18 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
             "/v1/findings/{finding_id}/acceptances/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<LinkFindingAcceptance>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
-    app.MapPortiaPut<CloseFinding, OperationAcceptedResponse>(
-            "/v1/findings/{finding_id}/closures/{command_id}",
+    app.MapPortiaPut<ProposeFindingClosure, FindingView>(
+            "/v1/findings/{finding_id}/closure-proposals/{closure_id}/{command_id}",
+            config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<ProposeFindingClosure>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Findings");
+    app.MapPortiaPut<WithdrawFindingClosure, FindingView>(
+            "/v1/findings/{finding_id}/closure-proposals/{closure_id}/withdrawals/{command_id}",
+            config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<WithdrawFindingClosure>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Findings");
+    app.MapPortiaPut<ReviewFindingClosure, OperationAcceptedResponse>(
+            "/v1/findings/{finding_id}/closure-proposals/{closure_id}/revisions/{proposal_revision}/reviews/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
                 .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
                 .OnNativeResult((http, result) =>
@@ -1746,7 +1758,7 @@ static async Task RunApiAsync(string[] args, ComplianceHostMode hostMode)
                     http.Response.Headers.Location = result.Value.StatusUrl;
                     return Results.Json(result.Value, ComplianceCoreJsonContext.Default.OperationAcceptedResponse,
                         statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<CloseFinding>()
+                })).WithNativeFirstResponse<ReviewFindingClosure>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
     app.MapPortiaPut<ReopenFinding, FindingView>(
@@ -3649,11 +3661,3 @@ readonly record struct ApplicationPreviewHttpBody
     public string? ApplicationKind { get; init; }
     public string? Criticality { get; init; }
 }
-
-[PortiaJsonContext]
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
-[JsonSerializable(typeof(ApplicationRevisionHttpBody))]
-[JsonSerializable(typeof(ApplicationPreviewHttpBody))]
-[JsonSerializable(typeof(ReviseApplicationMcpInput))]
-[JsonSerializable(typeof(PreviewApplicationChangeMcpInput))]
-sealed partial class ApplicationRevisionHttpJsonContext : JsonSerializerContext;

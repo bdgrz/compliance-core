@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.AdvisorCollaboration.Queries;
 [Discriminator("bdgrz.advisor-collaboration.get-shared-source", 1)]
 public sealed record GetAdvisorSharedSource(Uuid TenantId, Uuid ProgramId, Uuid HandoffId,
     string SourceFamily, Uuid RecordId, Uuid? EntryId = null)
-    : IRequest<AdvisorSharedSourceView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<AdvisorSharedSourceView>, IProgramReadRequest, ICallable;

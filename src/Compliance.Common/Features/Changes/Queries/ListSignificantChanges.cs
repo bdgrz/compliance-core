@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Changes.Queries;
 /// <summary>Reads the feature state required by the linked product workflow.</summary>
 [Discriminator("bdgrz.changes.list-significant-changes", 1)]
 public sealed record ListSignificantChanges(Uuid TenantId, Uuid ProgramId, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<SignificantChangeSummaryView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<SignificantChangeSummaryView>>, IProgramReadRequest, ICallable;

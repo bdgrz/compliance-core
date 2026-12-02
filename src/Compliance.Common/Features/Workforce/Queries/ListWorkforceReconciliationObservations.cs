@@ -13,4 +13,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 [Discriminator("bdgrz.workforce.reconciliation.list", 1)]
 public sealed record ListWorkforceReconciliationObservations(Uuid TenantId, string? Kind = null,
     string? Status = null, int? Limit = null, string? Cursor = null)
-    : IRequest<Page<WorkforceReconciliationObservationView>>, IWorkforceRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<WorkforceReconciliationObservationView>>, IWorkforceRequest, ICallable;

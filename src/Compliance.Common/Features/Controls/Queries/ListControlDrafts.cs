@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Controls.Queries;
 
 [Discriminator("bdgrz.control.draft.list", 1)]
 public sealed record ListControlDrafts(Uuid TenantId, Uuid ProgramId, int? Limit = null,
-    string? Cursor = null) : IRequest<Page<ControlDraftView>>, IProgramScopedRequest, ICallable;
+    string? Cursor = null) : IReadOnlyRequest, IRequest<Page<ControlDraftView>>, IProgramScopedRequest, ICallable;

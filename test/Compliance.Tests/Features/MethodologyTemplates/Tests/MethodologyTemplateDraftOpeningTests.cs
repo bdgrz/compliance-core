@@ -111,18 +111,19 @@ public sealed class MethodologyTemplateDraftOpeningTests
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var failure = new RequestError(RequestErrorKind.Conflict, "Opening source is pending.", true);
-        var scenario = new ReactorScenario().Given(fixture.Started)
+        var scenario = new ReactorScenario()
             .RespondTo<OpenMethodologyTemplateDraft>(Result.Failure(failure));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new MethodologyTemplateDraftOpeningReactor(checkpoints, scenario.Requests);
         var identity = new CheckpointIdentity(reactor.Name, reactor.Pattern);
+        var runner = new CheckpointReactorTestRunner(fixture.Scenario.Events, checkpoints);
 
         // Act
-        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var rejected = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         var first = Assert.Single(scenario.SentRequests.OfType<OpenMethodologyTemplateDraft>());
         scenario.RespondTo<OpenMethodologyTemplateDraft>(Result.Success);
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await runner.RunAsync(reactor);
         var sent = scenario.SentRequests.OfType<OpenMethodologyTemplateDraft>().ToArray();
         var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 

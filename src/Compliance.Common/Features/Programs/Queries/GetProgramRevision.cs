@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Programs.Queries;
 
 [Discriminator("bdgrz.program.revision.get", 1)]
 public sealed record GetProgramRevision(Uuid TenantId, Uuid ProgramId, long Revision)
-    : IRequest<ProgramRevisionView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ProgramRevisionView>, IProgramReadRequest, ICallable;

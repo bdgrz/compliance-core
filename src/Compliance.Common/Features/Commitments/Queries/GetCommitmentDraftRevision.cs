@@ -7,4 +7,4 @@ namespace Bdgrz.Compliance.Features.Commitments.Queries;
 [Discriminator("bdgrz.commitment.draft.revision.get", 1)]
 public sealed record GetCommitmentDraftRevision(Uuid TenantId, Uuid ProgramId,
     Uuid DraftId, long Revision)
-    : IRequest<CommitmentDraftRevisionView>, IProgramScopedRequest, ICallable;
+    : IReadOnlyRequest, IRequest<CommitmentDraftRevisionView>, IProgramScopedRequest, ICallable;

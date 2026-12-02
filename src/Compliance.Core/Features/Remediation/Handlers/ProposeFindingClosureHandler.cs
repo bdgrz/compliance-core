@@ -69,6 +69,11 @@ public sealed class ProposeFindingClosureHandler(NativeOperationExecutor operati
             var proposal = FindingClosureProposalSources.View(request.ClosureId, request.PreviousProposalRevision + 1,
                 terms, history, proposedBy, now, owner.ProposalAuthors(request.ClosureId));
             var current = await findings.ComposeAsync(owner, now, token).ConfigureAwait(false);
+            if (current?.ReadinessStatus == "accepted")
+                return Result<FirstResponseDescriptor>.Failure(new RequestError(
+                    RequestErrorKind.Conflict,
+                    "An accepted-risk finding must be remediated through a current corrective-action workflow before closure."
+                ));
             var after = FindingViews.WithProposal(current!, proposal, owner.Revision + 1, now);
             var frozen = await FindingContent.FreezeAsync(content, request.TenantId, FindingContent.ViewSchema, after, token)
                 .ConfigureAwait(false);

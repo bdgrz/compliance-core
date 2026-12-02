@@ -115,9 +115,8 @@ public sealed class FindingTypeIBaselineSourceContributorTests
             CancellationToken.None);
 
         // Act
-        await fixture.AsAsync(fixture.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(), fixture.TenantId,
-            fixture.ProgramId, finding.FindingId, 1, "moderate", fixture.OwnerMemberId, fixture.Today.AddDays(3), "All",
-            null, "Escalated."));
+        await fixture.AsAsync(fixture.LeadUserId, new ReviseFindingAnalysis(Uuid.CreateVersion4(),
+            fixture.TenantId, fixture.ProgramId, finding.FindingId, 1, "Escalated.", "moderate", []));
         var after = await contributor.ReadAsync(engagement, new TypeIBaselineSourceReadContext(fixture.LeadMemberId, []),
             CancellationToken.None);
         var again = await contributor.ReadAsync(engagement, new TypeIBaselineSourceReadContext(fixture.LeadMemberId, []),

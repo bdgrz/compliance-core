@@ -10,4 +10,4 @@ namespace Bdgrz.Compliance.Features.Work.Queries;
 /// </summary>
 [Discriminator("bdgrz.work.reminders.list", 1)]
 public sealed record ListWorkReminders(Uuid TenantId, Uuid ProgramId)
-    : IRequest<IReadOnlyList<WorkReminderView>>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<IReadOnlyList<WorkReminderView>>, IProgramReadRequest, ICallable;

@@ -8,4 +8,4 @@ namespace Bdgrz.Compliance.Features.Criteria.Queries;
 [Discriminator("bdgrz.criteria.runtime.disclosures.list", 1)]
 public sealed record ListRuntimeCriteriaDisclosures(Uuid TenantId, Uuid EditionId,
     int? Limit = null, string? Cursor = null)
-    : IRequest<RuntimeCriteriaDisclosurePage>, ITenantAccessRequest, ICallable;
+    : IReadOnlyRequest, IRequest<RuntimeCriteriaDisclosurePage>, ITenantAccessRequest, ICallable;

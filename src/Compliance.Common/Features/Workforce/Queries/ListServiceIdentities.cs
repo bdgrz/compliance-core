@@ -13,4 +13,4 @@ namespace Bdgrz.Compliance.Features.Workforce.Queries;
 [Discriminator("bdgrz.workforce.service-identity.list", 1)]
 public sealed record ListServiceIdentities(Uuid TenantId, bool? UnownedOnly = null,
     int? Limit = null, string? Cursor = null)
-    : IRequest<Page<ServiceIdentityView>>, IWorkforceRequest, ICallable;
+    : IReadOnlyRequest, IRequest<Page<ServiceIdentityView>>, IWorkforceRequest, ICallable;

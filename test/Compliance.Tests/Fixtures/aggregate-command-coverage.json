@@ -16,16 +16,16 @@
     "requestContracts": 943,
     "commonRequestContracts": 920,
     "requestClassificationCounts": {
-      "command": 409,
-      "confirmed_command_gap": 66,
+      "command": 413,
+      "confirmed_command_gap": 62,
       "deferred_command": 5,
       "internal_executor_context": 1,
       "internal_reaction": 161,
       "query_or_reconstruction": 301
     },
     "applicationMcpAdapterRequests": 2,
-    "registeredCoreHandlerRegistrations": 831,
-    "unregisteredCoreHandlerClasses": 51,
+    "registeredCoreHandlerRegistrations": 835,
+    "unregisteredCoreHandlerClasses": 47,
     "unwiredAggregateProducerOperations": 158,
     "unwiredAggregateProducerClassifications": {
       "direct_processor_executor": 71,
@@ -19345,13 +19345,21 @@
     {
       "request": "ApplyCampaignWorkforceChange",
       "contract": "src/Compliance.Common/Features/PolicyDistribution/Commands/ApplyCampaignWorkforceChange.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest, IPolicyCampaignReceiver",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ProposeFindingClosureHandler",
+          "source": "src/Compliance.Core/Features/Remediation/Handlers/ProposeFindingClosureHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [],
       "directAggregateReferences": [],
-      "aggregateTargets": [],
+      "aggregateTargets": [
+        "FindingAggregate"
+      ],
       "testSymbolReferences": [],
       "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
@@ -24498,8 +24506,7 @@
         "test/Compliance.Core.Tests/Features/AccessControl/Tests/AccessGrantPermissionAuthorizerTests.cs",
         "test/Compliance.Tests/Features/AccessControl/Tests/AttestClientRbacManagementWallTests.cs",
         "test/Compliance.Core.Tests/Features/AccessControl/Tests/DeleteTeamRequestScenarioTests.cs",
-        "test/Compliance.Core.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs",
-        "test/Compliance.Tests/RequestScenarioJsonContext.cs"
+        "test/Compliance.Core.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs"
       ],
       "note": ""
     },
@@ -33590,27 +33597,32 @@
     {
       "request": "ProposeFindingClosure",
       "contract": "src/Compliance.Common/Features/Remediation/Commands/ProposeFindingClosure.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest<FindingView>, IControlOperationRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ProposeFindingClosureHandler",
+          "source": "src/Compliance.Core/Features/Remediation/Handlers/ProposeFindingClosureHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [
         "FindingReader"
       ],
       "directAggregateReferences": [
         "FindingAggregate"
       ],
-      "aggregateTargets": [],
+      "aggregateTargets": [
+        "FindingAggregate"
+      ],
       "testSymbolReferences": [
         "test/Compliance.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Compliance.Tests/Features/Remediation/Tests/FindingClosureWithdrawalWorkflowTests.cs",
         "test/Compliance.Tests/Features/Remediation/Tests/ProposeFindingClosureHandlerTests.cs",
         "test/Compliance.Core.Tests/Features/Remediation/Tests/RetiredFindingWriterTests.cs"
       ],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "ProposeFindingClosureHandler"
-      ]
+      "note": ""
     },
     {
       "request": "ProposePolicyRetirement",
@@ -36293,8 +36305,7 @@
         "test/Compliance.Core.Tests/Features/Tenants/Tests/RegisterTenantAuthorizerTests.cs",
         "test/Compliance.Core.Tests/Features/Tenants/Tests/RegisterTenantRequestScenarioTests.cs",
         "test/Compliance.Tests/Features/Tenants/Tests/RegisterTenantSlugAvailabilityGuardTests.cs",
-        "test/Compliance.Core.Tests/Features/Tenants/Tests/TenantContractCompatibilityTests.cs",
-        "test/Compliance.Tests/RequestScenarioJsonContext.cs"
+        "test/Compliance.Core.Tests/Features/Tenants/Tests/TenantContractCompatibilityTests.cs"
       ],
       "note": ""
     },
@@ -38053,10 +38064,16 @@
     {
       "request": "ReviewFindingClosure",
       "contract": "src/Compliance.Common/Features/Remediation/Commands/ReviewFindingClosure.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest<OperationAcceptedResponse>, IControlOperationRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ReviewFindingClosureHandler",
+          "source": "src/Compliance.Core/Features/Remediation/Handlers/ReviewFindingClosureHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [
         "FindingReader"
       ],
@@ -38064,17 +38081,17 @@
         "CorrectiveAction",
         "FindingAggregate"
       ],
-      "aggregateTargets": [],
+      "aggregateTargets": [
+        "CorrectiveAction",
+        "FindingAggregate"
+      ],
       "testSymbolReferences": [
         "test/Compliance.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Compliance.Tests/Features/Remediation/Tests/FindingClosureReviewHandlerTests.cs",
         "test/Compliance.Tests/Features/Remediation/Tests/FindingClosureWithdrawalWorkflowTests.cs",
         "test/Compliance.Core.Tests/Features/Remediation/Tests/RetiredFindingWriterTests.cs"
       ],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "ReviewFindingClosureHandler"
-      ]
+      "note": ""
     },
     {
       "request": "ReviewGovernanceCommitmentDraft",
@@ -38746,25 +38763,30 @@
     {
       "request": "ReviseFindingAnalysis",
       "contract": "src/Compliance.Common/Features/Remediation/Commands/ReviseFindingAnalysis.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest<FindingView>, IControlOperationRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ReviseFindingAnalysisHandler",
+          "source": "src/Compliance.Core/Features/Remediation/Handlers/ReviseFindingAnalysisHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [
         "FindingReader"
       ],
       "directAggregateReferences": [
         "FindingAggregate"
       ],
-      "aggregateTargets": [],
+      "aggregateTargets": [
+        "FindingAggregate"
+      ],
       "testSymbolReferences": [
         "test/Compliance.Core.Tests/Features/Remediation/Tests/FindingAnalysisTests.cs",
         "test/Compliance.Core.Tests/Features/Remediation/Tests/RetiredFindingWriterTests.cs"
       ],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "ReviseFindingAnalysisHandler"
-      ]
+      "note": ""
     },
     {
       "request": "ReviseGovernanceCommitmentDraft",
@@ -41127,25 +41149,30 @@
     {
       "request": "WithdrawFindingClosure",
       "contract": "src/Compliance.Common/Features/Remediation/Commands/WithdrawFindingClosure.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest<FindingView>, IControlOperationRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "WithdrawFindingClosureHandler",
+          "source": "src/Compliance.Core/Features/Remediation/Handlers/WithdrawFindingClosureHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [
         "FindingReader"
       ],
       "directAggregateReferences": [
         "FindingAggregate"
       ],
-      "aggregateTargets": [],
+      "aggregateTargets": [
+        "FindingAggregate"
+      ],
       "testSymbolReferences": [
         "test/Compliance.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Compliance.Tests/Features/Remediation/Tests/FindingClosureWithdrawalWorkflowTests.cs"
       ],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "WithdrawFindingClosureHandler"
-      ]
+      "note": ""
     },
     {
       "request": "WithdrawServiceEngagementStaffProposal",

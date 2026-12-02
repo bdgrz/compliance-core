@@ -41,6 +41,7 @@ using Bdgrz.Compliance.Features.Examinations.Aggregates;
 using Bdgrz.Compliance.Features.Providers.Aggregates;
 namespace Bdgrz.Compliance.Tests.Features.Evaluations.Tests;
 
+[Trait("Category", "CassieIntegration")]
 public sealed class PersonalControlEvaluationTransportTests
 {
     [Theory]

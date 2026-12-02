@@ -6,4 +6,4 @@ namespace Bdgrz.Compliance.Features.Operations.Queries;
 [Discriminator("bdgrz.control.occurrence.get", 1)]
 public sealed record GetControlOccurrence(Uuid TenantId, Uuid ProgramId, Uuid ControlId,
     Uuid OccurrenceId)
-    : IRequest<ControlOccurrenceView>, IProgramReadRequest, ICallable;
+    : IReadOnlyRequest, IRequest<ControlOccurrenceView>, IProgramReadRequest, ICallable;

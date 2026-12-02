@@ -93,7 +93,7 @@ public sealed class TenantRbacBootstrapReactorTests
 
         // Assert
         var grants = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().ToArray();
-        Assert.Equal(50, grants.Length);
+        Assert.Equal(55, grants.Length);
         Assert.Equal([BuiltInRbac.ComplianceManagementRoleId(tenantId)],
             grants.Where(grant => grant.Permission == Bdgrz.Compliance.Features.Evidence.Services.EvidenceSupportPermissions.Withdraw)
                 .Select(grant => grant.RoleId));
@@ -117,7 +117,7 @@ public sealed class TenantRbacBootstrapReactorTests
         Assert.Equal(new[] { BuiltInRbac.ComplianceManagementRoleId(tenantId), BuiltInRbac.ComplianceParticipationRoleId(tenantId) }.Order(),
             grants.Where(grant => grant.Permission == Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record)
                 .Select(grant => grant.RoleId).Order());
-        Assert.Equal(50, grants.Select(grant => (grant.RoleId, grant.Permission)).Distinct().Count());
+        Assert.Equal(55, grants.Select(grant => (grant.RoleId, grant.Permission)).Distinct().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineRole>().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineTeam>().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<AssignTeamRole>().Count());
@@ -128,7 +128,7 @@ public sealed class TenantRbacBootstrapReactorTests
             Assert.NotEqual(Uuid.Empty, grant.OperationId);
             Assert.Equal(0UL, grant.ExpectedRevision);
         });
-        Assert.Equal(50, grants.Select(grant => grant.OperationId).Distinct().Count());
+        Assert.Equal(55, grants.Select(grant => grant.OperationId).Distinct().Count());
         AssertPermissions(grants, BuiltInRbac.TenantAdministrationRoleId(tenantId),
             RbacPermissions.TenantAccess, RbacPermissions.TenantRbacManage, RbacPermissions.ProgramManage, "policies.approve",
             RbacPermissions.ApplicationInventoryManage, RbacPermissions.ApplicationRestrictedRead,
@@ -154,11 +154,16 @@ public sealed class TenantRbacBootstrapReactorTests
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record,
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Manage,
             Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Review,
-            Bdgrz.Compliance.Features.Evidence.Services.EvidenceSupportPermissions.Withdraw);
+            Bdgrz.Compliance.Features.Evidence.Services.EvidenceSupportPermissions.Withdraw,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingAnalysisPermissions.Revise,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Propose,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Review,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingClosurePermissions.Reopen);
         AssertPermissions(grants, BuiltInRbac.ComplianceParticipationRoleId(tenantId),
             RbacPermissions.TenantAccess, RbacPermissions.ApplicationImportStage, RbacPermissions.EvidenceRedactionPrepare,
             Bdgrz.Compliance.Features.Remediation.Contracts.WaiverPermissions.Request,
-            Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record);
+            Bdgrz.Compliance.Features.Workforce.Services.ServiceIdentityPermissions.Record,
+            Bdgrz.Compliance.Features.Remediation.Contracts.FindingAnalysisPermissions.Revise);
         AssertPermissions(grants, BuiltInRbac.ViewerRoleId(tenantId),
             RbacPermissions.TenantAccess, RbacPermissions.EvidenceArtifactRead);
     }
@@ -257,7 +262,7 @@ public sealed class TenantRbacBootstrapReactorTests
             new InMemoryProjectionCheckpointStore(), TypedReactionBus.For(scenario)), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(50, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().Count());
+        AssertGrantCatalog(tenantId, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>());
         Assert.DoesNotContain(TypedReactionBus.Sent(scenario), request => request is RegisterMember or AssignTeamMember or ActivateTenant);
     }
 
@@ -276,7 +281,7 @@ public sealed class TenantRbacBootstrapReactorTests
         await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(first, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().Skip(50));
+        Assert.Equal(first, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().Skip(first.Length));
     }
 
     [Theory]
@@ -286,14 +291,14 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme"))
+        var scenario = new ReactorScenario()
             .RespondTo<AssignRolePermission>(Result.Failure(new RequestError(kind, "Not accepted.")));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, TypedReactionBus.For(scenario));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId), checkpoints);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
 
         // Assert
         Assert.Equal(kind, Assert.IsType<RequestError>(failure.Error).Kind);
@@ -322,7 +327,7 @@ public sealed class TenantRbacBootstrapReactorTests
         await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(50, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().Count());
+        AssertGrantCatalog(tenantId, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineRole>().Count());
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineTeam>().Count());
     }
@@ -332,14 +337,14 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme"))
+        var scenario = new ReactorScenario()
             .RespondTo<DefineTeam>(Result.Failure(new RequestError(RequestErrorKind.Validation, "Invalid.")));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, TypedReactionBus.For(scenario));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId), checkpoints);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
 
         // Assert
         Assert.Null(failure.InnerException);
@@ -351,7 +356,9 @@ public sealed class TenantRbacBootstrapReactorTests
     public static TheoryData<int> GrantCommitBoundaries()
     {
         var positions = new TheoryData<int>();
-        foreach (var position in Enumerable.Range(1, 50))
+        var tenantId = Uuid.Parse("00000000-0000-4000-8000-000000000001",
+            System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var position in Enumerable.Range(1, BuiltInRolePermissions.Create(tenantId).Count()))
             positions.Add(position);
         return positions;
     }
@@ -366,11 +373,10 @@ public sealed class TenantRbacBootstrapReactorTests
         await using var scope = provider.CreateAsyncScope();
         var inner = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var bus = new InterruptedBus(inner, interruption);
-        var scenario = new ReactorScenario().Given(new TenantRegistered(tenantId, Uuid.CreateVersion4(),
-            "Acme", "acme", "Acme LLC", "admin@example.com"));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, bus);
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId, separateAdministrator: true), checkpoints);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
         var interrupted = bus.Grants[^1];
@@ -383,13 +389,16 @@ public sealed class TenantRbacBootstrapReactorTests
         Assert.Equal(standingAdminPermission ? RequestErrorKind.Conflict : RequestErrorKind.Forbidden, removal.Error?.Kind);
 
         // Act
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await runner.RunAsync(reactor);
+        Assert.NotEqual(ProjectionCheckpoint.Start,
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
+        await runner.RewindAsync(reactor);
+        await runner.RunAsync(reactor);
 
         // Assert
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var grants = bus.Grants.Distinct().ToArray();
-        Assert.Equal(50, grants.Length);
+        AssertGrantCatalog(tenantId, grants);
         foreach (var grant in grants)
         {
             var owner = await reader.HydrateAsync(new RolePermission(tenantId, grant.RoleId, grant.Permission), TestContext.Current.CancellationToken);
@@ -438,11 +447,10 @@ public sealed class TenantRbacBootstrapReactorTests
         await using var scope = provider.CreateAsyncScope();
         var inner = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var bus = new InterruptedBus(inner, interruption, interruptRoleLinks: true);
-        var scenario = new ReactorScenario().Given(new TenantRegistered(tenantId, Uuid.CreateVersion4(),
-            "Acme", "acme", "Acme LLC", "admin@example.com"));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TenantRbacBootstrapReactor(checkpoints, bus);
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var runner = new CheckpointReactorTestRunner(await BootstrapSourceAsync(tenantId, separateAdministrator: true), checkpoints);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => runner.RunAsync(reactor));
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
         var interrupted = bus.RoleGrants[^1];
@@ -454,8 +462,11 @@ public sealed class TenantRbacBootstrapReactorTests
                 1), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 
         // Act
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await runner.RunAsync(reactor);
+        Assert.NotEqual(ProjectionCheckpoint.Start,
+            await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
+        await runner.RewindAsync(reactor);
+        await runner.RunAsync(reactor);
 
         // Assert
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
@@ -470,9 +481,19 @@ public sealed class TenantRbacBootstrapReactorTests
             Assert.Equal(isRemoved ? null : (Uuid?)grant.OperationId, owner.AssignmentId);
         }
         Assert.All(bus.Identities, identity => Assert.Equal(identity.Typed, identity.Metadata));
-        Assert.Equal(50, bus.Grants.Distinct().Count());
+        AssertGrantCatalog(tenantId, bus.Grants.Distinct());
         Assert.NotEqual(ProjectionCheckpoint.Start,
             await checkpoints.LoadAsync(new CheckpointIdentity(reactor.Name, reactor.Pattern), TestContext.Current.CancellationToken));
+    }
+
+    static async Task<InMemoryEventStore> BootstrapSourceAsync(Uuid tenantId, bool separateAdministrator = false)
+    {
+        var events = new InMemoryEventStore();
+        var registered = DomainEventSeed.Attach(new TenantRegistered(tenantId, Uuid.CreateVersion4(),
+            "Acme", "acme", separateAdministrator ? "Acme LLC" : null,
+            separateAdministrator ? "admin@example.com" : null), tenantId, 1);
+        await events.AppendAsync(new EventStreamAddress("bdgrz", "tenants", tenantId.ToString()), 0, [registered]);
+        return events;
     }
 
     static ServiceProvider BootstrapServices() => RbacManagementServices.Build(allowed: true, portia => portia
@@ -483,6 +504,13 @@ public sealed class TenantRbacBootstrapReactorTests
     static void AssertPermissions(IReadOnlyList<AssignRolePermission> grants, Uuid roleId, params string[] expected) =>
         Assert.Equal(expected.Order(StringComparer.Ordinal),
             grants.Where(grant => grant.RoleId == roleId).Select(grant => grant.Permission).Order(StringComparer.Ordinal));
+
+    static void AssertGrantCatalog(Uuid tenantId, IEnumerable<AssignRolePermission> grants) =>
+        Assert.Equal(BuiltInRolePermissions.Create(tenantId)
+                .Select(grant => (grant.RoleId, grant.Permission)).OrderBy(grant => grant.RoleId)
+                .ThenBy(grant => grant.Permission, StringComparer.Ordinal),
+            grants.Select(grant => (grant.RoleId, grant.Permission)).OrderBy(grant => grant.RoleId)
+                .ThenBy(grant => grant.Permission, StringComparer.Ordinal));
 
     sealed class InterruptedBus(IRequestBus inner, int interruption, bool interruptRoleLinks = false) : IRequestBus
     {
