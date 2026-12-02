@@ -69,7 +69,7 @@ public sealed class ProgramCriteriaProjectionTests
             var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
             while (DateTimeOffset.UtcNow < deadline)
             {
-                using var scope = replay.Services.CreateScope();
+                await using var scope = replay.Services.CreateAsyncScope();
                 var directory = scope.ServiceProvider.GetRequiredService<IProgramDirectoryReader>();
                 current = await directory.GetAsync(tenantId, programId);
                 history = (await directory.ListRevisionsAsync(tenantId, programId, 200, null))

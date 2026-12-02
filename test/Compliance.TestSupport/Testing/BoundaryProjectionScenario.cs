@@ -126,7 +126,7 @@ sealed class BoundaryProjectionScenario : IAsyncDisposable
         string name, Uuid tenant, IEnumerable<DomainEvent>? facts = null, ProjectionCheckpoint? checkpoint = null)
     {
         await using var batch = await store.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(name,
-            EventStreamPattern.ForPattern(tenant.ToString(), SystemBoundary.Area)), ProjectionCheckpoint.Start));
+            EventStreamPattern.ForPattern(tenant.ToString())), ProjectionCheckpoint.Start));
         foreach (var fact in facts ?? await ReadAsync(tenant))
             await apply(fact, CancellationToken.None);
         await batch.CommitAsync(checkpoint ?? ProjectionCheckpoint.Start);

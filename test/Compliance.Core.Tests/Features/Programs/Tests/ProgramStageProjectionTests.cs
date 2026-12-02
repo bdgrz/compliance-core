@@ -108,7 +108,7 @@ public sealed class ProgramStageProjectionTests
             var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
             while (DateTimeOffset.UtcNow < deadline)
             {
-                using var scope = replay.Services.CreateScope();
+                await using var scope = replay.Services.CreateAsyncScope();
                 var directory = scope.ServiceProvider.GetRequiredService<IProgramDirectoryReader>();
                 approved = await directory.GetAsync(tenantId, approvedProgram);
                 deferred = await directory.GetAsync(tenantId, deferredProgram);
