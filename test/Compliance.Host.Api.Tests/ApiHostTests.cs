@@ -1,15 +1,13 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Bdgrz.Compliance.Features.Authentication;
-using Bdgrz.Compliance.Features.UserIdentities.Aggregates;
-using Bdgrz.Compliance.Features.UserIdentities.Events;
 using Cntryl.Fitz;
 using Cntryl.Fitz.Testing;
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,13 +66,45 @@ public sealed class ApiHostTests
     }
 
     [Fact]
+    public async Task ShouldDescribeEachVariantSeparatelyGivenSharedQueryRoutes()
+    {
+        // Arrange
+        await using var factory = Factory();
+        using var client = factory.CreateClient();
+        var descriptions = factory.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>()
+            .ApiDescriptionGroups.Items.SelectMany(group => group.Items).ToArray();
+
+        // Act
+        var variants = descriptions.Select(description => (
+                Name: description.ActionDescriptor.EndpointMetadata?
+                    .OfType<PortiaOpenApiOperation>().SingleOrDefault()?.RequestType?.Name,
+                description.RelativePath,
+                RoutePattern: description.RoutePattern?.RawText))
+            .Where(item => item.Name is not null).ToArray();
+
+        // Assert
+        var expected = new[]
+        {
+            ("ListDirectedApplicationRelationships", "v1/application-relationships/__openapi_variant/directed"),
+            ("ListSystemInstanceBoundaryReferences", "v1/application-boundary-references/__openapi_variant/instance"),
+            ("PreviewApplicationImport", "v1/application-import-rows/__openapi_variant/preview"),
+            ("PreviewMissingApplicationImportRows", "v1/application-import-rows/__openapi_variant/missing"),
+            ("PreviewApplicationImportOmissionProposal", "v1/application-imports/{batch_id}/omission-proposal/__openapi_variant/preview"),
+        };
+        foreach (var (name, path) in expected)
+            Assert.True(variants.Any(item => item.Name == name && item.RelativePath == path &&
+                item.RoutePattern == "/" + path),
+                $"Missing {name} at {path}. Descriptions: {string.Join(", ", variants.Where(item => item.Name == name))}");
+    }
+
+    [Fact]
     public async Task ShouldRequireAuthenticationBeforeRejectingUnknownSelectorGivenSharedRoute()
     {
         // Arrange
         await using var factory = Factory();
         using var anonymous = factory.CreateClient();
         using var authenticated = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
-        await AuthenticateAsync(factory, authenticated);
+        await AuthenticateAsync(authenticated);
         var path = $"/v1/application-import-rows?batch_id={Uuid.CreateVersion4()}&state=unknown";
 
         // Act
@@ -92,7 +122,7 @@ public sealed class ApiHostTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
-        await AuthenticateAsync(factory, client);
+        await AuthenticateAsync(client);
         client.DefaultRequestHeaders.Add("Tenant-Id", Uuid.CreateVersion4().ToString());
         var application = Uuid.CreateVersion4();
         var command = Uuid.CreateVersion4();
@@ -112,15 +142,15 @@ public sealed class ApiHostTests
             parameter.GetProperty("in").GetString() == location &&
             parameter.TryGetProperty("required", out var required) && required.GetBoolean());
 
-    static async Task AuthenticateAsync(WebApplicationFactory<Program> factory, HttpClient client)
+    static async Task AuthenticateAsync(HttpClient client)
     {
-        var user = Uuid.CreateVersion4();
-        var identity = new UserIdentity(Uuid.CreateVersion4());
-        await factory.Services.GetRequiredService<IEventStore>().AppendAsync(identity.Stream, 0,
-            [DomainEventSeed.Attach(new UserIdentityRegistered(user, "test", "api-host-test", null), identity.Id, 1)]);
-        var token = factory.Services.GetRequiredService<BdgrzSessionTokens>()
-            .Issue(identity.Id, user, null, DateTimeOffset.UtcNow);
-        client.DefaultRequestHeaders.Add("Cookie", $"bdgrz_session={token}");
+        using var body = new StringContent("{\"email_address\":\"api-host-test@example.com\"}",
+            Encoding.UTF8, "application/json");
+        using var login = await client.PostAsync("/v1/developer-user-sessions", body);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie")
+            .Select(value => value.Split(';')[0]));
+        client.DefaultRequestHeaders.Add("Cookie", cookie);
     }
 
     static WebApplicationFactory<Program> Factory() => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

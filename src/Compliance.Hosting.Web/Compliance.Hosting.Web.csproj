@@ -20,8 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Bdgrz.Compliance.App" />
     <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api" />
     <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp" />
     <InternalsVisibleTo Include="Bdgrz.Compliance.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp.Tests" />
   </ItemGroup>
 </Project>

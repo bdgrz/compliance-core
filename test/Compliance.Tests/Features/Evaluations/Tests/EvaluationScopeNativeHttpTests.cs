@@ -57,7 +57,7 @@ public sealed class EvaluationScopeNativeHttpTests
         var tracked = new TrackedContent(source.Content);
         await using var factory = Factory(source, tracked);
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "plan-native@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "plan-native@example.test"), CultureInfo.InvariantCulture);
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var control = ControlDraft.IdFor(tenant, program, "PLAN-NATIVE");
@@ -118,7 +118,7 @@ public sealed class EvaluationScopeNativeHttpTests
         var tracked = new TrackedContent(source.Content);
         await using var factory = Factory(source, tracked);
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "scope-native@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "scope-native@example.test"), CultureInfo.InvariantCulture);
         var tenant = Uuid.CreateVersion4();
         var application = Uuid.CreateVersion4();
         var instance = Uuid.CreateVersion4();

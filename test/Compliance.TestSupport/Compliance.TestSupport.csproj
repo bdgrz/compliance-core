@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Cntryl.Fitz.Testing" />
+    <PackageReference Include="Cntryl.Portia.Testing" />
+    <PackageReference Include="Cntryl.Portia.Mcp" />
+    <PackageReference Include="Cntryl.Portia.Mcp.Testing" />
+    <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <ProjectReference Include="../../src/Compliance.Core/Compliance.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Collection definitions must be compiled into each test assembly that uses them. -->
+    <Compile Remove="Testing/CassieTestCollectionDefinition.cs" />
+    <Content Include="Fixtures/process-contracts.json" Link="process-contracts.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Common.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Core.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Worker.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Integration.TestSupport" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Integration.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.E2E.Tests" />
+  </ItemGroup>
+</Project>

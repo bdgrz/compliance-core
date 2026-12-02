@@ -11,8 +11,11 @@
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/Compliance.Tests/Compliance.Tests.csproj" />
+    <Project Path="test/Compliance.TestSupport/Compliance.TestSupport.csproj" />
+    <Project Path="test/Compliance.Integration.TestSupport/Compliance.Integration.TestSupport.csproj" />
     <Project Path="test/Compliance.Common.Tests/Compliance.Common.Tests.csproj" />
     <Project Path="test/Compliance.Core.Tests/Compliance.Core.Tests.csproj" />
+    <Project Path="test/Compliance.E2E.Tests/Compliance.E2E.Tests.csproj" />
     <Project Path="test/Compliance.Host.Api.Tests/Compliance.Host.Api.Tests.csproj" />
     <Project Path="test/Compliance.Host.Mcp.Tests/Compliance.Host.Mcp.Tests.csproj" />
     <Project Path="test/Compliance.Host.Worker.Tests/Compliance.Host.Worker.Tests.csproj" />

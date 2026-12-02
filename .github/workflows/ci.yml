@@ -69,7 +69,7 @@ jobs:
           - lane: unit
             name: Unit tests
             cassie: false
-            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration
+            filter: Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration&Category!=FullStackE2E
           - lane: cassie
             name: Cassie tests
             cassie: true
@@ -78,10 +78,6 @@ jobs:
             name: Fitz tests
             cassie: true
             filter: Category=BrokerIntegration&FullyQualifiedName!~Bdgrz.Compliance.Tests.E2E.
-          - lane: e2e
-            name: E2E tests
-            cassie: true
-            filter: Category=WebIntegration|(Category=BrokerIntegration&FullyQualifiedName~Bdgrz.Compliance.Tests.E2E.)
 
     steps:
       - name: Checkout
@@ -108,15 +104,17 @@ jobs:
       - name: Test owned projects
         if: matrix.lane == 'unit'
         run: |
-          for project in Common Core Host.Mcp Host.Worker; do
+          for project in Common Core Host.Mcp Host.Worker E2E; do
             dotnet test "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" \
+              --filter 'Category!=BrokerIntegration&Category!=WebIntegration&Category!=CassieIntegration&Category!=FullStackE2E' \
               -- RunConfiguration.TreatNoTestsAsError=true
           done
 
-      - name: Test API host
-        if: matrix.lane == 'e2e'
+      - name: Test Core Cassie
+        if: matrix.lane == 'cassie'
         run: |
-          dotnet test test/Compliance.Host.Api.Tests/bin/Release/net11.0/Bdgrz.Compliance.Host.Api.Tests.dll \
+          dotnet test test/Compliance.Core.Tests/bin/Release/net11.0/Bdgrz.Compliance.Core.Tests.dll \
+            --filter 'Category=CassieIntegration&Category!=BrokerIntegration&Category!=WebIntegration' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Test
@@ -139,10 +137,14 @@ jobs:
         if: ${{ always() && matrix.cassie }}
         run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
 
+  e2e:
+    name: E2E tests
+    uses: ./.github/workflows/e2e.yml
+
   backend:
     name: Backend
     if: ${{ always() }}
-    needs: [quality, tests]
+    needs: [quality, tests, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 
@@ -151,6 +153,7 @@ jobs:
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
           TEST_RESULT: ${{ needs.tests.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
         run: |
-          printf 'Code quality: %s\nTests: %s\n' "$QUALITY_RESULT" "$TEST_RESULT"
-          [[ "$QUALITY_RESULT" == success && "$TEST_RESULT" == success ]]
+          printf 'Code quality: %s\nTests: %s\nE2E: %s\n' "$QUALITY_RESULT" "$TEST_RESULT" "$E2E_RESULT"
+          [[ "$QUALITY_RESULT" == success && "$TEST_RESULT" == success && "$E2E_RESULT" == success ]]

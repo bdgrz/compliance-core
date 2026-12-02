@@ -84,7 +84,6 @@ using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
 using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
@@ -172,7 +171,7 @@ public sealed class CriteriaEvaluationTransportTests
         // Arrange
         await using var factory = Factory();
         using var editor = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(editor,
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(editor,
             $"overlay-editor-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
         Assert.NotEqual(Uuid.Empty, user);
         var tenant = Guid.NewGuid();
@@ -339,24 +338,24 @@ public sealed class CriteriaEvaluationTransportTests
     static async Task<Arranged> ArrangeAsync(WebApplicationFactory<Program> factory, HttpClient first, HttpClient second,
         bool selectEdition)
     {
-        var firstUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(first,
+        var firstUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(first,
             $"criteria-first-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
-        var secondUser = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(second,
+        var secondUser = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(second,
             $"criteria-second-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
         var (tenant, program) = (Uuid.CreateVersion4(), Uuid.CreateVersion4());
         var controlId = ControlDraft.IdFor(tenant, program, "AC-E2E");
         var firstMember = RbacIds.Member(tenant, firstUser);
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, firstUser), member => member.Register());
-        await ControlOperationE2ETests.SeedAsync(factory, new Member(tenant, secondUser), member => member.Register());
-        await ControlOperationE2ETests.SeedApprovedControlAsync(factory, tenant, program, controlId, firstMember,
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, firstUser), member => member.Register());
+        await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, secondUser), member => member.Register());
+        await ControlOperationTestSupport.SeedApprovedControlAsync(factory, tenant, program, controlId, firstMember,
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-60));
         if (selectEdition)
         {
             var admin = Uuid.CreateVersion4();
             var now = DateTimeOffset.UtcNow;
-            await ControlOperationE2ETests.SeedAsync(factory, new ProgramRules(tenant, program), item =>
+            await ControlOperationTestSupport.SeedAsync(factory, new ProgramRules(tenant, program), item =>
                 Command(item.Create("SOC 2", new ProgramPlan(null, null, null, null, null, null), admin, "Admin", now)));
-            await ControlOperationE2ETests.SeedAsync(factory, new ProgramRules(tenant, program), item =>
+            await ControlOperationTestSupport.SeedAsync(factory, new ProgramRules(tenant, program), item =>
                 Command(item.SelectCriteriaEdition(1, CriteriaCatalog.Platform.Edition.EditionId, admin, "Admin", now)));
         }
 

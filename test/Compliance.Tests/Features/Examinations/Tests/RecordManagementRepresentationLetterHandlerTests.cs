@@ -46,7 +46,6 @@ using Bdgrz.Compliance.Tests.Features.Programs.Tests;
 using Bdgrz.Compliance.Tests.Features.Providers.Tests;
 using Bdgrz.Compliance.Tests.Features.Readiness.Tests;
 using Bdgrz.Compliance.Tests.Features.Remediation.Tests;
-using Bdgrz.Compliance.Tests.Features.Responsibilities.Tests;
 using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;

@@ -63,7 +63,6 @@ using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
 using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
@@ -188,7 +187,7 @@ public sealed class AccessReviewTransportTests
 
     static async Task<Uuid> LoginAsync(HttpClient client)
     {
-        _ = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "access-review-transport@example.com"),
+        _ = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "access-review-transport@example.com"),
             CultureInfo.InvariantCulture);
         return Uuid.CreateVersion4();
     }

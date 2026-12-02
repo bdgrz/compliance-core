@@ -81,7 +81,7 @@ public sealed class AdvisorNativeHttpTests
                     new PermissionBackedAccessGrantPermissionAuthorizer(provider.GetRequiredService<IPermissionAuthorizer>()));
             }));
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "advisor-http@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "advisor-http@example.test"), CultureInfo.InvariantCulture);
         var program = new ProgramRules(source.TenantId, source.ProgramId);
         Assert.Null(program.Create("Advisor HTTP", new ProgramPlan(null, null, null, null, null, null),
             RbacIds.Member(source.TenantId, user), "Program author", source.Clock.GetUtcNow()));

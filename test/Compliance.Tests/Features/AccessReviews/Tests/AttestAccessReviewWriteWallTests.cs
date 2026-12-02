@@ -148,7 +148,7 @@ public sealed class AttestAccessReviewWriteWallTests
         await fixture.Source.ClassifyStandardAsync(populationId);
         var launched = await fixture.Source.LaunchAsync(populationId);
         var campaign = await fixture.Source.CampaignAsync(launched.CampaignId);
-        var itemId = AccessReviewCampaignTests.ItemId(campaign, "ada", "deploy");
+        var itemId = AccessReviewCampaignFacts.ItemId(campaign, "ada", "deploy");
 
         // Act
         var success = (await fixture.SendAsync(fixture.Source.ReviewerUserId,
@@ -171,7 +171,7 @@ public sealed class AttestAccessReviewWriteWallTests
         await fixture.Source.ClassifyStandardAsync(populationId);
         var launched = await fixture.Source.LaunchAsync(populationId);
         var campaign = await fixture.Source.CampaignAsync(launched.CampaignId);
-        var itemId = AccessReviewCampaignTests.ItemId(campaign, "ada", "deploy");
+        var itemId = AccessReviewCampaignFacts.ItemId(campaign, "ada", "deploy");
         await AttestAssignmentHistoryFixture.SeedAsync(fixture.Provider, fixture.Source.TenantId, fixture.Source.ReviewerUserId);
         var before = await fixture.SendAsync(fixture.Source.ReviewerUserId,
             new GetAccessReviewCampaign(fixture.Source.TenantId, launched.CampaignId));

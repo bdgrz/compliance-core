@@ -218,7 +218,7 @@ public sealed class WorkAssignmentNativeHttpTests
                     boundarySources: provider.GetRequiredService<BoundaryReader>()));
             }));
             var fixture = new Fixture { Source = source, Factory = factory, Client = factory.CreateClient() };
-            fixture.UserId = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(fixture.Client, "work-native-manager@example.test"), CultureInfo.InvariantCulture);
+            fixture.UserId = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(fixture.Client, "work-native-manager@example.test"), CultureInfo.InvariantCulture);
             await ProgramManagementServices.SeedAsync(source.Provider, new Member(source.TenantId, fixture.UserId), member => member.Register());
             source.Permissions.Managers.Add(fixture.MemberId);
             await source.AddToTeamAsync(fixture.UserId);

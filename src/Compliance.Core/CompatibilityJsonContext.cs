@@ -1,0 +1,23 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Bdgrz.Compliance.Features.Applications.Models;
+using Bdgrz.Compliance.Features.Examinations.Models;
+using Bdgrz.Compliance.Features.Operations.Handlers;
+using Bdgrz.Compliance.Features.Remediation.Models;
+
+namespace Bdgrz.Compliance;
+
+// These legacy digests and cursors use System.Text.Json's default (General) settings.
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(IEnumerable<string[]>))]
+[JsonSerializable(typeof(JsonObject))]
+[JsonSerializable(typeof(ApplicationRelationshipPaging.RelationshipCursorPayload))]
+[JsonSerializable(typeof(FindingContentIdentityFactory.FindingSourceContent))]
+[JsonSerializable(typeof(StartTypeIIObservationPeriodHandler.OpeningManifest))]
+[JsonSerializable(typeof(TypeIIPlanContent))]
+internal sealed partial class CompatibilityJsonContext : JsonSerializerContext
+{
+    internal static JsonTypeInfo<T> Get<T>() => (JsonTypeInfo<T>)(Default.GetTypeInfo(typeof(T)) ??
+        throw new InvalidOperationException($"No compatibility JSON metadata is registered for {typeof(T)}."));
+}

@@ -72,7 +72,6 @@ using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
 using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
@@ -248,7 +247,7 @@ public sealed class WorkDigestAuthorizationHttpTests
         }
         public async Task LoginAndSeedAsync()
         {
-            _ = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(Client, "digest-operator@example.test"), CultureInfo.InvariantCulture);
+            _ = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(Client, "digest-operator@example.test"), CultureInfo.InvariantCulture);
             await MutateAsync(owner => owner.Schedule(new WorkDigestScheduleWindow(Week, "UTC", At), Uuid.CreateVersion4(), TimeSpan.FromDays(1), At));
             await MutateAsync(owner => owner.StartAttempt(Week, At.AddMinutes(1)));
             await MutateAsync(owner => owner.RecordUnknown(Week, At.AddMinutes(2), "ambiguous"));

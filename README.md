@@ -13,7 +13,7 @@ Compliance is a Native AOT ASP.NET Core backend built on Portia. The web client 
 | `src/Compliance.Host.Worker` | Projection, reactor, and background worker host |
 | `src/Compliance.Hosting`, `src/Compliance.Hosting.Web` | Shared host configuration and HTTP hosting support |
 | `src/Compliance.App` | Legacy combined host retained for compatibility and existing integration tests |
-| `test/Compliance.{Common,Core,Host.Mcp,Host.Worker}.Tests` | Project-owned tests |
+| `test/Compliance.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests` | Project-owned tests |
 | `test/Compliance.Tests` | Existing backend unit and integration suites |
 | [bdgrz/compliance-web](https://github.com/bdgrz/compliance-web) | Web client source and client-specific tests in a separate repository |
 

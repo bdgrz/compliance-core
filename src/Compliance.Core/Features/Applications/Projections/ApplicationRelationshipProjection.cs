@@ -107,7 +107,7 @@ static class ApplicationRelationshipProjection
             item.ActorDisplay,
             item.ChangedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
         });
-        var payload = JsonSerializer.Serialize(rows);
+        var payload = JsonSerializer.Serialize(rows, CompatibilityJsonContext.Get<IEnumerable<string[]>>());
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 }

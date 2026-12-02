@@ -50,7 +50,7 @@ public sealed class NativeFirstResponseProductionHttpTests
             services.AddSingleton(source.Content);
         }));
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "native-http@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "native-http@example.test"), CultureInfo.InvariantCulture);
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var id = ControlDraft.IdFor(tenant, program, "HTTP-NATIVE");

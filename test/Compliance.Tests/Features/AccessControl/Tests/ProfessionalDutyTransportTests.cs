@@ -64,7 +64,6 @@ using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
 using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
@@ -208,7 +207,7 @@ public sealed class ProfessionalDutyTransportTests
 
     static async Task LoginAndSeedAsync(WebApplicationFactory<Program> factory, HttpClient client)
     {
-        var actor = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "professional-duty-transport@example.com"),
+        var actor = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "professional-duty-transport@example.com"),
             CultureInfo.InvariantCulture);
         await using var scope = factory.Services.CreateAsyncScope();
         var operation = Uuid.CreateVersion4();

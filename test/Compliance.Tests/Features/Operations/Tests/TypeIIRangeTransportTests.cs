@@ -72,7 +72,6 @@ using Bdgrz.Compliance.Tests.Features.Retention.Tests;
 using Bdgrz.Compliance.Tests.Features.Risks.Tests;
 using Bdgrz.Compliance.Tests.Features.Snapshots.Tests;
 using Bdgrz.Compliance.Tests.Features.SourceFacts.Tests;
-using Bdgrz.Compliance.Tests.Features.SourceUse.Tests;
 using Bdgrz.Compliance.Tests.Features.SystemDescription.Tests;
 using Bdgrz.Compliance.Tests.Features.TechnologyInventory.Tests;
 using Bdgrz.Compliance.Tests.Features.Tenants.Tests;
@@ -222,7 +221,7 @@ public sealed class TypeIIRangeTransportTests
 
     static async Task<(Uuid Tenant, Uuid User)> LoginAsync(HttpClient client)
     {
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "type-ii-range-transport@example.com"),
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "type-ii-range-transport@example.com"),
             CultureInfo.InvariantCulture);
         return (Uuid.CreateVersion4(), user);
     }

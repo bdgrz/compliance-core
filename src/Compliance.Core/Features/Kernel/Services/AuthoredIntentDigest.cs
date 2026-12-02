@@ -66,7 +66,7 @@ public static class AuthoredIntentDigest
         };
         options.Converters.Add(new UtcDateTimeOffsetJsonConverter());
         options.Converters.Add(new G29DecimalJsonConverter());
-        options.MakeReadOnly(populateMissingResolver: false);
+        options.MakeReadOnly();
         return options;
     }
 }

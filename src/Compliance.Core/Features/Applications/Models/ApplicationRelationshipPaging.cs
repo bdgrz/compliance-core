@@ -66,7 +66,8 @@ static class ApplicationRelationshipPaging
             var encoded = cursor[CursorPrefix.Length..].Replace('-', '+').Replace('_', '/');
             encoded = encoded.PadRight((encoded.Length + 3) / 4 * 4, '=');
             var json = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
-            var payload = JsonSerializer.Deserialize<RelationshipCursorPayload>(json);
+            var payload = JsonSerializer.Deserialize(json,
+                CompatibilityJsonContext.Get<RelationshipCursorPayload>());
             if (payload is null || payload.TenantId != tenantId.ToString() ||
                 payload.ApplicationId != applicationId.ToString() ||
                 payload.ActorId != actorId.ToString() || payload.Limit != limit ||
@@ -98,14 +99,14 @@ static class ApplicationRelationshipPaging
             applicationId.ToString(), actorId.ToString(), limit, offset,
             relationshipRevision, fingerprint);
         return CursorPrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(
-                JsonSerializer.Serialize(payload)))
+                JsonSerializer.Serialize(payload, CompatibilityJsonContext.Get<RelationshipCursorPayload>())))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
     static RequestError InvalidCursor() => new(RequestErrorKind.Validation,
         "The application relationship cursor is invalid.");
 
-    sealed record RelationshipCursorPayload(string TenantId, string ApplicationId,
+    internal sealed record RelationshipCursorPayload(string TenantId, string ApplicationId,
         string ActorId, int Limit, int Offset, long VisibleRelationshipRevision,
         string VisibleRowsFingerprint);
 }

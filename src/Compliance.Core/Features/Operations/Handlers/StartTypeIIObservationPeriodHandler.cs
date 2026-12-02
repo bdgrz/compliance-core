@@ -216,7 +216,7 @@ public sealed class StartTypeIIObservationPeriodHandler(NativeOperationExecutor 
     }
 
     static string Digest<T>(T value) => Convert.ToHexString(
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CompatibilityJsonContext.Get<T>()))).ToLowerInvariant();
 
     static bool HashEquals(string? left, string? right) => left is not null && right is not null &&
         StringComparer.OrdinalIgnoreCase.Equals(left, right);
@@ -227,7 +227,7 @@ public sealed class StartTypeIIObservationPeriodHandler(NativeOperationExecutor 
     static Result<OperationAcceptedResponse> Failure(RequestErrorKind kind, string message) =>
         Result<OperationAcceptedResponse>.Failure(new RequestError(kind, message));
 
-    sealed record OpeningManifest(Uuid TenantId, Uuid ProgramId, Uuid ExaminationId,
+    internal sealed record OpeningManifest(Uuid TenantId, Uuid ProgramId, Uuid ExaminationId,
         Uuid OpeningSnapshotId, Uuid TypeIIPlanId, int TypeIIPlanVersion,
         string TypeIIPlanSha256, Uuid TypeIBaselineId, string TypeIBaselineSha256,
         Uuid TypeIOutcomeId, string TypeIOutcomeSha256, Uuid SystemDescriptionVersionId,

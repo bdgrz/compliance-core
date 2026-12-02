@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Compliance.Host.Api/Compliance.Host.Api.csproj" />
+    <ProjectReference Include="../Compliance.TestSupport/Compliance.TestSupport.csproj" />
   </ItemGroup>
 </Project>

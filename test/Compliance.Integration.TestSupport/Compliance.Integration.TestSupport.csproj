@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Cntryl.Fitz.Testing" />
+    <PackageReference Include="Cntryl.Portia.Mcp.Testing" />
+    <PackageReference Include="Cntryl.Portia.Testing" />
+    <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="xunit" />
+    <ProjectReference Include="../../src/Compliance.App/Compliance.App.csproj" />
+    <ProjectReference Include="../Compliance.TestSupport/Compliance.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Collection definitions must be compiled into each test assembly that uses them. -->
+    <Compile Remove="E2E/BrokerCollectionDefinition.cs" />
+    <Content Include="E2E/compose.yml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="E2E/recovery.compose.yml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Core.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Host.Mcp.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.Integration.Tests" />
+    <InternalsVisibleTo Include="Bdgrz.Compliance.E2E.Tests" />
+  </ItemGroup>
+</Project>

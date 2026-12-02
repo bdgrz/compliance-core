@@ -81,7 +81,7 @@ public sealed class ReadinessNativeHttpTests
         var permissions = new MutablePermissions();
         await using var factory = Factory(events, content, permissions);
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "readiness-plan-native@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "readiness-plan-native@example.test"), CultureInfo.InvariantCulture);
         await ProgramManagementServices.SeedAsync(source, new Member(tenant, user), member => member.Register());
         var request = new PlanReadinessGap(Uuid.CreateVersion4(), tenant, program, gap.GapId, 0,
             RbacIds.Member(tenant, user), DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), "Original plan.");
@@ -132,7 +132,7 @@ public sealed class ReadinessNativeHttpTests
         var permissions = new MutablePermissions();
         await using var factory = Factory(events, content, permissions);
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "readiness-run-native@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "readiness-run-native@example.test"), CultureInfo.InvariantCulture);
         await ProgramManagementServices.SeedAsync(source, new Member(tenant, user), member => member.Register());
         var request = new RunReadinessAssessment(Uuid.CreateVersion4(), tenant, program, 0);
         var route = $"/api/v1/tenants/{tenant}/programs/{program}/readiness/assessments/{request.AssessmentId}";

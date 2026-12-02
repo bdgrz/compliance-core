@@ -87,7 +87,7 @@ public sealed class RiskTreatmentActionHttpTests
         var permissions = new MutablePermissions();
         await using var factory = Factory(events, content, permissions);
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "action-native-http@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "action-native-http@example.test"), CultureInfo.InvariantCulture);
         await ProgramManagementServices.SeedAsync(provider, new Member(source.TenantId, user), member => member.Register());
         var worker = await source.SeedMemberAsync();
         var creation = source.AddAction(worker, [], 0);
@@ -146,7 +146,7 @@ public sealed class RiskTreatmentActionHttpTests
         var permissions = new MutablePermissions();
         await using var factory = Factory(scope.ServiceProvider.GetRequiredService<IEventStore>(), content, permissions);
         using var client = factory.CreateClient();
-        var user = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(client, "action-review-http@example.test"), CultureInfo.InvariantCulture);
+        var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "action-review-http@example.test"), CultureInfo.InvariantCulture);
         await ProgramManagementServices.SeedAsync(provider, new Member(source.TenantId, user), member => member.Register());
         var worker = await source.SeedMemberAsync();
         var evidence = await source.SeedEvidenceAsync(true, worker);

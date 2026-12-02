@@ -229,7 +229,7 @@ public sealed class PersonNativeHttpTests
                 services.AddSingleton<ITenantMembershipDirectoryReader>(new Memberships(fixture));
             }));
             fixture.Client = fixture.Factory.CreateClient();
-            fixture.UserId = Uuid.Parse(await TenantInvitationE2ETests.LoginAsync(fixture.Client, "person-native-client@example.test"), CultureInfo.InvariantCulture);
+            fixture.UserId = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(fixture.Client, "person-native-client@example.test"), CultureInfo.InvariantCulture);
             await ProgramManagementServices.SeedAsync(fixture.Factory.Services, new Member(fixture.TenantId, fixture.UserId), member => member.Register());
             return fixture;
         }

@@ -83,9 +83,12 @@ public sealed class ApplicationRelationshipContractTests
         AssertProperties(changeSchema, "relationship_id", "relationship_revision", "state");
         var pageSchemaUnion = list.GetProperty("responses").GetProperty("200")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        var pageSchema = ResolveSchema(document.RootElement,
-            pageSchemaUnion.GetProperty("anyOf").EnumerateArray().Single(schema =>
-                schema.GetProperty("$ref").GetString()!.EndsWith("/ApplicationRelationshipPage", StringComparison.Ordinal)));
+        var relationshipPages = pageSchemaUnion.GetProperty("anyOf").EnumerateArray()
+            .Select(schema => ResolveSchema(document.RootElement, schema))
+            .Where(schema => schema.TryGetProperty("properties", out var properties) &&
+                properties.TryGetProperty("relationship_revision", out _)).ToArray();
+        Assert.True(relationshipPages.Length == 1, pageSchemaUnion.GetRawText());
+        var pageSchema = relationshipPages[0];
         AssertProperties(pageSchema, "relationship_revision", "items", "next_cursor");
         var itemSchema = ResolveSchema(document.RootElement, pageSchema.GetProperty("properties")
             .GetProperty("items").GetProperty("items"));
