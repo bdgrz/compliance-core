@@ -102,8 +102,8 @@ public sealed class TenantInvitation : Aggregate
         _tenantId = tenantId;
         _invitationId = invitationId;
         Acceptance = new NativeAcceptance(selectedLogicalId);
-        On<TenantMemberInvited>(Apply);
-        On<TenantInvitationAccepted>(Apply);
+        On<TenantMemberInvited>(invited => ApplyInvitation(invited));
+        On<TenantInvitationAccepted>(accepted => ApplyAcceptance(accepted));
     }
 
     /// <summary>Acceptance of the logical operation this hydration was selected for.</summary>
@@ -243,7 +243,7 @@ public sealed class TenantInvitation : Aggregate
         return Result.Success;
     }
 
-    void Apply(TenantMemberInvited invited)
+    void ApplyInvitation(TenantMemberInvited invited)
     {
         Acceptance.Observe(invited);
 
@@ -266,8 +266,22 @@ public sealed class TenantInvitation : Aggregate
         _mailboxGeneration = invited.MailboxGeneration;
     }
 
-    void Apply(TenantInvitationAccepted accepted)
+    void ApplyAcceptance(TenantInvitationAccepted accepted)
     {
+        if (!_created || _accepted || accepted.TenantId != _tenantId || accepted.InvitationId != _invitationId ||
+            accepted.UserId == Uuid.Empty || accepted.Operation is null || accepted.Operation.Owner != Stream ||
+            accepted.Operation.LogicalId != TenantInvitationIds.AcceptanceOf(_invitationId))
+            throw new InvalidOperationException("An invitation acceptance must identify its pending owner and its own operation.");
+        if (accepted.AcceptedAt >= _expiresAt ||
+            _guestExpiresOn is { } guestEnd && DateOnly.FromDateTime(accepted.AcceptedAt.UtcDateTime) > guestEnd)
+            throw new InvalidOperationException("An invitation acceptance cannot be recorded after the invitation or guest membership expired.");
+        if (accepted.AcceptedAt < _invitedAt || accepted.EmailAddress != _emailAddress ||
+            accepted.Affiliation != _affiliation || accepted.Administrator != _administrator ||
+            accepted.BuiltInRole != _builtInRole || !SameScope(_guestProgramIdsManifest, accepted.GuestProgramIdsManifest) ||
+            accepted.GuestExpiresOn != _guestExpiresOn || accepted.InvitedBy != _invitedBy ||
+            accepted.InvitedByDisplay != _invitedByDisplay)
+            throw new InvalidOperationException("An invitation acceptance must preserve the exact issued invitation terms.");
+
         Acceptance.Observe(accepted);
         _accepted = true;
         _acceptedUserId = accepted.UserId;
