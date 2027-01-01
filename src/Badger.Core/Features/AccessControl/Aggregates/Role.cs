@@ -85,25 +85,9 @@ public sealed class Role : Aggregate
     {
         _tenantId = tenantId;
         Acceptance = new NativeAcceptance(selectedCommandId);
-        On<RoleDefined>(ev =>
-        {
-
-            Accept(ev, ev.CommandId, ev.Operation);
-            _isDefined = true;
-            _name = ev.Name;
-        });
-        On<RoleRenamed>(ev =>
-        {
-
-            Accept(ev, ev.CommandId, ev.Operation);
-            _name = ev.Name;
-        });
-        On<RoleDeleted>(ev =>
-        {
-
-            Accept(ev, ev.CommandId, ev.Operation);
-            _isDeleted = true;
-        });
+        On<RoleDefined>(ev => AcceptDefinition(ev));
+        On<RoleRenamed>(ev => AcceptRename(ev));
+        On<RoleDeleted>(ev => AcceptDeletion(ev));
     }
 
     /// <summary>Checks a definition against hydrated state without raising anything.</summary>
@@ -214,5 +198,43 @@ public sealed class Role : Aggregate
     {
         OwnerProvenance.RequireOwn(this, commandId, operation);
         Acceptance.Observe(fact);
+    }
+
+    void AcceptDefinition(RoleDefined ev)
+    {
+        RequireIdentity(ev.TenantId, ev.RoleId);
+        if (_isDefined)
+            throw new InvalidOperationException("A role can only be defined once.");
+        Accept(ev, ev.CommandId, ev.Operation);
+        _isDefined = true;
+        _name = ev.Name;
+    }
+
+    void AcceptRename(RoleRenamed ev)
+    {
+        RequireIdentity(ev.TenantId, ev.RoleId);
+        if (BuiltInRbac.IsBuiltInRole(_tenantId, Id))
+            throw new InvalidOperationException("Built-in roles cannot be renamed.");
+        if (!_isDefined || _isDeleted)
+            throw new InvalidOperationException("Only an active role can be renamed.");
+        Accept(ev, ev.CommandId, ev.Operation);
+        _name = ev.Name;
+    }
+
+    void AcceptDeletion(RoleDeleted ev)
+    {
+        RequireIdentity(ev.TenantId, ev.RoleId);
+        if (BuiltInRbac.IsBuiltInRole(_tenantId, Id))
+            throw new InvalidOperationException("Built-in roles cannot be deleted.");
+        if (!_isDefined || _isDeleted)
+            throw new InvalidOperationException("Only an active role can be deleted.");
+        Accept(ev, ev.CommandId, ev.Operation);
+        _isDeleted = true;
+    }
+
+    void RequireIdentity(Uuid tenantId, Uuid roleId)
+    {
+        if (tenantId != _tenantId || roleId != Id)
+            throw new InvalidOperationException("A role fact must identify this tenant and role.");
     }
 }
