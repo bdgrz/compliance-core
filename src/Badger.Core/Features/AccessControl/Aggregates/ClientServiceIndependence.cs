@@ -97,13 +97,7 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
         Acceptance = new NativeAcceptance(selectedLogicalId);
         SelectedEvaluationId = selectedEvaluationId == Uuid.Empty ? selectedLogicalId : selectedEvaluationId;
         Uses = new SourceUseReservations(Stream);
-        On<NonattestServiceRecorded>(recorded =>
-        {
-            Acceptance.Observe(recorded);
-
-            _latest = recorded;
-            _epoch++;
-        });
+        On<NonattestServiceRecorded>(recorded => ApplyService(recorded));
         On<ClientIndependenceEvaluationAdmitted>(admitted =>
         {
             Acceptance.Observe(admitted);
@@ -160,6 +154,20 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
 
     internal FirmIndependenceReplayCut ReplayCut { get; } = new();
     internal Uuid LastAdmissionId => _lastAdmissionId;
+
+    void ApplyService(NonattestServiceRecorded recorded)
+    {
+        var operation = recorded.Operation;
+        if (recorded.TenantId != _tenantId || operation is null || recorded.OperationId != operation.LogicalId ||
+            recorded.ServiceContent is null || recorded.Revision != _epoch + 1 || recorded.FirstResponse is null ||
+            recorded.OperationResult is null || Uses.HasActiveUse || operation.LogicalId == _latest?.OperationId ||
+            !NativeOwnerHistory.IsOwnRoot(this, operation, nameof(RecordNonattestService), _epoch))
+            throw new InvalidOperationException("A service fact must be the next own root of this unheld client service epoch.");
+
+        Acceptance.Observe(recorded);
+        _latest = recorded;
+        _epoch++;
+    }
 
     /// <summary>Checks the service guards without raising anything.</summary>
     public Result PrepareService(Uuid serviceRecordId, long expectedEpoch)
