@@ -128,15 +128,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         _tenantId = tenantId;
         EngagementId = engagementId;
         Acceptance = new NativeAcceptance(selectedLogicalId);
-        On<ServiceEngagementMutationRecorded>(change =>
-        {
-            Acceptance.Observe(change);
-            var creating = change.Intent == CreateKind;
-
-            _status = change.Intent == CloseKind ? "closed" : "draft";
-            _revision = change.Revision;
-            _latestChange = change;
-        });
+        On<ServiceEngagementMutationRecorded>(change => ApplyMutation(change));
         On<ServiceEngagementAssignmentRevoked>(revoked =>
         {
             Acceptance.Observe(revoked);
@@ -232,6 +224,25 @@ public sealed class ServiceEngagementIndependence : Aggregate
         if (!ev.Metadata.IsAudit)
             ReplayCut.Observe(ev);
         base.Apply(ev);
+    }
+
+    void ApplyMutation(ServiceEngagementMutationRecorded change)
+    {
+        var operation = change.Operation;
+        var creating = change.Intent == CreateKind;
+        if (change.TenantId != _tenantId || operation is null || operation.Owner != Stream ||
+            change.OperationId != operation.LogicalId || operation.LogicalId != operation.RootOperationId ||
+            operation.CommandKind != change.Intent || change.Revision != _revision + 1 ||
+            change.FirstResponse is null || change.OperationResult is null ||
+            change.Intent is not (CreateKind or AmendKind or ProposeKind or WithdrawKind or CloseKind) ||
+            creating != (_revision == 0) || _status is "closed" or "accepted" ||
+            HasPendingPersonalDecision || HasPendingOperation || creating && change.OperationId != EngagementId)
+            throw new InvalidOperationException("An engagement lifecycle fact must match its owner, operation, revision, and open state.");
+
+        Acceptance.Observe(change);
+        _status = change.Intent == CloseKind ? "closed" : "draft";
+        _revision = change.Revision;
+        _latestChange = change;
     }
 
     /// <summary>The engagement this owner serves.</summary>
