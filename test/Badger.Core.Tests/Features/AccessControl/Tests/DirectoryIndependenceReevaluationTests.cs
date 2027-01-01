@@ -81,7 +81,8 @@ public sealed class DirectoryIndependenceReevaluationTests
     public async Task ShouldRetainDenialOnlyReceiptGivenRegisteredStatusReactionAndAcceptedAssignment()
     {
         // Arrange
-        await using var fixture = await AcceptedStaffFixture.CreateAsync(staffCount: 2);
+        await using var fixture = await AcceptedStaffFixture.CreateAsync(staffCount: 2,
+            clock: AcceptedStaffFixture.Now.AddMinutes(2));
         await fixture.RegisterTenantAsync();
         await fixture.ProjectAsync();
         var before = await fixture.CheckpointAsync("FirmStaffStatusReevaluationV1");

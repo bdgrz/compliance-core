@@ -5,6 +5,9 @@ using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Processes;
 using Badger.Features.AccessControl.Rules;
@@ -73,7 +76,7 @@ sealed class IndependenceHost : IAsyncDisposable
     readonly ApplicationFixture _fixture;
 
     public IndependenceHost(bool permitted = true,
-        Func<IImmutableContentStore, IImmutableContentStore>? configureContent = null)
+        Func<IImmutableContentStore, IImmutableContentStore>? configureContent = null, TimeProvider? clock = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -86,8 +89,17 @@ sealed class IndependenceHost : IAsyncDisposable
         _fixture = new ApplicationFixture(builder =>
         {
             var services = builder.Services;
+            services.AddLogging();
+            services.AddSingleton<IHostEnvironment>(new TestHostEnvironment());
             services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
                 developerAuthentication: true);
+            if (clock is not null)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton(clock);
+            }
+            services.RemoveAll<IProjectionCheckpointStore>();
+            services.AddSingleton<IProjectionCheckpointStore, InMemoryProjectionCheckpointStore>();
             services.AddSingleton<IEventStore>(events);
             services.AddSingleton<IDomainEventReader>(events);
             services.AddSingleton<ISourceFactResolver, EventStoreSourceFactResolver>();
@@ -195,5 +207,16 @@ sealed class IndependenceHost : IAsyncDisposable
     {
         await Scope.DisposeAsync();
         await _fixture.DisposeAsync();
+    }
+
+    sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string ApplicationName { get; set; } = "Badger.Tests";
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public string EnvironmentName { get; set; } = Environments.Development;
     }
 }

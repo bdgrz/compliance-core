@@ -54,6 +54,7 @@ public sealed class TenantSlugActivationReactorTests
         // Act
         await scenario.RunAsync<TenantSlugActivationReactor>(builder =>
         {
+            builder.Services.AddLogging();
             builder.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IAggregateReader>());
             builder.AddReactor<TenantSlugActivationReactor>("TenantSlugActivationV1",
                 EventStreamPattern.ForPattern("bdgrz", "tenants"));

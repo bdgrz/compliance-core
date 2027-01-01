@@ -25,24 +25,26 @@ public sealed class TenantRegistrationInvitationTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme",
-            FirstAdministratorEmail: "admin@example.com"));
+        var registered = new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme",
+            FirstAdministratorEmail: "admin@example.com");
+        var first = new ReactorScenario().Given(registered);
+        var replay = new ReactorScenario().Given(registered);
 
         // Act
-        await scenario.RunAsync<TenantRegistrationReactor>(builder =>
+        await first.RunAsync<TenantRegistrationReactor>(builder =>
             builder.AddReactor<TenantRegistrationReactor>("TenantRegistration",
                 EventStreamPattern.ForPattern("bdgrz", "tenants")), TestContext.Current.CancellationToken);
-        await scenario.RunAsync<TenantRegistrationReactor>(builder =>
+        await replay.RunAsync<TenantRegistrationReactor>(builder =>
             builder.AddReactor<TenantRegistrationReactor>("TenantRegistration",
                 EventStreamPattern.ForPattern("bdgrz", "tenants")), TestContext.Current.CancellationToken);
 
         // Assert
-        var invitations = scenario.SentRequests.OfType<InviteTenantMember>().ToArray();
-        Assert.Equal(2, invitations.Length);
-        Assert.Equal(invitations[0], invitations[1]);
-        Assert.Equal(TenantInvitationIds.FirstAdministratorOf(tenantId), invitations[0].InvitationId);
-        Assert.True(invitations[0].Administrator);
-        Assert.Equal("client_personnel", invitations[0].Affiliation);
+        var firstInvitation = Assert.Single(first.SentRequests.OfType<InviteTenantMember>());
+        var replayedInvitation = Assert.Single(replay.SentRequests.OfType<InviteTenantMember>());
+        Assert.Equal(firstInvitation, replayedInvitation);
+        Assert.Equal(TenantInvitationIds.FirstAdministratorOf(tenantId), firstInvitation.InvitationId);
+        Assert.True(firstInvitation.Administrator);
+        Assert.Equal("client_personnel", firstInvitation.Affiliation);
     }
 
     [Fact]

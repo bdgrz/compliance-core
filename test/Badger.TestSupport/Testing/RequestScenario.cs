@@ -214,7 +214,8 @@ public sealed class RequestCall<TResult>
 
     async Task<TResult> DispatchAsync()
     {
-        var bus = _services.GetRequiredService<IRequestBus>();
+        await using var scope = _services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var context = bus.CreateContext(_actor, _metadata);
         return await _dispatch(bus, _request, context, _cancellationToken).ConfigureAwait(false);
     }

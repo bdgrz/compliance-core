@@ -69,10 +69,11 @@ sealed class AcceptedStaffFixture : IAsyncDisposable
 {
     public static readonly DateTimeOffset Now = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
 
-    readonly IndependenceHost _host = new();
+    readonly IndependenceHost _host;
 
-    AcceptedStaffFixture()
+    AcceptedStaffFixture(DateTimeOffset? clock)
     {
+        _host = new IndependenceHost(clock: clock is { } at ? new FixtureTimeProvider(at) : null);
     }
 
     public Uuid Tenant => _host.Tenant;
@@ -91,9 +92,10 @@ sealed class AcceptedStaffFixture : IAsyncDisposable
         EventStreamPattern.ForPattern(tenant.ToString(), ServiceEngagementIndependence.Area));
 
     /// <summary>Registers <paramref name="staffCount" /> attest staff and accepts <paramref name="engagementCount" /> engagements assigning all of them.</summary>
-    public static async Task<AcceptedStaffFixture> CreateAsync(int staffCount = 1, int engagementCount = 1)
+    public static async Task<AcceptedStaffFixture> CreateAsync(int staffCount = 1, int engagementCount = 1,
+        DateTimeOffset? clock = null)
     {
-        var fixture = new AcceptedStaffFixture();
+        var fixture = new AcceptedStaffFixture(clock);
         var staff = new List<FirmStaffMemberView>();
         for (var index = 0; index < staffCount; index++)
             staff.Add(await fixture._host.RegisterStaffAsync("attest"));
@@ -228,4 +230,9 @@ sealed class AcceptedStaffFixture : IAsyncDisposable
         .OfType<DirectoryIndependenceReevaluated>().ToList();
 
     public ValueTask DisposeAsync() => _host.DisposeAsync();
+
+    sealed class FixtureTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 }

@@ -865,6 +865,8 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<FitzMemberResponsibilityIndex>();
         services.AddScoped<IMemberResponsibilityIndex>(provider =>
             provider.GetRequiredService<FitzMemberResponsibilityIndex>());
+        services.AddScoped<IMemberResponsibilityProjection>(provider =>
+            provider.GetRequiredService<FitzMemberResponsibilityIndex>());
         services.AddScoped<IResponsibilitySetDirectory>(provider =>
             provider.GetRequiredService<FitzResponsibilitySetDirectory>());
         services.AddScoped<IResponsibilitySetProjection>(provider =>

@@ -272,7 +272,6 @@ public sealed class RoleCleanupReactorTests
         await using var scope = provider.CreateAsyncScope();
         await scenario.RunAsync<RoleCleanupReactor>(builder =>
         {
-            builder.Services.AddSingleton<IRequestBus>(TypedReactionBus.For(scenario));
             builder.Services.AddSingleton<IDomainEventReader>(scope.ServiceProvider.GetRequiredService<IDomainEventReader>());
             builder.Services.AddSingleton<IAggregateReader>(scope.ServiceProvider.GetRequiredService<IAggregateReader>());
             builder.AddReactor<RoleCleanupReactor>(nameof(RoleCleanupReactor),

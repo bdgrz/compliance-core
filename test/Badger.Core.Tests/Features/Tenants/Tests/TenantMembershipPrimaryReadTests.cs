@@ -169,7 +169,7 @@ public sealed class TenantMembershipPrimaryReadTests
         {
             builder.Services.AddSingleton<IEventStore>(events);
             builder.Services.AddSingleton<IDomainEventReader>(events);
-            builder.Services.AddSingleton<ITenantMembershipDirectoryProjection>(directory);
+            builder.Services.AddScoped<ITenantMembershipDirectoryProjection>(_ => directory);
             builder.AddProjector<TenantMembershipProjector, ITenantMembershipDirectoryProjection>(identity);
         });
         var writer = fixture.Services.GetRequiredService<IAggregateWriter>();

@@ -35,8 +35,9 @@ public sealed class TenantSelfServiceActivationReactorTests
         await using var scope = provider.CreateAsyncScope();
         await SeedTenantAsync(scope.ServiceProvider, tenantId, creatorId,
             creatorIsAdministrator: true);
-        var scenario = new ReactorScenario()
-            .Given(new PrimaryOrgAdminDesignated(tenantId, creatorId, Uuid.CreateVersion4(), Uuid.CreateVersion4()))
+        var trigger = new PrimaryOrgAdminDesignated(tenantId, creatorId, Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        var scenario = new ReactorScenario(new TenantId(tenantId.ToString()))
+            .Given(trigger)
             .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The first administrator is still being provisioned.", isTransient: true)));
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -68,10 +69,13 @@ public sealed class TenantSelfServiceActivationReactorTests
         await using var scope = provider.CreateAsyncScope();
         await SeedTenantAsync(scope.ServiceProvider, tenantId, creatorId,
             creatorIsAdministrator: true);
-        var scenario = new ReactorScenario()
-            .Given(new PrimaryOrgAdminDesignated(tenantId, creatorId, Uuid.CreateVersion4(), Uuid.CreateVersion4()))
+        var trigger = new PrimaryOrgAdminDesignated(tenantId, creatorId, Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        var scenario = new ReactorScenario(new TenantId(tenantId.ToString()))
+            .Given(trigger)
             .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The first administrator is still being provisioned.", isTransient: true)));
+        var replay = new ReactorScenario(new TenantId(tenantId.ToString())).Given(trigger)
+            .RespondTo<ActivateTenant>(Result.Success);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         // Act
@@ -82,13 +86,13 @@ public sealed class TenantSelfServiceActivationReactorTests
             await Task.Delay(10, cancellation.Token);
         cancellation.Cancel();
         var canceled = await Record.ExceptionAsync(() => running);
-        scenario.RespondTo<ActivateTenant>(Result.Success);
-        await scenario.RunAsync<TenantSelfServiceActivationReactor>(Configure(reader),
+        await replay.RunAsync<TenantSelfServiceActivationReactor>(Configure(reader),
             TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsAssignableFrom<OperationCanceledException>(canceled);
-        Assert.Equal(2, scenario.SentRequests.Count(request => request is ActivateTenant));
+        Assert.Single(scenario.SentRequests, request => request is ActivateTenant);
+        Assert.Single(replay.SentRequests, request => request is ActivateTenant);
     }
 
     [Fact]
@@ -102,7 +106,7 @@ public sealed class TenantSelfServiceActivationReactorTests
         await using var scope = provider.CreateAsyncScope();
         await SeedTenantAsync(scope.ServiceProvider, tenantId, creatorId,
             creatorIsAdministrator: true);
-        var scenario = new ReactorScenario()
+        var scenario = new ReactorScenario(new TenantId(tenantId.ToString()))
             .Given(new PrimaryOrgAdminDesignated(tenantId, otherUserId, Uuid.CreateVersion4(), Uuid.CreateVersion4()));
         // Act
         await scenario.RunAsync<TenantSelfServiceActivationReactor>(Configure(
@@ -122,7 +126,7 @@ public sealed class TenantSelfServiceActivationReactorTests
         await using var scope = provider.CreateAsyncScope();
         await SeedTenantAsync(scope.ServiceProvider, tenantId, operatorId,
             creatorIsAdministrator: false);
-        var scenario = new ReactorScenario()
+        var scenario = new ReactorScenario(new TenantId(tenantId.ToString()))
             .Given(new PrimaryOrgAdminDesignated(tenantId, operatorId, Uuid.CreateVersion4(), Uuid.CreateVersion4()));
         // Act
         await scenario.RunAsync<TenantSelfServiceActivationReactor>(Configure(
@@ -142,7 +146,7 @@ public sealed class TenantSelfServiceActivationReactorTests
         await using var scope = provider.CreateAsyncScope();
         await SeedTenantAsync(scope.ServiceProvider, tenantId, creatorId,
             creatorIsAdministrator: true, alreadyActivated: true);
-        var scenario = new ReactorScenario()
+        var scenario = new ReactorScenario(new TenantId(tenantId.ToString()))
             .Given(new PrimaryOrgAdminDesignated(tenantId, creatorId, Uuid.CreateVersion4(), Uuid.CreateVersion4()))
             .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The historical creator is no longer authorized.")));
@@ -166,7 +170,7 @@ public sealed class TenantSelfServiceActivationReactorTests
         Assert.True(tenant.Register(creator, "Company", "company", creatorIsAdministrator: true).IsSuccess);
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>()
             .SaveAsync(tenant, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
-        var scenario = new ReactorScenario().Given(new PrimaryOrgAdminDesignated(tenantId, creator,
+        var scenario = new ReactorScenario(new TenantId(tenantId.ToString())).Given(new PrimaryOrgAdminDesignated(tenantId, creator,
             Uuid.CreateVersion4(), Uuid.CreateVersion4()));
         // Act
         await scenario.RunAsync<TenantSelfServiceActivationReactor>(Configure(
@@ -178,6 +182,7 @@ public sealed class TenantSelfServiceActivationReactorTests
 
     static Action<PortiaBuilder> Configure(IAggregateReader reader) => builder =>
     {
+        builder.Services.AddLogging();
         builder.Services.AddSingleton(reader);
         builder.AddReactor<TenantSelfServiceActivationReactor>("TenantSelfServiceActivationV2",
             EventStreamPattern.ForTenant("primary-org-admins"));

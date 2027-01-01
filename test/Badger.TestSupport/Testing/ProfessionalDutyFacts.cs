@@ -101,7 +101,7 @@ static class ProfessionalDutyFacts
         await new ProjectorScenario().GivenRecords(records.ToArray())
             .RunAsync<FirmProfessionalDutyDirectoryProjector>(builder =>
             {
-                builder.Services.AddSingleton<IFirmProfessionalDutyDirectoryProjection>(projection);
+                builder.Services.AddScoped<IFirmProfessionalDutyDirectoryProjection>(_ => projection);
                 builder.Services.AddSingleton(reader);
                 builder.AddProjector<FirmProfessionalDutyDirectoryProjector, IFirmProfessionalDutyDirectoryProjection>(
                     new CheckpointIdentity(FitzFirmProfessionalDutyDirectory.ProjectorName, pattern));

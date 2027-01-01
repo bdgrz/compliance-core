@@ -3,6 +3,7 @@ using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.Applications.Models;
+using Badger.Features.AccessControl.Models;
 using Badger.Features.AuditPopulations.Models;
 using Badger.Features.AuditorRequests.Processes;
 using Badger.Features.ControlMappings.History;
@@ -95,14 +96,17 @@ public sealed class TeamCleanupReactorTests
         var episode = Uuid.CreateVersion4();
         await AssignAsync(provider, member, episode);
         await DefineAndDeleteAsync(provider);
-        var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).Given(await DeletedFactAsync(provider));
+        var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).Given(await DeletedFactAsync(provider))
+            .RespondTo<RemoveTeamMember, AdministratorTransitionResponse>(Result<AdministratorTransitionResponse>.Success(
+                new AdministratorTransitionResponse(Uuid.CreateVersion4(), AdministratorTransitionResponseState.Completed,
+                    null, DateTimeOffset.UnixEpoch)));
 
         // Act
         await RunWithRecordingBusAsync(provider, scenario);
 
         // Assert
         var owner = await CleanupReactorHost.ReadAsync(provider, new TeamMember(TenantId, TeamId, member));
-        var removal = Assert.IsType<RemoveTeamMember>(Assert.Single(TypedReactionBus.Sent(scenario)));
+        var removal = Assert.IsType<RemoveTeamMember>(Assert.Single(scenario.SentRequests));
         Assert.Equal(TenantId, removal.TenantId);
         Assert.Equal(TeamId, removal.TeamId);
         Assert.Equal(member, removal.MemberId);
@@ -120,16 +124,22 @@ public sealed class TeamCleanupReactorTests
         await AssignAsync(provider, Uuid.CreateVersion4(), Uuid.CreateVersion4());
         await DefineAndDeleteAsync(provider);
         var trigger = await DeletedFactAsync(provider);
-        var first = new ReactorScenario(new TenantId(TenantId.ToString())).Given(trigger);
-        var replay = new ReactorScenario(new TenantId(TenantId.ToString())).Given(trigger);
+        var first = new ReactorScenario(new TenantId(TenantId.ToString())).Given(trigger)
+            .RespondTo<RemoveTeamMember, AdministratorTransitionResponse>(Result<AdministratorTransitionResponse>.Success(
+                new AdministratorTransitionResponse(Uuid.CreateVersion4(), AdministratorTransitionResponseState.Completed,
+                    null, DateTimeOffset.UnixEpoch)));
+        var replay = new ReactorScenario(new TenantId(TenantId.ToString())).Given(trigger)
+            .RespondTo<RemoveTeamMember, AdministratorTransitionResponse>(Result<AdministratorTransitionResponse>.Success(
+                new AdministratorTransitionResponse(Uuid.CreateVersion4(), AdministratorTransitionResponseState.Completed,
+                    null, DateTimeOffset.UnixEpoch)));
 
         // Act
         await RunWithRecordingBusAsync(provider, first);
         await RunWithRecordingBusAsync(provider, replay);
 
         // Assert
-        var removals = TypedReactionBus.Sent(first).OfType<RemoveTeamMember>().ToArray();
-        var replayed = TypedReactionBus.Sent(replay).OfType<RemoveTeamMember>().ToArray();
+        var removals = first.SentRequests.OfType<RemoveTeamMember>().ToArray();
+        var replayed = replay.SentRequests.OfType<RemoveTeamMember>().ToArray();
         Assert.Equal(2, removals.Length);
         Assert.Equal(removals, replayed);
         Assert.NotEqual(removals[0].OperationId, removals[1].OperationId);
@@ -150,7 +160,7 @@ public sealed class TeamCleanupReactorTests
         await RunWithRecordingBusAsync(provider, scenario);
 
         // Assert
-        Assert.Empty(TypedReactionBus.Sent(scenario));
+        Assert.Empty(scenario.SentRequests);
     }
 
     [Fact]
@@ -227,7 +237,6 @@ public sealed class TeamCleanupReactorTests
         await using var scope = provider.CreateAsyncScope();
         await scenario.RunAsync<TeamCleanupReactor>(builder =>
         {
-            builder.Services.AddSingleton<IRequestBus>(TypedReactionBus.For(scenario));
             builder.Services.AddSingleton<IDomainEventReader>(scope.ServiceProvider.GetRequiredService<IDomainEventReader>());
             builder.Services.AddSingleton<IAggregateReader>(scope.ServiceProvider.GetRequiredService<IAggregateReader>());
             builder.AddReactor<TeamCleanupReactor>(nameof(TeamCleanupReactor),
