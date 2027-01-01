@@ -43,7 +43,7 @@ RUN case "$TARGETARCH" in \
       --output /app/publish \
       /p:PublishAot=true
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-resolute-chiseled-extra@sha256:661d3e8cfdab9503453095a5b53b17f63402400266c0e0f6f2d1b1192e6da5c9 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled-extra@sha256:5545562e7279a31b2545bbdd2024dcdd213ad0cd9325c797b84f4e8293f10bda AS runtime
 
 WORKDIR /app
 
