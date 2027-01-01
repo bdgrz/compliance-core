@@ -77,18 +77,8 @@ public sealed class Team : Aggregate
     {
         _tenantId = tenantId;
         Acceptance = new NativeAcceptance(selectedCommandId);
-        On<TeamDefined>(ev =>
-        {
-
-            Accept(ev, ev.CommandId, ev.Operation);
-            _isDefined = true;
-        });
-        On<TeamDeleted>(ev =>
-        {
-
-            Accept(ev, ev.CommandId, ev.Operation);
-            _isDeleted = true;
-        });
+        On<TeamDefined>(ev => AcceptDefinition(ev));
+        On<TeamDeleted>(ev => AcceptDeletion(ev));
     }
 
     /// <summary>Checks a definition against hydrated state without raising anything.</summary>
@@ -150,5 +140,31 @@ public sealed class Team : Aggregate
     {
         OwnerProvenance.RequireOwn(this, commandId, operation);
         Acceptance.Observe(fact);
+    }
+
+    void AcceptDefinition(TeamDefined ev)
+    {
+        RequireIdentity(ev.TenantId, ev.TeamId);
+        if (_isDefined)
+            throw new InvalidOperationException("A team can only be defined once.");
+        Accept(ev, ev.CommandId, ev.Operation);
+        _isDefined = true;
+    }
+
+    void AcceptDeletion(TeamDeleted ev)
+    {
+        RequireIdentity(ev.TenantId, ev.TeamId);
+        if (BuiltInRbac.IsBuiltInTeam(_tenantId, Id))
+            throw new InvalidOperationException("Built-in teams cannot be deleted.");
+        if (!_isDefined || _isDeleted)
+            throw new InvalidOperationException("Only an active team can be deleted.");
+        Accept(ev, ev.CommandId, ev.Operation);
+        _isDeleted = true;
+    }
+
+    void RequireIdentity(Uuid tenantId, Uuid teamId)
+    {
+        if (tenantId != _tenantId || teamId != Id)
+            throw new InvalidOperationException("A team fact must identify this tenant and team.");
     }
 }
