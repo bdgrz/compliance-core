@@ -1,0 +1,13 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Contracts;
+using Badger.Features.Boundaries.Contracts;
+namespace Badger.Features.Boundaries.Commands;
+
+[Discriminator("bdgrz.boundary.approve", 1)]
+public sealed record ApproveBoundary(Uuid CommandId, Uuid TenantId, Uuid BoundaryId, Uuid DraftVersionId,
+    long ExpectedRevision, Uuid AcceptedReviewDecisionId, DateOnly EffectiveFrom,
+    string Rationale, string ImpactDigest, Uuid? SeparationOfDutiesWaiverId = null)
+    : IRequest, IBoundaryAuthoringRequest, IBoundaryProgramResourceRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable
+{
+    Uuid IIdentifiedRequest.RequestId => CommandId;
+}

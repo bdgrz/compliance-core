@@ -2,22 +2,22 @@
 
 ## Project Structure & Module Organization
 
-This is the backend repository. `Compliance.slnx` contains the .NET projects: `src/Compliance.Common` holds backend contracts and primitives, `src/Compliance.Core` owns domain behavior and Portia/Fitz integration, and `src/Compliance.Host.Api`, `src/Compliance.Host.Mcp`, and `src/Compliance.Host.Worker` are separate hosts. `Compliance.Hosting` and `Compliance.Hosting.Web` contain shared hosting code. `Compliance.App` is the legacy combined host retained for compatibility and existing tests. Dependencies point inward toward Core and Common. Project-owned tests live in `test/Compliance.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests`; `test/Compliance.Tests` retains the existing backend suites. Backend API contract tooling lives in `tools/`, and product and architecture decisions live in `docs/`.
+This is the backend repository. `Badger.slnx` contains the .NET projects: `src/Badger.Common` holds backend contracts and primitives, `src/Badger.Core` owns domain behavior and feature registration, and `src/Badger.Host.Api`, `src/Badger.Host.Mcp`, and `src/Badger.Host.Worker` are separate hosts. `Badger.Host` contains shared composition, `Badger.Host.Web` contains shared HTTP support, and `Badger.Adapters.*` contains provider integrations. Dependencies point inward toward Core and Common. Project-owned tests live in `test/Badger.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests`; `test/Badger.Tests` retains the existing backend suites. Backend API contract tooling lives in `tools/`, and product and architecture decisions live in `docs/`.
 
-The web client is maintained in [bdgrz/compliance-web](https://github.com/bdgrz/compliance-web); the iOS and Android clients are maintained in their own repositories. Client implementation and client-specific tests belong in the owning repository. This backend owns API behavior, authorization, and the OpenAPI contract. Client repositories consume a pinned contract or generated client; they must not depend on `Compliance.Common` or reproduce backend authorization rules.
+The web client is maintained in [bdgrz/compliance-web](https://github.com/bdgrz/compliance-web); the iOS and Android clients are maintained in their own repositories. Client implementation and client-specific tests belong in the owning repository. This backend owns API behavior, authorization, and the OpenAPI contract. Client repositories consume a pinned contract or generated client; they must not depend on `Badger.Common` or reproduce backend authorization rules.
 
 ## Build, Test, and Development Commands
 
-Use the .NET SDK selected by `global.json` and Docker Compose. Copy `.env.template` to `.env` and `.env.secrets-template` to `.env.secrets`; export both files and configure package-registry credentials before restoring .NET packages.
+Use the .NET SDK selected by `global.json` and Docker Compose. Copy `.env.template` to `.env` and `.env.secrets-template` to `.env.secrets`. Use `./scripts/dotnet-restore.sh` for shell restores; it loads both files and can use an authenticated GitHub CLI session for missing package credentials.
 
-- `dotnet restore Compliance.slnx`: restore .NET dependencies.
-- `dotnet build Compliance.slnx -c Release --no-restore`: compile with analyzers and warnings as errors.
-- `dotnet test --solution Compliance.slnx -c Release --no-restore --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'`: run the backend unit-test suite.
+- `./scripts/dotnet-restore.sh`: restore .NET dependencies from the shell.
+- `dotnet build Badger.slnx -c Release --no-restore`: compile with analyzers and warnings as errors.
+- `dotnet test --solution Badger.slnx -c Release --no-restore --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'`: run the backend unit-test suite.
 - `docker compose --env-file .env --env-file .env.secrets up --build`: start the API at `http://127.0.0.1:8080`, MCP at `http://127.0.0.1:8081/mcp`, workers, and dependencies.
 
 ## Coding Style & Naming Conventions
 
-Follow `.editorconfig`: UTF-8, LF, final newline, four-space C# indentation, and two-space JSON/YAML/XML indentation. Use file-scoped C# namespaces, one top-level type per matching file, `PascalCase` types and members, `I` interfaces, and `_camelCase` private fields. HTTP route/query names and JSON properties use `snake_case`. Check C# whitespace formatting with `dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore`; the .NET build enforces configured style and analyzer diagnostics.
+Follow `.editorconfig`: UTF-8, LF, final newline, four-space C# indentation, and two-space JSON/YAML/XML indentation. Use file-scoped C# namespaces, one top-level type per matching file, `PascalCase` types and members, `I` interfaces, and `_camelCase` private fields. HTTP route/query names and JSON properties use `snake_case`. Check C# whitespace formatting with `dotnet format whitespace Badger.slnx --verify-no-changes --no-restore`; the .NET build enforces configured style and analyzer diagnostics.
 
 ## Testing Guidelines
 

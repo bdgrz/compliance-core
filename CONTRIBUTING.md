@@ -61,13 +61,13 @@ The unit job has no Cassie service. The Fitz job runs broker integration
 tests outside the E2E namespace. The E2E job runs full workflows and web tests.
 
 ```console
-dotnet restore Compliance.slnx
-dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
-dotnet build Compliance.slnx --configuration Release --no-restore
-docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
+./scripts/dotnet-restore.sh
+dotnet format whitespace Badger.slnx --verify-no-changes --no-restore
+dotnet build Badger.slnx --configuration Release --no-restore
+docker compose --env-file .env --env-file .env.secrets -f test/Badger.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
 export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
-dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=FullStackE2E)]'
+dotnet test --solution Badger.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=FullStackE2E)]'
 ```
 
 This repository's feature CI checks formatting, build, backend units and integration lanes. Native

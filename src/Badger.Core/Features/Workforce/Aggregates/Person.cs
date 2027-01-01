@@ -1,0 +1,99 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Contracts;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Readers;
+using Badger.Features.AccessControl.Services;
+using Badger.Features.AdvisorCollaboration.Processes;
+using Badger.Features.Applications.Models;
+using Badger.Features.AuditPackages.Rules;
+using Badger.Features.AuditorRequests.Models;
+using Badger.Features.Content.Services;
+using Badger.Features.Evaluations.Rules;
+using Badger.Features.Evidence.Models;
+using Badger.Features.NamedRecords.Contracts;
+using Badger.Features.NamedRecords.Processes;
+using Badger.Features.NativeOperations.History;
+using Badger.Features.NativeOperations.Models;
+using Badger.Features.NativeOperations.Services;
+using Badger.Features.Processes.Processes;
+using Badger.Features.Providers.History;
+using Badger.Features.Readiness.Models;
+using Badger.Features.Remediation.Models;
+using Badger.Features.SourceFacts.Models;
+using Badger.Features.SourceFacts.Rules;
+using Badger.Features.Tenants.Processes;
+using Badger.Features.Workforce.Contracts;
+using Badger.Features.Workforce.History;
+using Badger.Features.Workforce.Models;
+using Badger.Features.Workforce.Services;
+using Badger.Features.AccessControl.Aggregates;
+using Badger.Features.Proofs.Models;
+using Badger.Features.Workforce.Events;
+using Badger.Features.Workforce.Commands;
+using Badger.Features.AccessControl.Events;
+namespace Badger.Features.Workforce.Aggregates;
+
+/// <summary>One native person: bounded current header/reference and one selected receipt; full values/history are external.</summary>
+public sealed class Person : Aggregate
+{
+    bool _emitting;
+    public Person(Uuid tenantId, Uuid personId, Uuid selectedLogicalId = default)
+        : base(personId, new EventStreamAddress(tenantId.ToString(), "people", personId.ToString()))
+    {
+        TenantId = tenantId;
+        Acceptance = new NativeAcceptance(selectedLogicalId);
+        On<PersonRecorded>(ObserveLegacy);
+        On<PersonRevised>(ObserveLegacy);
+        On<PersonMembershipCorrelated>(ObserveLegacy);
+        On<PersonRegistrationRecorded>(ObserveNative);
+        On<PersonDetailsRevised>(ObserveNative);
+        On<PersonDetailsChanged>(ObserveNative);
+        On<PersonMembershipCorrelationRecorded>(ObserveNative);
+        On<PersonLinkedToMember>(ObserveNative);
+        On<PersonUnlinkedFromMember>(ObserveNative);
+    }
+    public Uuid TenantId { get; }
+    public NativeAcceptance Acceptance { get; }
+    public PersonHeader? Header { get; private set; }
+    public ImmutableContentRef? CurrentContent { get; private set; }
+    public bool IsCreated => Header is not null;
+    public long Revision => Header?.Revision ?? 0;
+    public Uuid? CorrelatedUserId => Header?.CorrelatedUserId;
+    internal NativeReplayCommitment ReplayCut { get; } = new();
+    public Result Append(PersonPrepared prepared, OperationProvenance operation, ImmutableContentRef frozen,
+        VerifiedSourceProof<MemberPersonLinkAdmitted>? admission = null)
+    {
+        if (operation.CommandKind == nameof(LinkPersonToMember) &&
+            (admission is null || prepared.Mutation.MemberLink is not { } link || admission.Facts.TenantId != TenantId ||
+                admission.Facts.PersonId != Id || admission.Facts.UserId != link.UserId || admission.Facts.MemberId != link.MemberId ||
+                admission.Facts.LinkId != operation.LogicalId || admission.Facts.LinkId != link.LinkId ||
+                admission.Facts.Generation != link.Generation || admission.EventId != link.AdmissionEventId ||
+                admission.Source != Member.ForVerification(TenantId, link.MemberId).Stream))
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The person link requires its exact authoritative Member admission."));
+        var ready = ReplayCut.Require(this, Acceptance, operation);
+        if (!ready.IsSuccess)
+            return ready;
+        if (prepared.Version != Version || prepared.Position != CommittedStreamPosition || prepared.PrefixSha256 != ReplayCut.Digest || prepared.MetadataSha256 != ReplayCut.MetadataDigest ||
+            prepared.Before != Header || prepared.BeforeContent != CurrentContent || !PersonContent.Verify(prepared, operation))
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The exact prepared person values or native prefix changed.", true));
+        _emitting = true;
+        try
+        { RaiseEvent(PersonContent.Fact(prepared, operation, frozen)); }
+        finally { _emitting = false; }
+        return Result.Success;
+    }
+    void ObserveLegacy(DomainEvent fact) =>
+        Header = PersonHistory.NextLegacy(TenantId, Id, Header, fact);
+    void ObserveNative<T>(T value) where T : DomainEvent, IPersonNativeFact
+    {
+        Header = PersonHistory.NextNative(TenantId, Id, Stream, Header, value);
+        CurrentContent = value.Content;
+        Acceptance.Observe(value);
+    }
+    protected override void Apply(DomainEvent ev)
+    {
+        if (!ev.Metadata.IsAudit)
+            ReplayCut.Observe(ev, _emitting);
+        base.Apply(ev);
+    }
+}

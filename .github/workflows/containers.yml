@@ -42,7 +42,7 @@ jobs:
 
       - name: Start Cassie test service
         run: |
-          docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+          docker compose -f test/Badger.Tests/Cassie/compose.yml up -d
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
 
@@ -51,18 +51,18 @@ jobs:
           CASSIE_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
           COMPLIANCE_CASSIE_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15
         run: |
-          dotnet restore Compliance.slnx
-          dotnet build Compliance.slnx --configuration Release --no-restore
+          dotnet restore Badger.slnx
+          dotnet build Badger.slnx --configuration Release --no-restore
           for project in Common Core Host.Api Host.Mcp Host.Worker E2E; do
-            dotnet test --test-modules "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" -- \
+            dotnet test --test-modules "test/Badger.${project}.Tests/bin/Release/net11.0/Badger.${project}.Tests.dll" -- \
               --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
           done
-          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll -- \
+          dotnet test --test-modules test/Badger.Tests/bin/Release/net11.0/Badger.Tests.dll -- \
             --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
 
       - name: Stop Cassie test service
         if: ${{ always() }}
-        run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+        run: docker compose -f test/Badger.Tests/Cassie/compose.yml down
 
   version:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -86,16 +86,13 @@ jobs:
         host:
           - name: api
             suffix: -api
-            dockerfile: src/Compliance.Host.Api/Dockerfile
+            dockerfile: src/Badger.Host.Api/Dockerfile
           - name: mcp
             suffix: -mcp
-            dockerfile: src/Compliance.Host.Mcp/Dockerfile
+            dockerfile: src/Badger.Host.Mcp/Dockerfile
           - name: worker
             suffix: -worker
-            dockerfile: src/Compliance.Host.Worker/Dockerfile
-          - name: legacy
-            suffix: ''
-            dockerfile: src/Compliance.App/Dockerfile
+            dockerfile: src/Badger.Host.Worker/Dockerfile
         arch:
           - platform: linux/amd64
             runner: ubuntu-24.04
@@ -170,8 +167,6 @@ jobs:
             suffix: -mcp
           - name: worker
             suffix: -worker
-          - name: legacy
-            suffix: ''
 
     steps:
       - name: Download digests

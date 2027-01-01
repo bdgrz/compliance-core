@@ -1,0 +1,31 @@
+using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Services;
+using Badger.Features.Applications.Models;
+using Badger.Features.AuditPopulations.Models;
+using Badger.Features.AuditorRequests.Models;
+using Badger.Features.AuditorRequests.Processes;
+using Badger.Features.ControlMappings.History;
+using Badger.Features.Controls.Contracts;
+using Badger.Features.Evidence.Models;
+using Badger.Features.Incidents.Rules;
+using Badger.Features.NamedRecords.Processes;
+using Badger.Features.NativeOperations.History;
+using Badger.Features.NativeOperations.Models;
+using Badger.Features.Operations.History;
+using Badger.Features.Processes.Processes;
+using Badger.Features.Programs.Readers;
+using Badger.Features.Providers.History;
+using Badger.Features.Readiness.Rules;
+using Badger.Features.Remediation.Processes;
+using Badger.Features.Retention.Models;
+using Badger.Features.SourceFacts.Models;
+using Badger.Features.SourceFacts.Rules;
+using Badger.Features.SystemDescription.Projections;
+using Badger.Features.Tenants.Models;
+using Badger.Features.Tenants.Processes;
+using Badger.Features.ControlMappings.Models;
+using Badger.Features.SystemDescription.Aggregates;
+namespace Badger.Features.ControlMappings.Projections;
+
+/// <summary>Every applicability line of one program, in the order of their first proposals, and the fence they were read at.</summary>
+public sealed record ApplicabilitySnapshot(IReadOnlyList<CriterionApplicabilityView> Decisions, SourceFence Fence);

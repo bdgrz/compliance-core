@@ -7,7 +7,7 @@ identity/lifecycle and event migration remain separate work.
 ## Identity and invariant
 
 The source owner is
-[`WorkRelationship`](../../../src/Compliance.Core/Features/Workforce/Aggregates/WorkRelationship.cs).
+[`WorkRelationship`](../../../src/Badger.Core/Features/Workforce/Aggregates/WorkRelationship.cs).
 The existing `IdFor` helper derives its ID from the tenant and normalized
 source worker identifier. The constructor, normalization, stream address, person
 and original registration comparison are unchanged.
@@ -71,13 +71,13 @@ Commands:
 
 ```sh
 # RED first: 12 forbidden current-revision transitions were accepted.
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~ShouldRefuseRevisionWithoutFactGivenEndedWorkRelationship' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~ShouldRefuseRevisionWithoutFactGivenEndedWorkRelationship' -m:1 -v:minimal
 # Whole-owner RED, then GREEN after the guard and preservation cases.
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~WorkRelationshipTests' -m:1 -v:minimal
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.Workforce' -m:1 -v:minimal
-dotnet build Compliance.slnx -c Release --no-restore -m:1 -v:minimal
-dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
-dotnet test Compliance.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~WorkRelationshipTests' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~Badger.Tests.Features.Workforce' -m:1 -v:minimal
+dotnet build Badger.slnx -c Release --no-restore -m:1 -v:minimal
+dotnet format whitespace Badger.slnx --verify-no-changes --no-restore
+dotnet test Badger.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration' -m:1 -v:minimal
 ```
 
 Jev was requested as `jev-latest`; both responses resolved `jev-1.14.0`.

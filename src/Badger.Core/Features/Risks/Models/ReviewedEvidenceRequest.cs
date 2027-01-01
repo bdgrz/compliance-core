@@ -1,0 +1,34 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.Applications.Models;
+using Badger.Features.AuditPopulations.Models;
+using Badger.Features.AuditorRequests.Models;
+using Badger.Features.AuditorRequests.Processes;
+using Badger.Features.ControlMappings.History;
+using Badger.Features.Controls.Contracts;
+using Badger.Features.Evidence.Models;
+using Badger.Features.Incidents.Rules;
+using Badger.Features.NamedRecords.Contracts;
+using Badger.Features.NamedRecords.Processes;
+using Badger.Features.NativeOperations.History;
+using Badger.Features.Operations.History;
+using Badger.Features.Operations.Models;
+using Badger.Features.Processes.Processes;
+using Badger.Features.Programs.Readers;
+using Badger.Features.Providers.History;
+using Badger.Features.Providers.Rules;
+using Badger.Features.Readiness.Rules;
+using Badger.Features.Remediation.Processes;
+using Badger.Features.Retention.Models;
+using Badger.Features.SourceFacts.Models;
+using Badger.Features.SourceFacts.Rules;
+using Badger.Features.SystemDescription.Projections;
+using Badger.Features.Tenants.Models;
+using Badger.Features.Tenants.Processes;
+using Badger.Features.NativeOperations.Models;
+using Badger.Features.Providers.Projections;
+using Badger.Features.SystemDescription.Aggregates;
+namespace Badger.Features.Risks.Models;
+
+/// <summary>One cited evidence request in a review's frozen selection: its id and the fulfilment fact the review pinned.</summary>
+public sealed record ReviewedEvidenceRequest(Uuid EvidenceRequestId, NativeFactReference Fulfilment);

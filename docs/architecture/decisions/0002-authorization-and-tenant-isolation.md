@@ -92,7 +92,7 @@ itself. The mechanism is fixed now; the classified fields are not:
 Every denial made by a Portia request authorizer or declared permission while
 an API host serves an HTTP or MCP call writes one structured warning:
 
-- Category `Bdgrz.Compliance.Authorization`, event `AuthorizationDenied`
+- Category `Badger.Authorization`, event `AuthorizationDenied`
   (id 4031).
 - Fields: `outcome` (`unauthorized`, `forbidden`, or `not_found`), `stage`,
   `component` (the authorizer or `permission`), `transport` (`http` or `mcp`),

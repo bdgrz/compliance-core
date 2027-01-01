@@ -1,0 +1,34 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Rules;
+using Badger.Features.Applications.Models;
+using Badger.Features.AuditPopulations.Models;
+using Badger.Features.AuditorRequests.Processes;
+using Badger.Features.Boundaries.Rules;
+using Badger.Features.Commitments.Rules;
+using Badger.Features.ControlMappings.History;
+using Badger.Features.Controls.Contracts;
+using Badger.Features.Controls.Rules;
+using Badger.Features.Evidence.Models;
+using Badger.Features.Incidents.Rules;
+using Badger.Features.NamedRecords.Processes;
+using Badger.Features.NativeOperations.History;
+using Badger.Features.Operations.History;
+using Badger.Features.Processes.Processes;
+using Badger.Features.Programs.Readers;
+using Badger.Features.Readiness.Rules;
+using Badger.Features.Remediation.Processes;
+using Badger.Features.Remediation.Rules;
+using Badger.Features.Responsibilities.Models;
+using Badger.Features.Retention.Models;
+using Badger.Features.Risks.Models;
+using Badger.Features.SourceFacts.Models;
+using Badger.Features.SystemDescription.Projections;
+using Badger.Features.Tenants.Models;
+using Badger.Features.Tenants.Processes;
+using Badger.Features.Controls.Models;
+using Badger.Features.SystemDescription.Aggregates;
+namespace Badger.Features.Readiness.Models;
+
+/// <summary>The control version in force at the as-of time for one mapped control, or none when no version was effective.</summary>
+public sealed record ReadinessEffectiveControl(Uuid ControlId, ControlVersionView? Version);

@@ -1,0 +1,62 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Services;
+using Badger.Features.AuditPackages.Rules;
+using Badger.Features.Boundaries.Rules;
+using Badger.Features.Commitments.Rules;
+using Badger.Features.Controls.Rules;
+using Badger.Features.Evaluations.Rules;
+using Badger.Features.Evidence.Models;
+using Badger.Features.Incidents.Rules;
+using Badger.Features.NamedRecords.Contracts;
+using Badger.Features.Operations.History;
+using Badger.Features.Operations.Models;
+using Badger.Features.Processes.Processes;
+using Badger.Features.Providers.Rules;
+using Badger.Features.Tenants.Contracts;
+using Badger.Features.Tenants.Processes;
+using Badger.Features.UserIdentities.Services;
+using Badger.Features.AccessControl.Aggregates;
+using Badger.Features.AccessControl.Authorizers;
+using Badger.Features.Examinations.Aggregates;
+using Badger.Features.Exports.Commands;
+using Badger.Features.Retention.Commands;
+using Badger.Features.Tenants.Aggregates;
+using Badger.Features.Tenants.Queries;
+using Badger.Features.Tenants.Readers;
+using Badger.Features.Work.Commands;
+namespace Badger.Features.Tenants.Authorizers;
+
+sealed class GetTenantAuthorizer(IPlatformOperatorAccess operators,
+    ITenantMembershipDirectoryReader memberships, ITenantActivity tenants,
+    IPermissionAuthorizer permissions, TimeProvider? clock = null, IAggregateReader? sourceReader = null)
+    : IRequestAuthorizer<GetTenant>
+{
+    public async ValueTask<Result> AuthorizeAsync(IRequestContext<GetTenant> context, CancellationToken ct)
+    {
+        if (!UserIdentityClaims.TryGetBdgrzSubject(context.Actor, out var userId))
+            return Result.Failure(new RequestError(RequestErrorKind.Unauthorized,
+                "Tenant access requires a Bdgrz user identity."));
+        if (await operators.IsOperatorAsync(userId, ct).ConfigureAwait(false))
+            return Result.Success;
+
+        var tenantId = context.Request.TenantId;
+        var membership = await memberships.GetAsync(tenantId.ToString(), userId, ct).ConfigureAwait(false);
+        if (membership is null || !membership.IsActiveOn(DateOnly.FromDateTime(
+                (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime)))
+            return Result.Failure(new RequestError(RequestErrorKind.NotFound, "The tenant was not found."));
+        if (membership.Affiliation == "firm_staff" &&
+            !await PrimaryOrgAdminAuthority.IsCurrentAsync(sourceReader, tenantId, userId, ct).ConfigureAwait(false))
+            return Result.Failure(new RequestError(RequestErrorKind.Forbidden,
+                "Firm staff require an accepted engagement to access client work."));
+        if (!await tenants.IsActiveAsync(tenantId, ct).ConfigureAwait(false))
+            return Result.Failure(new RequestError(RequestErrorKind.Forbidden, "The tenant is not active."));
+        var memberId = RbacIds.Member(tenantId, userId);
+        return await permissions.IsAllowedAsync(tenantId, userId, memberId,
+                RbacPermissions.TenantAccess, ct)
+            .ConfigureAwait(false)
+            ? Result.Success
+            : Result.Failure(new RequestError(RequestErrorKind.Forbidden,
+                "The actor may not access this tenant."));
+    }
+}

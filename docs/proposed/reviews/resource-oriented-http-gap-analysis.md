@@ -8,7 +8,7 @@ were made.
 ## Scope and method
 
 The three route passes inventoried all 576 typed Portia registrations in
-`src/Compliance.App/Program.cs` (197, 174, and 205 by source slice), plus 14 more in
+`src/Badger.Host.Api/Program.cs` (197, 174, and 205 by source slice), plus 14 more in
 `Features/Criteria/CriteriaAuthoringEndpoints.cs`. The typed total is 590:
 254 GET, 276 PUT, 56 POST, 4 DELETE, and no PATCH. Seven additional direct
 custom mappings are recorded separately: three auth routes, one development

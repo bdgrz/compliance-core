@@ -1,0 +1,36 @@
+using Badger.Features.AccessControl.Commands;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Services;
+using Badger.Features.Content.Contracts;
+using Badger.Features.NativeOperations.Models;
+using Badger.Features.UserIdentities.Services;
+using Cntryl.Portia;
+
+namespace Badger.Features.AccessControl.Handlers;
+
+/// <summary>Reinstates directly on Member, where the primary mark and lifecycle are ordered atomically.</summary>
+public sealed class ReinstateMemberHandler(NativeOperationExecutor operations, IImmutableContentStore content,
+    TimeProvider clock) : IRequestHandler<ReinstateMember, AdministratorTransitionResponse>
+{
+    public ValueTask<Result<AdministratorTransitionResponse>> HandleAsync(IRequestContext<ReinstateMember> context,
+        CancellationToken ct)
+    {
+        var request = context.Request;
+        if (AdministratorAdmissions.MemberActor(context.Actor, request.TenantId) is not { } actor)
+            return ValueTask.FromResult(Fail(RequestErrorKind.Unauthorized, "Membership changes require a Bdgrz user identity."));
+        if (request.CommandId == Uuid.Empty || request.TenantId == Uuid.Empty || request.UserId == Uuid.Empty ||
+            request.MemberEpisodeId == Uuid.Empty || request.ExpectedMemberRevision < 0)
+            return ValueTask.FromResult(Fail(RequestErrorKind.Validation,
+                "A command id, tenant, user, member episode and expected member revision are required."));
+
+        return MemberLifecycleOperations.RunAsync(operations, content, clock, context, request.CommandId,
+            request.TenantId, request.UserId, request.MemberEpisodeId, request.ExpectedMemberRevision, actor,
+            nameof(ReinstateMember), member => member.PrepareReinstate(request.MemberEpisodeId, request.ExpectedMemberRevision),
+            (member, provenance, intent, frozen) => member.Reinstate(provenance, intent, null,
+                Uuid.Parse(actor.Id, System.Globalization.CultureInfo.InvariantCulture), actor.Display, provenance.AcceptedAt, request.MemberEpisodeId,
+                request.ExpectedMemberRevision, firstResponse: frozen), ct);
+    }
+
+    static Result<AdministratorTransitionResponse> Fail(RequestErrorKind kind, string message) =>
+        Result<AdministratorTransitionResponse>.Failure(new RequestError(kind, message));
+}

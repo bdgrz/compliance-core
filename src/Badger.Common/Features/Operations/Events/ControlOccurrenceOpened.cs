@@ -1,0 +1,22 @@
+using Cntryl.Portia;
+using Badger.Features.NamedRecords.Contracts;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.MethodologyTemplates.Events;
+using Badger.Features.NativeOperations.Contracts;
+using Badger.Features.NativeOperations.Models;
+using Badger.Features.Operations.Models;
+using Badger.Features.Proofs.Models;
+namespace Badger.Features.Operations.Events;
+
+/// <summary>
+///     The one materialization of a control occurrence for its business window. <paramref name="CreationIntent" />
+///     is the complete frozen creation intent; <paramref name="Intent" /> repeats the reference the opening
+///     operation accepted. A direct opening carries the first response; a materialization receiver fact does not.
+/// </summary>
+[Discriminator("bdgrz.control.occurrence.opened", 2)]
+public sealed record ControlOccurrenceOpened(Uuid TenantId, Uuid ProgramId, Uuid ControlId, Uuid OccurrenceId,
+    long Revision, string Kind, Uuid ControlVersionId, Uuid PlanVersionId, DateOnly? PeriodStart, DateOnly? PeriodEnd,
+    DateOnly? DueOn, string? Trigger, OperatingHolder Assignee, ActorReference OpenedBy, DateTimeOffset OpenedAt,
+    OperationProvenance Operation, ControlBusinessWindow BusinessWindow, ImmutableContentRef CreationIntent,
+    ImmutableContentRef Intent, ImmutableContentRef? FirstResponse, ImmutableContentRef? OperationResult)
+    : DomainEvent, INativeOperationFact;

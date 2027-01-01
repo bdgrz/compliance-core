@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Cntryl.Fitz.Extensions" />
+    <PackageReference Include="Cntryl.LexKey" />
+    <PackageReference Include="Cntryl.Portia.Cassie" />
+    <PackageReference Include="Cntryl.Portia.Communications.Abstractions" />
+    <PackageReference Include="Cntryl.Portia.Fitz" />
+    <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Badger.Common/Badger.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Badger.Tests" />
+    <InternalsVisibleTo Include="Badger.Core.Tests" />
+    <InternalsVisibleTo Include="Badger.Host.Mcp" />
+    <InternalsVisibleTo Include="Badger.Host.Worker" />
+    <InternalsVisibleTo Include="Badger.Host.Mcp.Tests" />
+    <InternalsVisibleTo Include="Badger.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Badger.Host" />
+    <InternalsVisibleTo Include="Badger.Host.Api" />
+    <InternalsVisibleTo Include="Badger.Adapters.Cassie" />
+    <InternalsVisibleTo Include="Badger.Host.Web" />
+    <InternalsVisibleTo Include="Badger.TestSupport" />
+    <InternalsVisibleTo Include="Badger.Integration.TestSupport" />
+    <InternalsVisibleTo Include="Badger.E2E.Tests" />
+  </ItemGroup>
+</Project>

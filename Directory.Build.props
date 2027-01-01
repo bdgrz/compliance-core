@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>Bdgrz.Compliance</RootNamespace>
-    <AssemblyName>Bdgrz.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>Badger</RootNamespace>
+    <AssemblyName>$(MSBuildProjectName)</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

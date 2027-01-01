@@ -59,8 +59,8 @@
     ],
     "newFailingNamesComparedWithPreviousFullRun": [],
     "previousFailedNamesNowAbsent": [
-      "Bdgrz.Compliance.Tests.Features.Evidence.Tests.WithdrawEvidenceSupportHandlerTests.ShouldRefuseWithoutAppendGivenMemberLosesCurrentAuthority(loss: \"expired\", acceptedRetry: False)",
-      "Bdgrz.Compliance.Tests.Features.Evidence.Tests.WithdrawEvidenceSupportHandlerTests.ShouldRefuseWithoutAppendGivenMemberLosesCurrentAuthority(loss: \"expired\", acceptedRetry: True)"
+      "Badger.Tests.Features.Evidence.Tests.WithdrawEvidenceSupportHandlerTests.ShouldRefuseWithoutAppendGivenMemberLosesCurrentAuthority(loss: \"expired\", acceptedRetry: False)",
+      "Badger.Tests.Features.Evidence.Tests.WithdrawEvidenceSupportHandlerTests.ShouldRefuseWithoutAppendGivenMemberLosesCurrentAuthority(loss: \"expired\", acceptedRetry: True)"
     ]
   },
   "frozenInputs": {

@@ -401,13 +401,13 @@ name normalization must remain consistent on initial creation and retry. The
 legacy nullable edition read state must remain explicit until selection. Program
 creation must not automatically select a default edition for the user.
 
-Current-source pointers: [CreateProgram](../../../src/Compliance.Common/Features/Programs/Commands/CreateProgram.cs),
-[ProgramOperations](../../../src/Compliance.Core/Features/Programs/Services/ProgramOperations.cs),
-[ComplianceProgram](../../../src/Compliance.Core/Features/Programs/Aggregates/ComplianceProgram.cs),
-[ProgramReader](../../../src/Compliance.Core/Features/Programs/Readers/ProgramReader.cs),
-[ProgramManagementAuthorizer](../../../src/Compliance.Core/Features/Programs/Authorizers/ProgramManagementAuthorizer.cs),
-[SelectProgramCriteriaEditionHandler](../../../src/Compliance.Core/Features/Programs/Handlers/SelectProgramCriteriaEditionHandler.cs),
-and [PlatformCriteriaCatalog](../../../src/Compliance.Core/Features/Criteria/Services/PlatformCriteriaCatalog.cs).
+Current-source pointers: [CreateProgram](../../../src/Badger.Common/Features/Programs/Commands/CreateProgram.cs),
+[ProgramOperations](../../../src/Badger.Core/Features/Programs/Services/ProgramOperations.cs),
+[ComplianceProgram](../../../src/Badger.Core/Features/Programs/Aggregates/ComplianceProgram.cs),
+[ProgramReader](../../../src/Badger.Core/Features/Programs/Readers/ProgramReader.cs),
+[ProgramManagementAuthorizer](../../../src/Badger.Core/Features/Programs/Authorizers/ProgramManagementAuthorizer.cs),
+[SelectProgramCriteriaEditionHandler](../../../src/Badger.Core/Features/Programs/Handlers/SelectProgramCriteriaEditionHandler.cs),
+and [PlatformCriteriaCatalog](../../../src/Badger.Core/Features/Criteria/Services/PlatformCriteriaCatalog.cs).
 
 ## Example outcomes
 

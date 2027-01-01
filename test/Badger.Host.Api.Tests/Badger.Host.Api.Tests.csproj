@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+  <PropertyGroup>
+    <RootNamespace>Badger.Host.Api.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Cntryl.Conventions.Testing.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Cntryl.Conventions.Testing.CodeFixes" PrivateAssets="all" />
+    <PackageReference Include="Cntryl.Portia.Testing" />
+    <PackageReference Include="Cntryl.Fitz.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Badger.Host.Api/Badger.Host.Api.csproj" />
+    <ProjectReference Include="../Badger.TestSupport/Badger.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

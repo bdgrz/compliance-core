@@ -8,7 +8,7 @@ not registered and the criteria authoring MCP registration remains uncalled.
 
 ## Source trace
 
-- [Compliance Program.cs](../../../src/Compliance.App/Program.cs) adds
+- [Compliance Program.cs](../../../src/Badger.Host.Api/Program.cs) adds
   `AddMcpHttp()` with no custom transport callback, adds an HTTP context
   accessor, and maps `MapPortiaMcp("/mcp")` with `ApiUser` authorization.
   Portia's 0.10.0 source `src/Portia.Mcp.AspNetCore/Hosting/PortiaMcpHttpApplicationExtensions.cs`
@@ -47,7 +47,7 @@ configuration invalidate this review until requalified.
 
 ## Adapter boundary
 
-[McpHttpAdmissionCredentialResolver.cs](../../../src/Compliance.App/Features/Authentication/McpHttpAdmissionCredentialResolver.cs)
+[McpHttpAdmissionCredentialResolver.cs](../../../src/Badger.Host.Api/Features/Authentication/McpHttpAdmissionCredentialResolver.cs)
 requires an `McpInvocation`, stateless options without session-option overrides,
 the same live `/mcp` POST and trace, the identical `HttpContext.User` principal
 object, and the resolver instance from that HTTP request's service scope. It

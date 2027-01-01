@@ -21,10 +21,10 @@ The current Backend gates are:
 node --test tools/test/*.test.mjs
 node tools/validate-aggregate-spec.mjs
 node tools/check-implementation-coverage.mjs
-dotnet restore Compliance.slnx
-dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
-dotnet build Compliance.slnx -c Release --no-restore
-dotnet test --solution Compliance.slnx -c Release --no-build --no-restore --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
+./scripts/dotnet-restore.sh
+dotnet format whitespace Badger.slnx --verify-no-changes --no-restore
+dotnet build Badger.slnx -c Release --no-restore
+dotnet test --solution Badger.slnx -c Release --no-build --no-restore --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
 ```
 
 Use the selected SDK and configured registry credentials. Never print, commit

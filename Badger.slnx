@@ -1,0 +1,28 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Badger.Common/Badger.Common.csproj" />
+    <Project Path="src/Badger.Core/Badger.Core.csproj" />
+    <Project Path="src/Badger.Adapters.Aws/Badger.Adapters.Aws.csproj" />
+    <Project Path="src/Badger.Adapters.Cassie/Badger.Adapters.Cassie.csproj" />
+    <Project Path="src/Badger.Adapters.Fitz/Badger.Adapters.Fitz.csproj" />
+    <Project Path="src/Badger.Host/Badger.Host.csproj" />
+    <Project Path="src/Badger.Host.Web/Badger.Host.Web.csproj" />
+    <Project Path="src/Badger.Host.Api/Badger.Host.Api.csproj" />
+    <Project Path="src/Badger.Host.Mcp/Badger.Host.Mcp.csproj" />
+    <Project Path="src/Badger.Host.Worker/Badger.Host.Worker.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Badger.Tests/Badger.Tests.csproj" />
+    <Project Path="test/Badger.TestSupport/Badger.TestSupport.csproj" />
+    <Project Path="test/Badger.Integration.TestSupport/Badger.Integration.TestSupport.csproj" />
+    <Project Path="test/Badger.Common.Tests/Badger.Common.Tests.csproj" />
+    <Project Path="test/Badger.Core.Tests/Badger.Core.Tests.csproj" />
+    <Project Path="test/Badger.E2E.Tests/Badger.E2E.Tests.csproj" />
+    <Project Path="test/Badger.Host.Api.Tests/Badger.Host.Api.Tests.csproj" />
+    <Project Path="test/Badger.Host.Mcp.Tests/Badger.Host.Mcp.Tests.csproj" />
+    <Project Path="test/Badger.Host.Worker.Tests/Badger.Host.Worker.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Badger.OpenApiExport/Badger.OpenApiExport.csproj" />
+  </Folder>
+</Solution>

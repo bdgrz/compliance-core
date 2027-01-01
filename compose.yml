@@ -47,7 +47,7 @@ services:
     container_name: api
     build:
       <<: *app-build
-      dockerfile: src/Compliance.Host.Api/Dockerfile
+      dockerfile: src/Badger.Host.Api/Dockerfile
     environment:
       <<: *app-environment
     ports:
@@ -58,7 +58,7 @@ services:
     container_name: mcp
     build:
       <<: *app-build
-      dockerfile: src/Compliance.Host.Mcp/Dockerfile
+      dockerfile: src/Badger.Host.Mcp/Dockerfile
     environment:
       <<: *app-environment
     ports:
@@ -68,7 +68,7 @@ services:
     <<: *app-common
     build:
       <<: *app-build
-      dockerfile: src/Compliance.Host.Worker/Dockerfile
+      dockerfile: src/Badger.Host.Worker/Dockerfile
     deploy:
       replicas: 3
     environment:

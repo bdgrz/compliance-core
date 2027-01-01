@@ -4,10 +4,10 @@ Compliance Core is a .NET backend with an API host and a background worker. Both
 
 ```mermaid
 flowchart TB
-    Client[Web and external clients] -->|HTTP API| App[Compliance.App\nAPI host]
-    App --> Core[Compliance.Core\nDomain owners, application services, reactors, and projections]
-    Worker[Compliance.App\nWorker host] --> Core
-    Core --> Common[Compliance.Common\nContracts and primitives]
+    Client[Web and external clients] -->|HTTP API| App[Badger.Host.Api\nAPI host]
+    App --> Core[Badger.Core\nDomain owners, application services, reactors, and projections]
+    Worker[Badger.Host.Api\nWorker host] --> Core
+    Core --> Common[Badger.Common\nContracts and primitives]
     Core -->|append facts and manage durable work| Portia[Portia\nEvent streams and process runtime]
     Portia -->|deliver committed facts| Core
     Core --> Fitz[Fitz\nPlatform integration]

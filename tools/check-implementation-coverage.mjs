@@ -4,7 +4,7 @@ import path from 'node:path';
 import { validateInventory } from './lib/contracts.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
-const inventory = JSON.parse(fs.readFileSync(path.join(root, 'test/Compliance.Tests/Fixtures/aggregate-command-coverage.json'), 'utf8'));
+const inventory = JSON.parse(fs.readFileSync(path.join(root, 'test/Badger.Tests/Fixtures/aggregate-command-coverage.json'), 'utf8'));
 const failures = validateInventory(inventory, file => fs.existsSync(path.join(root, file)));
 if (failures.length) {
   console.error(failures.join('\n'));

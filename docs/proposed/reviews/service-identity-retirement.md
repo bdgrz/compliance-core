@@ -7,7 +7,7 @@ owner and named-event migration remain separate work.
 ## Identity and invariant
 
 The existing
-[`ServiceIdentity`](../../../src/Compliance.Core/Features/Workforce/Aggregates/ServiceIdentity.cs)
+[`ServiceIdentity`](../../../src/Badger.Core/Features/Workforce/Aggregates/ServiceIdentity.cs)
 stream identifies one tenant and ServiceIdentityId. The constructor, stream
 address and event identity checks are unchanged.
 
@@ -73,13 +73,13 @@ Commands:
 
 ```sh
 # RED first: eight current-revision reactivations were accepted.
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~ShouldRefuseReactivationWithoutFactGivenRetiredServiceIdentity' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~ShouldRefuseReactivationWithoutFactGivenRetiredServiceIdentity' -m:1 -v:minimal
 # Whole-owner RED, then GREEN with the guard.
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~ServiceIdentityTests' -m:1 -v:minimal
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.Workforce' -m:1 -v:minimal
-dotnet build Compliance.slnx -c Release --no-restore -m:1 -v:minimal
-dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
-dotnet test Compliance.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~ServiceIdentityTests' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~Badger.Tests.Features.Workforce' -m:1 -v:minimal
+dotnet build Badger.slnx -c Release --no-restore -m:1 -v:minimal
+dotnet format whitespace Badger.slnx --verify-no-changes --no-restore
+dotnet test Badger.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration' -m:1 -v:minimal
 ```
 
 Jev was requested as `jev-latest`; both responses resolved `jev-1.14.0`.

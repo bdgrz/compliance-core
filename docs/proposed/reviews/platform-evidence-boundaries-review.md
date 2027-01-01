@@ -57,7 +57,7 @@ organization-primary workflow already requires a confirmed replacement, but
 the proposed extra details are not a claim of full native or provider acceptance.
 The [organization implementation review](organization-bootstrap.md) records
 existing designation and episode identifiers and their focused tests. The
-existing [PrimaryOrgAdmins owner](../../../src/Compliance.Core/Features/AccessControl/Aggregates/PrimaryOrgAdmins.cs)
+existing [PrimaryOrgAdmins owner](../../../src/Badger.Core/Features/AccessControl/Aggregates/PrimaryOrgAdmins.cs)
 protects the organization's one-or-two-primary invariant; its infrequent
 designation and release facts are appropriate business history. Ordinary
 administrator membership is not accumulated there. Native and provider

@@ -1,7 +1,9 @@
 * @smiggleworth
 
 /.github/ @smiggleworth
-/src/Compliance.App/ @smiggleworth
-/src/Compliance.Common/ @smiggleworth
-/src/Compliance.Core/ @smiggleworth
+/src/Badger.Host.Api/ @smiggleworth
+/src/Badger.Host.Mcp/ @smiggleworth
+/src/Badger.Host.Worker/ @smiggleworth
+/src/Badger.Common/ @smiggleworth
+/src/Badger.Core/ @smiggleworth
 /test/ @smiggleworth

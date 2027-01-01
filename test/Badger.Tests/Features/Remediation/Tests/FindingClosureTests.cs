@@ -1,0 +1,436 @@
+using Badger.Tests.Testing;
+using Cntryl.Portia;
+using Microsoft.Extensions.DependencyInjection;
+using Badger.Features.AccessControl.Contracts;
+using Badger.Features.AccessControl.History;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Processes;
+using Badger.Features.AccessControl.Readers;
+using Badger.Features.AccessControl.Rules;
+using Badger.Features.Applications.Models;
+using Badger.Features.AuditPackages.Rules;
+using Badger.Features.AuditPopulations.Models;
+using Badger.Features.AuditorRequests.Models;
+using Badger.Features.AuditorRequests.Processes;
+using Badger.Features.ControlMappings.History;
+using Badger.Features.Controls.Contracts;
+using Badger.Features.Evaluations.Rules;
+using Badger.Features.Evidence.Models;
+using Badger.Features.Incidents.Rules;
+using Badger.Features.NamedRecords.Contracts;
+using Badger.Features.NamedRecords.Processes;
+using Badger.Features.NativeOperations.History;
+using Badger.Features.NativeOperations.Models;
+using Badger.Features.Operations.History;
+using Badger.Features.Operations.Models;
+using Badger.Features.PolicyDistribution.Processes;
+using Badger.Features.Processes.Processes;
+using Badger.Features.Programs.Readers;
+using Badger.Features.Providers.History;
+using Badger.Features.Providers.Rules;
+using Badger.Features.Readiness.Models;
+using Badger.Features.Readiness.Rules;
+using Badger.Features.Remediation.Processes;
+using Badger.Features.Remediation.Rules;
+using Badger.Features.Responsibilities.Models;
+using Badger.Features.Retention.Models;
+using Badger.Features.Risks.Models;
+using Badger.Features.SourceFacts.Models;
+using Badger.Features.SourceFacts.Rules;
+using Badger.Features.SystemDescription.Projections;
+using Badger.Features.TechnologyInventory.Models;
+using Badger.Features.Tenants.Models;
+using Badger.Features.Tenants.Processes;
+using Badger.Features.UserIdentities.Models;
+using Badger.Features.Work.Models;
+using Badger.Tests.Features.AccessControl.Tests;
+using Badger.Tests.Features.AccessReviews.Tests;
+using Badger.Tests.Features.Applications.Tests;
+using Badger.Tests.Features.AuditPackages.Tests;
+using Badger.Tests.Features.AuditorRequests.Tests;
+using Badger.Tests.Features.Boundaries.Tests;
+using Badger.Tests.Features.Changes.Tests;
+using Badger.Tests.Features.Commitments.Tests;
+using Badger.Tests.Features.ControlMappings.Tests;
+using Badger.Tests.Features.Controls.Tests;
+using Badger.Tests.Features.Criteria.Tests;
+using Badger.Tests.Features.Evaluations.Tests;
+using Badger.Tests.Features.Evidence.Tests;
+using Badger.Tests.Features.Examinations.Tests;
+using Badger.Tests.Features.Exports.Tests;
+using Badger.Tests.Features.Incidents.Tests;
+using Badger.Tests.Features.MethodologyTemplates.Tests;
+using Badger.Tests.Features.NamedRecords.Tests;
+using Badger.Tests.Features.NativeOperations.Tests;
+using Badger.Tests.Features.Operations.Tests;
+using Badger.Tests.Features.Policies.Tests;
+using Badger.Tests.Features.PolicyDistribution.Tests;
+using Badger.Tests.Features.Processes.Tests;
+using Badger.Tests.Features.Programs.Tests;
+using Badger.Tests.Features.Providers.Tests;
+using Badger.Tests.Features.Readiness.Tests;
+using Badger.Tests.Features.Risks.Tests;
+using Badger.Tests.Features.Snapshots.Tests;
+using Badger.Tests.Features.SourceFacts.Tests;
+using Badger.Tests.Features.SystemDescription.Tests;
+using Badger.Tests.Features.Tenants.Tests;
+using Badger.Tests.Features.UserIdentities.Tests;
+using Badger.Tests.Features.Work.Tests;
+using Badger.Tests.Features.Workforce.Tests;
+using Badger.Features.AccessControl.Aggregates;
+using Badger.Features.AccessControl.Events;
+using Badger.Features.AttestRecords.Commands;
+using Badger.Features.Examinations.Aggregates;
+using Badger.Features.Processes.Models;
+using Badger.Features.Providers.Aggregates;
+using Badger.Features.Remediation.Aggregates;
+using Badger.Features.Remediation.Commands;
+using Badger.Features.Remediation.Events;
+using Badger.Features.SystemDescription.Aggregates;
+using Badger.Features.Tenants.Authorizers;
+using Badger.Features.Work.Commands;
+namespace Badger.Tests.Features.Remediation.Tests;
+
+public sealed class FindingClosureTests
+{
+    [Fact]
+    public async Task ShouldKeepClosedParentFenceGivenChildSourceUseSettled()
+    {
+        // Arrange: finding F generation 1 is sealed with completed action A at public revision 2.
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
+        var actionId = finding.CorrectiveActions[0].ActionId;
+        var close = fixture.Close(finding);
+        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var record = await fixture.StartClosureAsync(finding.FindingId, close.CommandId);
+        var target = Assert.Single(record.Targets);
+        var untouched = await fixture.ActionAsync(finding.FindingId, actionId);
+
+        // Act: step 1, closure use is authorized on the exact completion event.
+        var acquired = await fixture.SendReceiverAsync(await fixture.ClosureStepAsync(record, "acquire",
+            nameof(AuthorizeCorrectiveActionFindingClosureUse), target));
+        var held = await fixture.ActionAsync(finding.FindingId, actionId);
+        var blocked = await fixture.Scenario(fixture.OwnerUserId).When(fixture.Complete(finding, actionId, "Edited.",
+            OperationsFixture.FullSupport), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
+
+        // Assert: the physical version advances, the public revision stays 2 and edits are blocked.
+        Assert.IsType<ReceiverOutcome.Applied>(acquired.Value);
+        Assert.Equal(2, held.Revision);
+        Assert.Equal(untouched.Version + 1, held.Version);
+        Assert.True(held.Uses.HasActiveUse);
+        Assert.Contains("holds this corrective action", blocked.Error!.Message, StringComparison.Ordinal);
+
+        // Act: step 2, FindingClosedV2 is appended first, then the exact use settles as parent_closed.
+        var completeCommand = await fixture.ClosureStepAsync(record, "complete", nameof(CompleteFindingClosure), null);
+        var completed = await fixture.SendReceiverAsync(completeCommand);
+        var closedFact = Assert.IsType<ReceiverOutcome.Applied>(completed.Value).Fact;
+        var stillHeld = await fixture.ActionAsync(finding.FindingId, actionId);
+        var settleRecord = record with
+        {
+            Facts = new Dictionary<string, NativeFactReference> { [nameof(CompleteFindingClosure)] = closedFact },
+        };
+        var settled = await fixture.SendReceiverAsync(await fixture.ClosureStepAsync(settleRecord, "settle",
+            nameof(SettleCorrectiveActionFindingClosureUse), target));
+        var fenced = await fixture.ActionAsync(finding.FindingId, actionId);
+
+        // Assert: the parent fence is installed before the temporary use is released and the revision never moved.
+        Assert.True(stillHeld.Uses.HasActiveUse);
+        Assert.IsType<ReceiverOutcome.Applied>(settled.Value);
+        Assert.False(fenced.Uses.HasActiveUse);
+        Assert.Equal(1L, fenced.ClosedByGeneration);
+        Assert.Equal(2, fenced.Revision);
+
+        // Act: step 3, an edit at the same public revision is rejected under the parent fence.
+        var edit = await fixture.Scenario(fixture.OwnerUserId).When(fixture.Complete(finding, actionId, "Edited again.",
+            OperationsFixture.FullSupport), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
+
+        // Assert
+        Assert.Contains("fenced by a closed finding generation", edit.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(fenced.Version, (await fixture.ActionAsync(finding.FindingId, actionId)).Version);
+
+        // Act: step 4, the finding reopens to the next generation and the old delivery arrives late.
+        var closed = await fixture.GetFindingAsync(finding.FindingId);
+        var reopened = await fixture.AsAsync(fixture.LeadUserId, new ReopenFinding(Uuid.CreateVersion4(), fixture.TenantId,
+            fixture.ProgramId, finding.FindingId, closed.Revision, "A leaver regained access."));
+        var findingVersion = (await fixture.FindingStreamAsync(finding.FindingId)).Version;
+        var acquire = (AuthorizeCorrectiveActionFindingClosureUse)await fixture.ClosureStepAsync(record, "acquire",
+            nameof(AuthorizeCorrectiveActionFindingClosureUse), target);
+        var oldAcquire = await fixture.SendReceiverAsync(acquire);
+        var lateAcquire = await fixture.SendReceiverAsync(acquire with { CommandId = Uuid.CreateVersion4() });
+        var oldComplete = await fixture.SendReceiverAsync(completeCommand);
+        var retry = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var after = await fixture.FindingStreamAsync(finding.FindingId);
+        var action = await fixture.ActionAsync(finding.FindingId, actionId);
+
+        // Assert: nothing closes or clears authority for the new generation.
+        Assert.Equal("remediated", reopened.Status);
+        Assert.IsType<ReceiverOutcome.Superseded>(oldAcquire.Value);
+        Assert.IsType<ReceiverOutcome.Superseded>(lateAcquire.Value);
+        Assert.IsType<ReceiverOutcome.Replayed>(oldComplete.Value);
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(findingVersion, after.Version);
+        Assert.Equal(2, after.Generation);
+        Assert.Null(after.Closed);
+        Assert.Null(after.PendingClosure);
+        Assert.False(action.Uses.HasActiveUse);
+        Assert.Equal(1L, action.ClosedByGeneration);
+        Assert.Equal(fenced.Version, action.Version);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseClosureAdmissionGivenPlannedActionNotMaterialized()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
+        finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(5), "Second.",
+            materialize: false);
+        var second = finding.CorrectiveActions.Single(item => item.Revision == 0);
+        var close = fixture.Close(finding);
+        var before = await fixture.FindingStreamAsync(finding.FindingId);
+
+        // Act
+        var refused = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
+            close, RequestErrorKind.Conflict);
+        var pending = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
+
+        // Assert
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);
+        Assert.Equal(before.Version, pending.Version);
+        Assert.Equal(1, pending.UnresolvedActionCount);
+        Assert.Null(pending.PendingClosure);
+        Assert.Null(pending.Closed);
+        Assert.Null(pending.TerminalClosure(close.CommandId));
+
+        // Act: the admitted action materializes and reports completion, then a new closure is proposed.
+        await fixture.MaterializeAsync(finding.FindingId);
+        finding = await fixture.GetFindingAsync(finding.FindingId);
+        finding = await fixture.CompleteActionAsync(fixture.OwnerUserId, finding, second.ActionId);
+        var closed = await fixture.CloseAsync(fixture.ApproverUserId, finding);
+
+        // Assert
+        Assert.Equal("closed", closed.Status);
+        Assert.Equal(2, closed.CorrectiveActions.Count(item => item.Status == "completed"));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseClosureBeforeHoldingAnyActionGivenUnfinishedAction()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
+        finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(5), "Second.");
+        var close = fixture.Close(finding);
+        var before = await fixture.FindingStreamAsync(finding.FindingId);
+
+        // Act
+        var refused = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
+            close, RequestErrorKind.Conflict);
+        var canceled = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
+        var actions = new List<CorrectiveAction>();
+        foreach (var action in finding.CorrectiveActions)
+            actions.Add(await fixture.ActionAsync(finding.FindingId, action.ActionId));
+
+        // Assert
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);
+        Assert.Equal(before.Version, canceled.Version);
+        Assert.Null(canceled.TerminalClosure(close.CommandId));
+        Assert.Null(canceled.PendingClosure);
+        Assert.Null(canceled.Closed);
+        Assert.All(actions, action =>
+        {
+            Assert.False(action.Uses.HasActiveUse);
+            Assert.Null(action.ClosedByGeneration);
+        });
+
+        // Act: the action is completed and a new closure of the same generation closes the finding.
+        finding = await fixture.GetFindingAsync(finding.FindingId);
+        finding = await fixture.CompleteActionAsync(fixture.OwnerUserId, finding,
+            finding.CorrectiveActions.Single(item => item.Status == "open").ActionId);
+        var closedAgain = await fixture.CloseAsync(fixture.ApproverUserId, finding);
+
+        // Assert
+        Assert.Equal("closed", closedAgain.Status);
+    }
+
+    [Fact]
+    public async Task ShouldRejectActionAdmissionGivenClosureSealed()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
+        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
+            fixture.Close(finding));
+        var sealedFinding = await fixture.FindingStreamAsync(finding.FindingId);
+
+        // Act
+        var late = await fixture.Scenario(fixture.LeadUserId).When(new AddCorrectiveAction(Uuid.CreateVersion4(),
+                fixture.TenantId, fixture.ProgramId, finding.FindingId, sealedFinding.Revision, "Late work.",
+                fixture.OwnerMemberId, fixture.Today.AddDays(3)), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
+
+        // Assert
+        Assert.Contains("closure of this finding is in progress", late.Error!.Message, StringComparison.Ordinal);
+        Assert.Single((await fixture.FindingHistoryAsync(finding.FindingId)).Admitted);
+    }
+
+    [Fact]
+    public async Task ShouldAdmitMoreActionsThanFormerCapGivenNoArbitraryLimit()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
+
+        // Act
+        for (var index = 0; index < 52; index++)
+            finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(5),
+                $"Action {index}.", materialize: false);
+        await fixture.MaterializeAsync(finding.FindingId);
+        finding = await fixture.GetFindingAsync(finding.FindingId);
+
+        // Assert
+        Assert.Equal(52, finding.CorrectiveActions.Count);
+        Assert.All(finding.CorrectiveActions, action => Assert.Equal(1, action.Revision));
+        Assert.Equal(53, finding.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldCloseGivenExactWaiverProofForInvolvedCloser()
+    {
+        // Arrange: the lead owns the finding, so only an exact waiver for this finding revision can authorize the closure.
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture, fixture.LeadMemberId);
+        var waiverId = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
+            SeparationOfDutiesRecordTypes.Finding, finding.FindingId, finding.FindingId, finding.Revision,
+            SeparationOfDutiesActions.Approve), fixture.LeadMemberId);
+
+        // Act
+        var closed = await fixture.CloseAsync(fixture.LeadUserId, finding, waiverId);
+
+        // Assert
+        Assert.Equal("closed", closed.Status);
+        Assert.Equal(waiverId, closed.Closure!.SeparationOfDutiesWaiverId);
+        Assert.Equal(fixture.LeadMemberId, closed.Closure.CloserMemberId);
+    }
+
+    [Fact]
+    public async Task ShouldRejectClosureGivenWaiverForAnotherFindingRevisionOrActor()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture, fixture.LeadMemberId);
+        var wrongRevision = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
+            SeparationOfDutiesRecordTypes.Finding, finding.FindingId, finding.FindingId, finding.Revision + 1,
+            SeparationOfDutiesActions.Approve), fixture.LeadMemberId);
+        var wrongActor = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
+            SeparationOfDutiesRecordTypes.Finding, finding.FindingId, finding.FindingId, finding.Revision,
+            SeparationOfDutiesActions.Approve), fixture.OwnerMemberId);
+        var wrongRecord = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
+            SeparationOfDutiesRecordTypes.Finding, Uuid.CreateVersion4(), Uuid.CreateVersion4(), finding.Revision,
+            SeparationOfDutiesActions.Approve), fixture.LeadMemberId);
+
+        // Act
+        var results = new List<Result<OperationAcceptedResponse>>();
+        foreach (var waiver in new[] { wrongRevision, wrongActor, wrongRecord })
+            results.Add(await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.LeadUserId,
+                fixture.Close(finding, waiver), RequestErrorKind.Forbidden));
+        var none = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.LeadUserId,
+            fixture.Close(finding), RequestErrorKind.Forbidden);
+
+        // Assert
+        Assert.All(results, result => Assert.Contains("waiver is not active", result.Error!.Message,
+            StringComparison.Ordinal));
+        Assert.Contains("cannot verify and close their own remediation", none.Error!.Message, StringComparison.Ordinal);
+        Assert.Null((await fixture.FindingStreamAsync(finding.FindingId)).PendingClosure);
+    }
+
+    [Fact]
+    public async Task ShouldCancelClosureGivenCompleterIsCloserWithoutWaiverProof()
+    {
+        // Arrange: a program manager who is neither owner nor admitted-action owner completed the work and then closes it.
+        var fixture = await OperationsFixture.CreateAsync();
+        var raised = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
+        var finding = await fixture.AddActionAsync(raised, fixture.OwnerMemberId, fixture.Today.AddDays(5));
+        finding = await fixture.CompleteActionAsync(fixture.ApproverUserId, finding, finding.CorrectiveActions[0].ActionId);
+        var close = fixture.Close(finding);
+        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+
+        // Act
+        var ended = await fixture.RunClosureAsync(finding.FindingId, close.CommandId);
+        var after = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
+
+        // Assert
+        Assert.Equal(ProcessState.Completed, ended.State);
+        Assert.IsType<FindingClosureCanceled>(after.TerminalClosure(close.CommandId));
+        Assert.Null(after.Closed);
+    }
+
+    [Fact]
+    public async Task ShouldResumeClosureWithoutDuplicateFactsGivenCrashAfterSomeSteps()
+    {
+        // Arrange
+        var crash = new CrashingProcessStore();
+        var fixture = await OperationsFixture.CreateAsync(crash.Wrap);
+        var raised = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
+        var finding = raised;
+        for (var index = 0; index < 3; index++)
+        {
+            finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(5), $"Action {index}.");
+            finding = await fixture.CompleteActionAsync(fixture.OwnerUserId, finding,
+                finding.CorrectiveActions.Single(item => item.Status == "open").ActionId);
+        }
+
+        var close = fixture.Close(finding);
+        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var record = await fixture.StartClosureAsync(finding.FindingId, close.CommandId);
+        crash.ArmAfterReplaceCount(5);
+
+        // Act
+        var crashed = await Record.ExceptionAsync(() => fixture.RunClosureAsync(finding.FindingId, close.CommandId));
+        var interrupted = await fixture.Provider.GetRequiredService<IProcessRecordStore>().ReadAsync(record.Key, TestContext.Current.CancellationToken);
+        crash.Disarm();
+        var resumed = await fixture.RunClosureAsync(finding.FindingId, close.CommandId);
+        var after = await fixture.FindingStreamAsync(finding.FindingId);
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(crashed);
+        Assert.NotEqual(ProcessState.Completed, interrupted!.State);
+        Assert.Equal(ProcessState.Completed, resumed.State);
+        Assert.Single((await fixture.FindingHistoryAsync(finding.FindingId)).ClosureHistory);
+        foreach (var action in finding.CorrectiveActions)
+        {
+            var state = await fixture.ActionAsync(finding.FindingId, action.ActionId);
+            Assert.Equal(1UL, state.Uses.Generation);
+            Assert.False(state.Uses.HasActiveUse);
+            Assert.Equal(1L, state.ClosedByGeneration);
+        }
+    }
+
+    [Fact]
+    public async Task ShouldNotDuplicateMaterializationGivenReceiverAppendBeforeCheckpointCrash()
+    {
+        // Arrange
+        var crash = new CrashingProcessStore();
+        var fixture = await OperationsFixture.CreateAsync(crash.Wrap);
+        var raised = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
+        var finding = await fixture.AddActionAsync(raised, fixture.OwnerMemberId, fixture.Today.AddDays(5), "Fix.",
+            materialize: false);
+        var actionId = finding.CorrectiveActions[0].ActionId;
+        // Three skipped receivers take two checkpoints each before the corrective action receiver runs.
+        crash.ArmAfterReplaceCount(7);
+
+        // Act
+        var crashed = await Record.ExceptionAsync(() => fixture.MaterializeAsync(finding.FindingId));
+        var appended = await fixture.ActionAsync(finding.FindingId, actionId);
+        crash.Disarm();
+        await fixture.MaterializeAsync(finding.FindingId);
+        var action = await fixture.ActionAsync(finding.FindingId, actionId);
+
+        // Assert
+        Assert.Equal("Worker crashed before the CAS.", crashed!.Message);
+        Assert.True(appended.IsMaterialized);
+        Assert.Equal(appended.Version, action.Version);
+        Assert.Equal(1, action.Revision);
+    }
+}

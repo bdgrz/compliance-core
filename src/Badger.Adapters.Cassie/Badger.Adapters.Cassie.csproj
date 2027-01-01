@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Badger.Adapters.Cassie</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Cntryl.Portia.Cassie" />
+    <ProjectReference Include="../Badger.Core/Badger.Core.csproj" />
+  </ItemGroup>
+</Project>

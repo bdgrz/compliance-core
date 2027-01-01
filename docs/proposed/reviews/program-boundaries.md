@@ -44,7 +44,7 @@ processing all relevant preceding facts, even if the approval handler reads
 only a cursor. The team must decide whether and how that read-side completeness
 obligation fits the no-collection-write rule.
 
-The current assembled [SystemBoundary source](../../../src/Compliance.Core/Features/Boundaries/Aggregates/SystemBoundary.cs)
+The current assembled [SystemBoundary source](../../../src/Badger.Core/Features/Boundaries/Aggregates/SystemBoundary.cs)
 also accepts external authority content containing assignment and decision
 constraint collections. A small aggregate header alone does not remove this
 existing collection-bearing authority path; the candidate is a future design,

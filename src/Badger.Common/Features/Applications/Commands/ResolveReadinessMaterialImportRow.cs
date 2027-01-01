@@ -1,0 +1,7 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Contracts;
+namespace Badger.Features.Applications.Commands;
+
+/// <summary>Records the resolve readiness material import row intent required by the owning feature workflow.</summary>
+[Discriminator("bdgrz.imports.resolve-readiness-material-import-row", 1)]
+public sealed record ResolveReadinessMaterialImportRow(Uuid TenantId, Uuid ImportId, Uuid RowId, string Resolution, Uuid? MatchedRecordId, string Rationale) : IRequest, IClientManagementMutationRequest, ICallable;

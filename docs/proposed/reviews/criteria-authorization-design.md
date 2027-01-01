@@ -249,9 +249,9 @@ revoked caller permission to see the result.
 
 ## Current source and required qualification
 
-Current [PlatformOperatorAuthorizer](../../../src/Compliance.Core/Features/Tenants/Authorizers/PlatformOperatorAuthorizer.cs)
+Current [PlatformOperatorAuthorizer](../../../src/Badger.Core/Features/Tenants/Authorizers/PlatformOperatorAuthorizer.cs)
 calls `IPlatformOperatorAccess.IsOperatorAsync`. The
-[event-sourced implementation](../../../src/Compliance.Core/Features/Tenants/History/EventSourcedPlatformOperatorAccess.cs)
+[event-sourced implementation](../../../src/Badger.Core/Features/Tenants/History/EventSourcedPlatformOperatorAccess.cs)
 hydrates the global roster, loads its authority content and returns a Boolean;
 it does not provide an operation-bound source revision, grant generation or a
 documented current-read linearization proof. The proposed per-user
@@ -259,7 +259,7 @@ documented current-read linearization proof. The proposed per-user
 before invoking a handler, not atomically with its later append.
 
 The current Bdgrz session handler in
-[ComplianceAuthenticationServiceCollectionExtensions](../../../src/Compliance.App/Features/Authentication/ComplianceAuthenticationServiceCollectionExtensions.cs)
+[ComplianceAuthenticationServiceCollectionExtensions](../../../src/Badger.Host.Api/Features/Authentication/ComplianceAuthenticationServiceCollectionExtensions.cs)
 does rehydrate `UserIdentity` after JWT validation and rejects an unregistered,
 revoked or mismatched identity. That is stronger than checking only the signed
 JWT. It happens separately from the platform-operator check, however, and does

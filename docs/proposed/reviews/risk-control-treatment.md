@@ -8,7 +8,7 @@ follow-ups.
 ## Identity and invariant
 
 The current source owner is
-[`RiskTreatmentAssertion`](../../../src/Compliance.Core/Features/Risks/Aggregates/RiskTreatmentAssertion.cs).
+[`RiskTreatmentAssertion`](../../../src/Badger.Core/Features/Risks/Aggregates/RiskTreatmentAssertion.cs).
 One stream represents one tenant, program, risk and control. Its deterministic
 identity remains unchanged.
 
@@ -52,7 +52,7 @@ repaired 67 optional-result expression arms in commit `4978eaea`. These are
 explicit nullable defaults preserving the existing no-decision branch.
 
 - Behavioral RED: four cases in
-  [`RiskTreatmentAssertionAggregateTests`](../../../test/Compliance.Tests/Features/Risks/Tests/RiskTreatmentAssertionAggregateTests.cs)
+  [`RiskTreatmentAssertionAggregateTests`](../../../test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionAggregateTests.cs)
   failed because `Review` returned success. Cases cover accept/reject with an
   absent or empty waiver reference, after valid serialized proposal replay.
 - Initial GREEN: the same four cases passed after the owner guard was added.
@@ -74,12 +74,12 @@ Commands:
 
 ```sh
 # RED: 4 behavioral failures; initial GREEN: the same 4 passed.
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~RiskTreatmentAssertionAggregateTests' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~RiskTreatmentAssertionAggregateTests' -m:1 -v:minimal
 # Final focused GREEN: 212 passed, including all 9 owner cases.
-dotnet test test/Compliance.Tests/Compliance.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~Bdgrz.Compliance.Tests.Features.Risks' -m:1 -v:minimal
-dotnet build Compliance.slnx -c Release --no-restore -m:1 -v:minimal
-dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
-dotnet test Compliance.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration' -m:1 -v:minimal
+dotnet test test/Badger.Tests/Badger.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~Badger.Tests.Features.Risks' -m:1 -v:minimal
+dotnet build Badger.slnx -c Release --no-restore -m:1 -v:minimal
+dotnet format whitespace Badger.slnx --verify-no-changes --no-restore
+dotnet test Badger.slnx -c Release --no-build --no-restore --filter 'Category!=BrokerIntegration&Category!=WebIntegration' -m:1 -v:minimal
 ```
 
 Jev review used `jev-1.14.0`: local ownership of the proposer/reviewer comparison

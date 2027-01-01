@@ -6,8 +6,8 @@ approved replacement first and at most two confirmed or pending primaries. The c
 [protocol and alternatives](platform-operator-primary-protocol.md) distinguish
 that decision from the conditional two-seat candidate reviewed here. This review
 does not assert that a provider supplies the required guarantees. The current
-implementation uses the [PrimaryPlatformOperators aggregate](../../../src/Compliance.Core/Features/AccessControl/Aggregates/PrimaryPlatformOperators.cs)
-and [bootstrap service](../../../src/Compliance.Core/Features/Tenants/Services/PlatformOperatorBootstrap.cs).
+implementation uses the [PrimaryPlatformOperators aggregate](../../../src/Badger.Core/Features/AccessControl/Aggregates/PrimaryPlatformOperators.cs)
+and [bootstrap service](../../../src/Badger.Core/Features/Tenants/Services/PlatformOperatorBootstrap.cs).
 
 ## Conditional safety argument
 
@@ -100,8 +100,8 @@ reported as a fresh current mark after a later unmark or generation change.
    claiming an actual aggregate-history bound. Per-user operator streams also
    need a real lifecycle/churn assessment. Existing `PrimaryOrgAdmins` is a
    useful illustration of replacement-first decisions, not proof of this
-   protocol: its [seat decisions](../../../src/Compliance.Core/Features/AccessControl/Aggregates/PrimaryOrgAdmins.cs)
-   and [member mark/unmark](../../../src/Compliance.Core/Features/AccessControl/Aggregates/Member.cs)
+   protocol: its [seat decisions](../../../src/Badger.Core/Features/AccessControl/Aggregates/PrimaryOrgAdmins.cs)
+   and [member mark/unmark](../../../src/Badger.Core/Features/AccessControl/Aggregates/Member.cs)
    do not establish platform operator source verification or cross-stream
    recovery guarantees.
 

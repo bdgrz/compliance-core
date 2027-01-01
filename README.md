@@ -6,18 +6,18 @@ Compliance is a Native AOT ASP.NET Core backend built on Portia. The web client 
 
 | Path | Responsibility |
 | --- | --- |
-| `src/Compliance.Common` | Contracts and primitives shared across process boundaries |
-| `src/Compliance.Core` | Application composition and Portia/Fitz infrastructure |
-| `src/Compliance.Host.Api` | HTTP API and OpenAPI host |
-| `src/Compliance.Host.Mcp` | MCP HTTP host |
-| `src/Compliance.Host.Worker` | Projection, reactor, and background worker host |
-| `src/Compliance.Hosting`, `src/Compliance.Hosting.Web` | Shared host configuration and HTTP hosting support |
-| `src/Compliance.App` | Legacy combined host retained for compatibility and existing integration tests |
-| `test/Compliance.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests` | Project-owned tests |
-| `test/Compliance.Tests` | Existing backend unit and integration suites |
+| `src/Badger.Common` | Contracts and primitives shared across process boundaries |
+| `src/Badger.Core` | Feature handlers, aggregates, projectors, and domain rules |
+| `src/Badger.Adapters.Aws` | AWS SES implementation for Portia mail delivery |
+| `src/Badger.Host.Api` | HTTP API and OpenAPI host |
+| `src/Badger.Host.Mcp` | MCP HTTP host |
+| `src/Badger.Host.Worker` | Projection, reactor, and background worker host |
+| `src/Badger.Host`, `src/Badger.Host.Web` | Shared host configuration and HTTP hosting support |
+| `test/Badger.{Common,Core,Host.Api,Host.Mcp,Host.Worker}.Tests` | Project-owned tests |
+| `test/Badger.Tests` | Existing backend unit and integration suites |
 | [bdgrz/compliance-web](https://github.com/bdgrz/compliance-web) | Web client source and client-specific tests in a separate repository |
 
-Dependencies point inward: the hosts use shared hosting and core projects; Core references Common. Common does not reference the hosts. All code uses the `Bdgrz.Compliance` root namespace and `Bdgrz.Compliance.*` assembly names.
+Dependencies point inward: the hosts use shared hosting and core projects; Core references Common. Common does not reference the hosts. All code uses the `Badger` root namespace and `Badger.*` assembly names.
 
 The web client consumes the backend API contract and owns its source, build, and
 test configuration in its separate repository.
@@ -32,8 +32,16 @@ The [domain model](docs/proposed/README.md) is the source of truth for business 
 
 Copy `.env.template` to `.env` and `.env.secrets-template` to `.env.secrets`. Set
 `GITHUB_ACTOR` in `.env` and a GitHub Packages read token in `.env.secrets`. Both
-populated files are ignored by Git. Export them before running .NET commands; Compose
-reads them through the `--env-file` options shown below:
+populated files are ignored by Git. The shell restore helper reads those files and
+fills missing package credentials from an authenticated GitHub CLI session with
+`read:packages` access:
+
+```sh
+./scripts/dotnet-restore.sh
+```
+
+For other .NET commands that need the values in your current shell, export both files.
+Compose reads them through the `--env-file` options shown below:
 
 ```sh
 cp .env.template .env
@@ -54,24 +62,24 @@ key versions or operators. The GitHub package token is available to the image bu
 Run the backend checks independently:
 
 ```console
-dotnet restore Compliance.slnx
-dotnet build Compliance.slnx --configuration Release --no-restore
-docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml up -d
+./scripts/dotnet-restore.sh
+dotnet build Badger.slnx --configuration Release --no-restore
+docker compose --env-file .env --env-file .env.secrets -f test/Badger.Tests/Cassie/compose.yml up -d
 export COMPLIANCE_CASSIE_TEST_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-cassie-test;SSL Mode=Disable;Timeout=15'
 export CASSIE_CONNECTION_STRING="$COMPLIANCE_CASSIE_TEST_CONNECTION_STRING"
-dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
+dotnet test --solution Badger.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
 ```
 
-`Directory.Packages.props` centrally selects direct package versions and compatible transitive versions through NuGet transitive pinning. Microsoft.OpenApi stays on its compatible 2.x line because ASP.NET Core 10 requires a version below 3.0.0.
+`Directory.Packages.props` centrally selects direct package versions and compatible transitive versions through NuGet transitive pinning. Microsoft.OpenApi uses the ASP.NET Core 11 compatible 3.x line.
 
 ## Running locally
 
-This checkout uses Portia 0.18.1 and Fitz .NET 4.5.3. Local Compose uses the `latest`
+This checkout uses Portia 0.26.14, Fitz .NET 4.7.4, and Cassie .NET 0.6.0. Local Compose uses the `latest`
 Fitz and Cassie images; it does not migrate or delete existing data volumes.
 
 The read models use `Cntryl.Portia.Cassie` and its native Cassie client; Fitz remains the event store. Application startup creates the application read-model tables before workers start; Portia owns projection transactions, checkpointing, concurrency and retry behavior. Configure `CASSIE_CONNECTION_STRING` (or the existing `Cassie:ConnectionString` configuration setting) on API, MCP, and worker hosts. The [implementation ledger](docs/proposed/implementation-progress.md) tracks the remaining Fitz read-store conversions.
 
-The repository tests above use a separate local-disk Cassie service and isolated native databases. Stop that service with `docker compose --env-file .env --env-file .env.secrets -f test/Compliance.Tests/Cassie/compose.yml down` before starting the development topology on the same ports. Development Compose uses persistent Cassie storage.
+The repository tests above use a separate local-disk Cassie service and isolated native databases. Stop that service with `docker compose --env-file .env --env-file .env.secrets -f test/Badger.Tests/Cassie/compose.yml down` before starting the development topology on the same ports. Development Compose uses persistent Cassie storage.
 
 Compose starts one API, one MCP host, three workers, Fitz, Cassie, and the Sqrzl S3 emulator:
 
@@ -86,12 +94,12 @@ To run the hosts directly while their dependencies remain in Compose, start the 
 ```console
 docker compose --env-file .env --env-file .env.secrets up --detach storage broker cassie
 export CASSIE_CONNECTION_STRING='Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=compliance-local-secret;SSL Mode=Disable;Timeout=30'
-ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8080 dotnet run --project src/Compliance.Host.Api
-ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8081 dotnet run --project src/Compliance.Host.Mcp
-DOTNET_ENVIRONMENT=Development dotnet run --project src/Compliance.Host.Worker
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8080 dotnet run --project src/Badger.Host.Api
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:8081 dotnet run --project src/Badger.Host.Mcp
+DOTNET_ENVIRONMENT=Development dotnet run --project src/Badger.Host.Worker
 ```
 
-The legacy `Compliance.App` host still accepts `COMPLIANCE_HOST_MODE=standalone`, `api`, or `worker` for compatibility. The separate host projects select their role by executable. Local Compose enables email-based developer authentication with `BDGRZ_DEVELOPER_AUTH=true`; developer authentication is rejected outside Development.
+The separate host projects select their role by executable. Local Compose enables email-based developer authentication with `BDGRZ_DEVELOPER_AUTH=true`; developer authentication is rejected outside Development.
 
 Any signed-in user with a verified email address may create an organization. Suspension, reactivation, and platform tenant listings require a current operator. Configure `PlatformOperators:UserIds:0`, `PlatformOperators:UserIds:1`, and so on with the initial Bdgrz platform user UUIDs. The configuration seeds an empty roster once; subsequent HTTP or MCP grants and revocations are authoritative, and restart never restores a revoked operator. An operator cannot revoke the last operator or grant an unknown platform user UUID. Local developer identities are treated as operators only while developer authentication is enabled.
 
@@ -169,7 +177,7 @@ client route should open the work item and obtain current authorized data from
 `GET /v1/work/{work_item_id}` with its required tenant context. Opening a link grants
 no access by itself.
 
-The digest sweep runs in `Compliance.Host.Worker`. The legacy combined host also runs it in standalone and worker modes. It polls every
+The digest sweep runs in `Badger.Host.Worker`. It polls every
 60 seconds by default; retry defaults are three attempts, a five-minute retry delay, a six-day
 retry window, and a three-minute attempt lease. These values can be tuned with the corresponding
 `COMPLIANCE_WORK_DIGEST_*` settings shown in `.env.template`. In Development, an absent origin or
@@ -194,10 +202,10 @@ Backend feature development uses TDD with unit tests. The backend unit-test
 command is:
 
 ```console
-dotnet test --solution Compliance.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
+dotnet test --solution Badger.slnx --configuration Release --no-build --max-parallel-test-modules 1 -- --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
 ```
 
-Pull request CI runs code quality, unit, Cassie, Fitz, and E2E test jobs in parallel; the E2E lane also includes web integration tests. The named project test suites run alongside the existing `Compliance.Tests` suite. See [CONTRIBUTING.md](CONTRIBUTING.md) for the current delivery loop.
+Pull request CI runs code quality, unit, Cassie, Fitz, and E2E test jobs in parallel; the E2E lane also includes web integration tests. The named project test suites run alongside the existing `Badger.Tests` suite. See [CONTRIBUTING.md](CONTRIBUTING.md) for the current delivery loop.
 
 Each host has a Dockerfile that publishes a separate Native AOT executable using a chiseled runtime with ICU and time-zone data. The publish workflow runs only after CI succeeds (or by explicit manual dispatch), builds each host on native AMD64 and ARM64 runners, and assembles multi-platform manifests. Images include BuildKit provenance and SBOM attestations. `sha-<commit>` and `latest` tags are emitted; a SemVer tag is created only when it does not already exist.
 

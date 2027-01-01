@@ -12,88 +12,88 @@ Application schema startup, native Cassie configuration, a pinned development/te
 
 | Existing source | Conversion state |
 | --- | --- |
-| [CassiePermissionAuthorizer.cs](../../src/Compliance.Core/Features/AccessControl/Authorizers/CassiePermissionAuthorizer.cs) | Remaining |
-| [FitzAccessGrantDirectory.cs](../../src/Compliance.Core/Features/AccessControl/Readers/FitzAccessGrantDirectory.cs) | Remaining |
-| [FitzFirmProfessionalDutyDirectory.cs](../../src/Compliance.Core/Features/AccessControl/Readers/FitzFirmProfessionalDutyDirectory.cs) | Remaining |
-| [FitzFirmStaffDirectory.cs](../../src/Compliance.Core/Features/AccessControl/Readers/FitzFirmStaffDirectory.cs) | Remaining |
-| [CassieRoleDirectoryReader.cs](../../src/Compliance.Core/Features/AccessControl/Readers/CassieRoleDirectoryReader.cs) | Remaining |
-| [CassieRolePermissionDirectoryReader.cs](../../src/Compliance.Core/Features/AccessControl/Readers/CassieRolePermissionDirectoryReader.cs) | Remaining |
-| [CassieRoleTeamDirectoryReader.cs](../../src/Compliance.Core/Features/AccessControl/Readers/CassieRoleTeamDirectoryReader.cs) | Remaining |
-| [CassieTeamDirectoryReader.cs](../../src/Compliance.Core/Features/AccessControl/Readers/CassieTeamDirectoryReader.cs) | Remaining |
-| [CassieTeamMemberDirectoryReader.cs](../../src/Compliance.Core/Features/AccessControl/Readers/CassieTeamMemberDirectoryReader.cs) | Remaining |
-| [CassieTeamRoleDirectoryReader.cs](../../src/Compliance.Core/Features/AccessControl/Readers/CassieTeamRoleDirectoryReader.cs) | Remaining |
-| [FitzActualStaffEngagementLocator.cs](../../src/Compliance.Core/Features/AccessControl/Services/FitzActualStaffEngagementLocator.cs) | Remaining |
-| [FitzAccessPopulationDirectory.cs](../../src/Compliance.Core/Features/AccessReviews/Readers/FitzAccessPopulationDirectory.cs) | Remaining |
-| [FitzAccessReviewCampaignDirectory.cs](../../src/Compliance.Core/Features/AccessReviews/Readers/FitzAccessReviewCampaignDirectory.cs) | Remaining |
-| [FitzAccessReviewCampaignImpactDirectory.cs](../../src/Compliance.Core/Features/AccessReviews/Readers/FitzAccessReviewCampaignImpactDirectory.cs) | Remaining |
-| [FitzAdvisorFeedbackWorkItemDirectory.cs](../../src/Compliance.Core/Features/AdvisorCollaboration/Readers/FitzAdvisorFeedbackWorkItemDirectory.cs) | Remaining |
-| [FitzAdvisorHandoffDirectory.cs](../../src/Compliance.Core/Features/AdvisorCollaboration/Readers/FitzAdvisorHandoffDirectory.cs) | Remaining |
-| [FitzAccessReviewScopeDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzAccessReviewScopeDirectory.cs) | Remaining |
-| [FitzApplicationBoundaryReferenceDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationBoundaryReferenceDirectory.cs) | Remaining |
-| [FitzApplicationControlDraftReferenceDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationControlDraftReferenceDirectory.cs) | Remaining |
-| [FitzApplicationControlVersionReferenceDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationControlVersionReferenceDirectory.cs) | Remaining |
-| [FitzApplicationDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationDirectory.cs) | Remaining |
-| [FitzApplicationEvidenceSourceReferenceDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationEvidenceSourceReferenceDirectory.cs) | Remaining |
-| [FitzApplicationImportDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationImportDirectory.cs) | Remaining |
-| [FitzApplicationIncomingRelationshipDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationIncomingRelationshipDirectory.cs) | Remaining |
-| [FitzApplicationPolicyReferenceDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationPolicyReferenceDirectory.cs) | Remaining |
-| [FitzApplicationRelationshipDirectory.cs](../../src/Compliance.Core/Features/Applications/Readers/FitzApplicationRelationshipDirectory.cs) | Remaining |
-| [FitzAuditPackageDirectory.cs](../../src/Compliance.Core/Features/AuditPackages/Readers/FitzAuditPackageDirectory.cs) | Remaining |
-| [FitzAuditorRequestDirectory.cs](../../src/Compliance.Core/Features/AuditorRequests/Readers/FitzAuditorRequestDirectory.cs) | Remaining |
-| [CassieBoundaryDirectory.cs](../../src/Compliance.Core/Features/Boundaries/Readers/CassieBoundaryDirectory.cs) | Remaining |
-| [FitzSignificantChangeDirectory.cs](../../src/Compliance.Core/Features/Changes/Readers/FitzSignificantChangeDirectory.cs) | Remaining |
-| [FitzCommitmentDraftHistoryDirectoryV1.cs](../../src/Compliance.Core/Features/Commitments/History/FitzCommitmentDraftHistoryDirectoryV1.cs) | Remaining |
-| [FitzCommitmentDraftDirectory.cs](../../src/Compliance.Core/Features/Commitments/Readers/FitzCommitmentDraftDirectory.cs) | Remaining |
-| [FitzControlMappingDirectoryV1.cs](../../src/Compliance.Core/Features/ControlMappings/Services/FitzControlMappingDirectoryV1.cs) | Remaining |
-| [FitzCriterionApplicabilityDirectoryV1.cs](../../src/Compliance.Core/Features/ControlMappings/Services/FitzCriterionApplicabilityDirectoryV1.cs) | Remaining |
-| [FitzControlDraftHistoryDirectoryV1.cs](../../src/Compliance.Core/Features/Controls/History/FitzControlDraftHistoryDirectoryV1.cs) | Remaining |
-| [FitzControlDraftDirectoryV2.cs](../../src/Compliance.Core/Features/Controls/Services/FitzControlDraftDirectoryV2.cs) | Remaining |
-| [FitzCriteriaTextOverlayDirectory.cs](../../src/Compliance.Core/Features/Criteria/Readers/FitzCriteriaTextOverlayDirectory.cs) | Remaining |
-| [FitzExaminationEngagementDirectory.cs](../../src/Compliance.Core/Features/Examinations/Readers/FitzExaminationEngagementDirectory.cs) | Remaining |
-| [FitzComplianceIncidentDirectory.cs](../../src/Compliance.Core/Features/Incidents/Readers/FitzComplianceIncidentDirectory.cs) | Remaining |
-| [FitzMethodologyTemplateDirectory.cs](../../src/Compliance.Core/Features/MethodologyTemplates/Readers/CassieMethodologyTemplateDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzObservationPeriodDirectory.cs](../../src/Compliance.Core/Features/Operations/Readers/FitzObservationPeriodDirectory.cs) | Remaining |
-| [FitzPolicyDirectory.cs](../../src/Compliance.Core/Features/Policies/Readers/FitzPolicyDirectory.cs) | Remaining |
-| [FitzCampaignDirectory.cs](../../src/Compliance.Core/Features/PolicyDistribution/Readers/FitzCampaignDirectory.cs) | Remaining |
-| [FitzTrainingRequirementDirectory.cs](../../src/Compliance.Core/Features/PolicyDistribution/Readers/FitzTrainingRequirementDirectory.cs) | Remaining |
-| [CassieClientServiceDirectory.cs](../../src/Compliance.Core/Features/Programs/Readers/CassieClientServiceDirectory.cs) | Remaining |
-| [CassieProgramDirectory.cs](../../src/Compliance.Core/Features/Programs/Readers/CassieProgramDirectory.cs) | Remaining |
-| [FitzAssuranceDirectory.cs](../../src/Compliance.Core/Features/Providers/Readers/FitzAssuranceDirectory.cs) | Remaining |
-| [FitzProviderDirectory.cs](../../src/Compliance.Core/Features/Providers/Readers/FitzProviderDirectory.cs) | Remaining |
-| [FitzResponsibilitySetDirectory.cs](../../src/Compliance.Core/Features/Responsibilities/Readers/FitzResponsibilitySetDirectory.cs) | Remaining |
-| [FitzMemberResponsibilityIndex.cs](../../src/Compliance.Core/Features/Responsibilities/Services/FitzMemberResponsibilityIndex.cs) | Remaining |
-| [RiskDraftProjectionStore.cs](../../src/Compliance.Core/Features/Risks/Projections/RiskDraftProjectionStore.cs) | Remaining |
-| [FitzRiskEvaluationDirectory.cs](../../src/Compliance.Core/Features/Risks/Readers/FitzRiskEvaluationDirectory.cs) | Remaining |
-| [CassiePopulationSnapshotDirectory.cs](../../src/Compliance.Core/Features/Snapshots/Readers/CassiePopulationSnapshotDirectory.cs) | Remaining |
-| [CassieSnapshotDirectory.cs](../../src/Compliance.Core/Features/Snapshots/Readers/CassieSnapshotDirectory.cs) | Remaining |
-| [FitzInventoryRegisterDirectory.cs](../../src/Compliance.Core/Features/TechnologyInventory/Readers/FitzInventoryRegisterDirectory.cs) | Remaining |
-| [FitzTechnologyInventoryDirectory.cs](../../src/Compliance.Core/Features/TechnologyInventory/Readers/FitzTechnologyInventoryDirectory.cs) | Remaining |
-| [FitzTenantDirectoryReader.cs](../../src/Compliance.Core/Features/Tenants/Readers/FitzTenantDirectoryReader.cs) | Remaining |
-| [FitzTenantInvitationDirectory.cs](../../src/Compliance.Core/Features/Tenants/Readers/FitzTenantInvitationDirectory.cs) | Remaining |
-| [FitzTenantMembershipDirectoryReader.cs](../../src/Compliance.Core/Features/Tenants/Readers/FitzTenantMembershipDirectoryReader.cs) | Remaining |
-| [FitzEmailAddressDirectory.cs](../../src/Compliance.Core/Features/UserIdentities/Readers/FitzEmailAddressDirectory.cs) | Remaining |
-| [FitzPlatformUserDirectory.cs](../../src/Compliance.Core/Features/UserIdentities/Readers/FitzPlatformUserDirectory.cs) | Remaining |
-| [FitzUserIdentityDirectory.cs](../../src/Compliance.Core/Features/UserIdentities/Readers/FitzUserIdentityDirectory.cs) | Remaining |
-| [FitzAccessReviewCampaignWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzAccessReviewCampaignWorkItemDirectory.cs) | Remaining |
-| [FitzBoundaryDecisionWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzBoundaryDecisionWorkItemDirectory.cs) | Remaining |
-| [FitzCommitmentDecisionWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzCommitmentDecisionWorkItemDirectory.cs) | Remaining |
-| [FitzControlDecisionWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzControlDecisionWorkItemDirectory.cs) | Remaining |
-| [FitzControlEvaluationWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzControlEvaluationWorkItemDirectory.cs) | Remaining |
-| [FitzControlMappingWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzControlMappingWorkItemDirectory.cs) | Remaining |
-| [FitzControlOccurrenceWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzControlOccurrenceWorkItemDirectory.cs) | Remaining |
-| [FitzControlOperatingPlanWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzControlOperatingPlanWorkItemDirectory.cs) | Remaining |
-| [FitzCorrectiveActionWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/CassieCorrectiveActionWorkItemDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzCriterionApplicabilityWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzCriterionApplicabilityWorkItemDirectory.cs) | Remaining |
-| [FitzEvidenceWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzEvidenceWorkItemDirectory.cs) | Remaining |
-| [FitzFindingClosureWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/CassieFindingClosureWorkItemDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzPolicyCampaignWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzPolicyCampaignWorkItemDirectory.cs) | Remaining |
-| [FitzPolicyDecisionWorkItemDirectory.cs](../../src/Compliance.Core/Features/Work/Readers/FitzPolicyDecisionWorkItemDirectory.cs) | Remaining |
-| [FitzPersonDirectory.cs](../../src/Compliance.Core/Features/Workforce/Readers/CassiePersonDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzServiceIdentityDirectory.cs](../../src/Compliance.Core/Features/Workforce/Readers/CassieServiceIdentityDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzWorkRelationshipDirectory.cs](../../src/Compliance.Core/Features/Workforce/Readers/CassieWorkRelationshipDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzWorkforceObservationDirectory.cs](../../src/Compliance.Core/Features/Workforce/Readers/CassieWorkforceObservationDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzWorkforceObservationResolutionDirectory.cs](../../src/Compliance.Core/Features/Workforce/Readers/CassieWorkforceObservationResolutionDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
-| [FitzWorkforceSourceDirectory.cs](../../src/Compliance.Core/Features/Workforce/Readers/CassieWorkforceSourceDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [CassiePermissionAuthorizer.cs](../../src/Badger.Core/Features/AccessControl/Authorizers/CassiePermissionAuthorizer.cs) | Remaining |
+| [FitzAccessGrantDirectory.cs](../../src/Badger.Core/Features/AccessControl/Readers/FitzAccessGrantDirectory.cs) | Remaining |
+| [FitzFirmProfessionalDutyDirectory.cs](../../src/Badger.Core/Features/AccessControl/Readers/FitzFirmProfessionalDutyDirectory.cs) | Remaining |
+| [FitzFirmStaffDirectory.cs](../../src/Badger.Core/Features/AccessControl/Readers/FitzFirmStaffDirectory.cs) | Remaining |
+| [CassieRoleDirectoryReader.cs](../../src/Badger.Core/Features/AccessControl/Readers/CassieRoleDirectoryReader.cs) | Remaining |
+| [CassieRolePermissionDirectoryReader.cs](../../src/Badger.Core/Features/AccessControl/Readers/CassieRolePermissionDirectoryReader.cs) | Remaining |
+| [CassieRoleTeamDirectoryReader.cs](../../src/Badger.Core/Features/AccessControl/Readers/CassieRoleTeamDirectoryReader.cs) | Remaining |
+| [CassieTeamDirectoryReader.cs](../../src/Badger.Core/Features/AccessControl/Readers/CassieTeamDirectoryReader.cs) | Remaining |
+| [CassieTeamMemberDirectoryReader.cs](../../src/Badger.Core/Features/AccessControl/Readers/CassieTeamMemberDirectoryReader.cs) | Remaining |
+| [CassieTeamRoleDirectoryReader.cs](../../src/Badger.Core/Features/AccessControl/Readers/CassieTeamRoleDirectoryReader.cs) | Remaining |
+| [FitzActualStaffEngagementLocator.cs](../../src/Badger.Core/Features/AccessControl/Services/FitzActualStaffEngagementLocator.cs) | Remaining |
+| [FitzAccessPopulationDirectory.cs](../../src/Badger.Core/Features/AccessReviews/Readers/FitzAccessPopulationDirectory.cs) | Remaining |
+| [FitzAccessReviewCampaignDirectory.cs](../../src/Badger.Core/Features/AccessReviews/Readers/FitzAccessReviewCampaignDirectory.cs) | Remaining |
+| [FitzAccessReviewCampaignImpactDirectory.cs](../../src/Badger.Core/Features/AccessReviews/Readers/FitzAccessReviewCampaignImpactDirectory.cs) | Remaining |
+| [FitzAdvisorFeedbackWorkItemDirectory.cs](../../src/Badger.Core/Features/AdvisorCollaboration/Readers/FitzAdvisorFeedbackWorkItemDirectory.cs) | Remaining |
+| [FitzAdvisorHandoffDirectory.cs](../../src/Badger.Core/Features/AdvisorCollaboration/Readers/FitzAdvisorHandoffDirectory.cs) | Remaining |
+| [FitzAccessReviewScopeDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzAccessReviewScopeDirectory.cs) | Remaining |
+| [FitzApplicationBoundaryReferenceDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationBoundaryReferenceDirectory.cs) | Remaining |
+| [FitzApplicationControlDraftReferenceDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationControlDraftReferenceDirectory.cs) | Remaining |
+| [FitzApplicationControlVersionReferenceDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationControlVersionReferenceDirectory.cs) | Remaining |
+| [FitzApplicationDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationDirectory.cs) | Remaining |
+| [FitzApplicationEvidenceSourceReferenceDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationEvidenceSourceReferenceDirectory.cs) | Remaining |
+| [FitzApplicationImportDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationImportDirectory.cs) | Remaining |
+| [FitzApplicationIncomingRelationshipDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationIncomingRelationshipDirectory.cs) | Remaining |
+| [FitzApplicationPolicyReferenceDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationPolicyReferenceDirectory.cs) | Remaining |
+| [FitzApplicationRelationshipDirectory.cs](../../src/Badger.Core/Features/Applications/Readers/FitzApplicationRelationshipDirectory.cs) | Remaining |
+| [FitzAuditPackageDirectory.cs](../../src/Badger.Core/Features/AuditPackages/Readers/FitzAuditPackageDirectory.cs) | Remaining |
+| [FitzAuditorRequestDirectory.cs](../../src/Badger.Core/Features/AuditorRequests/Readers/FitzAuditorRequestDirectory.cs) | Remaining |
+| [CassieBoundaryDirectory.cs](../../src/Badger.Core/Features/Boundaries/Readers/CassieBoundaryDirectory.cs) | Remaining |
+| [FitzSignificantChangeDirectory.cs](../../src/Badger.Core/Features/Changes/Readers/FitzSignificantChangeDirectory.cs) | Remaining |
+| [FitzCommitmentDraftHistoryDirectoryV1.cs](../../src/Badger.Core/Features/Commitments/History/FitzCommitmentDraftHistoryDirectoryV1.cs) | Remaining |
+| [FitzCommitmentDraftDirectory.cs](../../src/Badger.Core/Features/Commitments/Readers/FitzCommitmentDraftDirectory.cs) | Remaining |
+| [FitzControlMappingDirectoryV1.cs](../../src/Badger.Core/Features/ControlMappings/Services/FitzControlMappingDirectoryV1.cs) | Remaining |
+| [FitzCriterionApplicabilityDirectoryV1.cs](../../src/Badger.Core/Features/ControlMappings/Services/FitzCriterionApplicabilityDirectoryV1.cs) | Remaining |
+| [FitzControlDraftHistoryDirectoryV1.cs](../../src/Badger.Core/Features/Controls/History/FitzControlDraftHistoryDirectoryV1.cs) | Remaining |
+| [FitzControlDraftDirectoryV2.cs](../../src/Badger.Core/Features/Controls/Services/FitzControlDraftDirectoryV2.cs) | Remaining |
+| [FitzCriteriaTextOverlayDirectory.cs](../../src/Badger.Core/Features/Criteria/Readers/FitzCriteriaTextOverlayDirectory.cs) | Remaining |
+| [FitzExaminationEngagementDirectory.cs](../../src/Badger.Core/Features/Examinations/Readers/FitzExaminationEngagementDirectory.cs) | Remaining |
+| [FitzComplianceIncidentDirectory.cs](../../src/Badger.Core/Features/Incidents/Readers/FitzComplianceIncidentDirectory.cs) | Remaining |
+| [FitzMethodologyTemplateDirectory.cs](../../src/Badger.Core/Features/MethodologyTemplates/Readers/CassieMethodologyTemplateDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzObservationPeriodDirectory.cs](../../src/Badger.Core/Features/Operations/Readers/FitzObservationPeriodDirectory.cs) | Remaining |
+| [FitzPolicyDirectory.cs](../../src/Badger.Core/Features/Policies/Readers/FitzPolicyDirectory.cs) | Remaining |
+| [FitzCampaignDirectory.cs](../../src/Badger.Core/Features/PolicyDistribution/Readers/FitzCampaignDirectory.cs) | Remaining |
+| [FitzTrainingRequirementDirectory.cs](../../src/Badger.Core/Features/PolicyDistribution/Readers/FitzTrainingRequirementDirectory.cs) | Remaining |
+| [CassieClientServiceDirectory.cs](../../src/Badger.Core/Features/Programs/Readers/CassieClientServiceDirectory.cs) | Remaining |
+| [CassieProgramDirectory.cs](../../src/Badger.Core/Features/Programs/Readers/CassieProgramDirectory.cs) | Remaining |
+| [FitzAssuranceDirectory.cs](../../src/Badger.Core/Features/Providers/Readers/FitzAssuranceDirectory.cs) | Remaining |
+| [FitzProviderDirectory.cs](../../src/Badger.Core/Features/Providers/Readers/FitzProviderDirectory.cs) | Remaining |
+| [FitzResponsibilitySetDirectory.cs](../../src/Badger.Core/Features/Responsibilities/Readers/FitzResponsibilitySetDirectory.cs) | Remaining |
+| [FitzMemberResponsibilityIndex.cs](../../src/Badger.Core/Features/Responsibilities/Services/FitzMemberResponsibilityIndex.cs) | Remaining |
+| [RiskDraftProjectionStore.cs](../../src/Badger.Core/Features/Risks/Projections/RiskDraftProjectionStore.cs) | Remaining |
+| [FitzRiskEvaluationDirectory.cs](../../src/Badger.Core/Features/Risks/Readers/FitzRiskEvaluationDirectory.cs) | Remaining |
+| [CassiePopulationSnapshotDirectory.cs](../../src/Badger.Core/Features/Snapshots/Readers/CassiePopulationSnapshotDirectory.cs) | Remaining |
+| [CassieSnapshotDirectory.cs](../../src/Badger.Core/Features/Snapshots/Readers/CassieSnapshotDirectory.cs) | Remaining |
+| [FitzInventoryRegisterDirectory.cs](../../src/Badger.Core/Features/TechnologyInventory/Readers/FitzInventoryRegisterDirectory.cs) | Remaining |
+| [FitzTechnologyInventoryDirectory.cs](../../src/Badger.Core/Features/TechnologyInventory/Readers/FitzTechnologyInventoryDirectory.cs) | Remaining |
+| [FitzTenantDirectoryReader.cs](../../src/Badger.Core/Features/Tenants/Readers/FitzTenantDirectoryReader.cs) | Remaining |
+| [FitzTenantInvitationDirectory.cs](../../src/Badger.Core/Features/Tenants/Readers/FitzTenantInvitationDirectory.cs) | Remaining |
+| [FitzTenantMembershipDirectoryReader.cs](../../src/Badger.Core/Features/Tenants/Readers/FitzTenantMembershipDirectoryReader.cs) | Remaining |
+| [FitzEmailAddressDirectory.cs](../../src/Badger.Core/Features/UserIdentities/Readers/FitzEmailAddressDirectory.cs) | Remaining |
+| [FitzPlatformUserDirectory.cs](../../src/Badger.Core/Features/UserIdentities/Readers/FitzPlatformUserDirectory.cs) | Remaining |
+| [FitzUserIdentityDirectory.cs](../../src/Badger.Core/Features/UserIdentities/Readers/FitzUserIdentityDirectory.cs) | Remaining |
+| [FitzAccessReviewCampaignWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzAccessReviewCampaignWorkItemDirectory.cs) | Remaining |
+| [FitzBoundaryDecisionWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzBoundaryDecisionWorkItemDirectory.cs) | Remaining |
+| [FitzCommitmentDecisionWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzCommitmentDecisionWorkItemDirectory.cs) | Remaining |
+| [FitzControlDecisionWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzControlDecisionWorkItemDirectory.cs) | Remaining |
+| [FitzControlEvaluationWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzControlEvaluationWorkItemDirectory.cs) | Remaining |
+| [FitzControlMappingWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzControlMappingWorkItemDirectory.cs) | Remaining |
+| [FitzControlOccurrenceWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzControlOccurrenceWorkItemDirectory.cs) | Remaining |
+| [FitzControlOperatingPlanWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzControlOperatingPlanWorkItemDirectory.cs) | Remaining |
+| [FitzCorrectiveActionWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/CassieCorrectiveActionWorkItemDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzCriterionApplicabilityWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzCriterionApplicabilityWorkItemDirectory.cs) | Remaining |
+| [FitzEvidenceWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzEvidenceWorkItemDirectory.cs) | Remaining |
+| [FitzFindingClosureWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/CassieFindingClosureWorkItemDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzPolicyCampaignWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzPolicyCampaignWorkItemDirectory.cs) | Remaining |
+| [FitzPolicyDecisionWorkItemDirectory.cs](../../src/Badger.Core/Features/Work/Readers/FitzPolicyDecisionWorkItemDirectory.cs) | Remaining |
+| [FitzPersonDirectory.cs](../../src/Badger.Core/Features/Workforce/Readers/CassiePersonDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzServiceIdentityDirectory.cs](../../src/Badger.Core/Features/Workforce/Readers/CassieServiceIdentityDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzWorkRelationshipDirectory.cs](../../src/Badger.Core/Features/Workforce/Readers/CassieWorkRelationshipDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzWorkforceObservationDirectory.cs](../../src/Badger.Core/Features/Workforce/Readers/CassieWorkforceObservationDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzWorkforceObservationResolutionDirectory.cs](../../src/Badger.Core/Features/Workforce/Readers/CassieWorkforceObservationResolutionDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
+| [FitzWorkforceSourceDirectory.cs](../../src/Badger.Core/Features/Workforce/Readers/CassieWorkforceSourceDirectory.cs) | First batch: native validation and exact-head CI passed; merged in PR #1186 |
 
 The Finding and Waiver readers currently reconstruct authoritative aggregate/native facts. They are separate from these KV stores and remain authoritative composition. A persisted Finding list/query repository is not implemented by merely migrating the two Work directories.
 

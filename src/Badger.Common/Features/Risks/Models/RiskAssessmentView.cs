@@ -1,0 +1,8 @@
+using Cntryl.Portia;
+using Badger.Features.AccessControl.Models;
+namespace Badger.Features.Risks.Models;
+
+/// <summary>One scored assessment; the score is derived as likelihood times impact.</summary>
+public sealed record RiskAssessmentView(Uuid AssessmentId, string Phase, Uuid MethodVersionId,
+    long MethodVersion, int Likelihood, int Impact, int Score, string Rationale,
+    ActorReference Assessor, DateTimeOffset AssessedAt);

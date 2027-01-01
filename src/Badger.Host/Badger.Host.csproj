@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Badger.Host</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Badger.Core/Badger.Core.csproj" />
+    <ProjectReference Include="../Badger.Adapters.Aws/Badger.Adapters.Aws.csproj" />
+    <ProjectReference Include="../Badger.Adapters.Cassie/Badger.Adapters.Cassie.csproj" />
+    <ProjectReference Include="../Badger.Adapters.Fitz/Badger.Adapters.Fitz.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Badger.Host.Api" />
+    <InternalsVisibleTo Include="Badger.Host.Mcp" />
+    <InternalsVisibleTo Include="Badger.Host.Worker" />
+    <InternalsVisibleTo Include="Badger.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Cntryl.Fitz.Testing" />
+    <PackageReference Include="Cntryl.Portia.Testing.Mcp" />
+    <PackageReference Include="Cntryl.Portia.Testing" />
+    <PackageReference Include="Cntryl.Portia.Mcp" />
+    <PackageReference Include="Cntryl.Portia.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3.assert" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+    <ProjectReference Include="../../src/Badger.Core/Badger.Core.csproj" />
+    <ProjectReference Include="../../src/Badger.Host/Badger.Host.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Collection definitions must be compiled into each test assembly that uses them. -->
+    <Compile Remove="Testing/CassieTestCollectionDefinition.cs" />
+    <Content Include="Fixtures/process-contracts.json" Link="process-contracts.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Badger.Tests" />
+    <InternalsVisibleTo Include="Badger.Common.Tests" />
+    <InternalsVisibleTo Include="Badger.Core.Tests" />
+    <InternalsVisibleTo Include="Badger.Host.Api.Tests" />
+    <InternalsVisibleTo Include="Badger.Host.Mcp.Tests" />
+    <InternalsVisibleTo Include="Badger.Host.Worker.Tests" />
+    <InternalsVisibleTo Include="Badger.Integration.TestSupport" />
+    <InternalsVisibleTo Include="Badger.Integration.Tests" />
+    <InternalsVisibleTo Include="Badger.E2E.Tests" />
+  </ItemGroup>
+</Project>

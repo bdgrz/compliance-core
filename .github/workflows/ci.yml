@@ -49,29 +49,29 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore Compliance.slnx
+        run: dotnet restore Badger.slnx
 
       - name: Format
         # The build enforces configured style and analyzer diagnostics.
-        run: dotnet format whitespace Compliance.slnx --verify-no-changes --no-restore
+        run: dotnet format whitespace Badger.slnx --verify-no-changes --no-restore
 
       - name: Build
-        run: dotnet build Compliance.slnx --configuration Release --no-restore
+        run: dotnet build Badger.slnx --configuration Release --no-restore
 
       - name: Verify generated digest metadata
         id: digest_regression
         run: |
-          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+          dotnet test --test-modules test/Badger.Tests/bin/Release/net11.0/Badger.Tests.dll \
             --minimum-expected-tests 1 -- \
-            --filter-query '/*/Bdgrz.Compliance.Tests.Features.Kernel.Tests/GeneratedDigestMetadataTests'
+            --filter-query '/*/Badger.Tests.Features.Kernel.Tests/GeneratedDigestMetadataTests'
 
       - name: Verify OIDC identity proof selection
         id: identity_regression
         if: ${{ success() || (failure() && steps.digest_regression.outcome == 'failure') }}
         run: |
-          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+          dotnet test --test-modules test/Badger.Tests/bin/Release/net11.0/Badger.Tests.dll \
             --minimum-expected-tests 1 -- \
-            --filter-query '/*/Bdgrz.Compliance.Tests.Features.UserIdentities.Tests/OidcIdentityProofSelectionTests'
+            --filter-query '/*/Badger.Tests.Features.UserIdentities.Tests/OidcIdentityProofSelectionTests'
 
   tests:
     name: ${{ matrix.name }}
@@ -92,7 +92,7 @@ jobs:
           - lane: fitz
             name: Fitz tests
             cassie: true
-            filter: '/*/!Bdgrz.Compliance.Tests.E2E*[Category=BrokerIntegration]'
+            filter: '/*/!Badger.Tests.E2E*[Category=BrokerIntegration]'
 
     steps:
       - name: Checkout
@@ -104,15 +104,15 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore Compliance.slnx
+        run: dotnet restore Badger.slnx
 
       - name: Build
-        run: dotnet build Compliance.slnx --configuration Release --no-restore
+        run: dotnet build Badger.slnx --configuration Release --no-restore
 
       - name: Start Cassie test service
         if: matrix.cassie
         run: |
-          docker compose -f test/Compliance.Tests/Cassie/compose.yml up -d
+          docker compose -f test/Badger.Tests/Cassie/compose.yml up -d
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
             --retry-connrefused --max-time 2 --output /dev/null http://127.0.0.1:58080/readyz
 
@@ -120,7 +120,7 @@ jobs:
         if: matrix.lane == 'unit'
         run: |
           for project in Common Core Host.Mcp Host.Worker E2E; do
-            dotnet test --test-modules "test/Compliance.${project}.Tests/bin/Release/net11.0/Bdgrz.Compliance.${project}.Tests.dll" \
+            dotnet test --test-modules "test/Badger.${project}.Tests/bin/Release/net11.0/Badger.${project}.Tests.dll" \
               --minimum-expected-tests 1 -- \
               --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
           done
@@ -128,7 +128,7 @@ jobs:
       - name: Test Core Cassie
         if: matrix.lane == 'cassie'
         run: |
-          dotnet test --test-modules test/Compliance.Core.Tests/bin/Release/net11.0/Bdgrz.Compliance.Core.Tests.dll \
+          dotnet test --test-modules test/Badger.Core.Tests/bin/Release/net11.0/Badger.Core.Tests.dll \
             --minimum-expected-tests 1 -- \
             --filter-query '/[(Category=CassieIntegration)&(Category!=BrokerIntegration)&(Category!=WebIntegration)]'
 
@@ -136,7 +136,7 @@ jobs:
         env:
           TEST_FILTER: ${{ matrix.filter }}
         run: |
-          dotnet test --test-modules test/Compliance.Tests/bin/Release/net11.0/Bdgrz.Compliance.Tests.dll \
+          dotnet test --test-modules test/Badger.Tests/bin/Release/net11.0/Badger.Tests.dll \
             --minimum-expected-tests 1 --results-directory "$RUNNER_TEMP/test-results" -- \
             --filter-query "$TEST_FILTER" --report-xunit-trx
 
@@ -150,7 +150,7 @@ jobs:
 
       - name: Stop Cassie test service
         if: ${{ always() && matrix.cassie }}
-        run: docker compose -f test/Compliance.Tests/Cassie/compose.yml down
+        run: docker compose -f test/Badger.Tests/Cassie/compose.yml down
 
   e2e:
     name: E2E tests

@@ -7,7 +7,17 @@ updates:
       interval: weekly
 
   - package-ecosystem: docker
-    directory: /src/Compliance.App
+    directory: /src/Badger.Host.Api
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /src/Badger.Host.Mcp
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /src/Badger.Host.Worker
     schedule:
       interval: weekly
 

@@ -37,57 +37,57 @@
     {
       "message": "CASSIE_STARTUP_DDL",
       "count": 540,
-      "example": "Bdgrz.Compliance.Tests.Features.Workforce.Tests.PersonNativeHistoryTests.ShouldRefuseDifferentUnselectedIntermediateSavedPersonPrefixGivenCorruptedHistory(fault: \"event_id\")"
+      "example": "Badger.Tests.Features.Workforce.Tests.PersonNativeHistoryTests.ShouldRefuseDifferentUnselectedIntermediateSavedPersonPrefixGivenCorruptedHistory(fault: \"event_id\")"
     },
     {
       "message": "Cntryl.Cassie.CassieException : too many connections",
       "count": 481,
-      "example": "Bdgrz.Compliance.Tests.Features.Workforce.Tests.CassieServiceIdentityDirectoryTests.ShouldListOnlyUnownedWorkGivenExpiredReviewAndEndedOwner"
+      "example": "Badger.Tests.Features.Workforce.Tests.CassieServiceIdentityDirectoryTests.ShouldListOnlyUnownedWorkGivenExpiredReviewAndEndedOwner"
     },
     {
       "message": "Finding closure requires a current proposal and its independent review.",
       "count": 30,
-      "example": "Bdgrz.Compliance.Tests.Features.Remediation.Tests.FindingTests.ShouldCloseAndReopenWithHistoryGivenVerifiedRemediation"
+      "example": "Badger.Tests.Features.Remediation.Tests.FindingTests.ShouldCloseAndReopenWithHistoryGivenVerifiedRemediation"
     },
     {
       "message": "Assert.True() Failure",
       "count": 16,
-      "example": "Bdgrz.Compliance.Tests.Features.Remediation.Tests.FindingCorrectiveActionOutcomeTests.ShouldKeepExactRepeatedOutcomeAsNoOpGivenFindingAlreadyClosingOrClosed(closed: False)"
+      "example": "Badger.Tests.Features.Remediation.Tests.FindingCorrectiveActionOutcomeTests.ShouldKeepExactRepeatedOutcomeAsNoOpGivenFindingAlreadyClosingOrClosed(closed: False)"
     },
     {
       "message": "System.InvalidOperationException :  is not an action of the frozen closure.",
       "count": 5,
-      "example": "Bdgrz.Compliance.Tests.Features.Remediation.Tests.FindingClosureWithdrawalWorkflowTests.ShouldRefuseWithoutWithdrawalFactGivenReviewAlreadyClosedFinding"
+      "example": "Badger.Tests.Features.Remediation.Tests.FindingClosureWithdrawalWorkflowTests.ShouldRefuseWithoutWithdrawalFactGivenReviewAlreadyClosedFinding"
     },
     {
       "message": "Assert.Equal() Failure: Values differ",
       "count": 3,
-      "example": "Bdgrz.Compliance.Tests.Features.Policies.Tests.PolicyNativeContentTests.ShouldAcceptNativeApprovalGivenReviewerIsIndependentOfAllAuthors"
+      "example": "Badger.Tests.Features.Policies.Tests.PolicyNativeContentTests.ShouldAcceptNativeApprovalGivenReviewerIsIndependentOfAllAuthors"
     },
     {
       "message": "The technology-inventory directory returned invalid baseline source data.",
       "count": 2,
-      "example": "Bdgrz.Compliance.Tests.Features.Examinations.Tests.TechnologyComponentTypeIBaselineSourceContributorTests.ShouldBlockCloudAccountComponentGivenReviewedSystemWasNotCaptured"
+      "example": "Badger.Tests.Features.Examinations.Tests.TechnologyComponentTypeIBaselineSourceContributorTests.ShouldBlockCloudAccountComponentGivenReviewedSystemWasNotCaptured"
     },
     {
       "message": "Only a returned attestation can be corrected.",
       "count": 2,
-      "example": "Bdgrz.Compliance.Tests.Features.Operations.Tests.ControlOperatingHistoryCompactionTests.ShouldKeepOccurrenceCommandAuthorityBoundedGivenManyCorrectedAndReviewedVersions"
+      "example": "Badger.Tests.Features.Operations.Tests.ControlOperatingHistoryCompactionTests.ShouldKeepOccurrenceCommandAuthorityBoundedGivenManyCorrectedAndReviewedVersions"
     },
     {
       "message": "Assert.Equal() Failure: Strings differ",
       "count": 1,
-      "example": "Bdgrz.Compliance.Tests.Features.Work.Tests.WorkDigestAttemptBindingTests.ShouldRecoverUnknownWithoutResendingGivenTransportExceptionOrRequestedCancellation(cancellation: False)"
+      "example": "Badger.Tests.Features.Work.Tests.WorkDigestAttemptBindingTests.ShouldRecoverUnknownWithoutResendingGivenTransportExceptionOrRequestedCancellation(cancellation: False)"
     },
     {
       "message": "A provider source stream is invalid or inconsistent.",
       "count": 1,
-      "example": "Bdgrz.Compliance.Tests.Features.Examinations.Tests.ProviderTypeIBaselineSourceContributorTests.ShouldCaptureProviderAtTypeIDateGivenLaterRevision"
+      "example": "Badger.Tests.Features.Examinations.Tests.ProviderTypeIBaselineSourceContributorTests.ShouldCaptureProviderAtTypeIDateGivenLaterRevision"
     },
     {
       "message": "System.InvalidOperationException : A projection batch is open on this store, and a query-side read cannot see its staged writes. Read through Transaction while a batch is open.",
       "count": 1,
-      "example": "Bdgrz.Compliance.Tests.Features.Applications.Tests.ApplicationEvidenceSourceReferenceDirectoryTests.ShouldRetainUnresolvedHistoryGivenWithdrawnOccurrenceSupport"
+      "example": "Badger.Tests.Features.Applications.Tests.ApplicationEvidenceSourceReferenceDirectoryTests.ShouldRetainUnresolvedHistoryGivenWithdrawnOccurrenceSupport"
     }
   ],
   "blockers": [
