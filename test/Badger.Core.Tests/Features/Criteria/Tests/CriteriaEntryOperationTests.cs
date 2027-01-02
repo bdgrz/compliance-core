@@ -24,10 +24,10 @@ public sealed class CriteriaEntryOperationTests
         var intent = new CriterionSummaryIntent(edition, "CC6.1", operation, 2, "summary");
         var owner = new CriteriaEntryOperation(edition, intent.Identifier, operation);
         var scenario = new AggregateScenario<CriteriaEntryOperation>(owner);
-        Assert.True(owner.Claim(intent, 1, Actor, Admission(intent, 1)).IsSuccess);
+        Assert.True(owner.ClaimSummary(intent, 1, Actor, Admission(intent, 1)).IsSuccess);
 
         // Act
-        var exact = owner.Claim(intent, 2, Actor, Admission(intent, 2));
+        var exact = owner.ClaimSummary(intent, 2, Actor, Admission(intent, 2));
 
         // Assert
         Assert.True(exact.IsSuccess);
@@ -45,14 +45,14 @@ public sealed class CriteriaEntryOperationTests
         var intent = new CriterionSummaryIntent(edition, "CC6.1", operation, 2, "summary");
         var owner = new CriteriaEntryOperation(edition, intent.Identifier, operation);
         var scenario = new AggregateScenario<CriteriaEntryOperation>(owner);
-        Assert.True(owner.Claim(intent, 1, Actor, Admission(intent, 1)).IsSuccess);
+        Assert.True(owner.ClaimSummary(intent, 1, Actor, Admission(intent, 1)).IsSuccess);
         var changed = intent with { Summary = "different" };
         var anotherActor = new ActorAttribution("other", "bdgrz");
 
         // Act
-        var changedIntent = owner.Claim(changed, 1, Actor, Admission(changed, 1));
-        var changedActor = owner.Claim(intent, 1, anotherActor, Admission(intent, 1, anotherActor));
-        var changedUser = owner.Claim(intent, 1, Actor, Admission(intent, 1, userId: Uuid.CreateVersion4()));
+        var changedIntent = owner.ClaimSummary(changed, 1, Actor, Admission(changed, 1));
+        var changedActor = owner.ClaimSummary(intent, 1, anotherActor, Admission(intent, 1, anotherActor));
+        var changedUser = owner.ClaimSummary(intent, 1, Actor, Admission(intent, 1, userId: Uuid.CreateVersion4()));
 
         // Assert
         Assert.False(changedIntent.IsSuccess);
@@ -72,7 +72,7 @@ public sealed class CriteriaEntryOperationTests
             "create", "criterion", "security", null, null, "summary");
         var owner = new CriteriaEntryOperation(edition, summary.Identifier, operation);
         var scenario = new AggregateScenario<CriteriaEntryOperation>(owner);
-        Assert.True(owner.Claim(summary, 1, Actor, Admission(summary, 1)).IsSuccess);
+        Assert.True(owner.ClaimSummary(summary, 1, Actor, Admission(summary, 1)).IsSuccess);
 
         // Act
         var conflict = owner.Claim(structural, 1, Actor, Admission(structural, 1));
@@ -91,13 +91,13 @@ public sealed class CriteriaEntryOperationTests
         var operation = Uuid.CreateVersion4();
         var intent = new CriterionSummaryIntent(edition, "CC6.1", operation, 2, "summary");
         var first = new CriteriaEntryOperation(edition, intent.Identifier, operation);
-        Assert.True(first.Claim(intent, 1, Actor, Admission(intent, 1)).IsSuccess);
+        Assert.True(first.ClaimSummary(intent, 1, Actor, Admission(intent, 1)).IsSuccess);
         var replay = new CriteriaEntryOperation(edition, intent.Identifier, operation);
         var scenario = new AggregateScenario<CriteriaEntryOperation>(replay)
             .Given(new AggregateScenario<CriteriaEntryOperation>(first).PendingEvents.ToArray());
 
         // Act
-        var exact = replay.Claim(intent, 1, Actor, Admission(intent, 1));
+        var exact = replay.ClaimSummary(intent, 1, Actor, Admission(intent, 1));
 
         // Assert
         Assert.True(exact.IsSuccess);
@@ -115,8 +115,8 @@ public sealed class CriteriaEntryOperationTests
         var secondIntent = firstIntent with { Summary = "second" };
         var first = new CriteriaEntryOperation(edition, firstIntent.Identifier, operation);
         var second = new CriteriaEntryOperation(edition, secondIntent.Identifier, operation);
-        Assert.True(first.Claim(firstIntent, 1, Actor, Admission(firstIntent, 1)).IsSuccess);
-        Assert.True(second.Claim(secondIntent, 1, Actor, Admission(secondIntent, 1)).IsSuccess);
+        Assert.True(first.ClaimSummary(firstIntent, 1, Actor, Admission(firstIntent, 1)).IsSuccess);
+        Assert.True(second.ClaimSummary(secondIntent, 1, Actor, Admission(secondIntent, 1)).IsSuccess);
         var store = new InMemoryEventStore();
         var firstFacts = new AggregateScenario<CriteriaEntryOperation>(first).PendingEvents.ToArray();
         var secondFacts = new AggregateScenario<CriteriaEntryOperation>(second).PendingEvents.ToArray();
@@ -127,7 +127,7 @@ public sealed class CriteriaEntryOperationTests
             await store.AppendAsync(second.Stream, 0, secondFacts, CancellationToken.None));
         var replay = new CriteriaEntryOperation(edition, firstIntent.Identifier, operation);
         new AggregateScenario<CriteriaEntryOperation>(replay).Given(firstFacts);
-        var changedRetry = replay.Claim(secondIntent, 1, Actor, Admission(secondIntent, 1));
+        var changedRetry = replay.ClaimSummary(secondIntent, 1, Actor, Admission(secondIntent, 1));
 
         // Assert
         Assert.IsType<EventStreamConcurrencyException>(stale);
@@ -146,7 +146,7 @@ public sealed class CriteriaEntryOperationTests
         var wrongTarget = Admission(intent, 1) with { Target = CriteriaEntry.StreamFor(edition, "CC6.2").ToString() };
 
         // Act
-        var result = owner.Claim(intent, 1, Actor, wrongTarget);
+        var result = owner.ClaimSummary(intent, 1, Actor, wrongTarget);
 
         // Assert
         Assert.False(result.IsSuccess);

@@ -82,6 +82,22 @@ Each slice is a breaking contract change: clients must move to the new path, and
 | `StartLeave` | `POST /v1/work-relationships/{relationship_id}/leave/start` | `PUT /v1/work-relationships/{relationship_id}/leave` | None |
 | `EndLeave` | `POST /v1/work-relationships/{relationship_id}/leave/end` | `DELETE /v1/work-relationships/{relationship_id}/leave` | None; `expected_revision` and `return_date` are query parameters |
 
+## Slice 3: criteria authoring (2027-01-02)
+
+| Request | Old path | New path | Moved to body |
+| --- | --- | --- | --- |
+| `DraftCriteriaEdition` | `/v1/system/criteria-editions/{edition_id}/draft-operations/{operation_id}` | `/v1/system/criteria-edition-drafts/{operation_id}` | `edition_id` |
+| `ChooseInitialEditionLabel` | `/v1/system/criteria-editions/{edition_id}/initial-label-operations/{operation_id}` | `/v1/system/criteria-edition-initial-labels/{operation_id}` | `edition_id` |
+| `CancelCriteriaEditionDraftRequest` | `/v1/system/criteria-editions/{edition_id}/draft-cancellations/{operation_id}` | `/v1/system/criteria-edition-draft-cancellations/{operation_id}` | `edition_id` |
+| `BeginCriteriaEditionRename` | `/v1/system/criteria-editions/{edition_id}/rename-operations/{operation_id}` | `/v1/system/criteria-edition-renames/{operation_id}` | `edition_id` |
+| `CancelCriteriaEditionRename` | `/v1/system/criteria-editions/{edition_id}/rename-cancellations/{operation_id}` | `/v1/system/criteria-edition-rename-cancellations/{operation_id}` | `edition_id` |
+| `BeginCriteriaPublication` | `/v1/system/criteria-editions/{edition_id}/publication-attempts/{attempt_id}` | `/v1/system/criteria-publication-attempts/{attempt_id}` | `edition_id` |
+| `ProposeCriterionChange` | `/v1/system/criteria-change-operations/{operation_id}` | `/v1/system/criteria-changes/{operation_id}` | None |
+| `SetCriteriaEditionField` | `/v1/system/criteria-editions/{edition_id}/fields/{field}/operations/{operation_id}` | `/v1/system/criteria-edition-field-changes/{operation_id}` | `edition_id`, `field` |
+| `SetCriteriaEditionDisclosure` | `/v1/system/criteria-disclosure-operations/{operation_id}` | `/v1/system/criteria-edition-disclosure-changes/{operation_id}` | None |
+| `GetCriteriaOperation (GET)` | `/v1/system/criteria-editions/{edition_id}/operations/{operation_id}` | `/v1/system/criteria-operations/{operation_id}` | `edition_id` (query) |
+| `GetCriteriaEditionValueOperation (GET)` | `/v1/system/criteria-editions/{edition_id}/value-operations/{operation_id}` | `/v1/system/criteria-value-operations/{operation_id}` | `edition_id` (query) |
+
 ## Remaining
 
 - POST routes whose request has no caller-owned identity, previews sent as POST, and sign-in and sign-out.

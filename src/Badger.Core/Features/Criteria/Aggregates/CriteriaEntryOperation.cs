@@ -61,7 +61,7 @@ public sealed class CriteriaEntryOperation : Aggregate
     }
 
     /// <summary>Claims this operation identity for an exact summary intent.</summary>
-    public Result Claim(CriterionSummaryIntent intent, long executionGeneration, ActorAttribution actor,
+    public Result ClaimSummary(CriterionSummaryIntent intent, long executionGeneration, ActorAttribution actor,
         AccessAdmissionEvidence admission)
     {
         ArgumentNullException.ThrowIfNull(intent);

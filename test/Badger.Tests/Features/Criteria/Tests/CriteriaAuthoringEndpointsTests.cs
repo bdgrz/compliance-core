@@ -21,20 +21,20 @@ public sealed class CriteriaAuthoringEndpointsTests
         await using var app = builder.Build();
         (string Method, string Path, Type Request)[] expected =
         [
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/draft-operations/{operation_id}", typeof(DraftCriteriaEdition)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/initial-label-operations/{operation_id}", typeof(ChooseInitialEditionLabel)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/draft-cancellations/{operation_id}", typeof(CancelCriteriaEditionDraftRequest)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/rename-operations/{operation_id}", typeof(BeginCriteriaEditionRename)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/rename-cancellations/{operation_id}", typeof(CancelCriteriaEditionRename)),
+            ("PUT", "/v1/system/criteria-edition-drafts/{operation_id}", typeof(DraftCriteriaEdition)),
+            ("PUT", "/v1/system/criteria-edition-initial-labels/{operation_id}", typeof(ChooseInitialEditionLabel)),
+            ("PUT", "/v1/system/criteria-edition-draft-cancellations/{operation_id}", typeof(CancelCriteriaEditionDraftRequest)),
+            ("PUT", "/v1/system/criteria-edition-renames/{operation_id}", typeof(BeginCriteriaEditionRename)),
+            ("PUT", "/v1/system/criteria-edition-rename-cancellations/{operation_id}", typeof(CancelCriteriaEditionRename)),
             ("PUT", "/v1/system/criteria-edition-abandonments/{operation_id}", typeof(AbandonCriteriaEditionDraft)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/publication-attempts/{attempt_id}", typeof(BeginCriteriaPublication)),
-            ("PUT", "/v1/system/criteria-change-operations/{operation_id}", typeof(ProposeCriterionChange)),
+            ("PUT", "/v1/system/criteria-publication-attempts/{attempt_id}", typeof(BeginCriteriaPublication)),
+            ("PUT", "/v1/system/criteria-changes/{operation_id}", typeof(ProposeCriterionChange)),
             ("PUT", "/v1/system/criteria-summary-corrections/{operation_id}", typeof(CorrectCriterionSummary)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/fields/{field}/operations/{operation_id}", typeof(SetCriteriaEditionField)),
-            ("PUT", "/v1/system/criteria-disclosure-operations/{operation_id}", typeof(SetCriteriaEditionDisclosure)),
+            ("PUT", "/v1/system/criteria-edition-field-changes/{operation_id}", typeof(SetCriteriaEditionField)),
+            ("PUT", "/v1/system/criteria-edition-disclosure-changes/{operation_id}", typeof(SetCriteriaEditionDisclosure)),
             ("GET", "/v1/system/criteria-editions/{edition_id}/draft", typeof(GetCriteriaEditionDraft)),
-            ("GET", "/v1/system/criteria-editions/{edition_id}/operations/{operation_id}", typeof(GetCriteriaOperation)),
-            ("GET", "/v1/system/criteria-editions/{edition_id}/value-operations/{operation_id}", typeof(GetCriteriaEditionValueOperation)),
+            ("GET", "/v1/system/criteria-operations/{operation_id}", typeof(GetCriteriaOperation)),
+            ("GET", "/v1/system/criteria-value-operations/{operation_id}", typeof(GetCriteriaEditionValueOperation)),
         ];
 
         // Act

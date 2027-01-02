@@ -328,7 +328,7 @@ public sealed class CriteriaEntryOperations(IAggregateReader aggregates, IAggreg
                 var result = intent switch
                 {
                     CriterionChangeIntent structural => owner.Claim(structural, execution, actor, evidence),
-                    CriterionSummaryIntent summary => owner.Claim(summary, execution, actor, evidence),
+                    CriterionSummaryIntent summary => owner.ClaimSummary(summary, execution, actor, evidence),
                     _ => throw new InvalidOperationException("Unsupported criteria entry operation intent."),
                 };
                 return AggregateOutcome.CommitOnSuccess(result);

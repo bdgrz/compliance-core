@@ -18,47 +18,47 @@ public static class CriteriaAuthoringEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         endpoints.MapPortiaPut<DraftCriteriaEdition, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/draft-operations/{operation_id}")
+                "/v1/system/criteria-edition-drafts/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<ChooseInitialEditionLabel, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/initial-label-operations/{operation_id}")
+                "/v1/system/criteria-edition-initial-labels/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<CancelCriteriaEditionDraftRequest, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/draft-cancellations/{operation_id}")
+                "/v1/system/criteria-edition-draft-cancellations/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<BeginCriteriaEditionRename, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/rename-operations/{operation_id}")
+                "/v1/system/criteria-edition-renames/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<CancelCriteriaEditionRename, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/rename-cancellations/{operation_id}")
+                "/v1/system/criteria-edition-rename-cancellations/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<AbandonCriteriaEditionDraft, CriteriaOperationReceipt>(
                 "/v1/system/criteria-edition-abandonments/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<BeginCriteriaPublication, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/publication-attempts/{attempt_id}")
+                "/v1/system/criteria-publication-attempts/{attempt_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<ProposeCriterionChange, CriteriaOperationReceipt>(
-                "/v1/system/criteria-change-operations/{operation_id}")
+                "/v1/system/criteria-changes/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<CorrectCriterionSummary, CriteriaOperationReceipt>(
                 "/v1/system/criteria-summary-corrections/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<SetCriteriaEditionField, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/fields/{field}/operations/{operation_id}")
+                "/v1/system/criteria-edition-field-changes/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<SetCriteriaEditionDisclosure, CriteriaOperationReceipt>(
-                "/v1/system/criteria-disclosure-operations/{operation_id}")
+                "/v1/system/criteria-edition-disclosure-changes/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
 
         endpoints.MapPortiaGet<GetCriteriaEditionDraft, CriteriaEditionDraftView>(
                 "/v1/system/criteria-editions/{edition_id}/draft")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaGet<GetCriteriaOperation, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/operations/{operation_id}")
+                "/v1/system/criteria-operations/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaGet<GetCriteriaEditionValueOperation, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/value-operations/{operation_id}")
+                "/v1/system/criteria-value-operations/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         return endpoints;
     }
