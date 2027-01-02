@@ -16,12 +16,9 @@ public sealed class CommitmentControlLink : Aggregate
         TenantId = tenant;
         CommitmentId = commitment;
         ControlId = control;
-        On<CommitmentControlLinked>(value => Apply(value, value.TenantId, value.ProgramId, value.CommitmentId, value.ControlId,
-            value.Revision, value.CommandId, value.IntentSha256, value.ActorId, value.CommitmentVersion, value.ControlVersion, value.Rationale, true));
-        On<CommitmentControlLinkConfirmed>(value => Apply(value, value.TenantId, value.ProgramId, value.CommitmentId, value.ControlId,
-            value.Revision, value.CommandId, value.IntentSha256, value.ActorId, value.CommitmentVersion, value.ControlVersion, value.Rationale, true));
-        On<CommitmentControlUnlinked>(value => Apply(value, value.TenantId, value.ProgramId, value.CommitmentId, value.ControlId,
-            value.Revision, value.CommandId, value.IntentSha256, value.ActorId, value.CommitmentVersion, value.ControlVersion, value.Rationale, false));
+        On<CommitmentControlLinked>(value => Apply(value.ProgramId, value.Revision, value.CommandId, value.IntentSha256, value.ActorId, value.CommitmentVersion, value.ControlVersion, value.Rationale, true));
+        On<CommitmentControlLinkConfirmed>(value => Apply(value.ProgramId, value.Revision, value.CommandId, value.IntentSha256, value.ActorId, value.CommitmentVersion, value.ControlVersion, value.Rationale, true));
+        On<CommitmentControlUnlinked>(value => Apply(value.ProgramId, value.Revision, value.CommandId, value.IntentSha256, value.ActorId, value.CommitmentVersion, value.ControlVersion, value.Rationale, false));
     }
     public Uuid TenantId { get; }
     public Uuid ProgramId { get; private set; }
@@ -72,16 +69,9 @@ public sealed class CommitmentControlLink : Aggregate
         RaiseEvent(fact);
         return null;
     }
-    void Apply(DomainEvent fact, Uuid tenant, Uuid program, Uuid commitment, Uuid control, long revision, Uuid command,
+    void Apply(Uuid program, long revision, Uuid command,
         string digest, Uuid actor, long commitmentVersion, long controlVersion, string rationale, bool linked)
     {
-        if (tenant != TenantId || program == Uuid.Empty || Revision > 0 && ProgramId != program || commitment != CommitmentId ||
-            control != ControlId || revision != Revision + 1 || command == Uuid.Empty || actor == Uuid.Empty || digest.Length != 64 ||
-            _accepted.ContainsKey(command) || commitmentVersion <= 0 || controlVersion <= 0 || string.IsNullOrWhiteSpace(rationale) ||
-            rationale.Length > 2000 || fact is CommitmentControlLinked && IsLinked || fact is not CommitmentControlLinked && !IsLinked ||
-            fact is CommitmentControlLinkConfirmed && (commitmentVersion < CommitmentVersion || controlVersion < ControlVersion ||
-                commitmentVersion == CommitmentVersion && controlVersion == ControlVersion))
-            throw new InvalidOperationException("The commitment/control link fact has no valid local transition.");
         ProgramId = program;
         Revision = revision;
         IsLinked = linked;

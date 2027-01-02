@@ -88,9 +88,6 @@ public sealed partial class DeclaredApplication : Aggregate
         On<ApplicationDeclared>(ev =>
         {
             Acceptance.Observe(ev);
-            RequireOwnOperation(ev.Operation);
-            RequireOwnIdentity(ev.TenantId, ev.ApplicationId);
-
             _created = true;
             _revision = 1;
             _initialName = ev.Name;
@@ -112,8 +109,6 @@ public sealed partial class DeclaredApplication : Aggregate
         On<ApplicationRevised>(ev =>
         {
             Acceptance.Observe(ev);
-            RequireOwnOperation(ev.Operation);
-            RequireOwnIdentity(ev.TenantId, ev.ApplicationId);
             _revision = ev.Revision;
             _classification = ev.Classification;
             _systemOwnerPersonId = ev.SystemOwnerPersonId;
@@ -125,9 +120,6 @@ public sealed partial class DeclaredApplication : Aggregate
         On<ApplicationRetired>(ev =>
         {
             Acceptance.Observe(ev);
-            RequireOwnOperation(ev.Operation);
-            RequireOwnIdentity(ev.TenantId, ev.ApplicationId);
-
             _revision = ev.Revision;
             _retired = true;
         });
@@ -316,18 +308,6 @@ public sealed partial class DeclaredApplication : Aggregate
         ? Result.Failure(new RequestError(RequestErrorKind.Validation,
             "An application operation requires its own logical operation."))
         : Result.Success;
-
-    void RequireOwnIdentity(Uuid tenantId, Uuid applicationId)
-    {
-        if (tenantId != _tenantId || applicationId != Id)
-            throw new InvalidOperationException("The application fact does not belong to this tenant and application.");
-    }
-
-    void RequireOwnOperation(OperationProvenance operation)
-    {
-        if (!CheckOwnOperation(operation).IsSuccess)
-            throw new InvalidOperationException("The application fact does not carry an operation of this owner.");
-    }
 
     CommandFailure? CheckChange(long expectedRevision) => !_created
         ? CommandFailure.MissingRecord("The application was not found.")

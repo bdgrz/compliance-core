@@ -119,8 +119,6 @@ public sealed class NonattestServiceRecord : Aggregate
 
     void Apply(NonattestServiceRecordedEvent fact)
     {
-        RequireFact(fact.TenantId, fact.RecordId, fact.Revision, fact.Receipt);
-
         View = new(_tenantId, Id, fact.Revision, fact.Terms, false, null,
             fact.Receipt.ActorUserId, fact.Receipt.OccurredAt);
         Capture(fact.Receipt);
@@ -128,8 +126,6 @@ public sealed class NonattestServiceRecord : Aggregate
 
     void Apply(NonattestServiceRevised fact)
     {
-        RequireFact(fact.TenantId, fact.RecordId, fact.Revision, fact.Receipt);
-
         View = new(_tenantId, Id, fact.Revision, fact.Terms, false, fact.Reason,
             fact.Receipt.ActorUserId, fact.Receipt.OccurredAt);
         Capture(fact.Receipt);
@@ -137,8 +133,6 @@ public sealed class NonattestServiceRecord : Aggregate
 
     void Apply(NonattestServiceVoided fact)
     {
-        RequireFact(fact.TenantId, fact.RecordId, fact.Revision, fact.Receipt);
-
         View = View! with
         {
             Revision = fact.Revision,
@@ -150,19 +144,9 @@ public sealed class NonattestServiceRecord : Aggregate
         Capture(fact.Receipt);
     }
 
-    void RequireFact(Uuid tenantId, Uuid recordId, long revision, FirmServiceReceipt receipt)
-    {
-        if (receipt is null || revision != Revision + 1 || receipt.ExpectedRevision != Revision ||
-            Validate(tenantId, recordId, receipt.CommandId, receipt.ExpectedRevision,
-                receipt.ActorUserId, receipt.OccurredAt) is not null ||
-            receipt.AuthoredIntentSha256 is not { Length: 64 } hash ||
-            hash.Any(static c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')) ||
-            !_commands.Add(receipt.CommandId))
-            throw new InvalidOperationException("The nonattest service fact identity or sequence is invalid.");
-    }
-
     void Capture(FirmServiceReceipt receipt)
     {
+        _commands.Add(receipt.CommandId);
         if (_selectedRevision == Revision)
             SelectedRevisionView = View;
         if (_selectedCommandId != Uuid.Empty && receipt.CommandId != _selectedCommandId)

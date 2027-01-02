@@ -178,6 +178,7 @@ public sealed class ControlEvaluation : Aggregate
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(firstResponse);
         var prepared = PrepareRoot(operation);
         if (!prepared.IsSuccess)
             return prepared;
@@ -191,6 +192,7 @@ public sealed class ControlEvaluation : Aggregate
         Uuid? waiverId, ImmutableContentRef firstResponse, ImmutableContentRef operationResult)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(firstResponse);
         var prepared = PrepareRoot(operation);
         if (!prepared.IsSuccess)
             return prepared;
@@ -205,6 +207,7 @@ public sealed class ControlEvaluation : Aggregate
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(submission);
+        ArgumentNullException.ThrowIfNull(firstResponse);
         var prepared = PrepareRoot(operation);
         if (!prepared.IsSuccess)
             return prepared;
@@ -232,6 +235,7 @@ public sealed class ControlEvaluation : Aggregate
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(review);
+        ArgumentNullException.ThrowIfNull(firstResponse);
         if (operation.Owner != Stream || operation.OriginalExpectedRevision is not { } expected)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A review is a root operation of its own evaluation with an expected revision."));
@@ -258,7 +262,6 @@ public sealed class ControlEvaluation : Aggregate
     void Apply(ControlEvaluationStarted ev)
     {
         Acceptance.Observe(ev);
-
         _started = ev;
         (_programId, _controlId) = (ev.ProgramId, ev.ControlId);
         _lifecycle = ControlEvaluationStates.InProgress;
@@ -268,24 +271,18 @@ public sealed class ControlEvaluation : Aggregate
     void Apply(ControlEvaluationStepRecorded ev)
     {
         Acceptance.Observe(ev);
-        Require(ev.TenantId, ev.ProgramId, ev.ControlId, ev.EvaluationId, ev.Revision, ControlEvaluationStates.InProgress,
-            ev.Operation, ev.FirstResponse);
         Advance(ev);
     }
 
     void Apply(ControlEvaluationDeviationDisposed ev)
     {
         Acceptance.Observe(ev);
-        Require(ev.TenantId, ev.ProgramId, ev.ControlId, ev.EvaluationId, ev.Revision, ControlEvaluationStates.InProgress,
-            ev.Operation, ev.FirstResponse);
         Advance(ev);
     }
 
     void Apply(ControlEvaluationSubmitted ev)
     {
         Acceptance.Observe(ev);
-        Require(ev.TenantId, ev.ProgramId, ev.ControlId, ev.EvaluationId, ev.Revision, ControlEvaluationStates.InProgress,
-            ev.Operation, ev.FirstResponse);
         _lifecycle = ControlEvaluationStates.Submitted;
         Advance(ev);
     }
@@ -293,23 +290,11 @@ public sealed class ControlEvaluation : Aggregate
     void Apply(ControlEvaluationReviewed ev)
     {
         Acceptance.Observe(ev);
-        Require(ev.TenantId, ev.ProgramId, ev.ControlId, ev.EvaluationId, ev.Revision, ControlEvaluationStates.Submitted,
-            ev.Operation, ev.FirstResponse);
         _acceptingReview = ev.Decision == ControlEvaluationStates.Accepted ? ev : null;
         _lifecycle = ev.Decision == ControlEvaluationStates.Accepted
             ? ControlEvaluationStates.Accepted
             : ControlEvaluationStates.InProgress;
         Advance(ev);
-    }
-
-    void Require(Uuid tenantId, Uuid programId, Uuid controlId, Uuid evaluationId, long revision, string lifecycle,
-        OperationProvenance operation, ImmutableContentRef? firstResponse)
-    {
-        if (_started is null || tenantId != _tenantId || programId != _programId || controlId != _controlId ||
-            evaluationId != Id || revision != _revision + 1 || _lifecycle != lifecycle || operation.Owner != Stream ||
-            firstResponse is null)
-            throw new InvalidOperationException(
-                "An evaluation fact follows the previous revision of its own evaluation in the lifecycle it needs.");
     }
 
     void Advance(DomainEvent ev)

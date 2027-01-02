@@ -72,15 +72,7 @@ public sealed class PartnerDesignation : Aggregate
 
     void Apply(Uuid userId, string duty, long revision, bool designated, string reason, FirmServiceReceipt receipt)
     {
-        if (userId != _userId || userId == Uuid.Empty || duty != _duty || !ValidDuty(duty) ||
-            revision != Revision + 1 || receipt is null || receipt.ExpectedRevision != Revision ||
-            receipt.CommandId == Uuid.Empty || receipt.ActorUserId == Uuid.Empty || receipt.OccurredAt == default ||
-            View is not null && receipt.OccurredAt < View.RecordedAt ||
-            receipt.AuthoredIntentSha256 is not { Length: 64 } hash ||
-            hash.Any(static c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')) ||
-            designated == IsDesignated || string.IsNullOrWhiteSpace(reason) || reason.Trim() != reason ||
-            reason.Length > 2000 || !_commands.Add(receipt.CommandId))
-            throw new InvalidOperationException("The partner designation history is invalid.");
+        _commands.Add(receipt.CommandId);
         View = new(userId, duty, revision, designated, reason, receipt.ActorUserId, receipt.OccurredAt);
         if (_selectedCommandId == Uuid.Empty || _selectedCommandId == receipt.CommandId)
         {
