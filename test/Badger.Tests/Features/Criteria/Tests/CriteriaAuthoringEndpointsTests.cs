@@ -16,23 +16,25 @@ public sealed class CriteriaAuthoringEndpointsTests
     public async Task ShouldMapDistinctAuthenticatedOperatorRoutesGivenOptIn()
     {
         // Arrange
-        await using var app = WebApplication.CreateSlimBuilder().Build();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddPortia().AddHttp();
+        await using var app = builder.Build();
         (string Method, string Path, Type Request)[] expected =
         [
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/draft-operations/{operation_id}", typeof(DraftCriteriaEdition)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/initial-label-operations/{operation_id}", typeof(ChooseInitialEditionLabel)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/draft-cancellations/{operation_id}", typeof(CancelCriteriaEditionDraftRequest)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/rename-operations/{operation_id}", typeof(BeginCriteriaEditionRename)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/rename-cancellations/{operation_id}", typeof(CancelCriteriaEditionRename)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/abandon-operations/{operation_id}", typeof(AbandonCriteriaEditionDraft)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/publication-attempts/{attempt_id}", typeof(BeginCriteriaPublication)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/entries/{identifier}/change-operations/{operation_id}", typeof(ProposeCriterionChange)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/entries/{identifier}/summary-operations/{operation_id}", typeof(CorrectCriterionSummary)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/fields/{field}/operations/{operation_id}", typeof(SetCriteriaEditionField)),
-            ("PUT", "/api/v1/platform/criteria-editions/{edition_id}/disclosures/{category}/{code}/operations/{operation_id}", typeof(SetCriteriaEditionDisclosure)),
-            ("GET", "/api/v1/platform/criteria-editions/{edition_id}/draft", typeof(GetCriteriaEditionDraft)),
-            ("GET", "/api/v1/platform/criteria-editions/{edition_id}/operations/{operation_id}", typeof(GetCriteriaOperation)),
-            ("GET", "/api/v1/platform/criteria-editions/{edition_id}/value-operations/{operation_id}", typeof(GetCriteriaEditionValueOperation)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/draft-operations/{operation_id}", typeof(DraftCriteriaEdition)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/initial-label-operations/{operation_id}", typeof(ChooseInitialEditionLabel)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/draft-cancellations/{operation_id}", typeof(CancelCriteriaEditionDraftRequest)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/rename-operations/{operation_id}", typeof(BeginCriteriaEditionRename)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/rename-cancellations/{operation_id}", typeof(CancelCriteriaEditionRename)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/abandon-operations/{operation_id}", typeof(AbandonCriteriaEditionDraft)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/publication-attempts/{attempt_id}", typeof(BeginCriteriaPublication)),
+            ("PUT", "/v1/system/criteria-change-operations/{operation_id}", typeof(ProposeCriterionChange)),
+            ("PUT", "/v1/system/criteria-summary-corrections/{operation_id}", typeof(CorrectCriterionSummary)),
+            ("PUT", "/v1/system/criteria-editions/{edition_id}/fields/{field}/operations/{operation_id}", typeof(SetCriteriaEditionField)),
+            ("PUT", "/v1/system/criteria-disclosure-operations/{operation_id}", typeof(SetCriteriaEditionDisclosure)),
+            ("GET", "/v1/system/criteria-editions/{edition_id}/draft", typeof(GetCriteriaEditionDraft)),
+            ("GET", "/v1/system/criteria-editions/{edition_id}/operations/{operation_id}", typeof(GetCriteriaOperation)),
+            ("GET", "/v1/system/criteria-editions/{edition_id}/value-operations/{operation_id}", typeof(GetCriteriaEditionValueOperation)),
         ];
 
         // Act
@@ -57,7 +59,9 @@ public sealed class CriteriaAuthoringEndpointsTests
     public async Task ShouldBindExactClientIdentityAndValueTargetGivenAuthoringRoutes()
     {
         // Arrange
-        await using var app = WebApplication.CreateSlimBuilder().Build();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddPortia().AddHttp();
+        await using var app = builder.Build();
         app.MapCriteriaAuthoringEndpoints();
         var operations = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
             .Select(endpoint => endpoint.Metadata.GetMetadata<PortiaOpenApiOperation>()).OfType<PortiaOpenApiOperation>().ToArray();
@@ -70,8 +74,8 @@ public sealed class CriteriaAuthoringEndpointsTests
 
         // Assert
         AssertBinding(publication, "AttemptId", "route", "attempt_id");
-        AssertBinding(entry, "EditionId", "route", "edition_id");
-        AssertBinding(entry, "Identifier", "route", "identifier");
+        AssertBinding(entry, "EditionId", "body", "edition_id");
+        AssertBinding(entry, "Identifier", "body", "identifier");
         AssertBinding(entry, "OperationId", "route", "operation_id");
         AssertBinding(valueRead, "OperationId", "route", "operation_id");
         AssertBinding(valueRead, "TargetKind", "query", "target_kind");

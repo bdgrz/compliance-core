@@ -298,7 +298,7 @@ public sealed class OccurrenceFindingTests
         prefix.AddRange(triggers);
         var store = new InMemoryEventStore();
         await store.AppendAsync(owner.Stream, 0, prefix.ToArray(), CancellationToken.None);
-        scenario.Given(prefix.ToArray());
+        scenario.GivenStream(owner.Stream, prefix.ToArray());
         return new EventStoreSourceFactResolver(store);
     }
 

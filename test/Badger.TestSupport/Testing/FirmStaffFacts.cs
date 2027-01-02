@@ -180,7 +180,7 @@ static class FirmStaffFacts
         var views = services.GetRequiredService<FirmStaffViews>();
         await new ProjectorScenario().GivenRecords(records.ToArray()).RunAsync<FirmStaffDirectoryProjector>(builder =>
         {
-            builder.Services.AddSingleton<IFirmStaffDirectoryProjection>(projection);
+            builder.Services.AddScoped<IFirmStaffDirectoryProjection>(_ => projection);
             builder.Services.AddSingleton(views);
             builder.AddProjector<FirmStaffDirectoryProjector, IFirmStaffDirectoryProjection>(
                 new CheckpointIdentity(FitzFirmStaffDirectory.ProjectorName, pattern));

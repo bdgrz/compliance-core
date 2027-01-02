@@ -46,6 +46,7 @@ using Badger.Features.SystemDescription.Events;
 using Badger.Features.SystemDescription.Handlers;
 using Badger.Features.SystemDescription.Models;
 using Badger.Features.Tenants.Aggregates;
+using SystemDescriptionAggregate = Badger.Features.SystemDescription.Aggregates.SystemDescription;
 namespace Badger.Tests.Features.Changes.Tests;
 
 public sealed class SystemDescriptionDecisionNativeConsumerTests
@@ -56,16 +57,17 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
         // Arrange
         await using var fixture = new SystemDescriptionNativeFixture();
         var trigger = await SeedNoOpAsync(fixture);
-        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString())).Given(trigger);
+        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString()));
+        var stream = new SystemDescriptionAggregate(fixture.Tenant, fixture.Program, fixture.Description).Stream;
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var assessments = new UnusedAssessments();
         var reactor = new SystemDescriptionDecisionReactor(TypedReactionBus.For(scenario), fixture.Reader,
             fixture.Descriptions, fixture.Content, assessments);
 
         // Act
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
-        var after = await checkpoints.LoadAsync(new CheckpointIdentity(SystemDescriptionDecisionReactor.WorkloadName,
-            EventStreamPattern.ForTenant()), TestContext.Current.CancellationToken);
+        await CheckpointedReactor.RunAsync(reactor, checkpoints, SystemDescriptionDecisionReactor.WorkloadName, stream, trigger,
+            TestContext.Current.CancellationToken);
+        var after = await checkpoints.LoadAsync(Identity(fixture.Tenant), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(0, trigger.ChangeCount);
@@ -82,15 +84,16 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
         var accepted = await SeedNoOpAsync(fixture);
         var trigger = accepted with { ActorMemberId = Uuid.CreateVersion4() };
         trigger.AttachMetadata(accepted.Metadata);
-        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString())).Given(trigger);
+        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString()));
+        var stream = new SystemDescriptionAggregate(fixture.Tenant, fixture.Program, fixture.Description).Stream;
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new SystemDescriptionDecisionReactor(TypedReactionBus.For(scenario), fixture.Reader,
             fixture.Descriptions, fixture.Content, new UnusedAssessments());
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
-        var after = await checkpoints.LoadAsync(new CheckpointIdentity(SystemDescriptionDecisionReactor.WorkloadName,
-            EventStreamPattern.ForTenant()), TestContext.Current.CancellationToken);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => CheckpointedReactor.RunAsync(reactor, checkpoints,
+            SystemDescriptionDecisionReactor.WorkloadName, stream, trigger, TestContext.Current.CancellationToken));
+        var after = await checkpoints.LoadAsync(Identity(fixture.Tenant), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsType<ImmutableContentIntegrityException>(failure.InnerException);
@@ -98,6 +101,10 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
         Assert.Empty(TypedReactionBus.Sent(scenario));
         Assert.Equal(ProjectionCheckpoint.Start, after);
     }
+
+    static CheckpointIdentity Identity(Uuid tenant) =>
+        new CheckpointIdentity(SystemDescriptionDecisionReactor.WorkloadName, EventStreamPattern.ForTenant())
+            .BindTenant(new TenantId(tenant.ToString()));
 
     static async Task<SystemDescriptionNoChangeRecorded> SeedNoOpAsync(SystemDescriptionNativeFixture fixture)
     {

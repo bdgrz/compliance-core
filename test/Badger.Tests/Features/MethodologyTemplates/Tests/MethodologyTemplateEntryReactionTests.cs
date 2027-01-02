@@ -102,6 +102,11 @@ public sealed class MethodologyTemplateEntryReactionTests
         var publication = new NativeFactReference(new MethodologyTemplate(template).Stream, Uuid.CreateVersion4(), 3);
         var entries = new ImmutableContentRef(Uuid.CreateVersion4(), ContentDigest.Sha256("[]"u8), 2,
             "application/json", MethodologyTemplateDraft.EntriesSchema);
+        var earlier = Uuid.CreateVersion4();
+        Assert.True(owner.ApplyVersion(earlier, 1, Uuid.CreateVersion4(), publication, 2, entries,
+            ["changed-policy"], []).IsSuccess);
+        Assert.True(owner.CompleteVersion(earlier, 1, new TemplateApplicationOutcomeCounts(1, 0, 0),
+            Uuid.CreateVersion4()).IsSuccess);
         Assert.True(owner.ApplyVersion(Uuid.CreateVersion4(), 2, Uuid.CreateVersion4(), publication, 2,
             entries, ["new-control"], ["changed-policy"]).IsSuccess);
         await source.Writer.SaveAsync(owner, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
@@ -110,18 +115,20 @@ public sealed class MethodologyTemplateEntryReactionTests
             applied = item.Event as MethodologyTemplateAppliedV4 ?? applied;
         Assert.NotNull(applied);
         var retry = new RequestError(RequestErrorKind.Conflict, "Destination source is not visible yet.", isTransient: true);
-        var scenario = new ReactorScenario(new TenantId(tenant.ToString())).Given(applied)
-            .RespondTo<ApplyMethodologyTemplateEntry>(Result.Failure(retry));
+        var scenario = new ReactorScenario(new TenantId(tenant.ToString()));
+        TypedReactionBus.FailWith<ApplyMethodologyTemplateEntry>(scenario, retry);
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new MethodologyTemplateEntryApplicationReactor(TypedReactionBus.For(scenario));
         var identity = new CheckpointIdentity(MethodologyTemplateEntryApplicationReactor.WorkloadName,
-            EventStreamPattern.ForTenant());
+            EventStreamPattern.ForTenant()).BindTenant(new TenantId(tenant.ToString()));
 
         // Act
-        await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ProcessorFailureException>(() => CheckpointedReactor.RunAsync(reactor, checkpoints,
+            MethodologyTemplateEntryApplicationReactor.WorkloadName, owner.Stream, applied, TestContext.Current.CancellationToken));
         var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         TypedReactionBus.Succeed<ApplyMethodologyTemplateEntry>(scenario);
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await CheckpointedReactor.RunAsync(reactor, checkpoints, MethodologyTemplateEntryApplicationReactor.WorkloadName, owner.Stream, applied,
+            TestContext.Current.CancellationToken);
         var sent = TypedReactionBus.Sent(scenario).OfType<ApplyMethodologyTemplateEntry>().ToArray();
 
         // Assert

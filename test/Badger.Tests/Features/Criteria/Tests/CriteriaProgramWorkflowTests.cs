@@ -36,7 +36,9 @@ public sealed class CriteriaProgramWorkflowTests
     public async Task ShouldExposeAuthoringRequestsGivenHttpAndMcpRegistration()
     {
         // Arrange
-        await using var app = WebApplication.CreateSlimBuilder().Build();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddPortia().AddHttp();
+        await using var app = builder.Build();
         var services = new ServiceCollection();
         var portia = services.AddPortia();
         Type[] requests = [typeof(DraftCriteriaEdition), typeof(ProposeCriterionChange), typeof(BeginCriteriaPublication)];

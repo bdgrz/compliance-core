@@ -334,6 +334,7 @@ public sealed class RiskAcceptanceWorkAuthorityTests
             void Configure(IServiceCollection services)
             {
                 services.AddSingleton(events);
+                services.AddSingleton<IAccessGrantRolePermissionAuthorizer>(permissions);
                 services.AddSingleton<IImmutableContentStore>(operations.Content);
                 services.AddSingleton<IDomainEventReader>((IDomainEventReader)events);
                 services.AddSingleton<ISourceFactResolver>(new EventStoreSourceFactResolver((IDomainEventReader)events));
@@ -479,7 +480,7 @@ public sealed class RiskAcceptanceWorkAuthorityTests
         }
     }
 
-    sealed class StrictPermissions : IPermissionAuthorizer
+    sealed class StrictPermissions : IPermissionAuthorizer, IAccessGrantRolePermissionAuthorizer
     {
         public HashSet<Uuid> Managers { get; } = [];
         public HashSet<(Uuid MemberId, string Permission)> Acceptors { get; } = [];
@@ -488,6 +489,11 @@ public sealed class RiskAcceptanceWorkAuthorityTests
             CancellationToken ct = default) => ValueTask.FromResult(permission == IProgramReadRequest.ReadPermission ||
             permission == IProgramScopedRequest.ManagementPermission && Managers.Contains(memberId) ||
             Acceptors.Contains((memberId, permission)));
+
+        /// <summary>Managers hold the Compliance Lead role here; no other role is granted.</summary>
+        public ValueTask<bool> IsAllowedAsRoleAsync(Uuid tenantId, Uuid userId, Uuid memberId, Uuid programId,
+            Uuid roleId, string permission, CancellationToken ct = default) => ValueTask.FromResult(
+            roleId == BuiltInRbac.ComplianceManagementRoleId(tenantId) && Managers.Contains(memberId));
     }
 
     sealed class MembershipDirectory(IAggregateReader reader) : ITenantMembershipDirectoryReader

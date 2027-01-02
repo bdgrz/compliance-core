@@ -337,7 +337,7 @@ public sealed class UserIdentityObservationTests
         {
             builder.Services.AddSingleton(events);
             builder.Services.AddSingleton<IDomainEventReader>((IDomainEventReader)events);
-            builder.Services.AddSingleton(projection);
+            builder.Services.AddScoped(_ => projection);
             builder.AddProjector<PlatformUserDirectoryProjector, IPlatformUserDirectoryProjection>(identity);
         });
     }

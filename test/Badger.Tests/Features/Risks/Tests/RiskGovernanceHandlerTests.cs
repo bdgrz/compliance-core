@@ -496,6 +496,12 @@ public sealed class RiskGovernanceHandlerTests
         public Uuid ControlVersionId => ControlVersionIds.Initial(ControlId);
         public Uuid MethodVersionId { get; private set; }
 
+        sealed class FixedRolePermission(bool allowed) : IAccessGrantRolePermissionAuthorizer
+        {
+            public ValueTask<bool> IsAllowedAsRoleAsync(Uuid tenantId, Uuid userId, Uuid memberId, Uuid programId,
+                Uuid roleId, string permission, CancellationToken ct = default) => ValueTask.FromResult(allowed);
+        }
+
         public static async Task<Fixture> CreateAsync(string treatment, bool allowed = true)
         {
             var directory = new SingleRiskDirectory();
@@ -536,6 +542,7 @@ public sealed class RiskGovernanceHandlerTests
                         .AddSingleton<IDomainEventReader>(provider =>
                             (IDomainEventReader)provider.GetRequiredService<IEventStore>())
                         .AddSingleton<IRiskDraftDirectoryReader>(directory);
+                    services.AddSingleton<IAccessGrantRolePermissionAuthorizer>(new FixedRolePermission(allowed));
                     services.AddSingleton<IKvClient>(client);
                     services.AddSingleton<IProcessRecordStore>(new FitzKvProcessRecordStore(client));
                     services.AddSingleton(RiskActionCompletionReviewProcess.Definition());

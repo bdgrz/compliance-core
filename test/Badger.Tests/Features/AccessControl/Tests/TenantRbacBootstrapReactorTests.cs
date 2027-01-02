@@ -172,13 +172,13 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme", "Acme LLC",
-                CreatorIsAdministrator: true, ActivationRequired: true));
+        var registered = new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme", "Acme LLC",
+                CreatorIsAdministrator: true, ActivationRequired: true);
+        var scenario = new ReactorScenario().Given(registered);
 
         // Act
         await RunScenarioAsync(scenario, TestContext.Current.CancellationToken);
-        await RunScenarioAsync(scenario, TestContext.Current.CancellationToken);
+        await ReplayAsync(scenario, registered, TestContext.Current.CancellationToken);
 
         // Assert
         var registrations = TypedReactionBus.Sent(scenario).OfType<RegisterMember>().ToArray();
@@ -192,13 +192,13 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme", "Acme LLC",
-                CreatorIsAdministrator: true, ActivationRequired: true));
+        var registered = new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme", "Acme LLC",
+                CreatorIsAdministrator: true, ActivationRequired: true);
+        var scenario = new ReactorScenario().Given(registered);
 
         // Act
         await RunScenarioAsync(scenario, TestContext.Current.CancellationToken);
-        await RunScenarioAsync(scenario, TestContext.Current.CancellationToken);
+        await ReplayAsync(scenario, registered, TestContext.Current.CancellationToken);
 
         // Assert
         var assignments = TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>().ToArray();
@@ -264,13 +264,13 @@ public sealed class TenantRbacBootstrapReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(
-            new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme"));
+        var registered = new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme");
+        var scenario = new ReactorScenario().Given(registered);
         await RunScenarioAsync(scenario, TestContext.Current.CancellationToken);
         var first = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().ToArray();
 
         // Act
-        await RunScenarioAsync(scenario, TestContext.Current.CancellationToken);
+        await ReplayAsync(scenario, registered, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(first, TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>().Skip(first.Length));
@@ -495,6 +495,11 @@ public sealed class TenantRbacBootstrapReactorTests
     static EventStreamPattern BootstrapPattern => EventStreamPattern.ForPattern("bdgrz", "tenants");
 
     static CheckpointIdentity BootstrapIdentity => new("TenantRbacBootstrap", BootstrapPattern);
+
+    /// <summary>Delivers the same fact again from the start, on the bus that recorded the first delivery.</summary>
+    static Task ReplayAsync(ReactorScenario first, TenantRegistered registered, CancellationToken cancellationToken) =>
+        new ReactorScenario().Given(registered).RunAsync(new TenantRbacBootstrapReactor(TypedReactionBus.For(first)),
+            "TenantRbacBootstrap", BootstrapPattern, cancellationToken);
 
     static Task RunScenarioAsync(ReactorScenario scenario, CancellationToken cancellationToken) =>
         scenario.RunAsync(new TenantRbacBootstrapReactor(TypedReactionBus.For(scenario)), "TenantRbacBootstrap",

@@ -380,7 +380,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         // Assert
         Assert.IsType<IOException>(failure.InnerException);
         Assert.Null(failure.Error);
-        Assert.Equal(await fixture.CheckpointAfterAsync(fixture.TenantId, 1), saved);
+        Assert.Equal(ProjectionCheckpoint.Start, saved);
         Assert.Equal(completed, await fixture.Checkpoints.LoadAsync(Identity(fixture.TenantId), TestContext.Current.CancellationToken));
         Assert.Null(await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken));
         Assert.Equal(outcome == EvidenceInspectionOutcome.Malware ? 1 : 0, fixture.Store.VerificationDisposals);
@@ -705,14 +705,14 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             _inner.LoadAsync(identity, ct);
         public ValueTask SaveAsync(CheckpointIdentity identity, ProjectionCheckpoint checkpoint, CancellationToken ct = default)
         {
-            if (checkpoint.Cursor.Value == RefusedCursor)
+            if (RefusedCursor is not null && checkpoint.Cursor.Value == RefusedCursor)
                 throw new IOException("Checkpoint acknowledgement failed.");
             return _inner.SaveAsync(identity, checkpoint, ct);
         }
         public ValueTask SaveAsync(CheckpointIdentity identity, ProjectionCheckpoint expected, ProjectionCheckpoint checkpoint,
             CancellationToken ct = default)
         {
-            if (checkpoint.Cursor.Value == RefusedCursor)
+            if (RefusedCursor is not null && checkpoint.Cursor.Value == RefusedCursor)
                 throw new IOException("Checkpoint acknowledgement failed.");
             return ((IConditionalProjectionCheckpointStore)_inner).SaveAsync(identity, expected, checkpoint, ct);
         }

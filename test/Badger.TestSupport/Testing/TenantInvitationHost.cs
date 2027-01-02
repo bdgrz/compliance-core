@@ -128,6 +128,7 @@ sealed class TenantInvitationHost : IAsyncDisposable
             .AddRequestHandler<SendTenantInvitationHandler>()
             .AddRequestHandler<RecordTenantInvitationDeliverySentHandler>()
             .AddRequestHandler<RecordTenantInvitationDeliveryFailedHandler>()
+            .AddRequestHandler<RecordTenantInvitationDeliveryUnknownHandler>()
             .AddRequestAuthorizer<TenantInvitationDeliveryReceiverAuthorizer>();
         Provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         Events = events;

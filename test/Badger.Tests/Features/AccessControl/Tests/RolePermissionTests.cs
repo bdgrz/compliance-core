@@ -38,8 +38,8 @@ public sealed class RolePermissionTests
         await using var provider = Services();
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
-        var identity = RequestMetadata.Create();
         var assignment = new AssignRolePermission(TenantId, RoleId, Permission, 0);
+        var identity = RequestMetadata.FromRequest(assignment);
         Assert.True((await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity), TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new RemoveRolePermission(TenantId, RoleId, Permission, 1),
             RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);

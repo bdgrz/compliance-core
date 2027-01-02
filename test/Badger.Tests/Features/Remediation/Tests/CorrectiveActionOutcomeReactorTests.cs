@@ -51,8 +51,8 @@ public sealed class CorrectiveActionOutcomeReactorTests
         await using var provider = fixture.Provider;
         var (_, source) = await FindingCorrectiveActionOutcomeWorkflowTests.TerminalAsync(fixture, "completed");
         var error = new RequestError(RequestErrorKind.Conflict, "Finding append was refused.", true);
-        var scenario = new ReactorScenario(new TenantId(fixture.TenantId.ToString()))
-            .RespondTo<RecordCorrectiveActionOutcome>(Result.Failure(error));
+        var scenario = new ReactorScenario(new TenantId(fixture.TenantId.ToString()));
+        TypedReactionBus.FailWith<RecordCorrectiveActionOutcome>(scenario, error);
         await using var scope = provider.CreateAsyncScope();
         var reactor = new CorrectiveActionOutcomeReactor(TypedReactionBus.For(scenario),
             scope.ServiceProvider.GetRequiredService<ISourceFactResolver>(), fixture.Content);

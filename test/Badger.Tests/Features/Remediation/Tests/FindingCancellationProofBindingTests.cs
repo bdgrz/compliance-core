@@ -62,7 +62,7 @@ public sealed class FindingCancellationProofBindingTests
         var firstOwner = await fixture.FindingStreamAsync(finding.FindingId, first.CommandId);
         Assert.IsType<FindingClosureCanceled>(firstOwner.TerminalClosure(first.CommandId));
         finding = await fixture.GetFindingAsync(finding.FindingId);
-        var later = await fixture.AcceptClosureAsync(fixture.LeadUserId, finding);
+        var later = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var process = await fixture.StartClosureAsync(finding.FindingId, later.CommandId);
         var acquire = await fixture.ClosureStepAsync(process, "acquire", nameof(AuthorizeCorrectiveActionFindingClosureUse),
             Assert.Single(process.Targets));

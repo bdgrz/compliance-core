@@ -38,8 +38,8 @@ public sealed class TeamRoleTests
         await using var provider = Services();
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
-        var identity = RequestMetadata.Create();
         var assignment = new AssignTeamRole(TenantId, TeamId, RoleId, 0);
+        var identity = RequestMetadata.FromRequest(assignment);
         Assert.True((await bus.DispatchAsync(assignment, bus.CreateContext(RequestActor.System, identity), TestContext.Current.CancellationToken)).IsSuccess);
         Assert.True((await bus.SendAsync(new RemoveTeamRole(TenantId, TeamId, RoleId, 1), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
 

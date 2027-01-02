@@ -135,7 +135,7 @@ public sealed class EvaluationDeviationFindingTests
         await store.AppendAsync(owner.Stream, 0, [actual], TestContext.Current.CancellationToken);
         var forged = actual with { ProgramId = Uuid.CreateVersion4() };
         forged.AttachMetadata(actual.Metadata);
-        var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).Given(forged);
+        var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).GivenStream(owner.Stream, forged);
         var sources = new EventStoreSourceFactResolver(store);
 
         // Act
@@ -155,7 +155,7 @@ public sealed class EvaluationDeviationFindingTests
         var store = new InMemoryEventStore();
         DomainEventSeed.Attach(source, EvaluationId, 1);
         await store.AppendAsync(source.Operation.Owner, 0, [source]);
-        scenario.Given(source);
+        scenario.GivenStream(source.Operation.Owner, source);
         return new EventStoreSourceFactResolver(store);
     }
 

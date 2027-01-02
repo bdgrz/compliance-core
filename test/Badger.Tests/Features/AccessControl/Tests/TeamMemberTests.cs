@@ -358,7 +358,7 @@ public sealed class TeamMemberTests
         Assert.True((await RemoveAsync(provider, Removal(episode, 1, 1))).IsSuccess);
 
         // Act
-        var stale = await AssignAsync(provider, Assignment(episode));
+        var stale = await AssignAsync(provider, Assignment(episode, 2));
         var current = await AssignAsync(provider, Assignment(episode, 2, 1));
 
         // Assert

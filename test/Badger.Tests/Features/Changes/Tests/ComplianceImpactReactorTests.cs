@@ -39,16 +39,16 @@ public sealed class ComplianceImpactReactorTests
         // Arrange
         var content = ChangeSeeds.Content();
         var trigger = await AssessedTriggerAsync(content);
-        var scenario = new ReactorScenario(new TenantId(trigger.TenantId.ToString())).Given(trigger);
+        var scenario = Scenario(trigger);
         TypedReactionBus.FailWith<LinkImpactReviewWork>(scenario, ImpactReactionOutcomes.Superseded);
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new LinkImpactReviewWorkReactor(TypedReactionBus.For(scenario), content);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         // Act
-        await scenario.RunAsync(reactor, deadline.Token);
-        var after = await checkpoints.LoadAsync(new CheckpointIdentity(LinkImpactReviewWorkReactor.WorkloadName,
-            EventStreamPattern.ForTenant()), TestContext.Current.CancellationToken);
+        await CheckpointedReactor.RunAsync(reactor, checkpoints, LinkImpactReviewWorkReactor.WorkloadName, Source(trigger), trigger,
+            deadline.Token);
+        var after = await checkpoints.LoadAsync(Identity(trigger), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(TypedReactionBus.Sent(scenario).OfType<LinkImpactReviewWork>());
@@ -61,7 +61,7 @@ public sealed class ComplianceImpactReactorTests
         // Arrange
         var content = ChangeSeeds.Content();
         var trigger = await AssessedTriggerAsync(content);
-        var scenario = new ReactorScenario(new TenantId(trigger.TenantId.ToString())).Given(trigger);
+        var scenario = Scenario(trigger);
         TypedReactionBus.FailWith<LinkImpactReviewWork>(scenario, ImpactReactionOutcomes.NotReady("The review work is not visible yet."));
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new LinkImpactReviewWorkReactor(TypedReactionBus.For(scenario), content);
@@ -69,11 +69,13 @@ public sealed class ComplianceImpactReactorTests
 
         // Act
         var failure = await Assert.ThrowsAsync<ProcessorFailureException>(
-            () => scenario.RunAsync(reactor, deadline.Token));
-        var identity = new CheckpointIdentity(LinkImpactReviewWorkReactor.WorkloadName, EventStreamPattern.ForTenant());
+            () => CheckpointedReactor.RunAsync(reactor, checkpoints, LinkImpactReviewWorkReactor.WorkloadName, Source(trigger), trigger,
+                deadline.Token));
+        var identity = Identity(trigger);
         var before = await checkpoints.LoadAsync(identity, deadline.Token);
         TypedReactionBus.Succeed<LinkImpactReviewWork>(scenario);
-        await scenario.RunAsync(reactor, deadline.Token);
+        await CheckpointedReactor.RunAsync(reactor, checkpoints, LinkImpactReviewWorkReactor.WorkloadName, Source(trigger), trigger,
+            deadline.Token);
         var afterRecovery = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
@@ -105,6 +107,16 @@ public sealed class ComplianceImpactReactorTests
         Assert.True(lag!.IsTransient);
         Assert.False(ImpactReactionOutcomes.Superseded.IsTransient);
     }
+
+    static CheckpointIdentity Identity(SignificantChangeImpactAssessed trigger) =>
+        new CheckpointIdentity(LinkImpactReviewWorkReactor.WorkloadName, EventStreamPattern.ForTenant())
+            .BindTenant(new TenantId(trigger.TenantId.ToString()));
+
+    static ReactorScenario Scenario(SignificantChangeImpactAssessed trigger) =>
+        new ReactorScenario(new TenantId(trigger.TenantId.ToString())).GivenStream(Source(trigger), trigger);
+
+    static EventStreamAddress Source(SignificantChangeImpactAssessed trigger) =>
+        new SignificantChange(trigger.TenantId, trigger.Header.ProgramId, trigger.SubjectId).Stream;
 
     static async ValueTask<SignificantChangeImpactAssessed> AssessedTriggerAsync(IImmutableContentStore content)
     {

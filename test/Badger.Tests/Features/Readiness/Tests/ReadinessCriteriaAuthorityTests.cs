@@ -31,7 +31,8 @@ public sealed class ReadinessCriteriaAuthorityTests
     {
         // Arrange
         var fixture = await ReadinessAssessmentHandlerTests.Fixture.CreateAsync();
-        var program = await fixture.Provider.GetRequiredService<ProgramReader>()
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var program = await scope.ServiceProvider.GetRequiredService<ProgramReader>()
             .HistoryAsync(fixture.TenantId, fixture.ProgramId, TestContext.Current.CancellationToken);
         var selected = Assert.Single(program.Facts.OfType<ProgramCriteriaEditionSelected>());
         var runtimeSelection = selected with
@@ -57,7 +58,8 @@ public sealed class ReadinessCriteriaAuthorityTests
     {
         // Arrange
         var fixture = await ReadinessAssessmentHandlerTests.Fixture.CreateAsync(selectEdition: false);
-        var program = await fixture.Provider.GetRequiredService<ProgramReader>()
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var program = await scope.ServiceProvider.GetRequiredService<ProgramReader>()
             .HistoryAsync(fixture.TenantId, fixture.ProgramId, TestContext.Current.CancellationToken);
         var created = Assert.Single(program.Facts.OfType<ProgramCreated>());
         var editionId = Uuid.CreateVersion4();
@@ -85,7 +87,8 @@ public sealed class ReadinessCriteriaAuthorityTests
     {
         // Arrange
         var fixture = await ReadinessAssessmentHandlerTests.Fixture.CreateAsync();
-        var program = await fixture.Provider.GetRequiredService<ProgramReader>()
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var program = await scope.ServiceProvider.GetRequiredService<ProgramReader>()
             .HistoryAsync(fixture.TenantId, fixture.ProgramId, TestContext.Current.CancellationToken);
         var created = Assert.Single(program.Facts.OfType<ProgramCreated>());
         var editionId = Uuid.CreateVersion4();

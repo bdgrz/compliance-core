@@ -113,7 +113,7 @@ public sealed class PlatformOperatorRosterTests
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(new InMemoryEventStore());
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(new PlatformOperatorAuthority([]));
+        services.AddSingleton(new PlatformOperatorAuthority([], developerAuthentication: true));
         services.AddSingleton<IPlatformUserDirectoryReader, ExistingUsers>();
         services.AddScoped<IPlatformOperatorAccess, EventSourcedPlatformOperatorAccess>();
         services.AddScoped<PlatformOperatorOperations>();

@@ -250,6 +250,9 @@ sealed class OperationsFixture
                 .AddRequestAuthorizer<OperationsReactionAuthorizer>(),
             services =>
             {
+                services.AddSingleton<IAccessGrantRolePermissionAuthorizer>(permissions);
+                services.AddSingleton<ITenantDirectoryReader, ListedTenants>();
+                services.AddSingleton<IProgramDirectoryReader, UnusedPrograms>();
                 services.AddScoped<OperatingAuthority>();
                 services.AddScoped<ControlOperationsReader>();
                 services.AddScoped<RiskGovernanceReader>();
@@ -732,7 +735,7 @@ sealed class OperationsFixture
         : Result.Failure(new RequestError(RequestErrorKind.Conflict, failure.Message!));
 
     /// <summary>Grants tenant access to everyone and program management to listed members only.</summary>
-    public sealed class ManagerPermissions : IPermissionAuthorizer
+    public sealed class ManagerPermissions : IPermissionAuthorizer, IAccessGrantRolePermissionAuthorizer
     {
         public HashSet<Uuid> Managers { get; } = [];
         public HashSet<(Uuid MemberId, string Permission)> RiskApprovers { get; } = [];
@@ -741,6 +744,36 @@ sealed class OperationsFixture
             string permission, CancellationToken ct = default) => ValueTask.FromResult(
             permission == IProgramReadRequest.ReadPermission || Managers.Contains(memberId) ||
             RiskApprovers.Contains((memberId, permission)));
+
+        /// <summary>Managers hold the Compliance Lead role in this fixture; no other role is granted.</summary>
+        public ValueTask<bool> IsAllowedAsRoleAsync(Uuid tenantId, Uuid userId, Uuid memberId, Uuid programId,
+            Uuid roleId, string permission, CancellationToken ct = default) => ValueTask.FromResult(
+            roleId == BuiltInRbac.ComplianceManagementRoleId(tenantId) && Managers.Contains(memberId));
+    }
+
+    /// <summary>Satisfies composition for work that addresses its program directly.</summary>
+    sealed class UnusedPrograms : IProgramDirectoryReader
+    {
+        public ValueTask<ProgramView?> GetAsync(Uuid tenantId, Uuid programId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public ValueTask<Page<ProgramView>> ListAsync(Uuid tenantId, int limit, string? cursor,
+            CancellationToken ct = default) => throw new NotSupportedException();
+        public ValueTask<Page<ProgramRevisionView>?> ListRevisionsAsync(Uuid tenantId, Uuid programId, int limit,
+            string? cursor, CancellationToken ct = default) => throw new NotSupportedException();
+        public ValueTask<ProgramRevisionView?> GetRevisionAsync(Uuid tenantId, Uuid programId, long revision,
+            CancellationToken ct = default) => throw new NotSupportedException();
+        public ValueTask<ProjectionCheckpoint> LoadCheckpointAsync(Uuid tenantId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    /// <summary>A tenant directory that knows every requested tenant and lists none.</summary>
+    sealed class ListedTenants : ITenantDirectoryReader
+    {
+        public ValueTask<TenantView?> GetAsync(Uuid tenantId, CancellationToken ct = default) =>
+            ValueTask.FromResult<TenantView?>(new TenantView(tenantId, "Acme", "acme"));
+
+        public ValueTask<Page<TenantView>> ListAsync(int limit, string? cursor, CancellationToken ct = default) =>
+            ValueTask.FromResult(new Page<TenantView>([], null));
     }
 
     /// <summary>A program control directory that lists the seeded controls with no lag.</summary>

@@ -97,13 +97,15 @@ public sealed class MemberRetirementRecoveryTests
         else
             await fixture.AssignAsync(Uuid.CreateVersion4(), episode);
         var source = Assert.Single(await fixture.RecordsAsync(directGrant ? "access-grants" : "rbac-team-members"));
-        var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).Given(source.Event);
-        IReactor reactor = directGrant
-            ? new RetiredMemberGrantReactor(TypedReactionBus.For(scenario), fixture.Reader)
-            : new RetiredTeamAssignmentReactor(TypedReactionBus.For(scenario), fixture.Reader);
+        var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).GivenRecords(source);
 
         // Act
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        if (directGrant)
+            await scenario.RunAsync(new RetiredMemberGrantReactor(TypedReactionBus.For(scenario), fixture.Reader),
+                TestContext.Current.CancellationToken);
+        else
+            await scenario.RunAsync(new RetiredTeamAssignmentReactor(TypedReactionBus.For(scenario), fixture.Reader),
+                TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(TypedReactionBus.Sent(scenario));
@@ -504,30 +506,25 @@ public sealed class MemberRetirementRecoveryTests
         }
         public async Task RunAsync(IReactor reactor)
         {
-            var registration = Assert.Single(_scope.ServiceProvider.GetServices<WorkloadRegistration>(),
-                item => item.ComponentType == reactor.GetType());
-            var pattern = reactor switch
+            var (workload, pattern) = reactor switch
             {
-                MemberRetirementReactor => EventStreamPattern.ForTenant("rbac-members"),
-                RetiredTeamAssignmentReactor => EventStreamPattern.ForTenant("rbac-team-members"),
-                RetiredMemberGrantReactor => EventStreamPattern.ForTenant("access-grants"),
+                MemberRetirementReactor => ("MemberRetirementV1", EventStreamPattern.ForTenant("rbac-members")),
+                RetiredTeamAssignmentReactor => ("RetiredTeamAssignmentV1", EventStreamPattern.ForTenant("rbac-team-members")),
+                RetiredMemberGrantReactor => ("RetiredMemberGrantV1", EventStreamPattern.ForTenant("access-grants")),
                 _ => throw new InvalidOperationException($"No stream pattern is configured for {reactor.GetType().Name}.")
             };
-            var records = new List<DomainEventRecord>();
-            await foreach (var record in Store.ReadAsync(pattern, EventCursor.Start, TestContext.Current.CancellationToken))
-                records.Add(record);
-            var scenario = new ReactorScenario(new TenantId(TenantId.ToString())).GivenRecords(records.ToArray());
+            var tenant = new TenantId(TenantId.ToString());
             var ct = TestContext.Current.CancellationToken;
             switch (reactor)
             {
                 case MemberRetirementReactor memberRetirement:
-                    await scenario.RunAsync(memberRetirement, Cuts, registration.Name, pattern, ct);
+                    await CheckpointedReactor.RunAsync(memberRetirement, Cuts, tenant, workload, pattern, Store, ct);
                     break;
                 case RetiredTeamAssignmentReactor teamAssignment:
-                    await scenario.RunAsync(teamAssignment, Cuts, registration.Name, pattern, ct);
+                    await CheckpointedReactor.RunAsync(teamAssignment, Cuts, tenant, workload, pattern, Store, ct);
                     break;
                 case RetiredMemberGrantReactor memberGrant:
-                    await scenario.RunAsync(memberGrant, Cuts, registration.Name, pattern, ct);
+                    await CheckpointedReactor.RunAsync(memberGrant, Cuts, tenant, workload, pattern, Store, ct);
                     break;
             }
         }
