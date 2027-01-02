@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Badger.Tests.Testing;
 using Cntryl.Fitz;
 using Cntryl.Fitz.Testing;
 using Cntryl.Portia;
@@ -12,7 +13,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace Badger.Host.Api.Tests;
@@ -169,9 +169,7 @@ public sealed class ApiHostTests
             }));
         builder.ConfigureServices(services =>
         {
-            foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                         descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                services.Remove(descriptor);
+            InMemoryWebHost.RemoveInfrastructure(services);
             var store = new InMemoryEventStore();
             services.RemoveAll<IEventStore>();
             services.RemoveAll<IDomainEventReader>();

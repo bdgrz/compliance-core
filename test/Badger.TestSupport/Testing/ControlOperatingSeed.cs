@@ -205,7 +205,7 @@ static class ControlOperatingSeed
             new OperationsActor(Uuid.Empty, reviewerMemberId, reviewerDisplay), current.Revision, new string('e', 64),
             at);
         await CommitAsync(services, new ControlOccurrence(current.TenantId, current.ProgramId, current.ControlId,
-            current.OccurrenceId, commandId), owner => owner.Review(provenance, reviewContent, first, result));
+            current.OccurrenceId, commandId), owner => owner.Review(provenance, reviewContent, first, result, outcome));
         return (await ControlOccurrenceFold.ReadAsync(await services.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new ControlOccurrence(current.TenantId, current.ProgramId, current.ControlId,
                 current.OccurrenceId)), services.GetRequiredService<IDomainEventReader>(), content, current.TenantId, CancellationToken.None))!;

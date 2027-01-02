@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -1196,16 +1197,7 @@ public sealed class ComplianceWebTests
                 "/tenants/{tenant_id}/{tenant_slug}/programs/{program_id}/work/{work_item_id}");
             builder.ConfigureServices(services =>
             {
-                var brokerHostedServices = services
-                    .Where(descriptor =>
-                        descriptor.ServiceType == typeof(IHostedService) &&
-                        descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle")
-                    .ToArray();
-
-                foreach (var descriptor in brokerHostedServices)
-                {
-                    services.Remove(descriptor);
-                }
+                InMemoryWebHost.RemoveInfrastructure(services);
             });
         });
 

@@ -153,7 +153,7 @@ static class FindingSeed
         await writer.SaveAsync(action, context);
     }
 
-    /// <summary>Accepts and closes the finding in one step, then optionally reopens it.</summary>
+    /// <summary>Proposes, independently approves and closes the finding, then optionally reopens it.</summary>
     public static async Task CloseAsync(IServiceProvider provider, Uuid tenantId, Uuid programId, Uuid findingId,
         Uuid closureId, Uuid closerMemberId, EvidenceReference evidence, DateTimeOffset at, bool reopen = false)
     {
@@ -163,28 +163,38 @@ static class FindingSeed
         var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
         var finding = await reader.HydrateAsync(new FindingAggregate(tenantId, programId, findingId, closureId));
         await ReportTerminalOutcomesAsync(scope.ServiceProvider, finding, tenantId, programId, findingId, at);
+        var history = await FindingHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), finding);
+        var actions = await FindingClosureProposalSources.WriteActionsAsync(content, finding, history, CancellationToken.None);
+        var proposalId = Uuid.CreateVersion4();
+        var terms = new FindingClosureTerms([new FindingClosureArtifactVersion(Uuid.Parse(evidence.Reference,
+            System.Globalization.CultureInfo.InvariantCulture),
+            new string('c', 64))], "Verified access is removed.", "Verified.");
+        var proposing = FindingContent.Provenance(Uuid.CreateVersion4(), nameof(ProposeFindingClosure), finding.Stream,
+            ActorReference.ForMember(finding.OwnerMemberId, "Owner"), (ulong)finding.Revision, new string('c', 64), at);
+        var (proposalResponse, proposalResult) = await FindingContent.FreezeAsync(content, tenantId, UnitResult.Schema,
+            new UnitResult(), CancellationToken.None);
+        var proposed = finding.ProposeClosure(proposing, proposalId, 0, terms, actions,
+            await FirstResponses.FreezeAsync(content, tenantId.ToString(), proposalResponse), proposalResult);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
         var closer = ActorReference.ForMember(closerMemberId, "Reviewer");
-        var operation = FindingContent.Provenance(closureId, "CloseFinding", finding.Stream, closer,
+        var operation = FindingContent.Provenance(closureId, nameof(ReviewFindingClosure), finding.Stream, closer,
             (ulong)finding.Revision, new string('d', 64), at);
-        var decision = new ClosureDecision(closureId, programId, "Verified access is removed.", [evidence], "Verified.",
-            closerMemberId, closer, at, null);
+        var review = new FindingClosureReviewBinding(proposalId, 1, closerMemberId, closer, at, null);
+        var decision = new ClosureDecision(closureId, programId, terms.VerificationRationale, [evidence], terms.Rationale,
+            closerMemberId, closer, at, null, NativeFactReference.Of(finding.Stream, finding.ClosureProposal!), review);
         var decisionReference = await FindingContent.WriteAsync(content, tenantId, FindingContent.DecisionSchema, decision,
             CancellationToken.None);
-        var history = await FindingHistory.ReadAsync(scope.ServiceProvider.GetRequiredService<IDomainEventReader>(), finding);
-        var children = history.Admitted.Select(fact => new AdmittedChild(fact.Operation.LogicalId,
-            NativeFactReference.Of(finding.Stream, fact))).ToArray();
-        var childManifest = await ImmutableSelectionManifests.WriteAsync<AdmittedChild>(content, tenantId.ToString(),
-            Uuid.CreateVersion4(), FindingContent.AdmittedChildSchema, children, SelectionOrder.CanonicalKey);
         var uses = await ImmutableSelectionManifests.WriteAsync<Badger.Features.SourceUse.Models.SourceUseRequirement>(content,
             tenantId.ToString(), Uuid.CreateVersion4(), Badger.Features.SourceUse.Models.SourceUseRequirement.Schema, [],
             SelectionOrder.CanonicalKey);
         var intent = await FindingContent.WriteAsync(content, tenantId, ClosureIntent.Schema, new ClosureIntent(
             FindingContent.Header(operation, at), ClosureParentKind.Finding, findingId, (ulong)finding.Generation,
-            childManifest, decisionReference, uses, null), CancellationToken.None);
+            actions, decisionReference, uses, null), CancellationToken.None);
         var ack = await FindingContent.AcceptedResponseAsync(content, tenantId, closureId, "/operations/{operation_id}", at,
             CancellationToken.None);
-        Assert.True(finding.AcceptClosure(operation, intent,
-            await FirstResponses.FreezeAsync(content, tenantId.ToString(), ack)).IsSuccess);
+        var accepted = finding.ReviewClosure(operation, proposalId, 1, true, null, null, intent,
+            await FirstResponses.FreezeAsync(content, tenantId.ToString(), ack), null);
+        Assert.True(accepted.IsSuccess, accepted.Error?.Message);
         var closureView = new FindingClosureView(closureId, decision.VerificationRationale, [evidence], decision.Rationale,
             closerMemberId, closer, at, null);
         var closureContent = await FindingContent.WriteAsync(content, tenantId, FindingContent.ClosureSchema, closureView,

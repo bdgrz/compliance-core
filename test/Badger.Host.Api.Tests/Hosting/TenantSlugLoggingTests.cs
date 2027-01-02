@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -106,10 +107,7 @@ public sealed class TenantSlugLoggingTests
             builder.ConfigureLogging(logging => logging.AddProvider(capture));
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(item =>
-                             item.ServiceType == typeof(IHostedService) &&
-                             item.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
             });
         });
 

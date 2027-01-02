@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -27,9 +28,7 @@ public sealed class TenantHeaderOpenApiTests
             builder.UseSetting("Fitz:ApplicationName", "tenant-header-contract-tests");
             builder.ConfigureServices(services =>
             {
-                foreach (var service in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                             descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                    services.Remove(service);
+                InMemoryWebHost.RemoveInfrastructure(services);
             });
         });
         using var client = factory.CreateClient();

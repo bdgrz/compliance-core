@@ -6,7 +6,11 @@ namespace Badger.Tests.Testing;
 /// <summary>Exposes a composed Portia fixture as a service provider and its public processor drain APIs.</summary>
 public sealed class PortiaApplicationProvider(Action<PortiaBuilder> configure) : IServiceProvider, IAsyncDisposable
 {
-    readonly ApplicationFixture _fixture = new(configure);
+    readonly ApplicationFixture _fixture = new(builder =>
+    {
+        TestHostEnvironment.AddTo(builder.Services);
+        configure(builder);
+    });
 
     public IServiceProvider Services => _fixture.Services;
 

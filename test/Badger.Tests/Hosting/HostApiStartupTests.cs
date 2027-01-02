@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,10 +24,7 @@ public sealed class HostApiStartupTests
             builder.UseSetting("Cassie:ConnectionString", "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=unused");
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(descriptor =>
-                             descriptor.ServiceType == typeof(IHostedService) &&
-                             descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
             });
         });
         using var client = factory.CreateClient();

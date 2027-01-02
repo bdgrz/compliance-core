@@ -143,6 +143,7 @@ public sealed class ComplianceCompositionTests
         {
             ["Fitz:Endpoint"] = "ws://fitz:4090/ws",
             ["Fitz:ApplicationName"] = "compliance",
+            ["Compliance:EmailDelivery:Mode"] = "mock",
         });
         _ = builder.Services.AddCompliance(builder.Configuration, developerAuthentication: true);
         return builder;
