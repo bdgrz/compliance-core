@@ -1,6 +1,7 @@
 using Badger.Execution.Persistence;
 using Badger.Tests.Testing;
 using Cntryl.Portia;
+using Cntryl.Portia.Testing;
 using Badger.Features.AccessControl.Contracts;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Processes;
@@ -67,6 +68,7 @@ using Badger.Tests.Features.UserIdentities.Tests;
 using Badger.Tests.Features.Work.Tests;
 using Badger.Tests.Features.Workforce.Tests;
 using Badger.Features.AccessControl.Aggregates;
+using Badger.Features.Boundaries.Aggregates;
 using Badger.Features.Boundaries.Commands;
 using Badger.Features.Boundaries.Events;
 using Badger.Features.Boundaries.Handlers;
@@ -89,7 +91,7 @@ public sealed class BoundaryNativeAuthorityTests
         // Arrange
         await using var scenario = await Scenario.CreateAsync();
         var references = new References();
-        var request = new CreateBoundary(scenario.Id, scenario.Tenant, scenario.Program,
+        var request = new CreateBoundary(scenario.Tenant, scenario.Program,
             Content(new string('<', 24000)));
         var handler = new CreateBoundaryHandler(scenario.Source.Operations(), references);
         var first = await handler.HandleAsync(BoundarySourceFixture.Context(request, scenario.Author,
@@ -119,6 +121,96 @@ public sealed class BoundaryNativeAuthorityTests
         var wrapper = await scenario.Source.Content.ReadJsonAsync<MutationResultContent>(scenario.Tenant.ToString(), fact.OperationResult!, TestContext.Current.CancellationToken);
         Assert.Equal(original.ResultSchema, wrapper.Schema);
         Assert.Equal(original.Body, wrapper.Value);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseSecondCreationGivenProgramAlreadyHasBoundary()
+    {
+        // Arrange
+        await using var scenario = await Scenario.CreateAsync();
+        var handler = new CreateBoundaryHandler(scenario.Source.Operations(), new References());
+        var request = new CreateBoundary(scenario.Tenant, scenario.Program, Content("First scope"));
+        var first = await handler.HandleAsync(BoundarySourceFixture.Context(request, scenario.Author), TestContext.Current.CancellationToken);
+
+        // Act
+        var retry = await handler.HandleAsync(BoundarySourceFixture.Context(request, scenario.Author), TestContext.Current.CancellationToken);
+        var changedIntent = await handler.HandleAsync(BoundarySourceFixture.Context(request with { Content = Content("Second scope") },
+            scenario.Author), TestContext.Current.CancellationToken);
+        var otherAuthor = await handler.HandleAsync(BoundarySourceFixture.Context(request, scenario.Reviewer), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        Assert.Equal(scenario.Program, first.Value!.BoundaryId);
+        Assert.Equal(first.Value, retry.Value);
+        Assert.Equal(RequestErrorKind.Conflict, changedIntent.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Conflict, otherAuthor.Error?.Kind);
+        Assert.Single(await scenario.Source.FactsAsync(scenario.Tenant, scenario.Program));
+    }
+
+    [Fact]
+    public async Task ShouldKeepOneBoundaryGivenConcurrentCreationsForOneProgram()
+    {
+        // Arrange
+        await using var scenario = await Scenario.CreateAsync();
+        var handler = new CreateBoundaryHandler(scenario.Source.Operations(), new References());
+
+        // Act
+        var results = await Task.WhenAll(
+            handler.HandleAsync(BoundarySourceFixture.Context(new CreateBoundary(scenario.Tenant, scenario.Program, Content("First scope")),
+                scenario.Author), TestContext.Current.CancellationToken).AsTask(),
+            handler.HandleAsync(BoundarySourceFixture.Context(new CreateBoundary(scenario.Tenant, scenario.Program, Content("Second scope")),
+                scenario.Reviewer), TestContext.Current.CancellationToken).AsTask());
+
+        // Assert
+        Assert.Single(results, static result => result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, Assert.Single(results, static result => !result.IsSuccess).Error?.Kind);
+        Assert.Single(await scenario.Source.FactsAsync(scenario.Tenant, scenario.Program));
+    }
+
+    [Fact]
+    public async Task ShouldOpenNextDraftGivenDiscardedNeverApprovedBoundary()
+    {
+        // Arrange
+        await using var scenario = await Scenario.CreateAsync(seed: true);
+        var discard = new DiscardBoundaryDraft(Uuid.CreateVersion4(), scenario.Tenant, scenario.Id, scenario.Version, 1, "Wrong scope");
+        Assert.True((await new DiscardBoundaryDraftHandler(scenario.Source.Operations()).HandleAsync(
+            BoundarySourceFixture.Context(discard, scenario.Author), TestContext.Current.CancellationToken)).IsSuccess);
+        var discarded = await scenario.ReadAsync();
+        var handler = new ProposeBoundarySuccessorHandler(scenario.Source.Operations(), new References());
+        var request = new ProposeBoundarySuccessor(Uuid.CreateVersion4(), scenario.Tenant, scenario.Id, null,
+            Content("Corrected scope"), discarded.Revision);
+
+        // Act
+        var wrongPredecessor = await handler.HandleAsync(BoundarySourceFixture.Context(request with
+        {
+            CommandId = Uuid.CreateVersion4(),
+            ExpectedApprovedVersionId = scenario.Version,
+        }, scenario.Author), TestContext.Current.CancellationToken);
+        var refused = await scenario.ReadAsync();
+        var proposed = await handler.HandleAsync(BoundarySourceFixture.Context(request, scenario.Author), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, wrongPredecessor.Error?.Kind);
+        Assert.Equal(discarded.SourcePhysicalPosition, refused.SourcePhysicalPosition);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
+        var current = await scenario.ReadAsync();
+        Assert.True(current.IsVisible);
+        Assert.Equal(proposed.Value!.DraftVersionId, current.DraftVersionId);
+        Assert.Equal("Corrected scope", current.Draft!.Content.Statement);
+    }
+
+    [Fact]
+    public void ShouldRefuseWithoutFactGivenBoundaryIdentityDiffersFromProgram()
+    {
+        // Arrange
+        var boundary = new SystemBoundary(Uuid.CreateVersion4(), Uuid.CreateVersion4());
+
+        // Act
+        var result = boundary.Prepare(Uuid.CreateVersion4(), true);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Empty(new AggregateScenario<SystemBoundary>(boundary).PendingEvents);
     }
 
     [Fact]
@@ -428,7 +520,7 @@ public sealed class BoundaryNativeAuthorityTests
         public BoundarySourceFixture Source { get; } = new();
         public Uuid Tenant { get; } = Uuid.CreateVersion4();
         public Uuid Program { get; } = Uuid.CreateVersion4();
-        public Uuid Id { get; } = Uuid.CreateVersion4();
+        public Uuid Id => Program;
         public Uuid Author { get; } = Uuid.CreateVersion4();
         public Uuid Reviewer { get; } = Uuid.CreateVersion4();
         public Uuid Version => Uuid.CreateVersion5(Id, "draft-1");

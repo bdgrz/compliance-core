@@ -113,7 +113,8 @@ public sealed class SystemBoundary : Aggregate
     public Result Prepare(Uuid program, bool creating)
     {
         if (creating)
-            return IsCreated ? Fail(RequestErrorKind.Conflict, "The boundary already exists with different content.") : Result.Success;
+            return program != Id ? Fail(RequestErrorKind.Validation, "A program has one boundary, identified by that program.")
+                : IsCreated ? Fail(RequestErrorKind.Conflict, "The boundary already exists with different content.") : Result.Success;
         return !IsCreated || ProgramId != program ? Fail(RequestErrorKind.NotFound, "The boundary was not found.") : Result.Success;
     }
     public Result Append(DomainEvent value, long preparedSequence, ulong preparedPhysicalPosition,
@@ -288,9 +289,9 @@ public sealed class SystemBoundary : Aggregate
                 break;
             case BoundarySuccessorProposed proposed:
                 Require((operation.CommandKind == nameof(ProposeBoundarySuccessor) || operation.CommandKind == nameof(DraftBoundary)) && operation.OriginalExpectedRevision == unchecked((ulong)before.Revision) &&
-                    before.DraftVersionId == Uuid.Empty && (before.LatestApprovedVersionId != Uuid.Empty || operation.CommandKind == nameof(DraftBoundary)) && proposed.PredecessorVersionId == before.LatestApprovedVersionId &&
+                    before.DraftVersionId == Uuid.Empty && proposed.PredecessorVersionId == before.LatestApprovedVersionId &&
                     proposed.DraftVersionId == Uuid.CreateVersion5(operation.LogicalId, "draft") && proposed.Content == header.Content,
-                    "A successor must follow the exact approved boundary without another open draft.");
+                    "A successor must follow the exact latest approved version, if any, without another open draft.");
                 expected = before with
                 {
                     Revision = before.Revision + 1,

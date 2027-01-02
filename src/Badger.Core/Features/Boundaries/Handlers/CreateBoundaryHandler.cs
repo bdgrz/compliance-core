@@ -20,7 +20,7 @@ public sealed class CreateBoundaryHandler(BoundaryOperations operations, IBounda
     {
         var request = context.Request;
         return operations.ExecuteAsync<CreateBoundary, BoundaryRegistration>(context, request.TenantId, request.ProgramId,
-            request.BoundaryId, request.BoundaryId, nameof(CreateBoundary), null,
+            request.ProgramId, request.ProgramId, nameof(CreateBoundary), null,
             async (snapshot, actor, at, token) =>
             {
                 var program = await operations.Sources.HydrateAsync(new ComplianceProgram(request.TenantId, request.ProgramId), token).ConfigureAwait(false);
@@ -29,7 +29,7 @@ public sealed class CreateBoundaryHandler(BoundaryOperations operations, IBounda
             },
             (rules, actor, at) =>
             {
-                var result = rules.Create(request.ProgramId, Uuid.CreateVersion5(request.BoundaryId, "draft-1"), request.Content,
+                var result = rules.Create(request.ProgramId, Uuid.CreateVersion5(request.ProgramId, "draft-1"), request.Content,
                     actor.MemberId, actor.Display, at);
                 return result.IsSuccess ? Result.Success : Result.Failure(result.Error!);
             }, null, null, ct);

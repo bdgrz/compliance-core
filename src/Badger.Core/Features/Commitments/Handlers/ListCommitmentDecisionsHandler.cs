@@ -36,7 +36,7 @@ public sealed class ListCommitmentDecisionsHandler(ICommitmentDraftDirectoryRead
             if (request.Limit is < 1 or > 200)
                 return Result<Page<CommitmentDecisionView>>.Failure(new RequestError(
                     RequestErrorKind.Validation, "The decision list limit must be between 1 and 200."));
-            var fresh = await consistency.EnsureVersionsAsync(request.TenantId, request.ProgramId,
+            var fresh = await consistency.EnsureDecisionsAsync(request.TenantId, request.ProgramId,
                 request.DraftId, ct).ConfigureAwait(false);
             if (!fresh.IsSuccess)
                 return Result<Page<CommitmentDecisionView>>.Failure(fresh.Error);

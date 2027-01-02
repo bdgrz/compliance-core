@@ -97,12 +97,8 @@ sealed class CassieBoundaryDirectory(CassieProjectionDatabase database, Boundary
                 throw new InvalidOperationException("A successor cannot project before its approved predecessor.");
         }
         var row = new BoundaryDirectoryIdentity(header, fact.NativeSequence);
-        if (!header.IsVisible)
-        {
-            if (current is not null)
-                await DeleteAsync("boundary_current_identities", current.Header.TenantId, current.Header.BoundaryId.ToString(), ct).ConfigureAwait(false);
-        }
-        else if (current is null)
+        // A discarded, never-approved boundary keeps its row: the program's next draft follows it on the same stream.
+        if (current is null)
             await InsertIdentityAsync("boundary_current_identities", row, ct).ConfigureAwait(false);
         else
             await ReplaceIdentityAsync(row, ct).ConfigureAwait(false);
@@ -121,7 +117,7 @@ sealed class CassieBoundaryDirectory(CassieProjectionDatabase database, Boundary
     public async ValueTask<BoundaryView?> GetAsync(Uuid tenantId, Uuid boundaryId, CancellationToken ct = default)
     {
         var row = await ReadIdentityAsync("boundary_current_identities", tenantId, boundaryId.ToString(), ct).ConfigureAwait(false);
-        return row is null ? null : (await SourceAsync(tenantId, boundaryId, row, ct).ConfigureAwait(false)).ToView();
+        return row is not { Header.IsVisible: true } ? null : (await SourceAsync(tenantId, boundaryId, row, ct).ConfigureAwait(false)).ToView();
     }
     public async ValueTask<Page<BoundaryView>> ListProgramAsync(Uuid tenantId, Uuid programId, int limit, string? cursor,
         CancellationToken ct = default)
@@ -133,6 +129,8 @@ sealed class CassieBoundaryDirectory(CassieProjectionDatabase database, Boundary
         {
             if (row.Header.ProgramId != programId)
                 throw new ImmutableContentIntegrityException("The boundary directory row has another program scope.");
+            if (!row.Header.IsVisible)
+                continue;
             var source = await SourceAsync(tenantId, row.Header.BoundaryId, row, ct).ConfigureAwait(false);
             if (source.ToView() is { } view)
                 values.Add(view);
@@ -150,7 +148,8 @@ sealed class CassieBoundaryDirectory(CassieProjectionDatabase database, Boundary
     public async ValueTask<Page<BoundaryVersionView>?> ListVersionsAsync(Uuid tenantId, Uuid boundaryId, int limit,
         string? cursor, CancellationToken ct = default)
     {
-        if (await ReadIdentityAsync("boundary_current_identities", tenantId, boundaryId.ToString(), ct).ConfigureAwait(false) is null)
+        if (await ReadIdentityAsync("boundary_current_identities", tenantId, boundaryId.ToString(), ct)
+                .ConfigureAwait(false) is not { Header.IsVisible: true })
             return null;
         var page = await PageAsync("boundary_version_identities", tenantId, boundaryId.ToString(), limit, cursor,
             ComplianceCoreJsonContext.Default.BoundaryDirectoryIdentity, ct).ConfigureAwait(false);
@@ -168,7 +167,8 @@ sealed class CassieBoundaryDirectory(CassieProjectionDatabase database, Boundary
         CancellationToken ct = default)
     {
         var row = await ReadIdentityAsync("boundary_current_identities", tenantId, boundaryId.ToString(), ct).ConfigureAwait(false);
-        return row is null ? null : (await SourceAsync(tenantId, boundaryId, row, ct).ConfigureAwait(false)).EffectiveVersion(effectiveOn);
+        return row is not { Header.IsVisible: true } ? null
+            : (await SourceAsync(tenantId, boundaryId, row, ct).ConfigureAwait(false)).EffectiveVersion(effectiveOn);
     }
     public async ValueTask<BoundaryDecisionView?> GetDecisionAsync(Uuid tenantId, Uuid boundaryId, Uuid decisionId,
         CancellationToken ct = default)
@@ -181,7 +181,8 @@ sealed class CassieBoundaryDirectory(CassieProjectionDatabase database, Boundary
     public async ValueTask<Page<BoundaryDecisionView>?> ListDecisionsAsync(Uuid tenantId, Uuid boundaryId, int limit,
         string? cursor, CancellationToken ct = default)
     {
-        if (await ReadIdentityAsync("boundary_current_identities", tenantId, boundaryId.ToString(), ct).ConfigureAwait(false) is null)
+        if (await ReadIdentityAsync("boundary_current_identities", tenantId, boundaryId.ToString(), ct)
+                .ConfigureAwait(false) is not { Header.IsVisible: true })
             return null;
         var page = await PageAsync("boundary_decision_identities", tenantId, boundaryId.ToString(), limit, cursor,
             ComplianceCoreJsonContext.Default.BoundaryDirectoryIdentity, ct).ConfigureAwait(false);

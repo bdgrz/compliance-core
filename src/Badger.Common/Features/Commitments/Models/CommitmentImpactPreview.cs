@@ -10,4 +10,4 @@ namespace Badger.Features.Commitments.Models;
 public sealed record CommitmentImpactPreview(Uuid TenantId, Uuid ProgramId, Uuid DraftId,
     long Revision, long? EffectiveVersion, IReadOnlyList<CommitmentChange> Changes,
     IReadOnlyList<CommitmentDependent> Dependents, IReadOnlyList<CommitmentUnlinkedContext> UnlinkedContexts,
-    bool Complete, string Digest);
+    string Digest);

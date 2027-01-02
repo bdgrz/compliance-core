@@ -33,22 +33,19 @@ public sealed class GetBoundaryHandler(IBoundaryDirectoryReader directory,
                     "The minimum revision must be positive."));
             var view = await directory.GetAsync(request.TenantId,
                 request.BoundaryId, ct).ConfigureAwait(false);
-            if (request.MinimumRevision is { } minimum &&
-                (view is null || view.Revision < minimum))
+            var minimum = request.MinimumRevision ?? 1;
+            if (view is null || view.Revision < minimum)
             {
                 var current = await boundaries.ReadAsync(request.TenantId, request.BoundaryId, ct).ConfigureAwait(false);
                 if (!current.IsCreated || !current.IsVisible)
                     return Result<BoundaryView>.Failure(new RequestError(RequestErrorKind.NotFound,
                         "The boundary was not found."));
-                return Result<BoundaryView>.Failure(new RequestError(RequestErrorKind.Conflict,
-                    current.Revision < minimum
-                        ? $"The boundary source has not reached revision {minimum}."
-                        : $"The boundary projection has not reached revision {minimum}."));
+                return Result<BoundaryView>.Failure(current.Revision < minimum
+                    ? new RequestError(RequestErrorKind.Conflict, $"The boundary source has not reached revision {minimum}.")
+                    : new RequestError(RequestErrorKind.Conflict,
+                        $"The boundary projection has not reached revision {minimum}.", isTransient: true));
             }
-            return view is null
-                ? Result<BoundaryView>.Failure(new RequestError(RequestErrorKind.NotFound,
-                    "The boundary was not found."))
-                : Result<BoundaryView>.Success(view);
+            return Result<BoundaryView>.Success(view);
         }
         catch (ImmutableContentIntegrityException failure)
         {

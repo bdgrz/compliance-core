@@ -114,8 +114,10 @@ public sealed class BoundaryProjectionFreshnessTests
                     new ClaimsPrincipal()), CancellationToken.None)).Error,
         };
 
-    [Fact]
-    public async Task ShouldReportProjectionLagGivenBoundaryEventBeforeProjection()
+    [Theory]
+    [InlineData(1L)]
+    [InlineData(null)]
+    public async Task ShouldReportProjectionLagGivenBoundaryEventBeforeProjection(long? minimumRevision)
     {
         // Arrange
         await using var native = new BoundaryProjectionScenario();
@@ -130,11 +132,12 @@ public sealed class BoundaryProjectionFreshnessTests
 
         // Act
         var result = await handler.HandleAsync(new RequestContext<GetBoundary>(
-            new GetBoundary(tenantId, boundaryId, 1), new ClaimsPrincipal()),
+            new GetBoundary(tenantId, boundaryId, minimumRevision), new ClaimsPrincipal()),
             CancellationToken.None);
 
         // Assert
         var error = Assert.IsType<RequestError>(result.Error);
+        Assert.True(error.IsTransient);
         Assert.Equal(RequestErrorKind.Conflict, error.Kind);
         Assert.Contains("projection", error.Message, StringComparison.Ordinal);
     }

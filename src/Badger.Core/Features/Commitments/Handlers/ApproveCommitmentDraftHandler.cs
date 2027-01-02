@@ -39,8 +39,6 @@ public sealed class ApproveCommitmentDraftHandler(CommitmentOperations operation
                     request.DraftId, request.ExpectedRevision), token).ConfigureAwait(false);
                 if (!preview.IsSuccess)
                     return Result.Failure(preview.Error!);
-                if (!preview.Value.Complete)
-                    return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The impact preview is incomplete. Approval cannot acknowledge it."));
                 if (!StringComparer.Ordinal.Equals(request.ImpactDigest, preview.Value.Digest))
                     return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The impact preview changed. Reload it before approval."));
                 var proof = await operations.ResolveWaiverAsync(request.TenantId, request.SeparationOfDutiesWaiverId,

@@ -95,33 +95,34 @@ public sealed class CommitmentHttpRoutesTests
         });
         await ProgramManagementServices.SeedAsync(factory.Services, new ProductClientServiceRules(tenant, service), owner =>
             owner.Create(program, "Service", "Purpose", "Owner", RbacIds.Member(tenant, author), "Author", DateTimeOffset.UtcNow));
-        var path = $"/api/v1/tenants/{tenant}/programs/{program}/commitment-drafts/{id}";
-        var create = new { service_id = service.ToString(), kind = "service_commitment", identifier = "SC-HTTP", statement = "First statement", context = "Context", source_reference = "MSA" };
+        var path = $"/v1/commitment-drafts/{id}";
+        var create = new { program_id = program.ToString(), service_id = service.ToString(), kind = "service_commitment", identifier = "SC-HTTP", statement = "First statement", context = "Context", source_reference = "MSA" };
         var revision = Uuid.CreateVersion4();
-        var revise = new { expected_revision = 1, statement = "Revised statement", context = "Context", source_reference = "MSA" };
+        var revise = new { program_id = program.ToString(), expected_revision = 1, statement = "Revised statement", context = "Context", source_reference = "MSA" };
         var review = Uuid.CreateVersion4();
         var approval = Uuid.CreateVersion4();
         var retirement = Uuid.CreateVersion4();
 
         // Act
-        using var created = await client.PutAsJsonAsync(path, create, cancellationToken: TestContext.Current.CancellationToken);
+        using var created = await client.ForTenant(tenant).PutAsJsonAsync(path, create, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-        using var createReplay = await client.PutAsJsonAsync(path, create, cancellationToken: TestContext.Current.CancellationToken);
+        using var createReplay = await client.ForTenant(tenant).PutAsJsonAsync(path, create, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, createReplay.StatusCode);
         Assert.Equal(await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await createReplay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var revised = await client.PutAsJsonAsync($"{path}/draft-revisions/{revision}", revise, cancellationToken: TestContext.Current.CancellationToken);
-        using var revisionReplay = await client.PutAsJsonAsync($"{path}/draft-revisions/{revision}", revise, cancellationToken: TestContext.Current.CancellationToken);
+        using var revised = await client.ForTenant(tenant).PutAsJsonAsync($"{path}/draft-revisions/{revision}", revise, cancellationToken: TestContext.Current.CancellationToken);
+        using var revisionReplay = await client.ForTenant(tenant).PutAsJsonAsync($"{path}/draft-revisions/{revision}", revise, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.Equal(HttpStatusCode.OK, revisionReplay.StatusCode);
         await CatchUpAsync(factory.Services, tenant);
-        using var historical = await client.GetAsync($"{path}/revisions/1", cancellationToken: TestContext.Current.CancellationToken);
+        using var historical = await client.ForTenant(tenant).GetAsync($"/v1/commitment-draft-revision?program_id={program}&draft_id={id}&revision=1", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, historical.StatusCode);
         using var original = JsonDocument.Parse(await historical.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("First statement", original.RootElement.GetProperty("statement").GetString());
         var reviewer = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(reviewerClient, "commitment-http-reviewer@example.test"), CultureInfo.InvariantCulture);
         Assert.NotEqual(author, reviewer);
-        using var reviewed = await reviewerClient.PutAsJsonAsync($"{path}/reviews/{review}", new
+        using var reviewed = await reviewerClient.ForTenant(tenant).PutAsJsonAsync($"{path}/reviews/{review}", new
         {
+            program_id = program.ToString(),
             expected_revision = 2,
             outcome = "accept",
             rationale = "Verified source",
@@ -136,11 +137,12 @@ public sealed class CommitmentHttpRoutesTests
         var approver = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(approverClient, "commitment-http-approver@example.test"), CultureInfo.InvariantCulture);
         Assert.NotEqual(author, approver);
         Assert.NotEqual(reviewer, approver);
-        using var preview = await client.GetAsync($"{path}/impact-preview?expected_revision=2", cancellationToken: TestContext.Current.CancellationToken);
+        using var preview = await client.ForTenant(tenant).GetAsync($"{path}/impact-preview?program_id={program}&expected_revision=2", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
         using var impact = JsonDocument.Parse(await preview.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var approved = await approverClient.PutAsJsonAsync($"{path}/approvals/{approval}", new
+        using var approved = await approverClient.ForTenant(tenant).PutAsJsonAsync($"{path}/approvals/{approval}", new
         {
+            program_id = program.ToString(),
             expected_revision = 2,
             accepted_review_decision_id = review.ToString(),
             effective_from = "2027-01-01",
@@ -148,12 +150,12 @@ public sealed class CommitmentHttpRoutesTests
             impact_digest = impact.RootElement.GetProperty("digest").GetString(),
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
-        var retirementPath = $"/api/v1/tenants/{tenant}/programs/{program}/commitments/{id}/retirements/{retirement}";
-        var retire = new { expected_revision = 2, effective_on = "2027-02-01", rationale = "Terms superseded" };
-        using var retired = await client.PutAsJsonAsync(retirementPath, retire, cancellationToken: TestContext.Current.CancellationToken);
+        var retirementPath = $"/v1/commitments/{id}/retirements/{retirement}";
+        var retire = new { program_id = program.ToString(), expected_revision = 2, effective_on = "2027-02-01", rationale = "Terms superseded" };
+        using var retired = await client.ForTenant(tenant).PutAsJsonAsync(retirementPath, retire, cancellationToken: TestContext.Current.CancellationToken);
         var accepted = await ProgramManagementServices.HydrateAsync(factory.Services, new CommitmentDraft(tenant, id));
-        using var retirementReplay = await client.PutAsJsonAsync(retirementPath, retire, cancellationToken: TestContext.Current.CancellationToken);
-        using var wrongScope = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/programs/{Uuid.CreateVersion4()}/commitments/{id}/retirements/{retirement}", retire, cancellationToken: TestContext.Current.CancellationToken);
+        using var retirementReplay = await client.ForTenant(tenant).PutAsJsonAsync(retirementPath, retire, cancellationToken: TestContext.Current.CancellationToken);
+        using var wrongScope = await client.ForTenant(tenant).PutAsJsonAsync(retirementPath, retire with { program_id = Uuid.CreateVersion4().ToString() }, cancellationToken: TestContext.Current.CancellationToken);
         var current = await ProgramManagementServices.HydrateAsync(factory.Services, new CommitmentDraft(tenant, id));
 
         // Assert

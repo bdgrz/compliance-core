@@ -126,7 +126,9 @@ public sealed partial class BoundaryOperations(IAggregateReader reader, Boundary
             };
             if (descriptor is null)
                 return Result<TOut>.Failure(new RequestError(RequestErrorKind.Conflict,
-                    "The boundary logical operation is already bound to another actor, revision or authored intent."));
+                    kind == nameof(CreateBoundary)
+                        ? "The program already has its boundary. Revise its open draft or propose its next version."
+                        : "The boundary logical operation is already bound to another actor, revision or authored intent."));
             var schema = kind is nameof(CreateBoundary) or nameof(ProposeBoundarySuccessor) or nameof(DraftBoundary) ? BoundaryResponses.Registration : UnitResult.Schema;
             if (descriptor.ResultSchema != schema || descriptor.Body is not StandardResponseBody body || body.Content.Schema != schema)
                 throw new ImmutableContentIntegrityException("The boundary original response has another result schema.");

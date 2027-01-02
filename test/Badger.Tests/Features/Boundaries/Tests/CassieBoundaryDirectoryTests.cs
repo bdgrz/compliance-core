@@ -263,6 +263,42 @@ public sealed class CassieBoundaryDirectoryTests
     }
 
     [Fact]
+    public async Task ShouldShowNextDraftGivenSuccessorOfDiscardedNeverApprovedVersion()
+    {
+        // Arrange
+        await using var native = new BoundaryProjectionScenario();
+        var tenantId = Uuid.CreateVersion4();
+        var programId = Uuid.CreateVersion4();
+        var draftId = Uuid.CreateVersion5(programId, "draft-1");
+        var nextId = native.NewSuccessorVersion();
+        var authorId = Uuid.CreateVersion4();
+        var now = new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
+        var content = new BoundaryContent("Corrected", "readiness", ["security"], []);
+        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieBoundarySchema.Statements, ct: TestContext.Current.CancellationToken);
+        await using var directory = new CassieBoundaryDirectory(database.Database, native.Boundaries);
+        var identity = new CheckpointIdentity(CassieBoundaryDirectory.ProjectorName,
+            EventStreamPattern.ForPattern(tenantId.ToString()));
+
+        // Act
+        await using (var batch = await directory.BeginAsync(
+                         new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+        {
+            await PublishAndProjectAsync(native, directory, new BoundaryDraftCreatedContent(tenantId, programId,
+                programId, draftId, content, authorId, "Author", now));
+            await PublishAndProjectAsync(native, directory, new BoundaryDraftDiscardedContent(tenantId, programId,
+                draftId, 1, authorId, "Author", "Wrong scope", now.AddMinutes(1)));
+            await PublishAndProjectAsync(native, directory, new BoundarySuccessorProposedContent(tenantId, programId,
+                nextId, Uuid.Empty, content, authorId, "Author", now.AddMinutes(2)));
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
+        }
+        var boundary = await directory.GetAsync(tenantId, programId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(nextId, boundary?.Draft?.VersionId);
+        Assert.Single((await directory.ListProgramAsync(tenantId, programId, 20, null, TestContext.Current.CancellationToken)).Items);
+    }
+
+    [Fact]
     public async Task ShouldPreserveEffectiveHistoryGivenApprovedSuccessor()
     {
         // Arrange

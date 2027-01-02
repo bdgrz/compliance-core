@@ -68,6 +68,28 @@ public sealed class CommitmentVersionReadConsistency(ICommitmentDraftDirectoryRe
         }
     }
 
+    /// <summary>Proves the projection holds the latest decision the source recorded, whether or not it made a version.</summary>
+    public async ValueTask<Result> EnsureDecisionsAsync(Uuid tenantId, Uuid programId,
+        Uuid draftId, CancellationToken ct)
+    {
+        try
+        {
+            var source = await SourceAsync(tenantId, programId, draftId, ct).ConfigureAwait(false);
+            if (!source.IsSuccess)
+                return Result.Failure(source.Error);
+            if (source.Value.ReadDecisions() is not [.., var latest])
+                return Result.Success;
+            return await directory.GetDecisionAsync(tenantId, draftId, latest.DecisionId, ct).ConfigureAwait(false) is null
+                ? Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                    "The commitment decision projection has not reached the source.", isTransient: true))
+                : Result.Success;
+        }
+        catch (ImmutableContentIntegrityException failure)
+        {
+            return Result.Failure(CommitmentReadFailure.Of(failure));
+        }
+    }
+
     public async ValueTask<Result> EnsureVersionsAsync(Uuid tenantId, Uuid programId,
         Uuid draftId, CancellationToken ct)
     {

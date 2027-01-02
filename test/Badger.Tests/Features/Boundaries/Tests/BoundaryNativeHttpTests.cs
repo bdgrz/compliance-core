@@ -54,14 +54,15 @@ public sealed class BoundaryNativeHttpTests
         var author = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "boundary-native-author@example.test"), CultureInfo.InvariantCulture);
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
-        var boundary = Uuid.CreateVersion4();
+        var boundary = program;
+        client.DefaultRequestHeaders.Add("Tenant-Id", tenant.ToString());
         await ProgramManagementServices.SeedAsync(factory.Services, new ProgramRules(tenant, program), owner =>
         {
             Assert.Null(owner.Create("Security", new ProgramPlan(null, null, null, null, null, null),
                 RbacIds.Member(tenant, author), "Author", DateTimeOffset.UtcNow));
             return Result.Success;
         });
-        var createPath = $"/api/v1/tenants/{tenant}/programs/{program}/boundaries/{boundary}";
+        var createPath = $"/v1/programs/{program}/boundary";
         var content = new BoundaryContent("Original scope", "readiness", ["security"], []);
 
         // Act
@@ -71,9 +72,9 @@ public sealed class BoundaryNativeHttpTests
         Assert.Equal(await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await createReplay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var registration = JsonDocument.Parse(await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var draft = registration.RootElement.GetProperty("draft_version_id").GetString();
-        var draftPath = $"/api/v1/tenants/{tenant}/boundaries/{boundary}/drafts/{draft}";
-        var revisionPath = $"{draftPath}/revisions/{Uuid.CreateVersion4()}";
-        var revision = new { expected_revision = 1, content = content with { Statement = "Revised scope" } };
+        var draftPath = $"/v1/boundaries/{boundary}/drafts/{draft}";
+        var revisionPath = $"/v1/boundary-versions/{draft}/content";
+        var revision = new { command_id = Uuid.CreateVersion4(), boundary_id = boundary, expected_revision = 1, content = content with { Statement = "Revised scope" } };
         using var revised = await client.PutAsJsonAsync(revisionPath, revision, WireJson, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(revised.StatusCode == HttpStatusCode.OK, await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var discarded = await client.PutAsJsonAsync($"{draftPath}/discards/{Uuid.CreateVersion4()}",

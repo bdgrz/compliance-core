@@ -16,6 +16,7 @@ using Badger.Features.AuditPopulations.Models;
 using Badger.Features.AuditorRequests.Models;
 using Badger.Features.AuditorRequests.Processes;
 using Badger.Features.Boundaries.Projections;
+using Badger.Features.Boundaries.Readers;
 using Badger.Features.Boundaries.Rules;
 using Badger.Features.Commitments.Contracts;
 using Badger.Features.Commitments.Readers;
@@ -267,6 +268,31 @@ public sealed class PersonalCommitmentDecisionTransportTests
         Assert.False(after.IsRetired);
     }
 
+    [Fact]
+    public async Task ShouldApproveAfterNamingEveryDependentGivenProgramWithMoreThanTwoThousandBoundaries()
+    {
+        // Arrange
+        var boundaries = new LargeProgramBoundaryDirectory(2_201);
+        await using var fixture = await Fixture.CreateAsync(approval: true, boundaries: boundaries);
+        boundaries.CommitmentId = fixture.DraftId;
+        await using var scope = fixture.Provider.CreateAsyncScope();
+
+        // Act
+        var preview = await scope.ServiceProvider.GetRequiredService<CommitmentImpactService>().PreviewAsync(
+            new PreviewCommitmentImpact(fixture.Tenant, fixture.Program, fixture.DraftId, 1),
+            TestContext.Current.CancellationToken);
+        var approved = await fixture.DecideAsync(approval: true, "http");
+        var after = await fixture.ReadAsync();
+
+        // Assert
+        Assert.True(preview.IsSuccess, preview.Error?.Message);
+        var dependent = Assert.Single(preview.Value.Dependents);
+        Assert.Equal(boundaries.LastBoundaryId, dependent.RecordId);
+        Assert.Equal("approved_scope_entry", dependent.Relationship);
+        Assert.True(approved.IsSuccess, approved.Error?.Message);
+        Assert.Equal(1, after.EffectiveVersionCount);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -369,7 +395,7 @@ public sealed class PersonalCommitmentDecisionTransportTests
         readonly AsyncServiceScope _directoryScope;
         static readonly DateTimeOffset At = new(2026, 9, 1, 12, 0, 0, TimeSpan.Zero);
 
-        Fixture(CassieRepositoryTestDatabase database)
+        Fixture(CassieRepositoryTestDatabase database, IBoundaryDirectoryReader? boundaries)
         {
             _database = database;
             var services = new ServiceCollection();
@@ -389,19 +415,22 @@ public sealed class PersonalCommitmentDecisionTransportTests
             services.AddSingleton<ITenantActivity, ActiveTenant>();
             services.AddSingleton<ITenantMembershipDirectoryReader, AlwaysMemberDirectory>();
             services.AddSingleton<TimeProvider>(Clock);
+            if (boundaries is not null)
+                services.AddSingleton(boundaries);
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _directoryScope = _provider.CreateAsyncScope();
             _directory = _directoryScope.ServiceProvider.GetRequiredService<FitzCommitmentDraftDirectory>();
         }
 
-        public static async Task<Fixture> CreateAsync(bool approval, bool assigned = false)
+        public static async Task<Fixture> CreateAsync(bool approval, bool assigned = false,
+            IBoundaryDirectoryReader? boundaries = null)
         {
             var database = await CassieRepositoryTestDatabase.OpenAsync(
                 [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
             Fixture fixture;
             try
             {
-                fixture = new Fixture(database);
+                fixture = new Fixture(database, boundaries);
             }
             catch
             {
@@ -469,7 +498,6 @@ public sealed class PersonalCommitmentDecisionTransportTests
                 var impact = await services.GetRequiredService<CommitmentImpactService>().PreviewAsync(
                     new PreviewCommitmentImpact(Tenant, Program, DraftId, draft.Revision), CancellationToken.None);
                 Assert.True(impact.IsSuccess, impact.Error?.Message);
-                Assert.True(impact.Value.Complete);
                 request = new ApproveCommitmentDraft(Uuid.CreateVersion4(), Tenant, Program, DraftId, draft.Revision, ReviewId,
                     new DateOnly(2026, 9, 1), "Approved independently", impact.Value.Digest);
             }

@@ -531,7 +531,7 @@ public sealed class BoundaryRules
     {
         if (!_created)
             return CommandFailure.MissingRecord("The boundary was not found.");
-        if (_latestApprovedVersionId == Uuid.Empty)
+        if (_latestApprovedVersionId == Uuid.Empty && expectedApprovedVersionId != Uuid.Empty)
             return CommandFailure.StateConflict("The boundary has no approved version.");
         if (expectedApprovedVersionId != _latestApprovedVersionId)
             return CommandFailure.ForVersion(

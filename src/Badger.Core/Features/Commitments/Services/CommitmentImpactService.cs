@@ -55,8 +55,7 @@ public sealed class CommitmentImpactService(CommitmentDraftReadConsistency draft
     CommitmentVersionReadConsistency versions, IBoundaryDirectoryReader boundaries,
     IControlDraftDirectoryReader controls, ControlReader controlSources)
 {
-    const int BoundaryPageSize = 200;
-    const int MaximumBoundaryPages = 10;
+    const int PageSize = 200;
 
     /// <summary>Contexts that cannot reference commitments, with the reason each contributes nothing.</summary>
     public static readonly IReadOnlyList<CommitmentUnlinkedContext> UnlinkedContexts =
@@ -109,11 +108,10 @@ public sealed class CommitmentImpactService(CommitmentDraftReadConsistency draft
 
         var dependents = new List<CommitmentDependent>();
         string? cursor = null;
-        var complete = false;
-        for (var page = 0; page < MaximumBoundaryPages; page++)
+        do
         {
             var result = await boundaries.ListProgramAsync(request.TenantId, request.ProgramId,
-                BoundaryPageSize, cursor, ct).ConfigureAwait(false);
+                PageSize, cursor, ct).ConfigureAwait(false);
             foreach (var boundary in result.Items.Where(item => item.TenantId == request.TenantId &&
                          item.ProgramId == request.ProgramId))
             {
@@ -125,22 +123,15 @@ public sealed class CommitmentImpactService(CommitmentDraftReadConsistency draft
                         boundary.BoundaryId, "draft_scope_entry"));
             }
             cursor = result.NextCursor;
-            if (cursor is null)
-            {
-                complete = true;
-                break;
-            }
-        }
+        } while (cursor is not null);
 
-        var controlsComplete = await AddControlDependentsAsync(request, dependents, ct)
-            .ConfigureAwait(false);
-        complete &= controlsComplete;
+        await AddControlDependentsAsync(request, dependents, ct).ConfigureAwait(false);
 
         var preview = new CommitmentImpactPreview(request.TenantId, request.ProgramId,
             request.DraftId, request.ExpectedRevision, effective?.Version, changes,
             [.. dependents.OrderBy(static item => item.RecordId.ToString(), StringComparer.Ordinal)
                 .ThenBy(static item => item.Relationship, StringComparer.Ordinal)],
-            UnlinkedContexts, complete, string.Empty);
+            UnlinkedContexts, string.Empty);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(preview,
             ComplianceCoreJsonContext.Default.CommitmentImpactPreview);
         return Result<CommitmentImpactPreview>.Success(preview with
@@ -149,14 +140,14 @@ public sealed class CommitmentImpactService(CommitmentDraftReadConsistency draft
         });
     }
 
-    async ValueTask<bool> AddControlDependentsAsync(PreviewCommitmentImpact request,
+    async ValueTask AddControlDependentsAsync(PreviewCommitmentImpact request,
         List<CommitmentDependent> dependents, CancellationToken ct)
     {
         string? cursor = null;
-        for (var page = 0; page < MaximumBoundaryPages; page++)
+        do
         {
             var result = await controls.ListProgramAsync(request.TenantId, request.ProgramId,
-                BoundaryPageSize, cursor, ct).ConfigureAwait(false);
+                PageSize, cursor, ct).ConfigureAwait(false);
             foreach (var item in result.Items.Where(item => item.TenantId == request.TenantId &&
                          item.ProgramId == request.ProgramId))
             {
@@ -172,10 +163,7 @@ public sealed class CommitmentImpactService(CommitmentDraftReadConsistency draft
                         "draft_applicability"));
             }
             cursor = result.NextCursor;
-            if (cursor is null)
-                return true;
-        }
-        return false;
+        } while (cursor is not null);
     }
 
     static bool References(ControlDraftContent? content, Uuid draftId) =>

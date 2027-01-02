@@ -1,9 +1,13 @@
+using System.Security.Claims;
 using Badger.Tests.Testing;
 using Cntryl.Portia;
 using Badger.Features.AccessControl.Processes;
 using Badger.Features.AuditPackages.Rules;
+using Badger.Features.Commitments.Handlers;
+using Badger.Features.Commitments.Queries;
 using Badger.Features.Commitments.Readers;
 using Badger.Features.Commitments.Rules;
+using Badger.Features.Commitments.Services;
 using Badger.Features.Processes.Processes;
 using Badger.Features.Programs.Readers;
 using Badger.Features.Responsibilities.Models;
@@ -108,6 +112,40 @@ public sealed class CommitmentVersionProjectionTests
         Assert.Equal("approval", version.Approval?.Stage);
         Assert.Equal(2, decisions.Items.Length);
         Assert.Equal("effective", draft?.Status);
+    }
+
+    [Fact]
+    public async Task ShouldReportLagInsteadOfAnEmptyListGivenFirstReviewNotProjected()
+    {
+        // Arrange
+        await using var native = new CommitmentProjectionScenario();
+        var directory = new FitzCommitmentDraftDirectory(native.Kv, native.Commitments);
+        var rules = new CommitmentRules(TenantId, DraftId);
+        Assert.True(rules.Create(ProgramId, Uuid.CreateVersion4(), Uuid.CreateVersion4(), "user_entity_responsibility",
+            "CUEC-01", "First", "Context", "MSA 4.1", AuthorId, "Author", Now).IsSuccess);
+        var created = await native.PublishAsync(rules);
+        await native.ProjectAsync(directory, directory.ApplyAsync, FitzCommitmentDraftDirectory.ProjectorName, TenantId, created);
+        var handler = new ListCommitmentDecisionsHandler(directory,
+            new CommitmentVersionReadConsistency(directory, native.Commitments));
+        var request = new RequestContext<ListCommitmentDecisions>(
+            new ListCommitmentDecisions(TenantId, ProgramId, DraftId), new ClaimsPrincipal());
+        var undecided = await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+        Assert.Null(rules.Review(ProgramId, 1, Uuid.CreateVersion4(), "request_changes", null, null, null, null,
+            "Name the source.", ReviewerId, "Reviewer", Now.AddMinutes(2)));
+        var reviewed = await native.PublishAsync(rules);
+
+        // Act
+        var lagging = await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+        await native.ProjectAsync(directory, directory.ApplyAsync, FitzCommitmentDraftDirectory.ProjectorName, TenantId, reviewed);
+        var current = await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(undecided.IsSuccess, undecided.Error?.Message);
+        Assert.Empty(undecided.Value.Items);
+        Assert.Equal(RequestErrorKind.Conflict, lagging.Error?.Kind);
+        Assert.True(lagging.Error!.IsTransient);
+        Assert.True(current.IsSuccess, current.Error?.Message);
+        Assert.Equal("request_changes", Assert.Single(current.Value.Items).Outcome);
     }
 
     static CommitmentReviewedContent Reviewed(long revision, string outcome, long? version,

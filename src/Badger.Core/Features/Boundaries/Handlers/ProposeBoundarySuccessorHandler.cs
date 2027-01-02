@@ -24,7 +24,7 @@ public sealed class ProposeBoundarySuccessorHandler(BoundaryOperations operation
             async (snapshot, actor, at, token) => snapshot.Revision != request.ExpectedRevision
                 ? Result.Failure(CommandFailure.ForVersion(VersionedRecordRules.StaleRevision("boundary", snapshot.Revision)).ToRequestError())
                 : await references.ValidateAsync(request.TenantId, snapshot.ProgramId, request.Content, token).ConfigureAwait(false),
-            (rules, actor, at) => BoundaryOperations.Outcome(rules.ProposeSuccessor(request.ExpectedApprovedVersionId,
+            (rules, actor, at) => BoundaryOperations.Outcome(rules.ProposeSuccessor(request.ExpectedApprovedVersionId ?? Uuid.Empty,
                 Uuid.CreateVersion5(request.CommandId, "draft"), request.Content, actor.MemberId, actor.Display, at, request.CommandId)), null, null, ct);
     }
 }
