@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using Cntryl.Portia;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,7 +92,7 @@ public sealed class ComplianceCompositionTests
         var builder = Compose();
         _ = builder.Services.AddPortia()
             .AddRequestHandler<UnprotectedCompositionRequestHandler>();
-        RemoveFitzConnectionHostedService(builder.Services);
+        InMemoryWebHost.RemoveInfrastructure(builder.Services);
         using var host = builder.Build();
 
         // Act
@@ -126,7 +127,7 @@ public sealed class ComplianceCompositionTests
     {
         // Arrange
         var builder = Compose();
-        RemoveFitzConnectionHostedService(builder.Services);
+        InMemoryWebHost.RemoveInfrastructure(builder.Services);
         using var host = builder.Build();
 
         // Act
@@ -147,12 +148,5 @@ public sealed class ComplianceCompositionTests
         });
         _ = builder.Services.AddCompliance(builder.Configuration, developerAuthentication: true);
         return builder;
-    }
-
-    static void RemoveFitzConnectionHostedService(IServiceCollection services)
-    {
-        var descriptor = services.Single(candidate =>
-            candidate.ServiceType == typeof(IHostedService) && candidate.ImplementationFactory is not null);
-        _ = services.Remove(descriptor);
     }
 }

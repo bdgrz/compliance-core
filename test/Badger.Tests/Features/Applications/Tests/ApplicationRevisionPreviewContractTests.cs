@@ -562,6 +562,7 @@ public sealed class ApplicationRevisionPreviewContractTests
             services.AddSingleton<ITenantActivity>(new ActiveTenant());
             Memberships = new(Tenant, User);
             services.AddSingleton<ITenantMembershipDirectoryReader>(Memberships);
+            services.AddSingleton<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateAsyncScope();
         }

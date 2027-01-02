@@ -87,8 +87,8 @@ public sealed class AdvisorNativeHttpTests
         await ProgramSeeds.WriteAsync(source.Reader, source.Writer, source.Events, source.Content, program);
         var request = new CloseAdvisorHandoff(Uuid.CreateVersion4(), source.TenantId, source.ProgramId,
             handoffId, "The review is complete", 2);
-        var route = $"/api/v1/tenants/{source.TenantId}/programs/{source.ProgramId}/advisor-handoffs/{handoffId}/closures/{request.CommandId}";
-        Task<HttpResponseMessage> SendAsync(CloseAdvisorHandoff value) => client.PutAsync(route,
+        var route = $"/v1/advisor-handoffs/{handoffId}/closures/{request.CommandId}";
+        Task<HttpResponseMessage> SendAsync(CloseAdvisorHandoff value) => client.ForTenant(source.TenantId).PutAsync(route,
             new StringContent(JsonSerializer.Serialize(value, ComplianceCoreJsonContext.Default.CloseAdvisorHandoff), Encoding.UTF8, "application/json"));
 
         // Act

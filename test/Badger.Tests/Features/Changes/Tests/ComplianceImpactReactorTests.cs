@@ -56,6 +56,26 @@ public sealed class ComplianceImpactReactorTests
     }
 
     [Fact]
+    public async Task ShouldAdvanceCheckpointGivenNotIndependentAnswer()
+    {
+        // Arrange
+        var content = ChangeSeeds.Content();
+        var trigger = await AssessedTriggerAsync(content);
+        var scenario = Scenario(trigger);
+        TypedReactionBus.FailWith<LinkImpactReviewWork>(scenario, ImpactReactionOutcomes.NotIndependent);
+        var checkpoints = new InMemoryProjectionCheckpointStore();
+        var reactor = new LinkImpactReviewWorkReactor(TypedReactionBus.For(scenario), content);
+
+        // Act
+        await CheckpointedReactor.RunAsync(reactor, checkpoints, LinkImpactReviewWorkReactor.WorkloadName, Source(trigger), trigger,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.NotEqual(ProjectionCheckpoint.Start, await checkpoints.LoadAsync(Identity(trigger),
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ShouldKeepCheckpointAndReplayGivenTransientDependencyLag()
     {
         // Arrange

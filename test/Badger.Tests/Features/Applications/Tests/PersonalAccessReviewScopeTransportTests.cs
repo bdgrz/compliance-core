@@ -305,9 +305,10 @@ public sealed class PersonalAccessReviewScopeTransportTests
             {
                 var actor = ActorReference.ForMember(RbacIds.Member(fixture.Tenant, fixture.Registrant), "Registrant");
                 Assert.True(person.Record("Access owner", null, actor, DateTimeOffset.UtcNow).IsSuccess);
-                Assert.Null(person.CorrelateMembership(1, fixture.Owner, actor, DateTimeOffset.UtcNow));
                 return Result.Success;
             });
+            await PersonLinkProcess.LinkAsync(fixture._provider, fixture.Tenant, personId, fixture.Owner,
+                TestContext.Current.CancellationToken);
             fixture.Application = await fixture.DeclareApplicationAsync(personId);
             await using var scope = fixture._provider.CreateAsyncScope();
             var instance = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(

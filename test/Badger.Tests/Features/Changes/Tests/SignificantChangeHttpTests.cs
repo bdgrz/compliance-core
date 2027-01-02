@@ -96,8 +96,8 @@ public sealed class SignificantChangeHttpTests
         var changeId = await fixture.SeedAsync();
 
         // Act
-        using var response = await fixture.GetAsync($"/{changeId}?change_id={Uuid.CreateVersion4()}&" +
-            $"tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}");
+        using var response = await fixture.GetAsync($"/{changeId}", query: $"&change_id={Uuid.CreateVersion4()}&" +
+            $"tenant_id={Uuid.CreateVersion4()}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -169,18 +169,24 @@ public sealed class SignificantChangeHttpTests
 
         // Assert
         var paths = document.RootElement.GetProperty("paths");
-        var route = paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/significant-changes/{change_id}");
+        var route = paths.GetProperty("/v1/significant-changes/{change_id}");
         var get = route.GetProperty("get");
         Assert.True(route.TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/significant-changes/{change_id}/revisions/{command_id}").TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/significant-changes/{change_id}/assessments/{command_id}").TryGetProperty("put", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/significant-changes/{significant_change_id}", out _));
+        Assert.True(paths.GetProperty("/v1/significant-changes/{change_id}/revisions/{command_id}").TryGetProperty("put", out _));
+        Assert.True(paths.GetProperty("/v1/significant-changes/{change_id}/assessments/{command_id}").TryGetProperty("put", out _));
+        Assert.False(paths.TryGetProperty("/v1/significant-changes/{significant_change_id}", out _));
         var parameters = get.GetProperty("parameters").EnumerateArray().ToArray();
-        Assert.Equal(["change_id", "program_id", "tenant_id"],
+        Assert.Equal(["Tenant-Id", "change_id", "program_id"],
             parameters.Select(value => value.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
         Assert.All(parameters, value =>
         {
-            Assert.Equal("path", value.GetProperty("in").GetString());
+            var location = value.GetProperty("name").GetString() switch
+            {
+                "Tenant-Id" => "header",
+                "program_id" => "query",
+                _ => "path",
+            };
+            Assert.Equal(location, value.GetProperty("in").GetString());
             Assert.True(value.GetProperty("required").GetBoolean());
         });
     }
@@ -255,7 +261,7 @@ public sealed class SignificantChangeHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"change-reader@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
             await using var scope = _factory.Services.CreateAsyncScope();
@@ -296,7 +302,7 @@ public sealed class SignificantChangeHttpTests
         public async Task<HttpResponseMessage> PutAsync(RecordSignificantChange request)
         {
             using var body = new StringContent(JsonSerializer.Serialize(request, Badger.ComplianceCoreJsonContext.Default.RecordSignificantChange), Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/significant-changes/{request.ChangeId}", body);
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/significant-changes/{request.ChangeId}", body);
         }
         public async Task<int> CountAsync(Uuid changeId)
         {
@@ -309,8 +315,8 @@ public sealed class SignificantChangeHttpTests
 
         public Task<string> OpenApiAsync() => _client.GetStringAsync("/openapi/v1.json");
 
-        public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null) =>
-            _client.GetAsync($"/api/v1/tenants/{Tenant}/programs/{program ?? Program}/significant-changes{suffix}");
+        public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null, string query = "") =>
+            _client.ForTenant(Tenant).GetAsync($"/v1/significant-changes{suffix}?program_id={program ?? Program}{query}");
 
         public async ValueTask DisposeAsync()
         {

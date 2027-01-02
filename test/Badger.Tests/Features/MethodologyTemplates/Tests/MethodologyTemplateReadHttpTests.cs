@@ -180,7 +180,7 @@ public sealed class MethodologyTemplateReadHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"methodology-reader@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
         }
@@ -198,11 +198,9 @@ public sealed class MethodologyTemplateReadHttpTests
         }
 
         public Task<HttpResponseMessage> ListAsync(Uuid? program = null) =>
-            _client.GetAsync($"/api/v1/tenants/{Tenant}/programs/{program ?? Program}/methodology-templates");
-        public Task<HttpResponseMessage> GetAsync() => _client.GetAsync(
-            $"/api/v1/tenants/{Tenant}/programs/{Program}/methodology-template-versions/{Uuid.CreateVersion4()}");
-        public Task<HttpResponseMessage> GetTemplateApplicationAsync() => _client.GetAsync(
-            $"/api/v1/tenants/{Tenant}/programs/{Program}/template-applications/{Uuid.CreateVersion4()}");
+            _client.ForTenant(Tenant).GetAsync($"/v1/programs/{program ?? Program}/methodology-templates");
+        public Task<HttpResponseMessage> GetAsync() => _client.ForTenant(Tenant).GetAsync($"/v1/methodology-template-versions/{Uuid.CreateVersion4()}?program_id={Program}");
+        public Task<HttpResponseMessage> GetTemplateApplicationAsync() => _client.ForTenant(Tenant).GetAsync($"/v1/template-applications/{Uuid.CreateVersion4()}?program_id={Program}");
 
         public async ValueTask DisposeAsync()
         {

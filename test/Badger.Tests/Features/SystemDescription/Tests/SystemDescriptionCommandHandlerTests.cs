@@ -232,8 +232,8 @@ public sealed class SystemDescriptionCommandHandlerTests
 
         public static Cntryl.Portia.RequestContext<T> Context<T>(Uuid userId, T request)
             where T : IRequestBase => new(request, new RequestDispatchContext(Actor(userId),
-            new HttpInvocation("POST", "/api/v1/system-descriptions",
-                "/api/v1/system-descriptions", "system-description-test")));
+            new HttpInvocation("POST", "/v1/system-descriptions",
+                "/v1/system-descriptions", "system-description-test")));
 
         public async Task<Uuid> SeedDescriptionAsync(bool typeII, Uuid changeId = default)
         {

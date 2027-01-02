@@ -184,7 +184,10 @@ public sealed class AccessReviewScopeDecisionTests
         bool allowed)
     {
         // Arrange
-        var instance = ScopedSystemInstance.From(Instance()) with { AccessOwnerMemberId = LeadId };
+        var instance = ScopedSystemInstance.From(Instance()) with
+        {
+            AccessOwnerMemberIds = [Uuid.CreateVersion4(), LeadId],
+        };
         var scope = new SystemInstanceAccessReviewScopeRules(TenantId, instance.Id);
         var waiverScope = new SeparationOfDutiesWaiverScope(
             SeparationOfDutiesRecordTypes.SystemInstanceAccessReviewScope, instance.Id,

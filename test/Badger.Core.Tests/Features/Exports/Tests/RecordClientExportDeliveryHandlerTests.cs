@@ -204,8 +204,8 @@ public sealed class RecordClientExportDeliveryHandlerTests
 
         public ValueTask<Result> DispatchAsync(RecordClientExportDelivery command, ClaimsPrincipal actor) =>
             Bus.DispatchAsync(command, new RequestDispatchContext(actor,
-                new HttpInvocation("POST", "/api/v1/client-exports/delivery",
-                    "/api/v1/client-exports/delivery", "test")));
+                new HttpInvocation("POST", "/v1/client-exports/delivery",
+                    "/v1/client-exports/delivery", "test")));
 
         public async ValueTask DisposeAsync()
         {

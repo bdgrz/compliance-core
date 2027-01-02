@@ -109,10 +109,12 @@ public sealed class ChangeAndIncidentCommandHandlerTests
         var revised = await new ReviseSignificantChangeHandler(scenario.ChangeOperations).HandleAsync(
             Scenario.Context(new ReviseSignificantChange(Uuid.CreateVersion4(), TenantId, ProgramId, changeId, 1, revision,
                 "Clarified the privileged access impact."), author), CancellationToken.None);
-        var assessed = await new AssessSignificantChangeHandler(scenario.ChangeOperations).HandleAsync(
+        var assessed = await new AssessSignificantChangeHandler(scenario.ChangeOperations,
+            new FixedChangeWorkOwnership(Result.Success)).HandleAsync(
             Scenario.Context(new AssessSignificantChange(Uuid.CreateVersion4(), TenantId, ProgramId, changeId, 2, assessment), reviewer),
             CancellationToken.None);
-        var staleAssessment = await new AssessSignificantChangeHandler(scenario.ChangeOperations).HandleAsync(
+        var staleAssessment = await new AssessSignificantChangeHandler(scenario.ChangeOperations,
+            new FixedChangeWorkOwnership(Result.Success)).HandleAsync(
             Scenario.Context(new AssessSignificantChange(Uuid.CreateVersion4(), TenantId, ProgramId, changeId, 1,
                 assessment with { Rationale = "A conflicting stale assessment." }), reviewer), CancellationToken.None);
         var aggregate = await scenario.Changes.RulesAsync(TenantId, ProgramId, changeId, TestContext.Current.CancellationToken);
@@ -128,6 +130,38 @@ public sealed class ChangeAndIncidentCommandHandlerTests
         Assert.Equal(2, aggregate.Current.CurrentVersionNumber);
         Assert.Equal(RbacIds.Member(TenantId, reviewer), aggregate.Current.CurrentAssessment!.AssessedByMemberId);
         Assert.Equal("significant", aggregate.Current.CurrentAssessment.Significance);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAssessmentGivenFollowUpWorkOutsideProgram()
+    {
+        // Arrange
+        await using var scenario = new Scenario();
+        var author = Uuid.CreateVersion4();
+        var changeId = Uuid.CreateVersion4();
+        Uuid[] work = [Uuid.CreateVersion4(), Uuid.CreateVersion4()];
+        Assert.True((await new RecordSignificantChangeHandler(scenario.ChangeOperations).HandleAsync(
+            Scenario.Context(new RecordSignificantChange(TenantId, ProgramId, changeId, new SignificantChangeContent(
+                "change_control", "CHG-105", null, "Identity update", "Replace the identity integration.",
+                new DateOnly(2026, 10, 18), null, RbacIds.Member(TenantId, author), [SystemId], "high", "restricted",
+                [])), author), CancellationToken.None)).IsSuccess);
+        var unowned = new RequestError(RequestErrorKind.Conflict, "The work is not in this program.", true);
+        var ownership = new FixedChangeWorkOwnership(Result.Failure(unowned));
+        var request = new AssessSignificantChange(Uuid.CreateVersion4(), TenantId, ProgramId, changeId, 1,
+            new SignificantChangeImpactContent("significant", "The integration changes a key control.", false, false, true,
+                false, ["control"], [new("system_instance", SystemId, SystemVersionId, 4)], [work[0]], [work[1]], [], [],
+                false));
+
+        // Act
+        var result = await new AssessSignificantChangeHandler(scenario.ChangeOperations, ownership).HandleAsync(
+            Scenario.Context(request, Uuid.CreateVersion4()), CancellationToken.None);
+        var saved = await scenario.Changes.RulesAsync(TenantId, ProgramId, changeId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(unowned, result.Error);
+        Assert.Equal(work.Order(), ownership.Asked.Order());
+        Assert.Equal(1, saved.Revision);
+        Assert.Null(saved.Current!.CurrentAssessment);
     }
 
     sealed class Scenario : IAsyncDisposable

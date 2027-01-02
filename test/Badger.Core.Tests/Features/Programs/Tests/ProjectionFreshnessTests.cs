@@ -30,8 +30,10 @@ namespace Badger.Tests.Features.Programs.Tests;
 
 public sealed class ProjectionFreshnessTests
 {
-    [Fact]
-    public async Task ShouldReportLagGivenProgramEventExistsBeforeProjection()
+    [Theory]
+    [InlineData(1L)]
+    [InlineData(null)]
+    public async Task ShouldReportLagGivenProgramEventExistsBeforeProjection(long? minimumRevision)
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
@@ -46,11 +48,12 @@ public sealed class ProjectionFreshnessTests
 
         // Act
         var result = await handler.HandleAsync(new RequestContext<GetProgram>(
-            new GetProgram(tenantId, programId, 1), new ClaimsPrincipal()), CancellationToken.None);
+            new GetProgram(tenantId, programId, minimumRevision), new ClaimsPrincipal()), CancellationToken.None);
 
         // Assert
         var error = Assert.IsType<RequestError>(result.Error);
         Assert.Equal(RequestErrorKind.Conflict, error.Kind);
+        Assert.True(error.IsTransient);
         Assert.Contains("projection", error.Message,
             StringComparison.Ordinal);
     }

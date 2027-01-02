@@ -109,7 +109,6 @@ sealed class CampaignHost : IAsyncDisposable
         var events = new InMemoryEventStore();
         services.AddSingleton<IEventStore>(events);
         services.AddSingleton<IDomainEventReader>(events);
-        services.AddSingleton<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
         services.AddSingleton<IKvClient>(new InMemoryKvClient());
         if (content is not null)
             services.AddSingleton(content);
@@ -172,7 +171,7 @@ sealed class CampaignHost : IAsyncDisposable
 
     public IDomainEventReader Events => Scope.ServiceProvider.GetRequiredService<IDomainEventReader>();
 
-    /// <summary>Seeds the program and the two people: a member-correlated learner and a person without a membership.</summary>
+    /// <summary>Seeds the program and the two people: a learner linked to a member and a person without a membership.</summary>
     public async Task SeedAsync()
     {
         await ProgramManagementServices.SeedAsync(_provider, new ProgramRules(Tenant, Program), program =>
@@ -184,9 +183,9 @@ sealed class CampaignHost : IAsyncDisposable
         await ProgramManagementServices.SeedAsync(_provider, new PersonRules(Tenant, LearnerPerson), person =>
         {
             Assert.True(person.Record("Learner", null, ManagerActor, Start).IsSuccess);
-            Assert.Null(person.CorrelateMembership(1, Learner, ManagerActor, Start));
             return Result.Success;
         });
+        await PersonLinkProcess.LinkAsync(_provider, Tenant, LearnerPerson, Learner);
         await ProgramManagementServices.SeedAsync(_provider, new PersonRules(Tenant, OfflinePerson), person =>
         {
             Assert.True(person.Record("Offline", null, ManagerActor, Start).IsSuccess);

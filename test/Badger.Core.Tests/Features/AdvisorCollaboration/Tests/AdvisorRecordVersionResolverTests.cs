@@ -380,9 +380,8 @@ public sealed class AdvisorRecordVersionResolverTests
         Assert.Null(support.Link(request, linkedArtifactRevision, artifact.ContentSha256!,
             ActorReference.ForMember(fixture.MemberId, "Lead"), Now));
         await fixture.Writer.SaveAsync(support, fixture.SystemDispatch, TestContext.Current.CancellationToken);
-        Assert.Null(artifact.RecordDownload(linkedArtifactRevision, Uuid.CreateVersion4(),
-            "Advisor review", ActorReference.ForMember(fixture.MemberId, "Lead"),
-            Now.AddMinutes(1), artifact.ContentSha256!, artifact.ContentLength!.Value));
+        Assert.True(artifact.ReleaseForDisclosure(Uuid.CreateVersion4(), linkedArtifactRevision,
+            Now.AddMinutes(1)).Released);
         await fixture.Writer.SaveAsync(artifact, fixture.SystemDispatch, TestContext.Current.CancellationToken);
         var metadata = await fixture.Metadata.GetAsync(fixture.TenantId, artifact.Id,
             CancellationToken.None);
@@ -607,7 +606,7 @@ public sealed class AdvisorRecordVersionResolverTests
 
         public Cntryl.Portia.RequestContext<T> Http<T>(T request) where T : IRequestBase => new(request,
             new RequestDispatchContext(AdvisorHost.Personal(MemberId), new HttpInvocation("PUT",
-                "/api/v1/advisor-handoffs/test", "/api/v1/advisor-handoffs/test", "advisor-source-test")));
+                "/v1/advisor-handoffs/test", "/v1/advisor-handoffs/test", "advisor-source-test")));
 
         public async Task<(EvidenceSupport Support, AdvisorRecordVersion Selected)> SeedSupportAsync(
             Uuid? tenantId = null, Uuid? programId = null)

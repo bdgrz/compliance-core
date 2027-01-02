@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.Applications.Processes;
 using Badger.Features.Content.Contracts;
+using Badger.Features.Content.Services;
 using Badger.Features.NativeOperations.Models;
+using Badger.Features.Processes.Processes;
 using Badger.Tests.Features.AccessControl.Tests;
 using Badger.Tests.Features.AccessReviews.Tests;
 using Badger.Tests.Features.AdvisorCollaboration.Tests;
@@ -88,6 +90,53 @@ public sealed class ApplicationImportExecutionPreparationTests
         Assert.True(replay.IsSuccess, replay.Error?.Message);
         Assert.Equal(0, fault.Reads);
         Assert.Single(await host.EventsAsync<ApplicationImportExecutionAuthorized>(batch.Stream));
+    }
+
+    [Fact]
+    public async Task ShouldKeepRefusalTransienceGivenExecutionAuthorizationIsRefused()
+    {
+        // Arrange: the source is not claimed yet, so the authorization is refused for now.
+        await using var host = new ApplicationImportHost();
+        var (batch, process, applicationId) = await ApplicationImportReceiverPreparationTests.SealedAsync(host);
+        var target = Assert.Single(process.Targets, key => key.EndsWith(applicationId.ToString(), StringComparison.Ordinal));
+
+        // Act
+        var failure = await Record.ExceptionAsync(() => host.StepAsync(process,
+            ApplicationImportExecutionProcess.Reserve, nameof(ReserveApplicationImportTarget), target));
+
+        // Assert
+        Assert.True(Assert.IsType<ProcessStepRefusedException>(failure).Error.IsTransient);
+        Assert.Empty(await host.EventsAsync<ApplicationImportExecutionAuthorized>(batch.Stream));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ShouldKeepContentFailureKindGivenFrozenPlanCannotBeRead(bool unavailable)
+    {
+        // Arrange
+        await using var host = new ApplicationImportHost();
+        var (_, process, _) = await ApplicationImportReceiverPreparationTests.SealedAsync(host);
+        var expected = unavailable
+            ? new ImmutableContentUnavailableException("The plan is unavailable.")
+            : new ImmutableContentIntegrityException("The plan is corrupt.");
+        var services = new ContentOverride(host.Services, new ApplicationImportReceiverPreparationTests.FaultStore(
+            host.Content, () => throw expected));
+        var step = new ProcessStep(process, ApplicationImportExecutionProcess.Claim,
+            nameof(ClaimApplicationImportSource), process.Targets[0], Uuid.CreateVersion4());
+
+        // Act
+        var failure = await Record.ExceptionAsync(async () => await host.Definition.CreateReceiver(step, services,
+            TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Same(expected, failure);
+    }
+
+    sealed class ContentOverride(IServiceProvider inner, IImmutableContentStore content) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) =>
+            serviceType == typeof(IImmutableContentStore) ? content : inner.GetService(serviceType);
     }
 
     static ExecuteApplicationImportHandler Handler(ApplicationImportHost host, IImmutableContentStore content) =>

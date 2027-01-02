@@ -35,7 +35,6 @@ public sealed class TenantHeaderOpenApiTests
         (string Path, string Method)[] routes =
         [
             ("/v1/system/members/{member_id}/work-digest-dispatches", "get"),
-            ("/v1/system/members/{member_id}/work-digest-dispatches/retry-authorizations/{command_id}", "put"),
             ("/v1/auditor-requests/{auditor_request_id}", "get"),
             ("/v1/auditor-requests", "get"),
             ("/v1/audit-responses", "get"),
@@ -46,7 +45,8 @@ public sealed class TenantHeaderOpenApiTests
             ("/v1/work/{work_item_id}/escalations/{command_id}", "put"),
             ("/v1/people/{person_id}", "put"),
             ("/v1/people/{person_id}/detail-changes/{command_id}", "post"),
-            ("/v1/people/{person_id}/membership-correlations/{command_id}", "put"),
+            ("/v1/person-member-links/{command_id}", "put"),
+            ("/v1/person-member-unlinks/{command_id}", "put"),
             ("/v1/applications/{application_id}/details", "put"),
             ("/v1/applications/{application_id}/change-previews", "post"),
             ("/v1/audit-packages/{package_id}", "get"),

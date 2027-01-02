@@ -50,7 +50,7 @@ static class RiskSeeds
         var content = scope.ServiceProvider.GetRequiredService<IImmutableContentStore>();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new RiskGovernance(tenant, program, risk));
-        var view = new RiskOwnerView(person, member, rationale, actor, at);
+        var view = new RiskOwnerView(person, member is { } linked ? [linked] : [], rationale, actor, at);
         var body = await FindingContent.WriteAsync(content, tenant, RiskContent.OwnerSchema, view, CancellationToken.None);
         var (first, result) = await UnitAsync(content, tenant);
         var command = Uuid.CreateVersion4();

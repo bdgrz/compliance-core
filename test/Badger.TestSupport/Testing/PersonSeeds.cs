@@ -77,13 +77,6 @@ static class PersonSeeds
                     var revised = rules.ChangeDetails(value.Revision - 1, value.DisplayName, value.WorkEmail, value.PersonalContact, actor, at);
                     result = revised is null ? Result.Success : Result.Failure(new RequestError(RequestErrorKind.Conflict, revised.Message!));
                     break;
-                case PersonMembershipCorrelated value:
-                    actor = value.Actor;
-                    at = value.ChangedAt;
-                    kind = nameof(CorrelatePersonMembership);
-                    var correlated = rules.CorrelateMembership(value.Revision - 1, value.UserId, actor, at);
-                    result = correlated is null ? Result.Success : Result.Failure(new RequestError(RequestErrorKind.Conflict, correlated.Message!));
-                    break;
                 default:
                     throw new InvalidOperationException("Another pure person fixture mutation.");
             }

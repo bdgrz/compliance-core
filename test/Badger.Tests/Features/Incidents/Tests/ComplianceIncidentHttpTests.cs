@@ -96,7 +96,7 @@ public sealed class ComplianceIncidentHttpTests
 
         // Act
         using var response = await fixture.GetAsync($"/{incidentId}?incident_id={Uuid.CreateVersion4()}&" +
-            $"tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}");
+            $"tenant_id={Uuid.CreateVersion4()}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -168,21 +168,18 @@ public sealed class ComplianceIncidentHttpTests
 
         // Assert
         var paths = document.RootElement.GetProperty("paths");
-        var route = paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/incidents/{incident_id}");
+        var route = paths.GetProperty("/v1/incidents/{incident_id}");
         var get = route.GetProperty("get");
         Assert.True(route.TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/incidents/{incident_id}/revisions/{command_id}").TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/incidents/{incident_id}/assessments/{command_id}").TryGetProperty("put", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/incidents/{compliance_incident_id}", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/incidents/{incident_id}/resolutions/{command_id}").TryGetProperty("put", out _));
+        Assert.True(paths.GetProperty("/v1/incidents/{incident_id}/revisions/{command_id}").TryGetProperty("put", out _));
+        Assert.True(paths.GetProperty("/v1/incidents/{incident_id}/assessments/{command_id}").TryGetProperty("put", out _));
+        Assert.False(paths.TryGetProperty("/v1/incidents/{compliance_incident_id}", out _));
+        Assert.True(paths.GetProperty("/v1/incidents/{incident_id}/resolutions/{command_id}").TryGetProperty("put", out _));
         var parameters = get.GetProperty("parameters").EnumerateArray().ToArray();
-        Assert.Equal(["incident_id", "program_id", "tenant_id"],
-            parameters.Select(value => value.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
-        Assert.All(parameters, value =>
-        {
-            Assert.Equal("path", value.GetProperty("in").GetString());
-            Assert.True(value.GetProperty("required").GetBoolean());
-        });
+        Assert.Equal([("Tenant-Id", "header"), ("incident_id", "path"), ("program_id", "query")],
+            parameters.Select(value => (value.GetProperty("name").GetString()!, value.GetProperty("in").GetString()!))
+                .OrderBy(value => value.Item1, StringComparer.Ordinal));
+        Assert.All(parameters, value => Assert.True(value.GetProperty("required").GetBoolean()));
     }
 
     [Fact]
@@ -266,7 +263,7 @@ public sealed class ComplianceIncidentHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"incident-reader@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
             await using var scope = _factory.Services.CreateAsyncScope();
@@ -308,12 +305,12 @@ public sealed class ComplianceIncidentHttpTests
         public async Task<HttpResponseMessage> ReviseAsync(ReviseComplianceIncident request)
         {
             using var body = new StringContent(JsonSerializer.Serialize(request, Badger.ComplianceCoreJsonContext.Default.ReviseComplianceIncident), Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/incidents/{request.IncidentId}/revisions/{request.CommandId}", body);
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/incidents/{request.IncidentId}/revisions/{request.CommandId}", body);
         }
         public async Task<HttpResponseMessage> PutAsync(RecordComplianceIncident request)
         {
             using var body = new StringContent(JsonSerializer.Serialize(request, Badger.ComplianceCoreJsonContext.Default.RecordComplianceIncident), Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/incidents/{request.IncidentId}", body);
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/incidents/{request.IncidentId}", body);
         }
         public async Task<int> CountAsync(Uuid incidentId)
         {
@@ -327,7 +324,8 @@ public sealed class ComplianceIncidentHttpTests
         public Task<string> OpenApiAsync() => _client.GetStringAsync("/openapi/v1.json");
 
         public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null) =>
-            _client.GetAsync($"/api/v1/tenants/{Tenant}/programs/{program ?? Program}/incidents{suffix}");
+            _client.ForTenant(Tenant).GetAsync(
+                $"/v1/incidents{suffix}{(suffix.Contains('?', StringComparison.Ordinal) ? '&' : '?')}program_id={program ?? Program}");
 
         public async ValueTask DisposeAsync()
         {

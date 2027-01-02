@@ -204,6 +204,35 @@ public sealed class ApplicationBoundaryReferenceDirectoryTests
     }
 
     [Fact]
+    public async Task ShouldIndexNextDraftGivenDiscardedNeverApprovedBoundary()
+    {
+        // Arrange
+        var tenantId = Uuid.CreateVersion4();
+        var programId = Uuid.CreateVersion4();
+        var applicationId = Uuid.CreateVersion4();
+        await using var native = new BoundaryProjectionScenario();
+        var firstVersion = Uuid.CreateVersion5(programId, "draft-1");
+        var nextVersion = native.NewSuccessorVersion();
+        var directory = new FitzApplicationBoundaryReferenceDirectory(native.Kv, native.Content);
+        var identity = Identity(tenantId);
+        var now = DateTimeOffset.UtcNow;
+        var author = Uuid.CreateVersion4();
+        var rules = new BoundaryRules(tenantId, programId);
+        Assert.True(rules.Create(programId, firstVersion, Content(), author, "Author", now).IsSuccess);
+        Assert.Null(rules.DiscardDraft(firstVersion, 1, "Wrong scope", author, "Author", now));
+        Assert.Null(rules.ProposeSuccessor(Uuid.Empty, nextVersion, Content(Entry("application", applicationId)), author,
+            "Author", now, commandId: native.SuccessorCommand(nextVersion)));
+
+        // Act
+        await PublishProjectAsync(native, rules, directory, identity);
+        var result = await directory.ListAsync(tenantId, "application", applicationId,
+            20, null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(nextVersion, Assert.Single(result.Items).VersionId);
+    }
+
+    [Fact]
     public async Task ShouldReportLagThenAllowEmptyReadGivenSourceCheckpointCatchup()
     {
         // Arrange

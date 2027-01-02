@@ -279,7 +279,7 @@ public sealed class ApproveProgramRolloverHandlerTests
             var actor = new ClaimsPrincipal(new ClaimsIdentity(claims, "BdgrzSession"));
             return new Cntryl.Portia.RequestContext<ApproveProgramRollover>(request,
                 new RequestDispatchContext(actor, new HttpInvocation("POST",
-                    "/api/v1/program-rollovers/approve", "/api/v1/program-rollovers/approve",
+                    "/v1/program-rollovers/approve", "/v1/program-rollovers/approve",
                     "approve-program-rollover-test")));
         }
 

@@ -1,3 +1,4 @@
+using Badger.Features.NativeOperations.Contracts;
 using System.Text.Json;
 using Badger.Tests.Testing;
 using Cntryl.Portia;
@@ -565,22 +566,23 @@ public sealed class NamedRecordProcessTests
         await host.RecordLocationAsync("HQ", "physical_site", newcomer);
         await host.DriveAsync(Location, newcomer);
         var reactivate = Uuid.CreateVersion4();
-        await host.ReviseLocationAsync(original, "HQ", 2, "active", reactivate);
-        var refused = await host.DriveAsync(Location, reactivate);
+        var refused = await host.ReviseLocationAsync(original, "HQ", 2, "active", reactivate);
         var holder = await host.LocationClaimAsync("HQ");
         var owner = await host.LocationAsync(original);
+        var facts = await host.FactsAsync(owner.Stream);
 
         // Assert
         Assert.Equal(ProcessState.Completed, retired.State);
         Assert.Null(freed.Holder);
-        Assert.Equal(ProcessState.Aborted, refused.State);
+        Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);
+        Assert.DoesNotContain(facts, fact => fact is INativeOperationFact native && native.Operation.RootOperationId == reactivate);
         Assert.Equal((await host.LocationAsync(newcomer)).Stream, holder.Holder);
         Assert.Equal(2, owner.Revision);
         Assert.Null(owner.Pending);
     }
 
     [Fact]
-    public async Task ShouldApplyFromTheAcceptedFactGivenRetiredLocationEditThatClaimsNothing()
+    public async Task ShouldRefuseWithoutFactAndReplayRetirementGivenRetiredLocation()
     {
         // Arrange
         await using var host = new NamedRecordHost();
@@ -590,19 +592,25 @@ public sealed class NamedRecordProcessTests
         await host.DriveAsync(Location, id);
         var retire = Uuid.CreateVersion4();
         await host.ReviseLocationAsync(id, "Closed Site", 1, "retired", retire);
-        await host.DriveAsync(Location, retire);
-        var edit = Uuid.CreateVersion4();
+        var record = await host.DriveAsync(Location, retire);
+        var before = await host.FactsAsync((await host.LocationAsync(id)).Stream);
 
         // Act
-        await host.ReviseLocationAsync(id, "Closed Site Renamed", 2, "retired", edit);
-        var record = await host.DriveAsync(Location, edit);
+        var edited = await host.ReviseLocationAsync(id, "Closed Site Renamed", 2, "retired");
+        var reactivated = await host.ReviseLocationAsync(id, "Closed Site", 2);
+        var retry = await host.ReviseLocationAsync(id, "Closed Site", 1, "retired", retire);
+        var after = await host.FactsAsync((await host.LocationAsync(id)).Stream);
         var owner = await host.LocationAsync(id);
 
         // Assert
         Assert.Equal(ProcessState.Completed, record.State);
-        Assert.Empty(record.Targets);
+        Assert.Null((await host.LocationClaimAsync("Closed Site")).Holder);
         Assert.False(record.Facts.ContainsKey(LocationNames.ClaimReceiver));
-        Assert.Equal(3, owner.Revision);
+        Assert.Equal(RequestErrorKind.Conflict, edited.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Conflict, reactivated.Error?.Kind);
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(before.Count, after.Count);
+        Assert.Equal(2, owner.Revision);
         Assert.Null((await host.LocationClaimAsync("Closed Site Renamed")).Holder);
     }
 
@@ -637,6 +645,30 @@ public sealed class NamedRecordProcessTests
         Assert.Equal((await host.ProcessOwnerAsync(first)).Stream, newName.Holder);
         Assert.Equal(1, (await host.ProcessOwnerAsync(second)).Revision);
         Assert.Equal((await host.ProcessClaimAsync("Restores")).Holder, (await host.ProcessOwnerAsync(second)).Stream);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseWithoutFactGivenRetiredOperationalProcess()
+    {
+        // Arrange
+        await using var host = new NamedRecordHost();
+        await host.SeedOwnerAsync();
+        var id = Uuid.CreateVersion4();
+        await host.RecordProcessAsync("Backups", id);
+        await host.DriveAsync(Process, id);
+        var retire = Uuid.CreateVersion4();
+        await host.ReviseProcessAsync(id, "Backups", 1, "retired", retire);
+        await host.DriveAsync(Process, retire);
+        var before = await host.FactsAsync((await host.ProcessOwnerAsync(id)).Stream);
+
+        // Act
+        var reactivated = await host.ReviseProcessAsync(id, "Backups", 2);
+        var after = await host.FactsAsync((await host.ProcessOwnerAsync(id)).Stream);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, reactivated.Error?.Kind);
+        Assert.Equal(before.Count, after.Count);
+        Assert.Null((await host.ProcessClaimAsync("Backups")).Holder);
     }
 
     // --- identities

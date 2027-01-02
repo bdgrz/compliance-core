@@ -19,7 +19,7 @@ public sealed class InformationAssetImpactTests
 
         // Act
         var impact = InformationAssetImpact.Evaluate(flow, AssetId, "confidential", "active",
-            new Dictionary<Uuid, InformationAssetContent>());
+            new Dictionary<Uuid, InformationAssetContent>(), false);
 
         // Assert
         Assert.Equal("confidential", impact.RecomputedClassification);
@@ -29,18 +29,21 @@ public sealed class InformationAssetImpactTests
     }
 
     [Fact]
-    public void ShouldAcceptExceptionReferenceGivenReclassificationToRestricted()
+    public void ShouldRequireApprovedWaiverGivenReclassificationToRestricted()
     {
         // Arrange
         var flow = Flow("internal", encrypted: false, exception: "EXC-7", AssetId);
 
         // Act
         var impact = InformationAssetImpact.Evaluate(flow, AssetId, "restricted", "active",
-            new Dictionary<Uuid, InformationAssetContent>());
+            new Dictionary<Uuid, InformationAssetContent>(), true);
+        var unapproved = InformationAssetImpact.Evaluate(flow, AssetId, "restricted", "active",
+            new Dictionary<Uuid, InformationAssetContent>(), false);
 
         // Assert
         Assert.Equal("restricted", impact.RecomputedClassification);
         Assert.False(impact.EncryptionViolation);
+        Assert.True(unapproved.EncryptionViolation);
     }
 
     [Fact]
@@ -54,7 +57,7 @@ public sealed class InformationAssetImpactTests
         };
 
         // Act
-        var impact = InformationAssetImpact.Evaluate(flow, AssetId, "public", "active", carried);
+        var impact = InformationAssetImpact.Evaluate(flow, AssetId, "public", "active", carried, false);
 
         // Assert
         Assert.Equal("confidential", impact.RecomputedClassification);
@@ -74,8 +77,8 @@ public sealed class InformationAssetImpactTests
 
         // Act
         var retired = InformationAssetImpact.Evaluate(flow, AssetId, "internal", "retired",
-            carried);
-        var kept = InformationAssetImpact.Evaluate(flow, AssetId, "internal", "active", carried);
+            carried, false);
+        var kept = InformationAssetImpact.Evaluate(flow, AssetId, "internal", "active", carried, false);
 
         // Assert
         Assert.True(retired.CarriesRetiredAssetOnly);

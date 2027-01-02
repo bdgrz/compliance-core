@@ -87,7 +87,7 @@ public sealed class ComplianceImpactReactionHandlerTests
     static readonly DateTimeOffset Now = new(2026, 10, 19, 20, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task ShouldVerifyWorkOwnershipAndLinkOnlyOnceGivenCurrentChangeAssessment()
+    public async Task ShouldLinkOnlyOnceGivenCurrentChangeAssessment()
     {
         // Arrange
         await using var scenario = new Scenario();
@@ -99,9 +99,7 @@ public sealed class ComplianceImpactReactionHandlerTests
         var change = AssessedChange(tenantId, programId, changeId, assessor,
             Now.AddHours(-2), [workItemId]);
         await scenario.SaveAsync(change);
-        var ownership = new WorkOwnershipReader([workItemId]);
-        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations,
-            ownership);
+        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations);
         var request = new LinkImpactReviewWork(Uuid.CreateVersion4(), tenantId, programId, changeId, 1);
         var context = SystemContext(request);
 
@@ -114,7 +112,6 @@ public sealed class ComplianceImpactReactionHandlerTests
         // Assert
         Assert.True(linked.IsSuccess, linked.Error?.Message);
         Assert.True(replay.IsSuccess, replay.Error?.Message);
-        Assert.Equal(1, ownership.Calls);
         Assert.Equal(3, saved.Revision);
         Assert.Equal(workItemId, Assert.Single(saved.Current!.ReviewWorkLinks).WorkId);
     }
@@ -129,8 +126,7 @@ public sealed class ComplianceImpactReactionHandlerTests
         var id = Uuid.CreateVersion4();
         var work = Uuid.CreateVersion4();
         await scenario.SaveAsync(AssessedChange(tenant, program, id, Uuid.CreateVersion4(), Now.AddHours(-2), [work]));
-        var ownership = new WorkOwnershipReader([work]);
-        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations, ownership);
+        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations);
         var first = new LinkImpactReviewWork(Uuid.CreateVersion4(), tenant, program, id, 1);
         var second = first with { CommandId = Uuid.CreateVersion4() };
         Assert.True((await handler.HandleAsync(SystemContext(first), CancellationToken.None)).IsSuccess);
@@ -145,7 +141,6 @@ public sealed class ComplianceImpactReactionHandlerTests
         Assert.True(acceptedNoOp.IsSuccess, acceptedNoOp.Error?.Message);
         Assert.True(replay.IsSuccess, replay.Error?.Message);
         Assert.False(collision.IsSuccess);
-        Assert.Equal(2, ownership.Calls);
         Assert.Equal(3, current.View!.Revision);
         Assert.Equal(4, current.Owner.NativeSequence);
         Assert.Single(current.View.ReviewWorkLinks);
@@ -167,8 +162,7 @@ public sealed class ComplianceImpactReactionHandlerTests
             Description = "The migration scope changed after the first assessment.",
         }, "A newer version supersedes the first assessment.", assessor, "Assessor", Now.AddHours(-1)));
         await scenario.SaveAsync(change);
-        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations,
-            new WorkOwnershipReader([workItemId]));
+        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations);
 
         // Act
         var superseded = await handler.HandleAsync(
@@ -181,29 +175,6 @@ public sealed class ComplianceImpactReactionHandlerTests
         Assert.True(ImpactReactionOutcomes.IsSuperseded(superseded.Error!));
         Assert.True(notVisible.Error!.IsTransient);
         Assert.Empty(saved.Current!.ReviewWorkLinks);
-    }
-
-    [Fact]
-    public async Task ShouldAnswerTransientGivenWorkOwnershipThatHasNotCaughtUp()
-    {
-        // Arrange
-        await using var scenario = new Scenario();
-        var tenantId = Uuid.CreateVersion4();
-        var programId = Uuid.CreateVersion4();
-        var changeId = Uuid.CreateVersion4();
-        var workItemId = Uuid.CreateVersion4();
-        await scenario.SaveAsync(AssessedChange(tenantId, programId, changeId,
-            RbacIds.Member(tenantId, Uuid.CreateVersion4()), Now.AddHours(-2), [workItemId]));
-        var handler = new LinkImpactReviewWorkHandler(scenario.ChangeOperations,
-            new LaggingOwnershipReader());
-
-        // Act
-        var lagging = await handler.HandleAsync(
-            SystemContext(new LinkImpactReviewWork(Uuid.CreateVersion4(), tenantId, programId, changeId, 1)), CancellationToken.None);
-
-        // Assert
-        Assert.True(lagging.Error!.IsTransient);
-        Assert.Equal(RequestErrorKind.Conflict, lagging.Error.Kind);
     }
 
     [Fact]
@@ -310,6 +281,69 @@ public sealed class ComplianceImpactReactionHandlerTests
         Assert.Equal("no_change", decision.Decision);
         Assert.Equal(decisionId, decision.DecisionId);
         Assert.Equal(decider, decision.DecidedByMemberId);
+    }
+
+    [Fact]
+    public async Task ShouldEndReactionWithoutCopyingDecisionGivenAssessorAlsoApprovedDescription()
+    {
+        // Arrange
+        await using var scenario = new Scenario();
+        var tenantId = Uuid.CreateVersion4();
+        var programId = Uuid.CreateVersion4();
+        var changeId = Uuid.CreateVersion4();
+        var assessor = RbacIds.Member(tenantId, Uuid.CreateVersion4());
+        var change = AssessedChange(tenantId, programId, changeId, assessor, Now.AddHours(-3), []);
+        await scenario.SaveAsync(change);
+        var descriptionId = Uuid.CreateVersion4();
+        var versionId = Uuid.CreateVersion4();
+        await scenario.SaveAsync(ApprovedDescription(tenantId, programId, descriptionId, versionId, changeId,
+            RbacIds.Member(tenantId, Uuid.CreateVersion4()), RbacIds.Member(tenantId, Uuid.CreateVersion4()), assessor));
+        var handler = new RecordSignificantChangeSystemDescriptionDecisionHandler(scenario.ChangeOperations,
+            scenario.Descriptions);
+
+        // Act
+        var result = await handler.HandleAsync(SystemContext(new RecordSignificantChangeSystemDescriptionDecision(
+            Uuid.CreateVersion4(), tenantId, programId, changeId, 1, descriptionId, versionId, versionId,
+            "approved_successor", SignificantChange.AssessmentSha256(change.Current!.CurrentAssessment!))),
+            CancellationToken.None);
+        var saved = await scenario.Changes.RulesAsync(tenantId, programId, changeId,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(ImpactReactionOutcomes.NotIndependent, result.Error);
+        Assert.Equal(2, saved.Revision);
+        Assert.Equal("needs_review", saved.Current!.Status);
+    }
+
+    [Fact]
+    public async Task ShouldEndReactionWithoutCopyingDecisionGivenIncidentAssessorAlsoDecidedNoChange()
+    {
+        // Arrange
+        await using var scenario = new Scenario();
+        var tenantId = Uuid.CreateVersion4();
+        var programId = Uuid.CreateVersion4();
+        var incidentId = Uuid.CreateVersion4();
+        var assessor = RbacIds.Member(tenantId, Uuid.CreateVersion4());
+        var incident = AssessedIncident(tenantId, programId, incidentId, assessor, Now.AddHours(-4));
+        await scenario.SaveAsync(incident);
+        var descriptionId = Uuid.CreateVersion4();
+        var versionId = Uuid.CreateVersion4();
+        var sha256 = ComplianceIncident.AssessmentSha256(incident.Current!.CurrentAssessment!);
+        await scenario.SaveAsync(NoChangeDescription(tenantId, programId, descriptionId, versionId, incidentId,
+            RbacIds.Member(tenantId, Uuid.CreateVersion4()), assessor, sha256));
+        var handler = new RecordComplianceIncidentSystemDescriptionDecisionHandler(scenario.IncidentOperations,
+            scenario.Descriptions);
+
+        // Act
+        var result = await handler.HandleAsync(SystemContext(new RecordComplianceIncidentSystemDescriptionDecision(
+            Uuid.CreateVersion4(), tenantId, programId, incidentId, 1, descriptionId, versionId,
+            SystemDescriptionDecisionCorrelationId(versionId, incidentId), sha256)), CancellationToken.None);
+        var saved = await scenario.IncidentRulesAsync(tenantId, programId, incidentId);
+
+        // Assert
+        Assert.Equal(ImpactReactionOutcomes.NotIndependent, result.Error);
+        Assert.Equal(2, saved.Revision);
+        Assert.Equal("needs_review", saved.Current!.Status);
     }
 
     [Fact]
@@ -502,28 +536,6 @@ public sealed class ComplianceImpactReactionHandlerTests
             await _scope.DisposeAsync();
             await _provider.DisposeAsync();
         }
-    }
-
-    sealed class WorkOwnershipReader(IReadOnlyList<Uuid> expected) : IChangeImpactWorkOwnershipReader
-    {
-        public int Calls { get; private set; }
-
-        public ValueTask<Result> ConfirmOwnedByProgramAsync(Uuid tenantId, Uuid programId,
-            IReadOnlyCollection<Uuid> workItemIds, CancellationToken ct = default)
-        {
-            Calls++;
-            return ValueTask.FromResult(expected.Order().SequenceEqual(workItemIds.Order())
-                ? Result.Success
-                : Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                    "Work ownership did not match the fixture.")));
-        }
-    }
-
-    sealed class LaggingOwnershipReader : IChangeImpactWorkOwnershipReader
-    {
-        public ValueTask<Result> ConfirmOwnedByProgramAsync(Uuid tenantId, Uuid programId,
-            IReadOnlyCollection<Uuid> workItemIds, CancellationToken ct = default) =>
-            ValueTask.FromResult(Result.Failure(ImpactReactionOutcomes.NotReady("The work sources have not caught up.")));
     }
 
     sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

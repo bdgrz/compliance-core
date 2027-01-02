@@ -1,5 +1,7 @@
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Badger.Tests.Testing;
 
@@ -10,6 +12,7 @@ public sealed class PortiaApplicationProvider(Action<PortiaBuilder> configure) :
     {
         TestHostEnvironment.AddTo(builder.Services);
         configure(builder);
+        KeepCheckpointsInMemory(builder.Services);
     });
 
     public IServiceProvider Services => _fixture.Services;
@@ -24,4 +27,14 @@ public sealed class PortiaApplicationProvider(Action<PortiaBuilder> configure) :
         _fixture.RunUntilIdleAsync([tenant], ct);
 
     public ValueTask DisposeAsync() => _fixture.DisposeAsync();
+
+    /// <summary>The composed application resolves reactor checkpoints through a live Fitz connection, which no fixture opens.</summary>
+    static void KeepCheckpointsInMemory(IServiceCollection services)
+    {
+        if (services.LastOrDefault(static descriptor => descriptor.ServiceType == typeof(IProjectionCheckpointStore))
+            is not { ImplementationFactory: not null })
+            return;
+        services.RemoveAll<IProjectionCheckpointStore>();
+        services.AddSingleton<IProjectionCheckpointStore, InMemoryProjectionCheckpointStore>();
+    }
 }

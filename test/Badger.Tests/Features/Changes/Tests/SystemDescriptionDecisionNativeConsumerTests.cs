@@ -39,7 +39,9 @@ using Badger.Tests.Features.UserIdentities.Tests;
 using Badger.Tests.Features.Work.Tests;
 using Badger.Features.AccessControl.Aggregates;
 using Badger.Features.Changes.Reactors;
+using Badger.Features.Changes.Commands;
 using Badger.Features.Changes.Readers;
+using Badger.Features.Incidents.Commands;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.SystemDescription.Commands;
 using Badger.Features.SystemDescription.Events;
@@ -102,6 +104,39 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
         Assert.Equal(ProjectionCheckpoint.Start, after);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldSendDecidedAssessmentGivenAssessmentReplacedBeforeReaction(bool incident)
+    {
+        // Arrange
+        await using var fixture = new SystemDescriptionNativeFixture();
+        await SeedNoOpAsync(fixture);
+        var trigger = (await fixture.FactsAsync()).OfType<SystemDescriptionNoChangeRecorded>()
+            .Single(fact => fact.ChangeCount == 1);
+        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString()));
+        var reactor = new SystemDescriptionDecisionReactor(TypedReactionBus.For(scenario), fixture.Reader,
+            fixture.Descriptions, fixture.Content, new ReplacedAssessment(incident));
+
+        // Act
+        await CheckpointedReactor.RunAsync(reactor, new InMemoryProjectionCheckpointStore(),
+            SystemDescriptionDecisionReactor.WorkloadName,
+            new SystemDescriptionAggregate(fixture.Tenant, fixture.Program, fixture.Description).Stream, trigger,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var sent = Assert.Single(TypedReactionBus.Sent(scenario));
+        var (version, sha256) = sent switch
+        {
+            RecordSignificantChangeSystemDescriptionDecision change => (change.ContentVersion, change.AssessmentSha256),
+            RecordComplianceIncidentSystemDescriptionDecision copied => (copied.ContentVersion, copied.AssessmentSha256),
+            _ => (0, string.Empty),
+        };
+        Assert.Equal(incident, sent is RecordComplianceIncidentSystemDescriptionDecision);
+        Assert.Equal(1, version);
+        Assert.Equal(new string('a', 64), sha256);
+    }
+
     static CheckpointIdentity Identity(Uuid tenant) =>
         new CheckpointIdentity(SystemDescriptionDecisionReactor.WorkloadName, EventStreamPattern.ForTenant())
             .BindTenant(new TenantId(tenant.ToString()));
@@ -130,15 +165,32 @@ public sealed class SystemDescriptionDecisionNativeConsumerTests
     sealed class UnusedAssessments : ISystemDescriptionDecisionCorrelationReader
     {
         public int Reads { get; private set; }
-        public ValueTask<ComplianceImpactAssessmentCorrelation?> GetCurrentChangeAsync(Uuid tenantId, Uuid programId, Uuid changeId, CancellationToken ct = default)
+        public ValueTask<IReadOnlyList<ComplianceImpactAssessmentCorrelation>> ListChangeAssessmentsAsync(Uuid tenantId, Uuid programId, Uuid changeId, CancellationToken ct = default)
         {
             Reads++;
             throw new InvalidOperationException("A no-op or forged description source must not inspect change assessments.");
         }
-        public ValueTask<ComplianceImpactAssessmentCorrelation?> GetCurrentIncidentAsync(Uuid tenantId, Uuid programId, Uuid incidentId, CancellationToken ct = default)
+        public ValueTask<IReadOnlyList<ComplianceImpactAssessmentCorrelation>> ListIncidentAssessmentsAsync(Uuid tenantId, Uuid programId, Uuid incidentId, CancellationToken ct = default)
         {
             Reads++;
             throw new InvalidOperationException("A no-op or forged description source must not inspect incident assessments.");
         }
+    }
+
+    sealed class ReplacedAssessment(bool incident) : ISystemDescriptionDecisionCorrelationReader
+    {
+        public ValueTask<IReadOnlyList<ComplianceImpactAssessmentCorrelation>> ListChangeAssessmentsAsync(Uuid tenantId,
+            Uuid programId, Uuid changeId, CancellationToken ct = default) =>
+            ValueTask.FromResult(incident ? [] : Retained(tenantId, programId, changeId));
+
+        public ValueTask<IReadOnlyList<ComplianceImpactAssessmentCorrelation>> ListIncidentAssessmentsAsync(Uuid tenantId,
+            Uuid programId, Uuid incidentId, CancellationToken ct = default) =>
+            ValueTask.FromResult(incident ? Retained(tenantId, programId, incidentId) : []);
+
+        static IReadOnlyList<ComplianceImpactAssessmentCorrelation> Retained(Uuid tenantId, Uuid programId, Uuid recordId) =>
+        [
+            new(tenantId, programId, recordId, 1, new string('a', 64), DateTimeOffset.UnixEpoch, true),
+            new(tenantId, programId, recordId, 2, new string('b', 64), DateTimeOffset.UtcNow, true),
+        ];
     }
 }

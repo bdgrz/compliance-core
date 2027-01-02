@@ -95,7 +95,7 @@ public sealed class SystemDescriptionHttpTests
 
         // Act
         using var response = await fixture.GetAsync($"/{descriptionId}?system_description_id={Uuid.CreateVersion4()}&" +
-            $"tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}");
+            $"tenant_id={Uuid.CreateVersion4()}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -169,20 +169,18 @@ public sealed class SystemDescriptionHttpTests
 
         // Assert
         var paths = document.RootElement.GetProperty("paths");
-        var route = paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/system-descriptions/{description_id}");
+        var route = paths.GetProperty("/v1/system-descriptions/{description_id}");
         var get = route.GetProperty("get");
-        Assert.False(route.TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/system-descriptions/{description_id}/create-system-description-draft").TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/system-descriptions/{description_id}/review-system-description/{command_id}").TryGetProperty("put", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/system-descriptions/{system_description_id}", out _));
+        Assert.True(route.TryGetProperty("put", out _));
+        Assert.True(paths.GetProperty("/v1/system-description-revisions/{command_id}").TryGetProperty("put", out _));
+        Assert.True(paths.GetProperty("/v1/system-description-reviews/{command_id}").TryGetProperty("put", out _));
+        Assert.False(paths.TryGetProperty("/v1/system-descriptions/{system_description_id}", out _));
+        Assert.False(paths.TryGetProperty("/v1/system-descriptions/{description_id}/create-system-description-draft", out _));
         var parameters = get.GetProperty("parameters").EnumerateArray().ToArray();
-        Assert.Equal(["description_id", "program_id", "tenant_id"],
-            parameters.Select(value => value.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
-        Assert.All(parameters, value =>
-        {
-            Assert.Equal("path", value.GetProperty("in").GetString());
-            Assert.True(value.GetProperty("required").GetBoolean());
-        });
+        Assert.Equal([("Tenant-Id", "header"), ("description_id", "path"), ("program_id", "query")],
+            parameters.Select(value => (value.GetProperty("name").GetString()!, value.GetProperty("in").GetString()!))
+                .OrderBy(value => value.Item1, StringComparer.Ordinal));
+        Assert.All(parameters, value => Assert.True(value.GetProperty("required").GetBoolean()));
     }
 
     [Fact]
@@ -222,8 +220,8 @@ public sealed class SystemDescriptionHttpTests
         var id = await fixture.SeedAsync();
 
         // Act
-        using var malformed = await fixture.InvalidRevisionAsync(id, "not-a-uuid", "{}");
-        using var missingBody = await fixture.InvalidRevisionAsync(id, Uuid.CreateVersion4().ToString(), "{}");
+        using var malformed = await fixture.InvalidRevisionAsync(id, "not-a-uuid");
+        using var missingBody = await fixture.InvalidRevisionAsync(id, Uuid.CreateVersion4().ToString());
         using var noId = await fixture.GetAsync("/not-a-uuid");
 
         // Assert
@@ -293,7 +291,7 @@ public sealed class SystemDescriptionHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"description-reader@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
         }
@@ -319,17 +317,17 @@ public sealed class SystemDescriptionHttpTests
         public async Task<HttpResponseMessage> PutAsync(CreateSystemDescriptionDraft request)
         {
             using var body = new StringContent(JsonSerializer.Serialize(request, Badger.ComplianceCoreJsonContext.Default.CreateSystemDescriptionDraft), Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/system-descriptions/{request.DescriptionId}/create-system-description-draft", body);
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/system-descriptions/{request.DescriptionId}", body);
         }
         public async Task<HttpResponseMessage> ReviseAsync(ReviseSystemDescriptionDraft request)
         {
             using var body = new StringContent(JsonSerializer.Serialize(request, Badger.ComplianceCoreJsonContext.Default.ReviseSystemDescriptionDraft), Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/system-descriptions/{request.DescriptionId}/revise-system-description-draft/{request.CommandId}", body);
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/system-description-revisions/{request.CommandId}", body);
         }
-        public async Task<HttpResponseMessage> InvalidRevisionAsync(Uuid id, string suffix, string json)
+        public async Task<HttpResponseMessage> InvalidRevisionAsync(Uuid id, string suffix)
         {
-            using var body = new StringContent(json, Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/system-descriptions/{id}/revise-system-description-draft/{suffix}", body);
+            using var body = new StringContent($$"""{"program_id":"{{Program}}","description_id":"{{id}}"}""", Encoding.UTF8, "application/json");
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/system-description-revisions/{suffix}", body);
         }
         public async Task<int> CountAsync(Uuid description)
         {
@@ -356,7 +354,8 @@ public sealed class SystemDescriptionHttpTests
         public Task<string> OpenApiAsync() => _client.GetStringAsync("/openapi/v1.json");
 
         public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null) =>
-            _client.GetAsync($"/api/v1/tenants/{Tenant}/programs/{program ?? Program}/system-descriptions{suffix}");
+            _client.ForTenant(Tenant).GetAsync(
+                $"/v1/system-descriptions{suffix}{(suffix.Contains('?', StringComparison.Ordinal) ? '&' : '?')}program_id={program ?? Program}");
 
         public async ValueTask DisposeAsync()
         {

@@ -87,14 +87,14 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
     [InlineData(true)]
     public async Task ShouldPreserveAdvertisedSchemaAndHintsGivenRegisteredMcpTool(bool preview)
     {
-        // Arrange: the input schema is frozen from the pre-adapter registered tools.
+        // Arrange: the input schema is frozen from the registered tools. Portia leaves converter-backed UUIDs unconstrained.
         await using var fixture = new Fixture(false);
         await fixture.SeedAsync();
         await using var scenario = await fixture.ConnectMcpAsync();
         var expected = JsonNode.Parse("""
             {"type":"object","properties":{
-              "command_id":true,"tenant_id":true,"application_id":true,
-              "expected_revision":{"type":["string","integer"],"pattern":"^-?(?:0|[1-9]\\d*)$"},
+              "command_id":{},"tenant_id":{},"application_id":{},
+              "expected_revision":{"type":["string","integer"],"pattern":"^[+-]?[0-9]+(?![\\s\\S])"},
               "name":{"type":"string"},"purpose":{"type":"string"},
               "owner_reference":{"type":["string","null"]},
               "classification":{"type":["string","null"],"default":null},

@@ -2,7 +2,8 @@ using Badger.Tests.Testing;
 using System.Net;
 using Badger.Features.Applications.Queries;
 using Cntryl.Portia;
-using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -78,32 +79,18 @@ public sealed class FlattenedQueryRouteTests
             builder.ConfigureServices(services =>
             {
                 InMemoryWebHost.RemoveInfrastructure(services);
-                services.AddSingleton<IStartupFilter>(new ObserveMatchedRequest());
+                services.AddSingleton<IAuthorizationMiddlewareResultHandler, ObserveSelectedRequest>();
             });
         });
 
-    // Stop after routing to test selection independently of authentication and handler storage.
-    sealed class ObserveMatchedRequest : IStartupFilter
+    // Authorization hands over the selected endpoint, so selection is observed without signing in
+    // or reaching handler storage.
+    sealed class ObserveSelectedRequest : IAuthorizationMiddlewareResultHandler
     {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.UseRouting();
-            app.Use(async (context, nextMiddleware) =>
-            {
-                var endpoint = context.GetEndpoint();
-                var requestType = endpoint?.Metadata.GetMetadata<PortiaOpenApiOperation>()?.RequestType;
-                if (requestType is null)
-                {
-                    if (endpoint?.RequestDelegate is { } reject)
-                        await reject(context);
-                    else
-                        await nextMiddleware(context);
-                    return;
-                }
-
-                await context.Response.WriteAsync(requestType.Name);
-            });
-            next(app);
-        };
+        public Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy,
+            PolicyAuthorizationResult authorizeResult) =>
+            context.GetEndpoint()?.Metadata.GetMetadata<PortiaOpenApiOperation>()?.RequestType is { } requestType
+                ? context.Response.WriteAsync(requestType.Name)
+                : next(context);
     }
 }

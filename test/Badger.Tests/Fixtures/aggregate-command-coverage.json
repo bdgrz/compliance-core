@@ -5,32 +5,31 @@
   "method": "Roslyn inventory over Badger.Common and Badger.Core. It recognizes explicit and target-typed DomainEvent construction that reaches RaiseEvent, AuditEvent, a typed raise callback, a publishing helper, or a returned event value raised by an owning aggregate caller; it also scans On<Fact> reducers, IRequest contracts, IRequestHandler implementations, AddRequestHandler registrations, typed aggregate mutation targets, and source-derived direct callers. Publisher detection uses conventional publisher names and callback type syntax; aggregate call reachability is a syntactic heuristic matched by method name and compatible arity. Neither scan resolves receiver or symbol identity, so same-named calls on unrelated objects can be candidates for human review rather than semantic proof. Legacy emitters remain listed with replay compatibility requirements until a verified stream migration. Test paths are navigation evidence, not proof of fact-specific replay or behavior assertions. The S20 cutover (#1026) splits FindingAggregate from the independent CorrectiveAction owner, admits actions on the finding and closes it through FindingClosureProcess; the legacy RemediationLedger, its migration aggregates and the history migration command were deleted with no dual read path.",
   "factReplayGuards": [],
   "counts": {
-    "domainEventContracts": 698,
-    "factsWithReducer": 671,
-    "factsWithAggregateEmitter": 543,
+    "domainEventContracts": 702,
+    "factsWithReducer": 677,
+    "factsWithAggregateEmitter": 559,
     "auditFactsWithoutReducer": 2,
-    "factsWithoutReducerOrEmitter": 25,
-    "legacyReducerOnlyFacts": 128,
+    "factsWithoutReducerOrEmitter": 23,
+    "legacyReducerOnlyFacts": 118,
     "aggregateTypes": 159,
-    "aggregateTypesWithCommandPath": 111,
-    "requestContracts": 943,
-    "commonRequestContracts": 920,
+    "aggregateTypesWithCommandPath": 117,
+    "requestContracts": 953,
+    "commonRequestContracts": 931,
     "requestClassificationCounts": {
-      "command": 413,
-      "confirmed_command_gap": 62,
+      "command": 418,
+      "confirmed_command_gap": 58,
       "deferred_command": 5,
-      "internal_executor_context": 1,
-      "internal_reaction": 161,
-      "query_or_reconstruction": 301
+      "internal_reaction": 170,
+      "query_or_reconstruction": 302
     },
     "applicationMcpAdapterRequests": 2,
-    "registeredCoreHandlerRegistrations": 835,
-    "unregisteredCoreHandlerClasses": 47,
-    "unwiredAggregateProducerOperations": 154,
+    "registeredCoreHandlerRegistrations": 850,
+    "unregisteredCoreHandlerClasses": 42,
+    "unwiredAggregateProducerOperations": 159,
     "unwiredAggregateProducerClassifications": {
-      "direct_processor_executor": 66,
+      "direct_processor_executor": 73,
       "legacy_emitter_to_prune": 1,
-      "no_registered_request_route": 87
+      "no_registered_request_route": 85
     },
     "factReplayGuardRows": 0
   },
@@ -163,7 +162,6 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/AccessControl/Tests/AccessGrantTests.cs",
-        "test/Badger.E2E.Tests/E2E/ProgramAuthorizationMcpE2ETests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/AccessGrantProjectionTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/FitzAccessGrantDirectoryTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/MemberRetirementRecoveryTests.cs"
@@ -1501,6 +1499,44 @@
       "schemaVersion": 1
     },
     {
+      "fact": "ArtifactDisclosureRefused",
+      "contract": "src/Badger.Common/Features/Retention/Events/ArtifactDisclosureRefused.cs",
+      "discriminator": "bdgrz.retention.artifact-disclosure-refused",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "ArtifactDisclosure",
+          "source": "src/Badger.Core/Features/Retention/Aggregates/ArtifactDisclosure.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Retention/Aggregates/ArtifactDisclosure.cs"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Retention/Tests/ArtifactDisclosureTests.cs"
+      ],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
+      "fact": "ArtifactDisclosureRequested",
+      "contract": "src/Badger.Common/Features/Retention/Events/ArtifactDisclosureRequested.cs",
+      "discriminator": "bdgrz.retention.artifact-disclosure-requested",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "ArtifactDisclosure",
+          "source": "src/Badger.Core/Features/Retention/Aggregates/ArtifactDisclosure.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Retention/Aggregates/ArtifactDisclosure.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "ArtifactDisclosureRevoked",
       "contract": "src/Badger.Common/Features/Retention/Events/ArtifactDisclosureRevoked.cs",
       "reducers": [
@@ -1572,24 +1608,6 @@
       "disposition": "aggregate_fact",
       "note": "",
       "discriminator": "bdgrz.retention.artifact-disposition-result-recorded",
-      "schemaVersion": 1
-    },
-    {
-      "fact": "ArtifactDownloadGrantCanceled",
-      "contract": "src/Badger.Common/Features/Evidence/Events/ArtifactDownloadGrantCanceled.cs",
-      "reducers": [
-        {
-          "aggregate": "ArtifactDownloadGrant",
-          "source": "src/Badger.Core/Features/Evidence/Aggregates/ArtifactDownloadGrant.cs"
-        }
-      ],
-      "emitters": [
-        "src/Badger.Core/Features/Evidence/Aggregates/ArtifactDownloadGrant.cs"
-      ],
-      "testSymbolReferences": [],
-      "disposition": "aggregate_fact",
-      "note": "",
-      "discriminator": "bdgrz.artifact-download-grant.artifact-download-grant-canceled",
       "schemaVersion": 1
     },
     {
@@ -2694,6 +2712,26 @@
       "schemaVersion": 1
     },
     {
+      "fact": "AuditorResponseDiscarded",
+      "contract": "src/Badger.Common/Features/AuditorRequests/Events/AuditorResponseDiscarded.cs",
+      "discriminator": "bdgrz.auditorrequests.auditor-response-discarded",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "AuditorResponse",
+          "source": "src/Badger.Core/Features/AuditorRequests/Aggregates/AuditorResponse.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/AuditorRequests/Aggregates/AuditorResponse.cs"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/AuditorRequests/Tests/AuditorResponseSupersessionTests.cs"
+      ],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "AuditorResponseDisclosureReviewed",
       "contract": "src/Badger.Common/Features/AuditorRequests/Events/AuditorResponseDisclosureReviewed.cs",
       "reducers": [
@@ -2764,7 +2802,8 @@
         "src/Badger.Core/Features/AuditorRequests/Aggregates/AuditorResponse.cs"
       ],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/AuditorRequests/Tests/AuditorResponseNativeBoundaryTests.cs"
+        "test/Badger.Tests/Features/AuditorRequests/Tests/AuditorResponseNativeBoundaryTests.cs",
+        "test/Badger.Tests/Features/AuditorRequests/Tests/AuditorResponseSupersessionTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": "",
@@ -3712,6 +3751,26 @@
       "schemaVersion": 2
     },
     {
+      "fact": "ControlEvaluationCancelled",
+      "contract": "src/Badger.Common/Features/Evaluations/Events/ControlEvaluationCancelled.cs",
+      "discriminator": "bdgrz.control.evaluation.cancelled",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "ControlEvaluation",
+          "source": "src/Badger.Core/Features/Evaluations/Aggregates/ControlEvaluation.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Evaluations/Aggregates/ControlEvaluation.cs"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Work/Tests/FitzControlEvaluationWorkItemDirectoryTests.cs"
+      ],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "ControlEvaluationDeviationDisposed",
       "contract": "src/Badger.Common/Features/Evaluations/Events/ControlEvaluationDeviationDisposed.cs",
       "reducers": [
@@ -3877,7 +3936,8 @@
         "src/Badger.Core/Features/Operations/Aggregates/ControlOccurrence.cs"
       ],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/Operations/Tests/ControlOccurrenceAggregateTests.cs"
+        "test/Badger.Tests/Features/Operations/Tests/ControlOccurrenceAggregateTests.cs",
+        "test/Badger.Tests/Features/Work/Tests/FitzControlOccurrenceWorkItemDirectoryTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": ""
@@ -5648,8 +5708,10 @@
       "schemaVersion": 1
     },
     {
-      "fact": "EvidenceArtifactDownloadIssued",
-      "contract": "src/Badger.Common/Features/Evidence/Events/EvidenceArtifactDownloadIssued.cs",
+      "fact": "EvidenceArtifactDisclosureReleased",
+      "contract": "src/Badger.Common/Features/Evidence/Events/EvidenceArtifactDisclosureReleased.cs",
+      "discriminator": "bdgrz.evidence.artifact.disclosure-released",
+      "schemaVersion": 1,
       "reducers": [
         {
           "aggregate": "EvidenceArtifact",
@@ -5661,17 +5723,14 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Evidence/Tests/EvidenceArtifactTests.cs",
-        "test/Badger.Core.Tests/Features/Examinations/Tests/EvidenceGovernanceTypeIBaselineSourceContributorTests.cs",
-        "test/Badger.Tests/Features/Evidence/Tests/IssueArtifactDownloadHandlerTests.cs"
+        "test/Badger.Core.Tests/Features/Examinations/Tests/EvidenceGovernanceTypeIBaselineSourceContributorTests.cs"
       ],
       "disposition": "aggregate_fact",
-      "note": "",
-      "discriminator": "bdgrz.evidence.evidence-artifact-download-issued",
-      "schemaVersion": 1
+      "note": ""
     },
     {
-      "fact": "EvidenceArtifactDownloadIssuedV2",
-      "contract": "src/Badger.Common/Features/Evidence/Events/EvidenceArtifactDownloadIssuedV2.cs",
+      "fact": "EvidenceArtifactDownloadIssued",
+      "contract": "src/Badger.Common/Features/Evidence/Events/EvidenceArtifactDownloadIssued.cs",
       "reducers": [
         {
           "aggregate": "ArtifactDownloadGrant",
@@ -5681,11 +5740,14 @@
       "emitters": [
         "src/Badger.Core/Features/Evidence/Aggregates/ArtifactDownloadGrant.cs"
       ],
-      "testSymbolReferences": [],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Evidence/Tests/ArtifactDownloadGrantTests.cs",
+        "test/Badger.Tests/Features/Evidence/Tests/IssueArtifactDownloadHandlerTests.cs"
+      ],
       "disposition": "aggregate_fact",
       "note": "",
       "discriminator": "bdgrz.evidence.evidence-artifact-download-issued",
-      "schemaVersion": 2
+      "schemaVersion": 1
     },
     {
       "fact": "EvidenceArtifactInspected",
@@ -6284,6 +6346,7 @@
         "src/Badger.Core/Features/Remediation/Aggregates/FindingAggregate.cs"
       ],
       "testSymbolReferences": [
+        "test/Badger.Tests/Features/Remediation/Tests/FindingTransportTests.cs",
         "test/Badger.Tests/Features/Work/Tests/CassieRemediationWorkRepositoryTests.cs"
       ],
       "disposition": "aggregate_fact",
@@ -6418,10 +6481,17 @@
       "contract": "src/Badger.Common/Features/FirmServices/Events/FirmNonattestServiceRecorded.cs",
       "discriminator": "bdgrz.firm-services.nonattest.recorded",
       "schemaVersion": 1,
-      "reducers": [],
-      "emitters": [],
+      "reducers": [
+        {
+          "aggregate": "NonattestServiceRecord",
+          "source": "src/Badger.Core/Features/FirmServices/Aggregates/NonattestServiceRecord.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/FirmServices/Aggregates/NonattestServiceRecord.cs"
+      ],
       "testSymbolReferences": [],
-      "disposition": "confirmed_gap",
+      "disposition": "aggregate_fact",
       "note": "Confirmed source gap: no current aggregate reducer or emitter. Keep unresolved in the local delivery ledger; no implemented path is claimed."
     },
     {
@@ -7583,6 +7653,9 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/AccessControl/Tests/MemberPersonLinkTests.cs",
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonMemberLinkNativeTests.cs"
       ],
       "disposition": "aggregate_fact",
@@ -7621,7 +7694,8 @@
         "src/Badger.Core/Features/AccessControl/Aggregates/Member.cs"
       ],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/AccessControl/Tests/MemberPersonLinkTests.cs"
+        "test/Badger.Core.Tests/Features/AccessControl/Tests/MemberPersonLinkTests.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": ""
@@ -8618,7 +8692,6 @@
       "testSymbolReferences": [
         "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/CassiePersonDirectoryTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonLegacyMutationTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNamedDetailsNativeTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs"
       ],
@@ -8636,8 +8709,7 @@
       ],
       "emitters": [],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonLegacyMutationTests.cs"
+        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs"
       ],
       "disposition": "legacy_replay",
       "note": "Historical V2 person revision fact retained for exact replay, provenance and receipt decoding. Registered RevisePerson now uniformly refuses and has no HTTP/MCP publication. Ordinary seeds and current named writes produce PersonDetailsChanged; the historical factory/codec remains for recorded facts. This is intentional replay support, separate from the still-live native-factory inventory limitation (#1185).",
@@ -8657,7 +8729,11 @@
       ],
       "emitters": [],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/AccessControl/Tests/MemberPersonLinkTests.cs"
+        "test/Badger.Core.Tests/Features/AccessControl/Tests/MemberPersonLinkTests.cs",
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs",
+        "test/Badger.TestSupport/Testing/PersonLinks.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs"
       ],
       "disposition": "legacy_replay",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path."
@@ -8674,50 +8750,6 @@
       ],
       "disposition": "confirmed_gap",
       "note": "Confirmed source gap: no current aggregate reducer or emitter. Keep unresolved in the local delivery ledger; no implemented path is claimed."
-    },
-    {
-      "fact": "PersonMembershipCorrelated",
-      "contract": "src/Badger.Common/Features/Workforce/Events/PersonMembershipCorrelated.cs",
-      "reducers": [
-        {
-          "aggregate": "Person",
-          "source": "src/Badger.Core/Features/Workforce/Aggregates/Person.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Applications/Tests/AccessReviewScopeLegacyAndProjectionTests.cs",
-        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonTests.cs",
-        "test/Badger.Core.Tests/Features/Workforce/Tests/ServiceIdentityReviewMembershipTests.cs",
-        "test/Badger.TestSupport/Testing/PersonSeeds.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/CassiePersonDirectoryTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/ServiceIdentityAuthorizationTests.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
-      "discriminator": "bdgrz.workforce.person.membership-correlated",
-      "schemaVersion": 1
-    },
-    {
-      "fact": "PersonMembershipCorrelationRecorded",
-      "contract": "src/Badger.Common/Features/Workforce/Events/PersonMembershipCorrelationRecorded.cs",
-      "reducers": [
-        {
-          "aggregate": "Person",
-          "source": "src/Badger.Core/Features/Workforce/Aggregates/Person.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Known syntactic inventory limitation (#1185): Person.Append raises the native fact returned by PersonContent.Fact, but this scanner does not follow that external factory. Reducer-only classification here is not a runtime publisher gap. Registered handlers and behavioral native tests provide separate evidence; membership-link work remains partial.",
-      "discriminator": "bdgrz.workforce.person.membership-correlated",
-      "schemaVersion": 2
     },
     {
       "fact": "PersonRecorded",
@@ -8777,7 +8809,8 @@
         "test/Badger.Core.Tests/Features/Workforce/Tests/PersonTests.cs",
         "test/Badger.TestSupport/Testing/PersonSeeds.cs",
         "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/CassiePersonDirectoryTests.cs"
+        "test/Badger.Tests/Features/Workforce/Tests/CassiePersonDirectoryTests.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs"
       ],
       "disposition": "legacy_replay",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
@@ -8798,6 +8831,9 @@
       "emitters": [],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/AccessControl/Tests/MemberPersonLinkTests.cs",
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonMemberLinkNativeTests.cs"
       ],
       "disposition": "legacy_replay",
@@ -9638,6 +9674,26 @@
       "note": ""
     },
     {
+      "fact": "ProcessQuarantineResolved",
+      "contract": "src/Badger.Common/Features/Processes/Events/ProcessQuarantineResolved.cs",
+      "discriminator": "bdgrz.process.quarantine.resolved",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "ProcessQuarantine",
+          "source": "src/Badger.Core/Features/Processes/Aggregates/ProcessQuarantine.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Processes/Aggregates/ProcessQuarantine.cs"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Processes/Tests/ProcessQuarantineTests.cs"
+      ],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "ProfessionalAssertionIdentityClaimed",
       "contract": "src/Badger.Common/Features/AccessControl/Events/ProfessionalAssertionIdentityClaimed.cs",
       "reducers": [
@@ -10289,6 +10345,26 @@
       "schemaVersion": 1
     },
     {
+      "fact": "ReadinessAssessmentFailed",
+      "contract": "src/Badger.Common/Features/Readiness/Events/ReadinessAssessmentFailed.cs",
+      "discriminator": "bdgrz.program-readiness.readiness-assessment-failed",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "ProgramReadiness",
+          "source": "src/Badger.Core/Features/Readiness/Aggregates/ProgramReadiness.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Readiness/Aggregates/ProgramReadiness.cs"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs"
+      ],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "ReadinessAssessmentRecorded",
       "contract": "src/Badger.Common/Features/Readiness/Events/ReadinessAssessmentRecorded.cs",
       "reducers": [
@@ -10381,6 +10457,7 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Readiness/Tests/ProgramReadinessTests.cs",
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessNativeHistoryTests.cs",
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs",
         "test/Badger.Tests/Features/Processes/Tests/SourceUseCancellationRecoveryTests.cs"
       ],
       "disposition": "aggregate_fact",
@@ -10701,6 +10778,44 @@
       "schemaVersion": 2
     },
     {
+      "fact": "RiskDecisionCanceled",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskDecisionCanceled.cs",
+      "discriminator": "bdgrz.risk.decision.canceled",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskEvaluation",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskEvaluation.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskEvaluation.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
+      "fact": "RiskDecisionRequested",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskDecisionRequested.cs",
+      "discriminator": "bdgrz.risk.decision.requested",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskEvaluation",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskEvaluation.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskEvaluation.cs"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionProcesses.cs"
+      ],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "RiskDraftCreated",
       "contract": "src/Badger.Common/Features/Risks/Events/RiskDraftCreated.cs",
       "reducers": [
@@ -10745,6 +10860,78 @@
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
       "discriminator": "bdgrz.risk.draft.revised",
       "schemaVersion": 2
+    },
+    {
+      "fact": "RiskGovernanceDecisionUseAuthorized",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskGovernanceDecisionUseAuthorized.cs",
+      "discriminator": "bdgrz.risk-governance.decision-use-authorized",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskGovernance",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskGovernance.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskGovernance.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
+      "fact": "RiskGovernanceDecisionUseSettled",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskGovernanceDecisionUseSettled.cs",
+      "discriminator": "bdgrz.risk-governance.decision-use-settled",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskGovernance",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskGovernance.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskGovernance.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
+      "fact": "RiskMethodDecisionUseAuthorized",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskMethodDecisionUseAuthorized.cs",
+      "discriminator": "bdgrz.risk-method.decision-use-authorized",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskMethod",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskMethod.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskMethod.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
+      "fact": "RiskMethodDecisionUseSettled",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskMethodDecisionUseSettled.cs",
+      "discriminator": "bdgrz.risk-method.decision-use-settled",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskMethod",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskMethod.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskMethod.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
     },
     {
       "fact": "RiskMethodVersionPublished",
@@ -10998,6 +11185,42 @@
       "schemaVersion": 2
     },
     {
+      "fact": "RiskTreatmentDecisionUseAuthorized",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskTreatmentDecisionUseAuthorized.cs",
+      "discriminator": "bdgrz.risk-control-treatment.decision-use-authorized",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskTreatmentAssertion",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskTreatmentAssertion.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskTreatmentAssertion.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
+      "fact": "RiskTreatmentDecisionUseSettled",
+      "contract": "src/Badger.Common/Features/Risks/Events/RiskTreatmentDecisionUseSettled.cs",
+      "discriminator": "bdgrz.risk-control-treatment.decision-use-settled",
+      "schemaVersion": 1,
+      "reducers": [
+        {
+          "aggregate": "RiskTreatmentAssertion",
+          "source": "src/Badger.Core/Features/Risks/Aggregates/RiskTreatmentAssertion.cs"
+        }
+      ],
+      "emitters": [
+        "src/Badger.Core/Features/Risks/Aggregates/RiskTreatmentAssertion.cs"
+      ],
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
+      "note": ""
+    },
+    {
       "fact": "RoleDefined",
       "contract": "src/Badger.Common/Features/AccessControl/Events/RoleDefined.cs",
       "reducers": [
@@ -11035,7 +11258,6 @@
         "test/Badger.Core.Tests/Features/AccessControl/Tests/RoleCleanupReactorTests.cs",
         "test/Badger.Core.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs",
         "test/Badger.TestSupport/RbacFacts.cs",
-        "test/Badger.Tests/Features/AccessControl/Tests/GetMemberAccessHandlerTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/RbacContentTransportTests.cs"
       ],
       "disposition": "aggregate_fact",
@@ -11907,7 +12129,6 @@
         "test/Badger.Core.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs",
         "test/Badger.Core.Tests/Features/AccessControl/Tests/TeamCleanupReactorTests.cs",
         "test/Badger.TestSupport/RbacFacts.cs",
-        "test/Badger.Tests/Features/AccessControl/Tests/GetMemberAccessHandlerTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/RbacContentTransportTests.cs"
       ],
       "disposition": "aggregate_fact",
@@ -11928,6 +12149,7 @@
         "src/Badger.Core/Features/AccessControl/Aggregates/TeamMember.cs"
       ],
       "testSymbolReferences": [
+        "test/Badger.E2E.Tests/E2E/ProgramAuthorizationMcpE2ETests.cs",
         "test/Badger.E2E.Tests/E2E/ProgramRecoveryE2ETests.cs",
         "test/Badger.TestSupport/TeamMemberFacts.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/MemberRetirementRecoveryTests.cs",
@@ -11952,8 +12174,8 @@
         "src/Badger.Core/Features/AccessControl/Aggregates/TeamMember.cs"
       ],
       "testSymbolReferences": [
+        "test/Badger.E2E.Tests/E2E/ProgramAuthorizationMcpE2ETests.cs",
         "test/Badger.TestSupport/TeamMemberFacts.cs",
-        "test/Badger.Tests/Features/AccessControl/Tests/GetMemberAccessHandlerTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/MemberRetirementRecoveryTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamMemberTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamMemberTransportTests.cs"
@@ -12003,7 +12225,6 @@
       "testSymbolReferences": [
         "test/Badger.TestSupport/RbacTeamRoleFacts.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/CassieScopedTeamRoleTests.cs",
-        "test/Badger.Tests/Features/AccessControl/Tests/GetMemberAccessHandlerTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamRoleTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamRoleTransportTests.cs"
       ],
@@ -13469,8 +13690,8 @@
         "test/Badger.Core.Tests/Features/UserIdentities/Tests/UserIdentityLifecycleTests.cs",
         "test/Badger.Core.Tests/Features/UserIdentities/Tests/UserIdentityTests.cs",
         "test/Badger.Host.Mcp.Tests/Features/Applications/Tests/ApplicationRevisionFieldPresenceMcpTests.cs",
-        "test/Badger.Tests/Features/Providers/Tests/ProviderPagingHttpMcpTests.cs",
-        "test/Badger.Tests/Features/UserIdentities/Tests/IdentityRecoveryProcessTests.cs"
+        "test/Badger.Tests/Features/Providers/Tests/McpHostSession.cs",
+        "test/Badger.Tests/Features/Providers/Tests/ProviderPagingHttpMcpTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": "",
@@ -13580,90 +13801,6 @@
       "note": ""
     },
     {
-      "fact": "WeeklyWorkDigestDeliveryRecorded",
-      "contract": "src/Badger.Common/Features/Work/Events/WeeklyWorkDigestDeliveryRecorded.cs",
-      "reducers": [
-        {
-          "aggregate": "WeeklyWorkDigest",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestNativeHistoryTests.cs",
-        "test/Badger.TestSupport/Testing/WeeklyDigestFacts.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
-      "discriminator": "bdgrz.work.weekly-digest.delivery-recorded",
-      "schemaVersion": 2
-    },
-    {
-      "fact": "WeeklyWorkDigestDeliveryRequested",
-      "contract": "src/Badger.Common/Features/Work/Events/WeeklyWorkDigestDeliveryRequested.cs",
-      "reducers": [
-        {
-          "aggregate": "WeeklyWorkDigest",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandIdentityTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestReceiverRecoveryTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestNativeHistoryTests.cs",
-        "test/Badger.TestSupport/Testing/WeeklyDigestFacts.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
-      "discriminator": "bdgrz.work.weekly-digest.delivery-requested",
-      "schemaVersion": 2
-    },
-    {
-      "fact": "WeeklyWorkDigestDeliverySuppressed",
-      "contract": "src/Badger.Common/Features/Work/Events/WeeklyWorkDigestDeliverySuppressed.cs",
-      "reducers": [
-        {
-          "aggregate": "WeeklyWorkDigest",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.TestSupport/Testing/WeeklyDigestFacts.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
-      "discriminator": "bdgrz.work.weekly-digest.delivery-suppressed",
-      "schemaVersion": 2
-    },
-    {
-      "fact": "WeeklyWorkDigestScheduled",
-      "contract": "src/Badger.Common/Features/Work/Events/WeeklyWorkDigestScheduled.cs",
-      "reducers": [
-        {
-          "aggregate": "WeeklyWorkDigest",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandIdentityTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestReceiverRecoveryTests.cs",
-        "test/Badger.TestSupport/Testing/WeeklyDigestFacts.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
-      "discriminator": "bdgrz.work.weekly-digest.scheduled",
-      "schemaVersion": 1
-    },
-    {
       "fact": "WeeklyWorkDigestSent",
       "contract": "src/Badger.Common/Features/Work/Events/WeeklyWorkDigestSent.cs",
       "discriminator": "bdgrz.work.weekly_digest.sent",
@@ -13675,10 +13812,10 @@
         }
       ],
       "emitters": [
-        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.Delivery.cs"
+        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
       ],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestLiveOwnerTests.cs"
+        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": ""
@@ -13695,31 +13832,13 @@
         }
       ],
       "emitters": [
-        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.Delivery.cs"
+        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
       ],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestLiveOwnerTests.cs"
+        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestTests.cs"
       ],
       "disposition": "aggregate_fact",
       "note": ""
-    },
-    {
-      "fact": "WorkAssignmentLegacyHistoryImported",
-      "contract": "src/Badger.Common/Features/Work/Events/WorkAssignmentLegacyHistoryImported.cs",
-      "reducers": [
-        {
-          "aggregate": "WorkItemAssignment",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WorkItemAssignment.cs"
-        }
-      ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Tests/Features/Work/Tests/WorkAssignmentTests.cs"
-      ],
-      "disposition": "legacy_replay",
-      "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
-      "discriminator": "bdgrz.work.assignment-history-imported",
-      "schemaVersion": 2
     },
     {
       "fact": "WorkDigestDispatchAttemptStarted",
@@ -13728,15 +13847,13 @@
         {
           "aggregate": "WeeklyWorkDigest",
           "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        },
-        {
-          "aggregate": "WorkDigestDispatch",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs"
         }
       ],
-      "emitters": [],
+      "emitters": [
+        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
+      ],
       "testSymbolReferences": [],
-      "disposition": "legacy_replay",
+      "disposition": "aggregate_fact",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
       "discriminator": "bdgrz.work.digest_dispatch.attempt_started",
       "schemaVersion": 1
@@ -13748,17 +13865,13 @@
         {
           "aggregate": "WeeklyWorkDigest",
           "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        },
-        {
-          "aggregate": "WorkDigestDispatch",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs"
         }
       ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestAttemptBindingTests.cs"
+      "emitters": [
+        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
       ],
-      "disposition": "legacy_replay",
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
       "discriminator": "bdgrz.work.digest_dispatch.outcome_recorded",
       "schemaVersion": 1
@@ -13770,17 +13883,13 @@
         {
           "aggregate": "WeeklyWorkDigest",
           "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
-        },
-        {
-          "aggregate": "WorkDigestDispatch",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs"
         }
       ],
-      "emitters": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestNativeHistoryTests.cs"
+      "emitters": [
+        "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs"
       ],
-      "disposition": "legacy_replay",
+      "testSymbolReferences": [],
+      "disposition": "aggregate_fact",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
       "discriminator": "bdgrz.work.digest_dispatch.scheduled",
       "schemaVersion": 1
@@ -13822,26 +13931,6 @@
       "schemaVersion": 1
     },
     {
-      "fact": "WorkDigestUnknownRetryAuthorized",
-      "contract": "src/Badger.Common/Features/Work/Events/WorkDigestUnknownRetryAuthorized.cs",
-      "reducers": [
-        {
-          "aggregate": "WorkDigestDispatch",
-          "source": "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs"
-        }
-      ],
-      "emitters": [
-        "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs"
-      ],
-      "testSymbolReferences": [
-        "test/Badger.TestSupport/Testing/WorkDigestFacts.cs"
-      ],
-      "disposition": "aggregate_fact",
-      "note": "",
-      "discriminator": "bdgrz.work.digest_dispatch.unknown_retry_authorized",
-      "schemaVersion": 2
-    },
-    {
       "fact": "WorkItemAssigned",
       "contract": "src/Badger.Common/Features/Work/Events/WorkItemAssigned.cs",
       "reducers": [
@@ -13852,9 +13941,7 @@
       ],
       "emitters": [],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/Risks/Tests/RiskActionWorkIdentityTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/WorkAssignmentSourceReplayTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/WorkAssignmentTests.cs"
+        "test/Badger.Tests/Features/Risks/Tests/RiskActionWorkIdentityTests.cs"
       ],
       "disposition": "legacy_replay",
       "note": "Confirmed publisher gap: a current reducer exists but this source inventory finds no publishing operation. Retained for replay; this row does not claim a current write path.",
@@ -13878,17 +13965,6 @@
       "note": "",
       "discriminator": "bdgrz.work.escalated",
       "schemaVersion": 2
-    },
-    {
-      "fact": "WorkItemAssignmentHistoryImported",
-      "contract": "src/Badger.Common/Features/Work/Events/WorkItemAssignmentHistoryImported.cs",
-      "reducers": [],
-      "emitters": [],
-      "testSymbolReferences": [],
-      "disposition": "confirmed_gap",
-      "note": "Confirmed source gap: no current aggregate reducer or emitter. Keep unresolved in the local delivery ledger; no implemented path is claimed.",
-      "discriminator": "bdgrz.work.assignment-history-imported",
-      "schemaVersion": 1
     },
     {
       "fact": "WorkItemAssignmentRecorded",
@@ -14297,13 +14373,10 @@
         "AccessGrantRevoked"
       ],
       "commandRequests": [
-        "AssignTeamMember",
-        "RegisterMember",
         "RevokeAccessGrant"
       ],
       "internalReactionRequests": [
-        "CleanupRetiredMembershipRelationship",
-        "CompleteMemberRetirement"
+        "CleanupRetiredMembershipRelationship"
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/AccessControl/Tests/AccessGrantTests.cs",
@@ -14647,10 +14720,13 @@
       "appliedFacts": [
         "ArtifactDisclosureApproved",
         "ArtifactDisclosureDelivered",
+        "ArtifactDisclosureRefused",
+        "ArtifactDisclosureRequested",
         "ArtifactDisclosureRevoked"
       ],
       "commandRequests": [
         "ApproveArtifactDisclosure",
+        "RecordArtifactDisclosureDecision",
         "RecordArtifactDisclosureDelivery",
         "RevokeArtifactDisclosure"
       ],
@@ -14684,15 +14760,17 @@
       "aggregate": "ArtifactDownloadGrant",
       "source": "src/Badger.Core/Features/Evidence/Aggregates/ArtifactDownloadGrant.cs",
       "appliedFacts": [
-        "ArtifactDownloadGrantCanceled",
-        "EvidenceArtifactDownloadIssuedV2"
+        "EvidenceArtifactDownloadIssued"
       ],
-      "commandRequests": [],
+      "commandRequests": [
+        "IssueArtifactDownload"
+      ],
       "internalReactionRequests": [],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Evidence/Tests/ArtifactDownloadGrantTests.cs"
+        "test/Badger.Core.Tests/Features/Evidence/Tests/ArtifactDownloadGrantTests.cs",
+        "test/Badger.Tests/Features/Evidence/Tests/IssueArtifactDownloadHandlerTests.cs"
       ],
-      "commandRouteDisposition": "pending_command_route",
+      "commandRouteDisposition": "registered_command_route",
       "ownerIssue": 1022,
       "note": "Confirmed source gap: no registered mutation route reaches this owner. Existing family tracks the boundary; retain the concrete blocker locally."
     },
@@ -14951,6 +15029,7 @@
         "AuditResponseDraftCreated",
         "AuditResponseDraftRevised",
         "AuditorResponseDelivered",
+        "AuditorResponseDiscarded",
         "AuditorResponseDisclosureReviewed",
         "AuditorResponseDispositionRecorded",
         "AuditorResponseRequestResolutionUseAuthorized",
@@ -14959,6 +15038,7 @@
       ],
       "commandRequests": [
         "DeliverAuditResponse",
+        "DiscardAuditResponseDraft",
         "RecordAuditorResponseDisposition",
         "ReviewAuditResponse",
         "ReviseAuditResponseDraft",
@@ -15148,10 +15228,10 @@
         "test/Badger.Core.Tests/Features/Commitments/Tests/CommitmentOwnerScopedIdentityTests.cs",
         "test/Badger.Core.Tests/Features/Examinations/Tests/CommitmentTypeIBaselineSourceContributorTests.cs",
         "test/Badger.Core.Tests/Features/Responsibilities/Tests/ResponsibilityScopedIdentityTests.cs",
-        "test/Badger.TestSupport/Testing/CommitmentHttpRequests.cs",
+        "test/Badger.E2E.Tests/E2E/CommitmentDraftE2ETests.cs",
+        "test/Badger.Integration.TestSupport/E2E/CommitmentHttpRequests.cs",
         "test/Badger.TestSupport/Testing/CommitmentProjectionScenario.cs",
-        "test/Badger.TestSupport/Testing/CommitmentSeeds.cs",
-        "test/Badger.TestSupport/Testing/CommitmentSourceFixture.cs"
+        "test/Badger.TestSupport/Testing/CommitmentSeeds.cs"
       ],
       "commandRouteDisposition": "pending_command_route",
       "ownerIssue": 1022,
@@ -15276,6 +15356,7 @@
       "aggregate": "ControlEvaluation",
       "source": "src/Badger.Core/Features/Evaluations/Aggregates/ControlEvaluation.cs",
       "appliedFacts": [
+        "ControlEvaluationCancelled",
         "ControlEvaluationDeviationDisposed",
         "ControlEvaluationReviewed",
         "ControlEvaluationStarted",
@@ -15283,6 +15364,7 @@
         "ControlEvaluationSubmitted"
       ],
       "commandRequests": [
+        "CancelControlEvaluation",
         "DisposeControlEvaluationDeviation",
         "RecordControlEvaluationStep",
         "ReviewControlEvaluation",
@@ -15295,10 +15377,10 @@
         "test/Badger.Core.Tests/Features/Work/Tests/FitzControlEvaluationWorkItemDirectoryTests.cs",
         "test/Badger.TestSupport/Testing/EvaluationSeeds.cs",
         "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationNativeBoundaryTests.cs",
+        "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationPlanHandlerTests.cs",
         "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationProtocolTests.cs",
         "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationReplayCutTests.cs",
-        "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationTests.cs",
-        "test/Badger.Tests/Features/Evaluations/Tests/EvaluationDeviationFindingTests.cs"
+        "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route"
     },
@@ -15396,12 +15478,12 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Remediation/Tests/CorrectiveActionCancellationTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/CorrectiveActionChangeTests.cs",
-        "test/Badger.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingCorrectiveActionOutcomeTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingNativeHistoryTests.cs",
         "test/Badger.TestSupport/Testing/FindingSeed.cs",
         "test/Badger.Tests/Features/Incidents/Tests/ComplianceIncidentOperationTests.cs",
-        "test/Badger.Tests/Features/Operations/Tests/OperationsFixture.cs"
+        "test/Badger.Tests/Features/Operations/Tests/OperationsFixture.cs",
+        "test/Badger.Tests/Features/Remediation/Tests/CorrectiveActionLifecycleTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route",
       "note": "Independent corrective action owner, materialized from the finding admission at revision one and completed at revision two; closure uses hold it through the source-use reservations."
@@ -15723,12 +15805,12 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/AccessControl/Tests/AccessGrantProposalValidatorTests.cs",
         "test/Badger.Core.Tests/Features/AccessReviews/Tests/AccessReviewCoverageTests.cs",
+        "test/Badger.Core.Tests/Features/AccessReviews/Tests/GovernedAccessOwnerMembersTests.cs",
         "test/Badger.Core.Tests/Features/AccessReviews/Tests/RestrictedAccessPopulationReadTests.cs",
         "test/Badger.Core.Tests/Features/AccessReviews/Tests/RestrictedAccessReviewCampaignReadTests.cs",
         "test/Badger.Core.Tests/Features/Applications/Tests/AccessReviewScopeLegacyAndProjectionTests.cs",
         "test/Badger.Core.Tests/Features/Applications/Tests/ApplicationAccessPopulationImpactTests.cs",
-        "test/Badger.Core.Tests/Features/Applications/Tests/ApplicationControlVersionReferencePreviewTests.cs",
-        "test/Badger.Core.Tests/Features/Applications/Tests/ApplicationHistoryReadTests.cs"
+        "test/Badger.Core.Tests/Features/Applications/Tests/ApplicationControlVersionReferencePreviewTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route"
     },
@@ -15816,7 +15898,7 @@
         "test/Badger.Core.Tests/Features/UserIdentities/Tests/EmailReservationReactorTests.cs",
         "test/Badger.Core.Tests/Features/UserIdentities/Tests/FitzEmailAddressDirectoryTests.cs",
         "test/Badger.Core.Tests/Features/UserIdentities/Tests/UserIdentityTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs"
+        "test/Badger.E2E.Tests/E2E/BrowserE2EHostIntegrationTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route"
     },
@@ -15844,7 +15926,7 @@
       "source": "src/Badger.Core/Features/Evidence/Aggregates/EvidenceArtifact.cs",
       "appliedFacts": [
         "ArtifactHandlingClassChanged",
-        "EvidenceArtifactDownloadIssued",
+        "EvidenceArtifactDisclosureReleased",
         "EvidenceArtifactInspected",
         "EvidenceArtifactQuarantineReleased",
         "EvidenceArtifactRegistered"
@@ -15852,8 +15934,8 @@
       "commandRequests": [
         "CaptureEvidenceArtifact",
         "GenerateAuditPopulationExport",
-        "IssueArtifactDownload",
         "RecordEvidenceArtifactInspection",
+        "ReleaseArtifactForDisclosure",
         "ReleaseEvidenceArtifactQuarantine"
       ],
       "internalReactionRequests": [],
@@ -16551,7 +16633,7 @@
       "aggregate": "NonattestServiceRecord",
       "source": "src/Badger.Core/Features/AccessControl/Services/NonattestServiceRecord.cs",
       "appliedFacts": [
-        "NonattestServiceRecordedEvent",
+        "FirmNonattestServiceRecorded",
         "NonattestServiceRevised",
         "NonattestServiceVoided"
       ],
@@ -16651,8 +16733,6 @@
         "PersonDetailsChanged",
         "PersonDetailsRevised",
         "PersonLinkedToMember",
-        "PersonMembershipCorrelated",
-        "PersonMembershipCorrelationRecorded",
         "PersonRecorded",
         "PersonRegistrationRecorded",
         "PersonRevised",
@@ -16667,8 +16747,8 @@
         "test/Badger.Core.Tests/Features/MethodologyTemplates/Tests/MethodologyTemplateCreationWorkflowTests.cs",
         "test/Badger.Core.Tests/Features/Workforce/Tests/PersonAppendTests.cs",
         "test/Badger.Core.Tests/Features/Workforce/Tests/PersonDetailsChangeTests.cs",
-        "test/Badger.Core.Tests/Features/Workforce/Tests/ServiceIdentityReviewMembershipTests.cs",
-        "test/Badger.Core.Tests/Features/Workforce/Tests/WorkRelationshipInitialAdmissionTests.cs"
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.Core.Tests/Features/Workforce/Tests/ServiceIdentityReviewMembershipTests.cs"
       ],
       "commandRouteDisposition": "pending_command_route",
       "ownerIssue": 1022,
@@ -16753,12 +16833,12 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/CampaignAcceptedRetryTests.cs",
         "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/CampaignAdmissionTests.cs",
+        "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/ParticipantCountingReader.cs",
         "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/PolicyCampaignNativeHistoryTests.cs",
         "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/PolicyCampaignParticipantOwnerTests.cs",
         "test/Badger.TestSupport/Testing/CampaignFacts.cs",
         "test/Badger.TestSupport/Testing/CampaignSeed.cs",
-        "test/Badger.Tests/Features/PolicyDistribution/Tests/CampaignReceiverPreparationRaceTests.cs",
-        "test/Badger.Tests/Features/PolicyDistribution/Tests/PolicyCampaignClosureProcessTests.cs"
+        "test/Badger.Tests/Features/PolicyDistribution/Tests/CampaignReceiverPreparationRaceTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route"
     },
@@ -16926,6 +17006,21 @@
       "commandRouteDisposition": "registered_command_route"
     },
     {
+      "aggregate": "ProcessQuarantine",
+      "source": "src/Badger.Core/Features/Processes/Aggregates/ProcessQuarantine.cs",
+      "appliedFacts": [
+        "ProcessQuarantineResolved"
+      ],
+      "commandRequests": [
+        "ResolveProcessQuarantine"
+      ],
+      "internalReactionRequests": [],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Processes/Tests/ProcessQuarantineTests.cs"
+      ],
+      "commandRouteDisposition": "registered_command_route"
+    },
+    {
       "aggregate": "ProfessionalAssertionIdentityClaim",
       "source": "src/Badger.Core/Features/AccessControl/Aggregates/ProfessionalAssertionIdentityClaim.cs",
       "appliedFacts": [
@@ -16946,6 +17041,7 @@
       "source": "src/Badger.Core/Features/Readiness/Aggregates/ProgramReadiness.cs",
       "appliedFacts": [
         "ReadinessAssessmentAdopted",
+        "ReadinessAssessmentFailed",
         "ReadinessAssessmentRequested",
         "ReadinessDecisionAccepted",
         "ReadinessDecisionCanceled",
@@ -16960,6 +17056,7 @@
       ],
       "internalReactionRequests": [
         "AbortReadinessDecision",
+        "AbortReadinessRun",
         "AdoptReadinessAssessment",
         "CompleteReadinessDecision",
         "CompleteTypeIEntryDecision"
@@ -16970,9 +17067,9 @@
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessHistoryVerificationTests.cs",
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessNativeHistoryTests.cs",
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessOwnerReadTests.cs",
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs",
         "test/Badger.TestSupport/Testing/ReadinessProcesses.cs",
-        "test/Badger.TestSupport/Testing/ReadinessSeed.cs",
-        "test/Badger.Tests/Features/Examinations/Tests/ExaminationEngagementCommandHandlerTests.cs"
+        "test/Badger.TestSupport/Testing/ReadinessSeed.cs"
       ],
       "commandRouteDisposition": "registered_command_route"
     },
@@ -17181,11 +17278,11 @@
         "test/Badger.Core.Tests/Features/Readiness/Tests/AdvisoryReadinessNoteIndependenceTests.cs",
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessNativeHistoryTests.cs",
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessPlanContentBindingTests.cs",
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs",
         "test/Badger.TestSupport/Testing/ReadinessSeed.cs",
         "test/Badger.Tests/Features/Processes/Tests/SourceUseCancellationRecoveryTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/PersonalReadinessAnnotationTransportTests.cs",
-        "test/Badger.Tests/Features/Readiness/Tests/ReadinessAssessmentHandlerTests.cs",
-        "test/Badger.Tests/Features/Readiness/Tests/ReadinessNativeHttpTests.cs"
+        "test/Badger.Tests/Features/Readiness/Tests/ReadinessAssessmentHandlerTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route"
     },
@@ -17218,10 +17315,14 @@
       "appliedFacts": [
         "RiskAccepted",
         "RiskAssessmentRecorded",
+        "RiskDecisionCanceled",
+        "RiskDecisionRequested",
         "RiskTreatmentChosen"
       ],
       "commandRequests": [],
-      "internalReactionRequests": [],
+      "internalReactionRequests": [
+        "CancelRiskDecision"
+      ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Examinations/Tests/RiskTypeIBaselineSourceContributorTests.cs",
         "test/Badger.Core.Tests/Features/Risks/Tests/RiskEvaluationCompactionTests.cs",
@@ -17229,10 +17330,10 @@
         "test/Badger.Core.Tests/Features/Risks/Tests/RiskEvaluationTests.cs",
         "test/Badger.TestSupport/Testing/RiskEvaluationSeeds.cs",
         "test/Badger.TestSupport/Testing/RiskEvaluationSourceFixture.cs",
-        "test/Badger.Tests/Features/Work/Tests/RiskAcceptanceWorkAuthorityTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/RiskAcceptanceWorkTests.cs"
+        "test/Badger.Tests/Features/Risks/Tests/RiskAcceptanceIdentityTests.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionProcesses.cs"
       ],
-      "commandRouteDisposition": "pending_command_route",
+      "commandRouteDisposition": "registered_command_route",
       "ownerIssue": 1022,
       "note": "Confirmed source gap: no registered mutation route reaches this owner. Existing family tracks the boundary; retain the concrete blocker locally."
     },
@@ -17240,18 +17341,24 @@
       "aggregate": "RiskGovernance",
       "source": "src/Badger.Core/Features/Risks/Aggregates/RiskGovernance.cs",
       "appliedFacts": [
+        "RiskGovernanceDecisionUseAuthorized",
+        "RiskGovernanceDecisionUseSettled",
         "RiskOwnerAssigned",
         "RiskReassessmentTriggered"
       ],
       "commandRequests": [],
-      "internalReactionRequests": [],
+      "internalReactionRequests": [
+        "AuthorizeRiskGovernanceDecisionUse",
+        "SettleRiskGovernanceDecisionUse"
+      ],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/RiskSeeds.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceNativeTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceRetryTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskOwnerBoundaryTests.cs"
       ],
-      "commandRouteDisposition": "pending_command_route",
+      "commandRouteDisposition": "registered_command_route",
       "ownerIssue": 1022,
       "note": "Confirmed source gap: no registered mutation route reaches this owner. Existing family tracks the boundary; retain the concrete blocker locally."
     },
@@ -17259,19 +17366,25 @@
       "aggregate": "RiskMethod",
       "source": "src/Badger.Core/Features/Risks/Aggregates/RiskMethod.cs",
       "appliedFacts": [
+        "RiskMethodDecisionUseAuthorized",
+        "RiskMethodDecisionUseSettled",
         "RiskMethodVersionPublished"
       ],
       "commandRequests": [],
-      "internalReactionRequests": [],
+      "internalReactionRequests": [
+        "AuthorizeRiskMethodDecisionUse",
+        "SettleRiskMethodDecisionUse"
+      ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Examinations/Tests/RiskTypeIBaselineSourceContributorTests.cs",
         "test/Badger.Core.Tests/Features/Risks/Tests/RiskMethodTests.cs",
         "test/Badger.TestSupport/Testing/RiskMethodSeeds.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskMethodNativeTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskMethodPrepareFailureTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskMethodReassessmentNativeTests.cs"
       ],
-      "commandRouteDisposition": "pending_command_route",
+      "commandRouteDisposition": "registered_command_route",
       "ownerIssue": 1022,
       "note": "Confirmed source gap: no registered mutation route reaches this owner. Existing family tracks the boundary; retain the concrete blocker locally."
     },
@@ -17332,10 +17445,15 @@
       "appliedFacts": [
         "RiskControlTreatmentProposed",
         "RiskControlTreatmentRetired",
-        "RiskControlTreatmentReviewed"
+        "RiskControlTreatmentReviewed",
+        "RiskTreatmentDecisionUseAuthorized",
+        "RiskTreatmentDecisionUseSettled"
       ],
       "commandRequests": [],
-      "internalReactionRequests": [],
+      "internalReactionRequests": [
+        "AuthorizeRiskTreatmentDecisionUse",
+        "SettleRiskTreatmentDecisionUse"
+      ],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/RiskSeeds.cs",
         "test/Badger.Tests/Features/Risks/Tests/PersonalRiskSignoffTransportTests.cs",
@@ -17343,7 +17461,7 @@
         "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionAggregateTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionNativeTests.cs"
       ],
-      "commandRouteDisposition": "pending_command_route",
+      "commandRouteDisposition": "registered_command_route",
       "ownerIssue": 1022,
       "note": "Confirmed source gap: no registered mutation route reaches this owner. Existing family tracks the boundary; retain the concrete blocker locally."
     },
@@ -17648,15 +17766,13 @@
       ],
       "commandRequests": [
         "AssignTeamMember",
-        "RegisterMember",
         "RemoveTeamMember"
       ],
       "internalReactionRequests": [
         "ApplyAdministratorAssignmentRestoration",
         "ApplyAdministratorAssignmentWithdrawal",
         "ApplyNeutralAdministratorAssignmentMutation",
-        "CleanupRetiredMembershipRelationship",
-        "CompleteMemberRetirement"
+        "CleanupRetiredMembershipRelationship"
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/AccessControl/Tests/AccessAdmissionEvidenceBindingTests.cs",
@@ -18119,19 +18235,15 @@
         "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/CampaignAdmissionTests.cs",
         "test/Badger.Core.Tests/Features/PolicyDistribution/Tests/PolicyCampaignNativeHistoryTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
-        "test/Badger.TestSupport/Testing/CampaignSeed.cs"
+        "test/Badger.Core.Tests/Features/TechnologyInventory/Tests/InventoryRetryTests.cs"
       ],
       "commandRouteDisposition": "registered_command_route",
       "note": "Product waiver owner, independent review, expiry, revocation and point read are implemented in batch1; downstream waiver consumption remains tracked in #1176."
     },
     {
       "aggregate": "WeeklyWorkDigest",
-      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.Delivery.cs",
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
       "appliedFacts": [
-        "WeeklyWorkDigestDeliveryRecorded",
-        "WeeklyWorkDigestDeliveryRequested",
-        "WeeklyWorkDigestDeliverySuppressed",
-        "WeeklyWorkDigestScheduled",
         "WeeklyWorkDigestSent",
         "WeeklyWorkDigestSkipped",
         "WorkDigestDispatchAttemptStarted",
@@ -18141,38 +18253,9 @@
       "commandRequests": [],
       "internalReactionRequests": [],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyScheduleOriginalResultTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandIdentityTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestLiveOwnerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
         "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestProcessorTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestReceiverRecoveryTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestHistoryBoundaryTests.cs"
-      ],
-      "commandRouteDisposition": "pending_command_route",
-      "ownerIssue": 1022,
-      "note": "Confirmed source gap: no registered mutation route reaches this owner. Existing family tracks the boundary; retain the concrete blocker locally."
-    },
-    {
-      "aggregate": "WorkDigestDispatch",
-      "source": "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs",
-      "appliedFacts": [
-        "WorkDigestDispatchAttemptStarted",
-        "WorkDigestDispatchOutcomeRecorded",
-        "WorkDigestDispatchScheduled",
-        "WorkDigestUnknownRetryAuthorized"
-      ],
-      "commandRequests": [],
-      "internalReactionRequests": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestProcessorTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestAttemptBindingTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestDispatchTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestHistoryBoundaryTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestNativeHistoryTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestUnknownRetryHandlerTests.cs",
-        "test/Badger.TestSupport/Testing/WorkDigestFacts.cs",
+        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestTests.cs",
+        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestDispatchStatusHandlerTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkDigestAuthorizationHttpTests.cs"
       ],
       "commandRouteDisposition": "pending_command_route",
@@ -18189,11 +18272,9 @@
       "commandRequests": [],
       "internalReactionRequests": [],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
+        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestProcessorTests.cs",
         "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestPreferenceTimeZoneTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentNativeHttpTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/WorkDigestDispatchProcessorTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkDigestPreferenceNativeTests.cs"
       ],
       "commandRouteDisposition": "pending_command_route",
@@ -18204,7 +18285,6 @@
       "aggregate": "WorkItemAssignment",
       "source": "src/Badger.Core/Features/Work/Aggregates/WorkItemAssignment.cs",
       "appliedFacts": [
-        "WorkAssignmentLegacyHistoryImported",
         "WorkItemAssignmentEscalated",
         "WorkItemAssignmentRecorded",
         "WorkItemAutomaticallyEscalated"
@@ -18222,7 +18302,6 @@
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentNativeHttpTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentNativePrefixTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentNativeTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/WorkAssignmentSourceReplayTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAutomaticEscalationTests.cs"
       ],
@@ -18524,6 +18603,33 @@
       "note": ""
     },
     {
+      "request": "AbortReadinessRun",
+      "contract": "src/Badger.Common/Features/Readiness/Commands/AbortReadinessRun.cs",
+      "classification": "internal_reaction",
+      "interfaces": "IRequest<ReceiverOutcome>, IReadinessReceiver, IIdentifiedRequest",
+      "handlers": [
+        {
+          "name": "AbortReadinessRunHandler",
+          "source": "src/Badger.Core/Features/Readiness/Handlers/AbortReadinessRunHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [
+        "ReadinessVerifier"
+      ],
+      "directAggregateReferences": [
+        "ProgramReadiness"
+      ],
+      "aggregateTargets": [
+        "ProgramReadiness"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs"
+      ],
+      "note": ""
+    },
+    {
       "request": "AbortRiskTreatmentActionReview",
       "contract": "src/Badger.Common/Features/Risks/Commands/AbortRiskTreatmentActionReview.cs",
       "classification": "internal_reaction",
@@ -18657,7 +18763,7 @@
     {
       "request": "AcceptRisk",
       "contract": "src/Badger.Common/Features/Risks/Commands/AcceptRisk.cs",
-      "interfaces": "IRequest<RiskAcceptanceView>, IProgramScopedRequest, IClientManagementMutationRequest, ICallable, IIdentifiedRequest",
+      "interfaces": "IRequest<OperationAcceptedResponse>, IProgramScopedRequest, IClientManagementMutationRequest, ICallable, IIdentifiedRequest",
       "classification": "command",
       "handlers": [
         {
@@ -18670,12 +18776,12 @@
       "directAggregateReferences": [],
       "aggregateTargets": [],
       "helperServices": [
+        "RiskEvaluationOperations",
         "RiskGovernanceReader"
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Work/Tests/RiskAcceptanceWorkCompositionTests.cs",
         "test/Badger.TestSupport/Testing/RiskEvaluationSeeds.cs",
-        "test/Badger.Tests/Features/Risks/Tests/RiskAcceptanceIdentityTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceHandlerTests.cs",
         "test/Badger.Tests/Features/Work/Tests/RiskAcceptanceWorkAuthorityTests.cs"
       ],
@@ -19705,10 +19811,16 @@
     {
       "request": "ApplyPersonMemberLink",
       "contract": "src/Badger.Common/Features/Workforce/Commands/ApplyPersonMemberLink.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest, IWorkforceRequest",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ApplyPersonMemberLinkHandler",
+          "source": "src/Badger.Core/Features/Workforce/Handlers/ApplyPersonMemberLinkHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [
         "PersonOperations"
       ],
@@ -19716,11 +19828,11 @@
         "Member"
       ],
       "aggregateTargets": [],
-      "testSymbolReferences": [],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "ApplyPersonMemberLinkHandler"
-      ]
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs"
+      ],
+      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
     {
       "request": "ApplyPolicyParticipantResult",
@@ -20540,6 +20652,7 @@
       "helperServices": [],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/RiskSeeds.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceHandlerTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceNativeTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceRetryTests.cs",
@@ -20568,6 +20681,7 @@
       ],
       "helperServices": [],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/AccessControl/Tests/RemoveRolePermissionRequestScenarioTests.cs",
         "test/Badger.Core.Tests/Features/AccessReviews/Tests/AccessReviewInfrastructureTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/RolePermissionTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/RolePermissionTransportTests.cs",
@@ -20615,9 +20729,10 @@
         }
       ],
       "handlerRegistration": true,
-      "directAggregateReferences": [],
+      "directAggregateReferences": [
+        "Team"
+      ],
       "aggregateTargets": [
-        "AccessGrant",
         "TeamMember"
       ],
       "helperServices": [
@@ -20629,6 +20744,7 @@
         "test/Badger.TestSupport/Testing/AdministratorTransitionHost.cs",
         "test/Badger.TestSupport/Testing/HistoricalAssignTeamMemberHandler.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamMemberTests.cs",
+        "test/Badger.Tests/Features/AccessControl/Tests/TeamMemberTransportTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TenantRbacBootstrapReactorTests.cs",
         "test/Badger.Tests/Features/Tenants/Tests/TenantInvitationReactorTests.cs"
       ],
@@ -20655,7 +20771,9 @@
       ],
       "helperServices": [],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/AccessControl/Tests/RemoveTeamRoleRequestScenarioTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamRoleTests.cs",
+        "test/Badger.Tests/Features/AccessControl/Tests/TeamRoleTransportTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TenantRbacBootstrapReactorTests.cs"
       ],
       "note": ""
@@ -21096,6 +21214,7 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Content/Tests/SourceUseReceiverContractTests.cs",
         "test/Badger.Tests/Features/Providers/Tests/ProviderAssuranceReportTests.cs",
+        "test/Badger.Tests/Features/Providers/Tests/ProviderProcessContentTests.cs",
         "test/Badger.Tests/Features/Providers/Tests/ProviderReviewProcessTests.cs"
       ],
       "note": "System-only provider assurance process receiver. No HTTP/MCP route. Generic acquire base: holds the exact report revision a review pinned at admission, or rejects the review and fences the key."
@@ -21127,24 +21246,71 @@
       "note": ""
     },
     {
-      "request": "AuthorizeWorkDigestUnknownRetry",
-      "contract": "src/Badger.Common/Features/Work/Commands/AuthorizeWorkDigestUnknownRetry.cs",
-      "interfaces": "IRequest<WorkDigestDispatchStatusView>, ICallable, IPlatformOperatorRequest, IIdentifiedRequest",
-      "classification": "command",
+      "request": "AuthorizeRiskGovernanceDecisionUse",
+      "contract": "src/Badger.Common/Features/Risks/Commands/AuthorizeRiskGovernanceDecisionUse.cs",
+      "classification": "internal_reaction",
+      "interfaces": "ISourceUseAuthorization, IRiskDecisionReceiver",
       "handlers": [
         {
-          "name": "AuthorizeWorkDigestUnknownRetryHandler",
-          "source": "src/Badger.Core/Features/Work/Handlers/AuthorizeWorkDigestUnknownRetryHandler.cs",
+          "name": "AuthorizeRiskGovernanceDecisionUseHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/AuthorizeRiskGovernanceDecisionUseHandler.cs",
           "registered": true
         }
       ],
       "handlerRegistration": true,
-      "directAggregateReferences": [],
-      "aggregateTargets": [],
       "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "RiskGovernance"
+      ],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WorkDigestUnknownRetryHandlerTests.cs",
-        "test/Badger.TestSupport/Testing/WorkDigestFacts.cs"
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs"
+      ],
+      "note": ""
+    },
+    {
+      "request": "AuthorizeRiskMethodDecisionUse",
+      "contract": "src/Badger.Common/Features/Risks/Commands/AuthorizeRiskMethodDecisionUse.cs",
+      "classification": "internal_reaction",
+      "interfaces": "ISourceUseAuthorization, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "AuthorizeRiskMethodDecisionUseHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/AuthorizeRiskMethodDecisionUseHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "RiskMethod"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs"
+      ],
+      "note": ""
+    },
+    {
+      "request": "AuthorizeRiskTreatmentDecisionUse",
+      "contract": "src/Badger.Common/Features/Risks/Commands/AuthorizeRiskTreatmentDecisionUse.cs",
+      "classification": "internal_reaction",
+      "interfaces": "ISourceUseAuthorization, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "AuthorizeRiskTreatmentDecisionUseHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/AuthorizeRiskTreatmentDecisionUseHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "RiskTreatmentAssertion"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs"
       ],
       "note": ""
     },
@@ -21328,6 +21494,31 @@
       "note": ""
     },
     {
+      "request": "CancelControlEvaluation",
+      "contract": "src/Badger.Common/Features/Evaluations/Commands/CancelControlEvaluation.cs",
+      "classification": "command",
+      "interfaces": "IRequest<ControlEvaluationView>, IControlOperationRequest, IClientManagementMutationRequest, IIdentifiedRequest,\n        ICallable",
+      "handlers": [
+        {
+          "name": "CancelControlEvaluationHandler",
+          "source": "src/Badger.Core/Features/Evaluations/Handlers/CancelControlEvaluationHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [
+        "ControlEvaluationReader"
+      ],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "ControlEvaluation"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Evaluations/Tests/ControlEvaluationProtocolTests.cs"
+      ],
+      "note": ""
+    },
+    {
       "request": "CancelControlOccurrence",
       "contract": "src/Badger.Common/Features/Operations/Commands/CancelControlOccurrence.cs",
       "classification": "confirmed_command_gap",
@@ -21341,7 +21532,9 @@
         "ControlOccurrence"
       ],
       "aggregateTargets": [],
-      "testSymbolReferences": [],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Work/Tests/FitzControlOccurrenceWorkItemDirectoryTests.cs"
+      ],
       "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
       "unregisteredHandlerClasses": [
         "CancelControlOccurrenceHandler"
@@ -21593,6 +21786,29 @@
       ]
     },
     {
+      "request": "CancelRiskDecision",
+      "contract": "src/Badger.Common/Features/Risks/Commands/CancelRiskDecision.cs",
+      "classification": "internal_reaction",
+      "interfaces": "IRequest<ReceiverOutcome>, IIdentifiedRequest, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "CancelRiskDecisionHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/CancelRiskDecisionHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [
+        "RiskEvaluation"
+      ],
+      "aggregateTargets": [
+        "RiskEvaluation"
+      ],
+      "testSymbolReferences": [],
+      "note": ""
+    },
+    {
       "request": "CancelRiskTreatmentAction",
       "contract": "src/Badger.Common/Features/Risks/Commands/CancelRiskTreatmentAction.cs",
       "interfaces": "IRequest, IProgramScopedRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
@@ -21680,6 +21896,9 @@
       "aggregateTargets": [],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Evidence/Tests/ArtifactHandlingClassChangeTests.cs",
+        "test/Badger.Core.Tests/Features/Evidence/Tests/EvidenceArtifactTests.cs",
+        "test/Badger.Core.Tests/Features/Retention/Tests/ArtifactDisclosureHandlerTests.cs",
+        "test/Badger.Tests/Features/Evidence/Tests/EvidenceRedactionCompositionTests.cs",
         "test/Badger.Tests/Features/Kernel/Tests/CoreJsonMetadataCompatibilityTests.cs",
         "test/Badger.Tests/Features/Kernel/Tests/GeneratedDigestMetadataTests.cs"
       ],
@@ -21854,7 +22073,8 @@
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/PersonSeeds.cs",
         "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonLegacyMutationTests.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/CassiePersonDirectoryTests.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/PersonMemberLinkNativeTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNamedDetailsNativeTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNativeIdentityTests.cs"
@@ -22034,7 +22254,9 @@
       "handlerRegistration": true,
       "directAggregateReferences": [],
       "aggregateTargets": [],
-      "helperServices": [],
+      "helperServices": [
+        "RiskEvaluationOperations"
+      ],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/RiskEvaluationSeeds.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentIdentityTests.cs"
@@ -22315,7 +22537,9 @@
       "helperServices": [
         "MemberAuthorityCleanup"
       ],
-      "testSymbolReferences": [],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/AccessControl/Tests/MemberRetirementRun.cs"
+      ],
       "note": "System-only native-source recovery; required typed identity derives from exact source event, owner and episode. No HTTP/MCP route."
     },
     {
@@ -22415,12 +22639,8 @@
       "aggregateTargets": [],
       "helperServices": [],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/RetiredFindingWriterTests.cs",
-        "test/Badger.Tests/Features/Operations/Tests/OperationsFixture.cs",
-        "test/Badger.Tests/Features/Readiness/Tests/PersonalReadinessClosureTransportTests.cs",
-        "test/Badger.Tests/Features/Remediation/Tests/FindingAggregateTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/ReviewerWorkAuthorityTests.cs"
+        "test/Badger.Tests/Features/Remediation/Tests/FindingAggregateTests.cs"
       ],
       "note": "202 admission that seals action admission and starts FindingClosureProcess; an exact separation-of-duties waiver proof replaces a live waiver."
     },
@@ -22938,6 +23158,7 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingCorrectiveActionOutcomeTests.cs",
+        "test/Badger.Tests/Features/Remediation/Tests/FindingClosureProcessContentTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/FindingClosureTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/FindingClosureWithdrawalWorkflowTests.cs"
       ],
@@ -23011,15 +23232,13 @@
       "handlerRegistration": true,
       "directAggregateReferences": [],
       "aggregateTargets": [
-        "AccessGrant",
-        "Member",
-        "TeamMember"
+        "Member"
       ],
       "helperServices": [
         "MemberAuthorityCleanup"
       ],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/AccessControl/Tests/DirectMemberAdministrationTests.cs"
+        "test/Badger.Tests/Features/AccessControl/Tests/MemberRetirementRun.cs"
       ],
       "note": "System-only native-source recovery; required typed identity derives from exact source event, owner and episode. No HTTP/MCP route."
     },
@@ -23102,6 +23321,32 @@
       "testSymbolReferences": [
         "test/Badger.Tests/Features/Processes/Tests/SourceUseCancellationRecoveryTests.cs"
       ],
+      "note": ""
+    },
+    {
+      "request": "CompleteRiskDecision",
+      "contract": "src/Badger.Common/Features/Risks/Commands/CompleteRiskDecision.cs",
+      "classification": "internal_reaction",
+      "interfaces": "IRequest<ReceiverOutcome>, IIdentifiedRequest, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "CompleteRiskDecisionHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/CompleteRiskDecisionHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [
+        "RiskEvaluationReader"
+      ],
+      "directAggregateReferences": [
+        "RiskEvaluation",
+        "RiskGovernance",
+        "RiskMethod",
+        "RiskTreatmentAssertion"
+      ],
+      "aggregateTargets": [],
+      "testSymbolReferences": [],
       "note": ""
     },
     {
@@ -23251,20 +23496,26 @@
     {
       "request": "ConcludeMemberPersonLink",
       "contract": "src/Badger.Common/Features/Workforce/Commands/ConcludeMemberPersonLink.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest, IWorkforceRequest",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "ConcludeMemberPersonLinkHandler",
+          "source": "src/Badger.Core/Features/Workforce/Handlers/ConcludeMemberPersonLinkHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [],
       "directAggregateReferences": [
         "Person"
       ],
       "aggregateTargets": [],
-      "testSymbolReferences": [],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "ConcludeMemberPersonLinkHandler"
-      ]
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs"
+      ],
+      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
     {
       "request": "ConfigureTenantIdentityProvider",
@@ -23640,34 +23891,6 @@
       "note": ""
     },
     {
-      "request": "CorrelatePersonMembership",
-      "contract": "src/Badger.Common/Features/Workforce/Commands/CorrelatePersonMembership.cs",
-      "interfaces": "IRequest<UnitResult>, IIdentifiedRequest, IWorkforceRequest, IClientManagementMutationRequest, ICallable",
-      "classification": "command",
-      "handlers": [
-        {
-          "name": "CorrelatePersonMembershipHandler",
-          "source": "src/Badger.Core/Features/Workforce/Handlers/CorrelatePersonMembershipHandler.cs",
-          "registered": true
-        }
-      ],
-      "handlerRegistration": true,
-      "directAggregateReferences": [],
-      "aggregateTargets": [],
-      "helperServices": [
-        "PersonOperations"
-      ],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Workforce/Tests/RetiredPersonCorrelationTests.cs",
-        "test/Badger.TestSupport/Testing/PersonSeeds.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonLegacyMutationTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonNativeIdentityTests.cs"
-      ],
-      "note": ""
-    },
-    {
       "request": "CreateAdvisorHandoff",
       "contract": "src/Badger.Common/Features/AdvisorCollaboration/Commands/CreateAdvisorHandoff.cs",
       "interfaces": "IRequest, IProgramScopedRequest,\n    IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
@@ -23741,7 +23964,8 @@
       ],
       "handlerRegistration": true,
       "directAggregateReferences": [
-        "AuditorRequest"
+        "AuditorRequest",
+        "AuditorResponse"
       ],
       "aggregateTargets": [
         "AuditorRequest"
@@ -24223,6 +24447,7 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessNativeHistoryTests.cs",
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs",
         "test/Badger.Tests/Features/Processes/Tests/SourceUseCancellationRecoveryTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/PersonalReadinessClosureTransportTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/ReadinessAssessmentHandlerTests.cs"
@@ -24506,7 +24731,6 @@
         "test/Badger.Tests/Features/PolicyDistribution/Tests/PolicyAcknowledgementIndependenceTests.cs",
         "test/Badger.Tests/Features/Work/Tests/TrainingWorkAuthorityTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentNativeTests.cs",
-        "test/Badger.Tests/Features/Work/Tests/WorkAssignmentSourceReplayTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkAssignmentTests.cs",
         "test/Badger.Tests/Features/Work/Tests/WorkSourceCompositionTests.cs"
       ],
@@ -24563,7 +24787,8 @@
         "test/Badger.Core.Tests/Features/AccessControl/Tests/AccessGrantPermissionAuthorizerTests.cs",
         "test/Badger.Core.Tests/Features/AccessControl/Tests/DeleteTeamRequestScenarioTests.cs",
         "test/Badger.Core.Tests/Features/AccessControl/Tests/RoleTeamContentOperationTests.cs",
-        "test/Badger.Tests/Features/AccessControl/Tests/AttestClientRbacManagementWallTests.cs"
+        "test/Badger.Tests/Features/AccessControl/Tests/AttestClientRbacManagementWallTests.cs",
+        "test/Badger.Tests/Features/AccessControl/Tests/RbacContentTransportTests.cs"
       ],
       "note": ""
     },
@@ -24629,33 +24854,6 @@
       "helperServices": [],
       "testSymbolReferences": [],
       "note": "Process receiver: delivers an identity recovery challenge under the at-least-once challenge policy and records each attempt through the typed outcome commands; it mutates no aggregate. System principal only; no HTTP/MCP route."
-    },
-    {
-      "request": "DeliverWeeklyWorkDigest",
-      "contract": "src/Badger.Common/Features/Work/Commands/DeliverWeeklyWorkDigest.cs",
-      "interfaces": "IRequest, IIdentifiedRequest",
-      "classification": "command",
-      "handlers": [
-        {
-          "name": "DeliverWeeklyWorkDigestHandler",
-          "source": "src/Badger.Core/Features/Work/Handlers/DeliverWeeklyWorkDigestHandler.cs",
-          "registered": true
-        }
-      ],
-      "handlerRegistration": true,
-      "directAggregateReferences": [],
-      "aggregateTargets": [],
-      "helperServices": [
-        "WeeklyWorkDigestRecipientResolver"
-      ],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandIdentityTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestReceiverRecoveryTests.cs",
-        "test/Badger.TestSupport/Testing/WeeklyDigestFacts.cs"
-      ],
-      "note": ""
     },
     {
       "request": "DeprovisionMember",
@@ -24828,6 +25026,31 @@
       "note": ""
     },
     {
+      "request": "DiscardAuditResponseDraft",
+      "contract": "src/Badger.Common/Features/AuditorRequests/Commands/DiscardAuditResponseDraft.cs",
+      "classification": "command",
+      "interfaces": "IRequest, IProgramScopedRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
+      "handlers": [
+        {
+          "name": "DiscardAuditResponseDraftHandler",
+          "source": "src/Badger.Core/Features/AuditorRequests/Handlers/DiscardAuditResponseDraftHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [
+        "AuditorResponse"
+      ],
+      "aggregateTargets": [
+        "AuditorResponse"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/AuditorRequests/Tests/AuditorRequestFixture.cs"
+      ],
+      "note": ""
+    },
+    {
       "request": "DiscardBoundaryDraft",
       "contract": "src/Badger.Common/Features/Boundaries/Commands/DiscardBoundaryDraft.cs",
       "interfaces": "IRequest, IBoundaryAuthoringRequest, IBoundaryProgramResourceRequest, IClientManagementMutationRequest, IIdentifiedRequest, ICallable",
@@ -24845,6 +25068,7 @@
       "helperServices": [],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/BoundarySeeds.cs",
+        "test/Badger.Tests/Features/Boundaries/Tests/BoundaryNativeAuthorityTests.cs",
         "test/Badger.Tests/Features/Boundaries/Tests/CassieBoundaryDirectoryTests.cs"
       ],
       "note": ""
@@ -27500,26 +27724,17 @@
       ],
       "handlerRegistration": true,
       "directAggregateReferences": [
-        "DataFlow",
-        "InformationAsset",
         "Member",
         "Role",
-        "RolePermission",
-        "Team",
-        "TeamMember",
-        "TeamRole"
+        "Team"
       ],
       "aggregateTargets": [],
       "helperServices": [],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/AccessControl/Tests/GetMemberAccessHandlerTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamRolePermissionRevocationTests.cs",
         "test/Badger.Tests/Features/Tenants/Tests/OrganizationBootstrapAcceptanceTests.cs"
       ],
-      "note": "Read/reconstruction request; it does not own a business mutation.",
-      "unregisteredHandlerClasses": [
-        "GetMemberAccessHandler"
-      ]
+      "note": "Read/reconstruction request; it does not own a business mutation."
     },
     {
       "request": "GetMethodologyTemplateLine",
@@ -27746,8 +27961,7 @@
       "aggregateTargets": [],
       "helperServices": [],
       "testSymbolReferences": [
-        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs"
+        "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs"
       ],
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
@@ -28826,7 +29040,9 @@
         }
       ],
       "handlerRegistration": true,
-      "directAggregateReferences": [],
+      "directAggregateReferences": [
+        "WeeklyWorkDigest"
+      ],
       "aggregateTargets": [],
       "helperServices": [],
       "testSymbolReferences": [
@@ -29115,10 +29331,10 @@
       ],
       "handlerRegistration": true,
       "directAggregateReferences": [
-        "EvidenceArtifact"
+        "ArtifactDownloadGrant"
       ],
       "aggregateTargets": [
-        "EvidenceArtifact"
+        "ArtifactDownloadGrant"
       ],
       "helperServices": [],
       "testSymbolReferences": [
@@ -29383,21 +29599,27 @@
     {
       "request": "LinkPersonToMember",
       "contract": "src/Badger.Common/Features/Workforce/Commands/LinkPersonToMember.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest<UnitResult>, IIdentifiedRequest, IWorkforceRequest, IClientManagementMutationRequest, ICallable",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "LinkPersonToMemberHandler",
+          "source": "src/Badger.Core/Features/Workforce/Handlers/LinkPersonToMemberHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [],
       "directAggregateReferences": [],
       "aggregateTargets": [],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs",
+        "test/Badger.TestSupport/Testing/PersonLinks.cs",
         "test/Badger.Tests/Features/Kernel/Tests/CoreJsonMetadataCompatibilityTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonMemberLinkNativeTests.cs"
       ],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "LinkPersonToMemberHandler"
-      ]
+      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
     {
       "request": "LinkProviderCoverageGapRiskAcceptance",
@@ -29652,7 +29874,8 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Applications/Tests/ApplicationInventoryAuthorizerTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportPagingTests.cs",
-        "test/Badger.Tests/Features/Applications/Tests/FlattenedQueryRouteTests.cs"
+        "test/Badger.Tests/Features/Applications/Tests/FlattenedQueryRouteTests.cs",
+        "test/Badger.Tests/Hosting/ComplianceWebTests.cs"
       ],
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
@@ -30042,7 +30265,9 @@
       "directAggregateReferences": [],
       "aggregateTargets": [],
       "helperServices": [],
-      "testSymbolReferences": [],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Commitments/Tests/CommitmentVersionProjectionTests.cs"
+      ],
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
     {
@@ -30962,7 +31187,7 @@
       "helperServices": [],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Workforce/Tests/WorkforceAuthorizerTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonLegacyMutationTests.cs"
+        "test/Badger.Tests/Features/Workforce/Tests/PersonNamedDetailsNativeTests.cs"
       ],
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
@@ -31271,6 +31496,27 @@
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
     {
+      "request": "ListQuarantinedProcesses",
+      "contract": "src/Badger.Common/Features/Processes/Queries/ListQuarantinedProcesses.cs",
+      "classification": "query_or_reconstruction",
+      "interfaces": "IReadOnlyRequest, IRequest<Page<QuarantinedProcessView>>, ICallable, IPlatformOperatorRequest",
+      "handlers": [
+        {
+          "name": "ListQuarantinedProcessesHandler",
+          "source": "src/Badger.Core/Features/Processes/Handlers/ListQuarantinedProcessesHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Processes/Tests/ProcessQuarantineTests.cs"
+      ],
+      "note": "Read/reconstruction request; it does not own a business mutation."
+    },
+    {
       "request": "ListReadinessAnnotations",
       "contract": "src/Badger.Common/Features/Readiness/Queries/ListReadinessAnnotations.cs",
       "interfaces": "IReadOnlyRequest, IRequest<Page<ReadinessAnnotationView>>, IProgramReadRequest, ICallable",
@@ -31383,6 +31629,7 @@
       "aggregateTargets": [],
       "helperServices": [],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Responsibilities/Tests/ListResponsibilitiesHandlerTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/ScopeResponsibilityIndependenceTests.cs"
       ],
       "note": "Read/reconstruction request; it does not own a business mutation."
@@ -32542,7 +32789,8 @@
         "test/Badger.Core.Tests/Features/Providers/Tests/ProviderGapCapturedProofTests.cs",
         "test/Badger.Core.Tests/Features/Providers/Tests/ProviderGapHistoricalMaterializationTests.cs",
         "test/Badger.Tests/Features/Providers/Tests/ProviderAssuranceGapTests.cs",
-        "test/Badger.Tests/Features/Providers/Tests/ProviderGapReceiverPreparationTests.cs"
+        "test/Badger.Tests/Features/Providers/Tests/ProviderGapReceiverPreparationTests.cs",
+        "test/Badger.Tests/Features/Providers/Tests/ProviderProcessContentTests.cs"
       ],
       "note": "System-only provider assurance process receiver. No HTTP/MCP route. Materializes the immutable link from its admission and never changes the gap."
     },
@@ -33029,7 +33277,8 @@
         "test/Badger.Core.Tests/Features/Applications/Tests/ApplicationInventoryAuthorizerTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportPagingTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportReadTests.cs",
-        "test/Badger.Tests/Features/Applications/Tests/FlattenedQueryRouteTests.cs"
+        "test/Badger.Tests/Features/Applications/Tests/FlattenedQueryRouteTests.cs",
+        "test/Badger.Tests/Hosting/ComplianceWebTests.cs"
       ],
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
@@ -33232,7 +33481,8 @@
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportCompositionTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportPagingTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportReadTests.cs",
-        "test/Badger.Tests/Features/Applications/Tests/FlattenedQueryRouteTests.cs"
+        "test/Badger.Tests/Features/Applications/Tests/FlattenedQueryRouteTests.cs",
+        "test/Badger.Tests/Hosting/ComplianceWebTests.cs"
       ],
       "note": "Read/reconstruction request; it does not own a business mutation."
     },
@@ -33451,6 +33701,7 @@
       "helperServices": [],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/BoundarySeeds.cs",
+        "test/Badger.Tests/Features/Boundaries/Tests/BoundaryNativeAuthorityTests.cs",
         "test/Badger.Tests/Features/Boundaries/Tests/CassieBoundaryDirectoryTests.cs"
       ],
       "note": ""
@@ -33805,11 +34056,11 @@
         "test/Badger.TestSupport/Testing/RiskSeeds.cs",
         "test/Badger.Tests/Features/Risks/Tests/AttestRiskManagementWriteWallTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/PersonalRiskSignoffTransportTests.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceHandlerTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskOwnerBoundaryTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionAggregateTests.cs",
-        "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionNativeTests.cs",
-        "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionRetryTests.cs"
+        "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionNativeTests.cs"
       ],
       "note": ""
     },
@@ -34045,6 +34296,7 @@
       "helperServices": [],
       "testSymbolReferences": [
         "test/Badger.TestSupport/Testing/RiskMethodSeeds.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskMethodPublicationTests.cs"
       ],
       "note": ""
@@ -34183,6 +34435,7 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Risks/Tests/RiskReassessmentFanOutResultTests.cs",
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceHandlerTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceNativeTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceRetryTests.cs",
@@ -34632,6 +34885,31 @@
       "note": ""
     },
     {
+      "request": "RecordArtifactDisclosureDecision",
+      "contract": "src/Badger.Common/Features/Retention/Commands/RecordArtifactDisclosureDecision.cs",
+      "classification": "command",
+      "interfaces": "IRequest",
+      "handlers": [
+        {
+          "name": "RecordArtifactDisclosureDecisionHandler",
+          "source": "src/Badger.Core/Features/Retention/Handlers/RecordArtifactDisclosureDecisionHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [
+        "ArtifactDisclosure"
+      ],
+      "aggregateTargets": [
+        "ArtifactDisclosure"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Retention/Tests/ArtifactDisclosureHandlerTests.cs"
+      ],
+      "note": ""
+    },
+    {
       "request": "RecordArtifactDisclosureDelivery",
       "contract": "src/Badger.Common/Features/Retention/Commands/RecordArtifactDisclosureDelivery.cs",
       "interfaces": "IRequest,\n    IArtifactDisclosureRequest, ICallable",
@@ -35039,6 +35317,7 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Tests/Features/Changes/Tests/ComplianceImpactReactionHandlerTests.cs",
+        "test/Badger.Tests/Features/Changes/Tests/SystemDescriptionDecisionNativeConsumerTests.cs",
         "test/Badger.Tests/Features/Incidents/Tests/ComplianceIncidentOperationTests.cs",
         "test/Badger.Tests/Features/Incidents/Tests/IncidentSeeds.cs"
       ],
@@ -35098,14 +35377,14 @@
         "FindingAggregate"
       ],
       "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Remediation/Tests/FindingClosureProposalTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingCorrectiveActionOutcomeTests.cs",
         "test/Badger.Core.Tests/Features/Remediation/Tests/FindingNativeHistoryTests.cs",
         "test/Badger.TestSupport/Testing/FindingSeed.cs",
         "test/Badger.Tests/Features/Remediation/Tests/CorrectiveActionOutcomeReactorTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/FindingAggregateTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/FindingClosureReviewHandlerTests.cs",
-        "test/Badger.Tests/Features/Remediation/Tests/FindingClosureWithdrawalWorkflowTests.cs"
+        "test/Badger.Tests/Features/Remediation/Tests/FindingClosureWithdrawalWorkflowTests.cs",
+        "test/Badger.Tests/Features/Remediation/Tests/FindingCorrectiveActionOutcomeWorkflowTests.cs"
       ],
       "note": "System-only receiver bound to its exact committed source fact; no public HTTP/MCP route."
     },
@@ -35589,7 +35868,7 @@
         "test/Badger.Core.Tests/Features/Workforce/Tests/WorkforceAuthorizerTests.cs",
         "test/Badger.TestSupport/Testing/PersonSeeds.cs",
         "test/Badger.Tests/Features/Workforce/Tests/AttestWorkforceManagementWallTests.cs",
-        "test/Badger.Tests/Features/Workforce/Tests/PersonLegacyMutationTests.cs",
+        "test/Badger.Tests/Features/Workforce/Tests/PersonNamedDetailsNativeTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNativeHistoryTests.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonNativeIdentityTests.cs"
       ],
@@ -35724,6 +36003,30 @@
       ]
     },
     {
+      "request": "RecordResidualRiskAssessment",
+      "contract": "src/Badger.Common/Features/Risks/Commands/RecordResidualRiskAssessment.cs",
+      "classification": "command",
+      "interfaces": "IRequest<OperationAcceptedResponse>, IProgramScopedRequest, IClientManagementMutationRequest, ICallable, IIdentifiedRequest",
+      "handlers": [
+        {
+          "name": "RecordResidualRiskAssessmentHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/RecordResidualRiskAssessmentHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [
+        "RiskEvaluationOperations",
+        "RiskGovernanceReader"
+      ],
+      "directAggregateReferences": [],
+      "aggregateTargets": [],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceHandlerTests.cs"
+      ],
+      "note": ""
+    },
+    {
       "request": "RecordRiskAssessment",
       "contract": "src/Badger.Common/Features/Risks/Commands/RecordRiskAssessment.cs",
       "interfaces": "IRequest<RiskAssessmentView>, IProgramScopedRequest, IClientManagementMutationRequest, ICallable, IIdentifiedRequest",
@@ -35739,13 +36042,14 @@
       "directAggregateReferences": [],
       "aggregateTargets": [],
       "helperServices": [
+        "RiskEvaluationOperations",
         "RiskGovernanceReader"
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Risks/Tests/RiskEvaluationNativeSourceTests.cs",
         "test/Badger.TestSupport/Testing/RiskEvaluationSeeds.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskAssessmentIdentityTests.cs",
-        "test/Badger.Tests/Features/Risks/Tests/RiskGovernanceHandlerTests.cs"
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs"
       ],
       "note": ""
     },
@@ -35876,7 +36180,8 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Tests/Features/Changes/Tests/ChangeSeeds.cs",
-        "test/Badger.Tests/Features/Changes/Tests/ComplianceImpactReactionHandlerTests.cs"
+        "test/Badger.Tests/Features/Changes/Tests/ComplianceImpactReactionHandlerTests.cs",
+        "test/Badger.Tests/Features/Changes/Tests/SystemDescriptionDecisionNativeConsumerTests.cs"
       ],
       "note": "Internal event-driven follow-up command."
     },
@@ -36141,30 +36446,6 @@
       "note": ""
     },
     {
-      "request": "RecordWorkDigestDelivery",
-      "contract": "src/Badger.Common/Features/Work/Commands/RecordWorkDigestDelivery.cs",
-      "interfaces": "IRequest, IIdentifiedRequest",
-      "classification": "command",
-      "handlers": [
-        {
-          "name": "RecordWorkDigestDeliveryHandler",
-          "source": "src/Badger.Core/Features/Work/Handlers/RecordWorkDigestDeliveryHandler.cs",
-          "registered": true
-        }
-      ],
-      "handlerRegistration": true,
-      "directAggregateReferences": [],
-      "aggregateTargets": [],
-      "helperServices": [],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandIdentityTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestNativeReceiverTests.cs",
-        "test/Badger.TestSupport/Testing/WeeklyDigestFacts.cs"
-      ],
-      "note": ""
-    },
-    {
       "request": "RecordWorkRelationship",
       "contract": "src/Badger.Common/Features/Workforce/Commands/RecordWorkRelationship.cs",
       "interfaces": "IRequest<PortiaCreateOutcome<WorkRelationshipRegistration>>, IWorkforceRequest, IClientManagementMutationRequest, ICallable",
@@ -36327,9 +36608,7 @@
         "Member"
       ],
       "aggregateTargets": [
-        "AccessGrant",
-        "Member",
-        "TeamMember"
+        "Member"
       ],
       "helperServices": [
         "MemberAuthorityCleanup"
@@ -36755,6 +37034,31 @@
       "note": ""
     },
     {
+      "request": "ReleaseArtifactForDisclosure",
+      "contract": "src/Badger.Common/Features/Evidence/Commands/ReleaseArtifactForDisclosure.cs",
+      "classification": "command",
+      "interfaces": "IRequest<ArtifactDisclosureRelease>",
+      "handlers": [
+        {
+          "name": "ReleaseArtifactForDisclosureHandler",
+          "source": "src/Badger.Core/Features/Evidence/Handlers/ReleaseArtifactForDisclosureHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [
+        "EvidenceArtifact"
+      ],
+      "aggregateTargets": [
+        "EvidenceArtifact"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Retention/Tests/ArtifactDisclosureHandlerTests.cs"
+      ],
+      "note": ""
+    },
+    {
       "request": "ReleaseArtifactLegalHold",
       "contract": "src/Badger.Common/Features/Retention/Commands/ReleaseArtifactLegalHold.cs",
       "interfaces": "IRequest, IArtifactRetentionAdminRequest, IClientManagementMutationRequest, ICallable",
@@ -37075,6 +37379,7 @@
         "test/Badger.TestSupport/Testing/HistoricalRemoveTeamMemberHandler.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/DirectMemberAdministrationTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamMemberTests.cs",
+        "test/Badger.Tests/Features/AccessControl/Tests/TeamMemberTransportTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TenantManagerGuardTests.cs"
       ],
       "note": ""
@@ -37103,6 +37408,7 @@
         "test/Badger.Core.Tests/Features/AccessControl/Tests/RemoveTeamRoleRequestScenarioTests.cs",
         "test/Badger.Core.Tests/Features/AccessControl/Tests/RoleCleanupReactorTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TeamRoleTests.cs",
+        "test/Badger.Tests/Features/AccessControl/Tests/TeamRoleTransportTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TenantManagerGuardTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/TenantRbacBootstrapReactorTests.cs"
       ],
@@ -37315,6 +37621,7 @@
         "Waiver"
       ],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/TechnologyInventory/Tests/InventoryRetryTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/WaiverAggregateTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/WaiverAuthorizationTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/WaiverHandlerTests.cs"
@@ -37373,14 +37680,14 @@
         "ApplicationImportReceivers"
       ],
       "testSymbolReferences": [
+        "test/Badger.Tests/Features/Applications/Tests/ApplicationImportExecutionPreparationTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportPreparationSafetyTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportProcessTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportProjectionTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportReceiverPreparationTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportRetirementTests.cs",
         "test/Badger.Tests/Features/Applications/Tests/ApplicationImportTargetPreparationTests.cs",
-        "test/Badger.Tests/Features/Applications/Tests/ApplicationPublicationCutTests.cs",
-        "test/Badger.Tests/Features/Applications/Tests/DeclaredApplicationImportHoldTests.cs"
+        "test/Badger.Tests/Features/Applications/Tests/ApplicationPublicationCutTests.cs"
       ],
       "note": "System-only application import process receiver; acquires the exclusive hold of one canonical target group. No HTTP/MCP route."
     },
@@ -37543,6 +37850,31 @@
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Tenants/Tests/MemberTenantDiscoveryLagTests.cs",
         "test/Badger.Core.Tests/Features/Tenants/Tests/ResolveMyTenantSlugHandlerTests.cs"
+      ],
+      "note": ""
+    },
+    {
+      "request": "ResolveProcessQuarantine",
+      "contract": "src/Badger.Common/Features/Processes/Commands/ResolveProcessQuarantine.cs",
+      "classification": "command",
+      "interfaces": "IRequest, ICallable, IPlatformOperatorRequest, IIdentifiedRequest",
+      "handlers": [
+        {
+          "name": "ResolveProcessQuarantineHandler",
+          "source": "src/Badger.Core/Features/Processes/Handlers/ResolveProcessQuarantineHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [
+        "ProcessQuarantine"
+      ],
+      "aggregateTargets": [
+        "ProcessQuarantine"
+      ],
+      "testSymbolReferences": [
+        "test/Badger.Tests/Features/Processes/Tests/ProcessQuarantineTests.cs"
       ],
       "note": ""
     },
@@ -37837,6 +38169,7 @@
         "RiskGovernanceReader"
       ],
       "testSymbolReferences": [
+        "test/Badger.Tests/Features/Risks/Tests/RiskDecisionTests.cs",
         "test/Badger.Tests/Features/Risks/Tests/RiskTreatmentAssertionNativeTests.cs"
       ],
       "note": ""
@@ -37997,7 +38330,9 @@
         }
       ],
       "handlerRegistration": true,
-      "directAggregateReferences": [],
+      "directAggregateReferences": [
+        "Person"
+      ],
       "aggregateTargets": [],
       "helperServices": [],
       "testSymbolReferences": [
@@ -38475,6 +38810,7 @@
         "Waiver"
       ],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/TechnologyInventory/Tests/InventoryRetryTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/WaiverAggregateTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/WaiverAuthorizationTests.cs",
         "test/Badger.Tests/Features/Remediation/Tests/WaiverHandlerTests.cs"
@@ -39755,37 +40091,12 @@
       ],
       "testSymbolReferences": [
         "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessNativeHistoryTests.cs",
+        "test/Badger.Core.Tests/Features/Readiness/Tests/ReadinessProcessFailureTests.cs",
         "test/Badger.Tests/Features/AccessControl/Tests/AttestProgramManagementWriteWallTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/ReadinessAssessmentHandlerTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/ReadinessCriteriaAuthorityTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/ReadinessNativeHttpTests.cs",
         "test/Badger.Tests/Features/Readiness/Tests/ReadinessProjectionReadTests.cs"
-      ],
-      "note": ""
-    },
-    {
-      "request": "ScheduleWeeklyWorkDigest",
-      "contract": "src/Badger.Common/Features/Work/Commands/ScheduleWeeklyWorkDigest.cs",
-      "interfaces": "IRequest<WorkDigestSchedulePageView>",
-      "classification": "command",
-      "handlers": [
-        {
-          "name": "ScheduleWeeklyWorkDigestHandler",
-          "source": "src/Badger.Core/Features/Work/Handlers/ScheduleWeeklyWorkDigestHandler.cs",
-          "registered": true
-        }
-      ],
-      "handlerRegistration": true,
-      "directAggregateReferences": [
-        "WeeklyWorkDigest"
-      ],
-      "aggregateTargets": [],
-      "helperServices": [
-        "WeeklyWorkDigestRecipientResolver"
-      ],
-      "testSymbolReferences": [
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyScheduleOriginalResultTests.cs",
-        "test/Badger.Core.Tests/Features/Work/Tests/WeeklyWorkDigestCommandHandlerTests.cs"
       ],
       "note": ""
     },
@@ -40468,6 +40779,69 @@
       "note": "Process receiver: settles the protection of one slot after completion or rejection. System principal only; no HTTP/MCP route."
     },
     {
+      "request": "SettleRiskGovernanceDecisionUse",
+      "contract": "src/Badger.Common/Features/Risks/Commands/SettleRiskGovernanceDecisionUse.cs",
+      "classification": "internal_reaction",
+      "interfaces": "ISourceUseSettlement, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "SettleRiskGovernanceDecisionUseHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/SettleRiskGovernanceDecisionUseHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "RiskGovernance"
+      ],
+      "testSymbolReferences": [],
+      "note": ""
+    },
+    {
+      "request": "SettleRiskMethodDecisionUse",
+      "contract": "src/Badger.Common/Features/Risks/Commands/SettleRiskMethodDecisionUse.cs",
+      "classification": "internal_reaction",
+      "interfaces": "ISourceUseSettlement, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "SettleRiskMethodDecisionUseHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/SettleRiskMethodDecisionUseHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "RiskMethod"
+      ],
+      "testSymbolReferences": [],
+      "note": ""
+    },
+    {
+      "request": "SettleRiskTreatmentDecisionUse",
+      "contract": "src/Badger.Common/Features/Risks/Commands/SettleRiskTreatmentDecisionUse.cs",
+      "classification": "internal_reaction",
+      "interfaces": "ISourceUseSettlement, IRiskDecisionReceiver",
+      "handlers": [
+        {
+          "name": "SettleRiskTreatmentDecisionUseHandler",
+          "source": "src/Badger.Core/Features/Risks/Handlers/SettleRiskTreatmentDecisionUseHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
+      "helperServices": [],
+      "directAggregateReferences": [],
+      "aggregateTargets": [
+        "RiskTreatmentAssertion"
+      ],
+      "testSymbolReferences": [],
+      "note": ""
+    },
+    {
       "request": "SettleTypeIIPeriodRange",
       "contract": "src/Badger.Common/Features/Operations/Commands/SettleTypeIIPeriodRange.cs",
       "interfaces": "IRequest<ReceiverOutcome>, ITypeIIRangeReceiver, IIdentifiedRequest",
@@ -40621,7 +40995,8 @@
       ],
       "handlerRegistration": true,
       "directAggregateReferences": [
-        "ControlEvaluation"
+        "ControlEvaluation",
+        "Person"
       ],
       "aggregateTargets": [
         "ControlEvaluation"
@@ -41010,20 +41385,25 @@
     {
       "request": "UnlinkPersonFromMember",
       "contract": "src/Badger.Common/Features/Workforce/Commands/UnlinkPersonFromMember.cs",
-      "classification": "confirmed_command_gap",
+      "classification": "command",
       "interfaces": "IRequest<UnitResult>, IIdentifiedRequest, IWorkforceRequest, IClientManagementMutationRequest, ICallable",
-      "handlers": [],
-      "handlerRegistration": false,
+      "handlers": [
+        {
+          "name": "UnlinkPersonFromMemberHandler",
+          "source": "src/Badger.Core/Features/Workforce/Handlers/UnlinkPersonFromMemberHandler.cs",
+          "registered": true
+        }
+      ],
+      "handlerRegistration": true,
       "helperServices": [],
       "directAggregateReferences": [],
       "aggregateTargets": [],
       "testSymbolReferences": [
+        "test/Badger.Core.Tests/Features/Workforce/Tests/PersonMemberLinkProcessTests.cs",
+        "test/Badger.TestSupport/Testing/PersonLinkProcess.cs",
         "test/Badger.Tests/Features/Workforce/Tests/PersonMemberLinkNativeTests.cs"
       ],
-      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed.",
-      "unregisteredHandlerClasses": [
-        "UnlinkPersonFromMemberHandler"
-      ]
+      "note": "Confirmed source gap: no registered request handler. Keep unresolved in the local delivery ledger; no new GitHub issue or implemented path is claimed."
     },
     {
       "request": "UnmarkMemberPrimary",
@@ -41297,19 +41677,6 @@
         "test/Badger.Tests/Features/AccessControl/Tests/FirmOperationsCompositionTests.cs"
       ],
       "note": ""
-    },
-    {
-      "request": "WorkDigestDispatchMutation",
-      "contract": "src/Badger.Core/Features/Work/Processes/WorkDigestDispatchProcessor.cs",
-      "interfaces": "IRequest",
-      "classification": "internal_executor_context",
-      "handlers": [],
-      "handlerRegistration": false,
-      "directAggregateReferences": [],
-      "aggregateTargets": [],
-      "helperServices": [],
-      "testSymbolReferences": [],
-      "note": "The nested IRequest is passed directly to AggregateExecutor; it is not dispatched."
     }
   ],
   "scope": "Current working tree includes the Finding and CorrectiveAction owner split and Jev-selected bounded AuditObservation domain behavior; routed production acceptance and broader locked boundary migrations remain explicit work.",
@@ -41427,28 +41794,6 @@
       "ownerIssue": 285,
       "callerSources": [],
       "methodArgumentCount": 4,
-      "note": "Confirmed registered-request route gap; this source operation emits a fact but is not reached by a registered mutation handler. Keep unresolved locally."
-    },
-    {
-      "fact": "ArtifactDownloadGrantCanceled",
-      "aggregate": "ArtifactDownloadGrant",
-      "method": "Cancel",
-      "methodArgumentCount": 5,
-      "source": "src/Badger.Core/Features/Evidence/Aggregates/ArtifactDownloadGrant.cs",
-      "callerSources": [],
-      "classification": "no_registered_request_route",
-      "ownerIssue": 1022,
-      "note": "Confirmed registered-request route gap; this source operation emits a fact but is not reached by a registered mutation handler. Keep unresolved locally."
-    },
-    {
-      "fact": "EvidenceArtifactDownloadIssuedV2",
-      "aggregate": "ArtifactDownloadGrant",
-      "method": "Issue",
-      "methodArgumentCount": 9,
-      "source": "src/Badger.Core/Features/Evidence/Aggregates/ArtifactDownloadGrant.cs",
-      "callerSources": [],
-      "classification": "no_registered_request_route",
-      "ownerIssue": 1022,
       "note": "Confirmed registered-request route gap; this source operation emits a fact but is not reached by a registered mutation handler. Keep unresolved locally."
     },
     {
@@ -42882,6 +43227,24 @@
       "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
     },
     {
+      "fact": "FirmNonattestServiceRecorded",
+      "aggregate": "NonattestServiceRecord",
+      "method": "Record",
+      "methodArgumentCount": 3,
+      "source": "src/Badger.Core/Features/FirmServices/Aggregates/NonattestServiceRecord.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/FirmServices/Handlers/RecordNonattestServiceHandler.cs",
+          "methods": [
+            "Record"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
+      "ownerIssue": 1022,
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
       "fact": "NonattestServiceRevised",
       "aggregate": "NonattestServiceRecord",
       "method": "Revise",
@@ -43075,6 +43438,17 @@
       "classification": "direct_processor_executor",
       "ownerIssue": 1022,
       "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
+      "fact": "RiskDecisionRequested",
+      "aggregate": "RiskEvaluation",
+      "method": "RequestDecision",
+      "methodArgumentCount": 4,
+      "source": "src/Badger.Core/Features/Risks/Aggregates/RiskEvaluation.cs",
+      "callerSources": [],
+      "classification": "no_registered_request_route",
+      "ownerIssue": 1022,
+      "note": "Confirmed registered-request route gap; this source operation emits a fact but is not reached by a registered mutation handler. Keep unresolved locally."
     },
     {
       "fact": "RiskOwnerAssigned",
@@ -43432,16 +43806,52 @@
       "note": "Confirmed registered-request route gap; this source operation emits a fact but is not reached by a registered mutation handler. Keep unresolved locally."
     },
     {
-      "fact": "WeeklyWorkDigestSent",
+      "fact": "WorkDigestDispatchOutcomeRecorded",
       "aggregate": "WeeklyWorkDigest",
-      "method": "RecordWeeklySent",
-      "methodArgumentCount": 2,
-      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.Delivery.cs",
+      "method": "Expire",
+      "methodArgumentCount": 1,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
       "callerSources": [
         {
           "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
           "methods": [
-            "RecordWeeklySent"
+            "Expire"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
+      "ownerIssue": 1022,
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
+      "fact": "WorkDigestDispatchOutcomeRecorded",
+      "aggregate": "WeeklyWorkDigest",
+      "method": "RecordPermanentRejection",
+      "methodArgumentCount": 2,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
+          "methods": [
+            "RecordPermanentRejection"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
+      "ownerIssue": 1022,
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
+      "fact": "WeeklyWorkDigestSent",
+      "aggregate": "WeeklyWorkDigest",
+      "method": "RecordSent",
+      "methodArgumentCount": 2,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
+          "methods": [
+            "RecordSent"
           ]
         }
       ],
@@ -43452,14 +43862,14 @@
     {
       "fact": "WeeklyWorkDigestSkipped",
       "aggregate": "WeeklyWorkDigest",
-      "method": "RecordWeeklySkipped",
+      "method": "RecordSkipped",
       "methodArgumentCount": 2,
-      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.Delivery.cs",
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
       "callerSources": [
         {
           "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
           "methods": [
-            "RecordWeeklySkipped"
+            "RecordSkipped"
           ]
         }
       ],
@@ -43468,15 +43878,76 @@
       "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
     },
     {
-      "fact": "WorkDigestUnknownRetryAuthorized",
-      "aggregate": "WorkDigestDispatch",
-      "method": "AppendRetry",
-      "methodArgumentCount": 9,
-      "source": "src/Badger.Core/Features/Work/Aggregates/WorkDigestDispatch.cs",
-      "callerSources": [],
-      "classification": "no_registered_request_route",
+      "fact": "WorkDigestDispatchOutcomeRecorded",
+      "aggregate": "WeeklyWorkDigest",
+      "method": "RecordTransientRejection",
+      "methodArgumentCount": 4,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
+          "methods": [
+            "RecordTransientRejection"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
       "ownerIssue": 1022,
-      "note": "Confirmed registered-request route gap; this source operation emits a fact but is not reached by a registered mutation handler. Keep unresolved locally."
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
+      "fact": "WorkDigestDispatchOutcomeRecorded",
+      "aggregate": "WeeklyWorkDigest",
+      "method": "RecordUnknown",
+      "methodArgumentCount": 2,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
+          "methods": [
+            "RecordUnknown"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
+      "ownerIssue": 1022,
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
+      "fact": "WorkDigestDispatchScheduled",
+      "aggregate": "WeeklyWorkDigest",
+      "method": "Schedule",
+      "methodArgumentCount": 3,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
+          "methods": [
+            "Schedule"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
+      "ownerIssue": 1022,
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
+    },
+    {
+      "fact": "WorkDigestDispatchAttemptStarted",
+      "aggregate": "WeeklyWorkDigest",
+      "method": "StartAttempt",
+      "methodArgumentCount": 1,
+      "source": "src/Badger.Core/Features/Work/Aggregates/WeeklyWorkDigest.cs",
+      "callerSources": [
+        {
+          "source": "src/Badger.Core/Features/Work/Processes/WeeklyWorkDigestProcessor.cs",
+          "methods": [
+            "StartAttempt"
+          ]
+        }
+      ],
+      "classification": "direct_processor_executor",
+      "ownerIssue": 1022,
+      "note": "Source-derived direct caller path; a registered request route is not proven by this inventory. This is not a completed command path; retain the gap in the local ledger."
     },
     {
       "fact": "WorkDigestPreferenceChanged",

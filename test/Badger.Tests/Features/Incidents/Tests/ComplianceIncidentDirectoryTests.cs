@@ -1,3 +1,4 @@
+using Badger.Features.Incidents.Models;
 using System.Security.Claims;
 using Cntryl.Fitz.Testing;
 using Cntryl.Portia;
@@ -135,6 +136,24 @@ public sealed class ComplianceIncidentDirectoryTests
         Assert.Single(list.Value.Items);
     }
     [Fact]
+    public async Task ShouldAnswerTransientGivenListedIncidentWithoutVisibleDetail()
+    {
+        // Arrange
+        await using var fixture = new IncidentNativeFixture();
+        var directory = new FitzComplianceIncidentDirectory(new InMemoryKvClient(), fixture.Incidents);
+        await RecordAndAssessAsync(fixture, fixture.Tenant, fixture.Program, fixture.Incident);
+        await ProjectAsync(directory, fixture, fixture.Tenant);
+        var partial = new MissingDetail(directory);
+
+        // Act
+        var list = await new ListComplianceIncidentsHandler(partial, Visibility(), new(partial, fixture.Events)).HandleAsync(
+            Context(new ListComplianceIncidents(fixture.Tenant, fixture.Program, 1)), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, list.Error!.Kind);
+        Assert.True(list.Error.IsTransient);
+    }
+    [Fact]
     public async Task ShouldHideRestrictedIncidentFromProgramListAndDetailGivenOrdinaryProgramReader()
     {
         // Arrange
@@ -259,6 +278,18 @@ public sealed class ComplianceIncidentDirectoryTests
         { if (record.Event is IComplianceIncidentFact) await directory.ApplyAsync(record.Event); cursor = record.NextCursor; }
         await batch.CommitAsync(new ProjectionCheckpoint(cursor));
     }
+    sealed class MissingDetail(IComplianceIncidentDirectoryReader inner) : IComplianceIncidentDirectoryReader
+    {
+        public ValueTask<ProjectionCheckpoint> LoadCheckpointAsync(Uuid tenantId, CancellationToken ct = default) =>
+            inner.LoadCheckpointAsync(tenantId, ct);
+
+        public ValueTask<ComplianceIncidentView?> GetAsync(Uuid tenantId, Uuid changeId, CancellationToken ct = default) =>
+            ValueTask.FromResult<ComplianceIncidentView?>(null);
+
+        public ValueTask<Page<ComplianceIncidentSummaryView>> ListAsync(Uuid tenantId, Uuid programId, int limit,
+            string? cursor, CancellationToken ct = default) => inner.ListAsync(tenantId, programId, limit, cursor, ct);
+    }
+
     sealed class StubPermissions : IPermissionAuthorizer
     {
         public ValueTask<bool> IsAllowedAsync(Uuid tenant, Uuid user, Uuid member, string permission, CancellationToken ct = default) => ValueTask.FromResult(false);

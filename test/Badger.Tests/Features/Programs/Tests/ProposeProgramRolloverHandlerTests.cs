@@ -337,16 +337,16 @@ public sealed class ProposeProgramRolloverHandlerTests
                     new Claim("email", "compliance-lead@example.test")], "BdgrzSession"));
             return new Cntryl.Portia.RequestContext<ProposeProgramRollover>(request,
                 new RequestDispatchContext(actor, new HttpInvocation("POST",
-                    "/api/v1/tenants/test/programs/test/rollovers/proposals",
-                    "/api/v1/tenants/test/programs/test/rollovers/proposals",
+                    "/v1/rollovers/proposals",
+                    "/v1/rollovers/proposals",
                     "propose-program-rollover-test")));
         }
 
         public static Cntryl.Portia.RequestContext<ProposeProgramRollover> SystemContext(
             ProposeProgramRollover request) => new(request,
             new RequestDispatchContext(RequestActor.System, new HttpInvocation("POST",
-                "/api/v1/tenants/test/programs/test/rollovers/proposals",
-                "/api/v1/tenants/test/programs/test/rollovers/proposals",
+                "/v1/rollovers/proposals",
+                "/v1/rollovers/proposals",
                 "propose-program-rollover-test")));
 
         TypeIIPlanContent PlanContent(IReadOnlyList<ExaminationContentReference> refs) =>

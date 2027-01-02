@@ -74,7 +74,7 @@ public sealed class InventoryRetryTests
             ActorReference.ForMember(Uuid.CreateVersion4(), "Owner"), Now);
 
         // Act
-        var impact = InformationAssetImpact.Evaluate(flow, asset, "restricted", "active", new Dictionary<Uuid, InformationAssetContent>());
+        var impact = InformationAssetImpact.Evaluate(flow, asset, "restricted", "active", new Dictionary<Uuid, InformationAssetContent>(), false);
 
         // Assert
         Assert.Equal("restricted", impact.RecomputedClassification);
@@ -84,26 +84,56 @@ public sealed class InventoryRetryTests
     }
 
     [Fact]
-    public void ShouldSuppressEncryptionViolationGivenRecordedExceptionReference()
+    public async Task ShouldRefuseWithoutFactGivenExceptionReferenceIsNotApplicableWaiver()
     {
         // Arrange
-        var asset = Uuid.CreateVersion4();
-        var flowId = Uuid.CreateVersion4();
-        var flow = new DataFlowView(Uuid.CreateVersion4(), flowId, 1,
-            new DataFlowContent("system_instance", Uuid.CreateVersion4(), "external_party", null, "Payroll",
-                [asset], "Export", false, false, "waiver-ref", new DateOnly(2026, 10, 23),
-                Uuid.CreateVersion4(), "active", "internal"), "manual",
-            ActorReference.ForMember(Uuid.CreateVersion4(), "Owner"), Now);
+        await using var host = await Host.CreateAsync();
+        var request = await host.UnencryptedFlowAsync();
+        var requested = await host.WaiverAsync(request.DataFlowId, 1, approve: false);
+        var otherRevision = await host.WaiverAsync(request.DataFlowId, 2, approve: true);
+        var otherFlow = await host.WaiverAsync(Uuid.CreateVersion4(), 1, approve: true);
 
         // Act
-        var impact = InformationAssetImpact.Evaluate(flow, asset, "restricted", "active", new Dictionary<Uuid, InformationAssetContent>());
-        var withoutReference = flow with { Content = flow.Content with { ExceptionReference = null } };
-        var unexcepted = InformationAssetImpact.Evaluate(withoutReference, asset, "restricted", "active",
-            new Dictionary<Uuid, InformationAssetContent>());
+        var text = await host.RecordFlowAsync(request with { ExceptionReference = "EXC-7" });
+        var unknown = await host.RecordFlowAsync(request with { ExceptionReference = Uuid.CreateVersion4().ToString() });
+        var unapproved = await host.RecordFlowAsync(request with { ExceptionReference = requested.ToString() });
+        var wrongRevision = await host.RecordFlowAsync(request with { ExceptionReference = otherRevision.ToString() });
+        var wrongFlow = await host.RecordFlowAsync(request with { ExceptionReference = otherFlow.ToString() });
+        var owner = await host.Reader.HydrateAsync(new DataFlow(host.TenantId, request.DataFlowId), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(impact.EncryptionViolation);
-        Assert.True(unexcepted.EncryptionViolation);
+        Assert.All(new[] { text, unknown, unapproved, wrongRevision, wrongFlow },
+            result => Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind));
+        Assert.False(owner.IsCreated);
+        Assert.Equal(0, owner.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldRequireWaiverForEachRevisionGivenUnencryptedRestrictedFlow()
+    {
+        // Arrange
+        await using var host = await Host.CreateAsync();
+        var request = await host.UnencryptedFlowAsync();
+        var first = await host.WaiverAsync(request.DataFlowId, 1, approve: true);
+        var second = await host.WaiverAsync(request.DataFlowId, 2, approve: true);
+        ReviseDataFlow Revise(long expected, string lifecycle, Uuid waiver) => new(Uuid.CreateVersion4(), host.TenantId,
+            request.DataFlowId, expected, request.SourceType, request.SourceId, request.DestinationType,
+            request.InformationAssetIds, "Changed export", false, false, request.EffectiveFrom, host.OwnerId, lifecycle,
+            null, request.DestinationParty, waiver.ToString());
+
+        // Act
+        var recorded = await host.RecordFlowAsync(request with { ExceptionReference = first.ToString() });
+        var stale = await host.ReviseFlowAsync(Revise(1, "active", first));
+        var afterRefusal = await host.Reader.HydrateAsync(new DataFlow(host.TenantId, request.DataFlowId), TestContext.Current.CancellationToken);
+        var revised = await host.ReviseFlowAsync(Revise(1, "active", second));
+        var retired = await host.ReviseFlowAsync(Revise(2, "retired", second));
+
+        // Assert
+        Assert.True(recorded.IsSuccess, recorded.Error?.Message);
+        Assert.Equal(RequestErrorKind.Validation, stale.Error?.Kind);
+        Assert.Equal(1, afterRefusal.Revision);
+        Assert.True(revised.IsSuccess, revised.Error?.Message);
+        Assert.True(retired.IsSuccess, retired.Error?.Message);
     }
 
     [Fact]
@@ -336,6 +366,36 @@ public sealed class InventoryRetryTests
             new ReviseDataFlowHandler(NewOperations(), Reader, References(),
                 Get<IImmutableContentStore>(), TimeProvider.System).HandleAsync(
                 new RequestContext<ReviseDataFlow>(request, Author), CancellationToken.None);
+
+        /// <summary>A valid flow carrying a restricted asset without encryption and without an exception reference.</summary>
+        public async Task<RecordDataFlow> UnencryptedFlowAsync()
+        {
+            var source = Uuid.CreateVersion4();
+            var asset = Uuid.CreateVersion4();
+            Assert.True((await RecordComponentAsync(new RecordTechnologyComponent(source, TenantId, "repository", "api",
+                OwnerId))).IsSuccess);
+            Assert.True((await RecordAssetAsync(new RecordInformationAsset(asset, TenantId, "Payroll", "restricted",
+                "RET-1", OwnerId))).IsSuccess);
+            return new RecordDataFlow(Uuid.CreateVersion4(), TenantId, "technology_component", source, "external_party",
+                [asset], "Export", false, false, new DateOnly(2026, 1, 1), OwnerId, null, "Payroll Co");
+        }
+
+        /// <summary>Requests, and optionally approves, an encryption waiver for one exact flow revision.</summary>
+        public async Task<Uuid> WaiverAsync(Uuid dataFlowId, long revision, bool approve)
+        {
+            var now = DateTimeOffset.UtcNow.AddMinutes(-1);
+            var waiver = new Waiver(TenantId, Uuid.CreateVersion4());
+            var requested = waiver.Request(new RequestWaiver(waiver.Id, TenantId, "data_flow_encryption",
+                [new WaiverScopeRecord("data_flow", dataFlowId, revision)], "The vendor cannot encrypt yet.",
+                "The transfer runs on a private link.", now.AddDays(30)),
+                ActorReference.ForMember(Uuid.CreateVersion4(), "Requester"), now);
+            Assert.True(requested.IsSuccess, requested.Error?.Message);
+            if (approve)
+                Assert.True(waiver.Review(new ReviewWaiver(Uuid.CreateVersion4(), TenantId, waiver.Id, 1, true),
+                    ActorReference.ForMember(Uuid.CreateVersion4(), "Reviewer"), now).IsSuccess);
+            await SaveAsync(waiver);
+            return waiver.Id;
+        }
 
         NativeOperationExecutor NewOperations() => new(Reader, Get<IAggregateExecutor>(), Get<IImmutableContentStore>());
 

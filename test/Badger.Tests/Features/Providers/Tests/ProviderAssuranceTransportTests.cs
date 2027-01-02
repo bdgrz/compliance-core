@@ -64,26 +64,26 @@ public sealed class ProviderAssuranceTransportTests
         var reviewId = Uuid.CreateVersion4();
 
         // Act
-        using var recorded = await client.PutAsync($"{Path(tenantId, providerId)}/assurance-reports/{reportId}", Json("content", Report()), cancellationToken: TestContext.Current.CancellationToken);
-        using var recordedRetry = await client.PutAsync($"{Path(tenantId, providerId)}/assurance-reports/{reportId}", Json("content", Report()), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync($"{Path(tenantId, providerId)}/assurance-reports/{reportId}",
+        using var recorded = await client.ForTenant(tenantId).PutAsync($"{Path(providerId)}/assurance-reports/{reportId}", Json("content", Report()), cancellationToken: TestContext.Current.CancellationToken);
+        using var recordedRetry = await client.ForTenant(tenantId).PutAsync($"{Path(providerId)}/assurance-reports/{reportId}", Json("content", Report()), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.ForTenant(tenantId).PutAsync($"{Path(providerId)}/assurance-reports/{reportId}",
             Json("content", Report() with { Issuer = "Other LLP" }), cancellationToken: TestContext.Current.CancellationToken);
         var revisionId = Uuid.CreateVersion4();
-        var revisionBody = new StringContent("{\"report_id\":\"" + reportId + "\",\"expected_revision\":1,\"content\":" +
+        var revisionBody = new StringContent("{\"provider_id\":\"" + providerId + "\",\"report_id\":\"" + reportId + "\",\"expected_revision\":1,\"content\":" +
             JsonSerializer.Serialize(Report() with { Issuer = "Renamed LLP" }, ComplianceCoreJsonContext.Default.AssuranceReportContent) + "}",
             Encoding.UTF8, "application/json");
-        using var revised = await client.PutAsync($"{Path(tenantId, providerId)}/assurance-reports/revise-assurance-report/{revisionId}", revisionBody, cancellationToken: TestContext.Current.CancellationToken);
-        using var review = await client.PutAsync($"{Path(tenantId, providerId)}/reviews/{reviewId}", Json("content", Review(reportId)), cancellationToken: TestContext.Current.CancellationToken);
-        using var reviewRetry = await client.PutAsync($"{Path(tenantId, providerId)}/reviews/{reviewId}", Json("content", Review(reportId)), cancellationToken: TestContext.Current.CancellationToken);
-        using var invalid = await client.PutAsync($"{Path(tenantId, providerId)}/reviews/{Uuid.CreateVersion4()}",
+        using var revised = await client.ForTenant(tenantId).PutAsync($"/v1/assurance-report-revisions/{revisionId}", revisionBody, cancellationToken: TestContext.Current.CancellationToken);
+        using var review = await client.ForTenant(tenantId).PutAsync($"{Path(providerId)}/reviews/{reviewId}", Json("content", Review(reportId)), cancellationToken: TestContext.Current.CancellationToken);
+        using var reviewRetry = await client.ForTenant(tenantId).PutAsync($"{Path(providerId)}/reviews/{reviewId}", Json("content", Review(reportId)), cancellationToken: TestContext.Current.CancellationToken);
+        using var invalid = await client.ForTenant(tenantId).PutAsync($"{Path(providerId)}/reviews/{Uuid.CreateVersion4()}",
             Json("content", Review(reportId) with { Conclusion = "approved" }), cancellationToken: TestContext.Current.CancellationToken);
         await AssuranceProjectionCatchUp.RunAsync(factory.Services, tenantId);
-        using var reports = await client.GetAsync($"{Path(tenantId, providerId)}/assurance-reports?limit=10", cancellationToken: TestContext.Current.CancellationToken);
-        using var coverage = await client.GetAsync($"{Path(tenantId, providerId)}/assurance-coverage?as_of=2026-12-31", cancellationToken: TestContext.Current.CancellationToken);
-        using var foreignProvider = await client.GetAsync($"{Path(otherTenant, providerId)}/assurance-reports", cancellationToken: TestContext.Current.CancellationToken);
-        using var foreignCoverage = await client.GetAsync($"{Path(tenantId, otherProviderId)}/assurance-coverage", cancellationToken: TestContext.Current.CancellationToken);
-        using var foreignRecord = await client.PutAsync($"{Path(otherTenant, providerId)}/assurance-reports/{Uuid.CreateVersion4()}", Json("content", Report()), cancellationToken: TestContext.Current.CancellationToken);
-        using var otherReports = await client.GetAsync($"{Path(otherTenant, otherProviderId)}/assurance-reports", cancellationToken: TestContext.Current.CancellationToken);
+        using var reports = await client.ForTenant(tenantId).GetAsync($"{Path(providerId)}/assurance-reports?limit=10", cancellationToken: TestContext.Current.CancellationToken);
+        using var coverage = await client.ForTenant(tenantId).GetAsync($"{Path(providerId)}/assurance-coverage?as_of=2026-12-31", cancellationToken: TestContext.Current.CancellationToken);
+        using var foreignProvider = await client.ForTenant(otherTenant).GetAsync($"{Path(providerId)}/assurance-reports", cancellationToken: TestContext.Current.CancellationToken);
+        using var foreignCoverage = await client.ForTenant(tenantId).GetAsync($"{Path(otherProviderId)}/assurance-coverage", cancellationToken: TestContext.Current.CancellationToken);
+        using var foreignRecord = await client.ForTenant(otherTenant).PutAsync($"{Path(providerId)}/assurance-reports/{Uuid.CreateVersion4()}", Json("content", Report()), cancellationToken: TestContext.Current.CancellationToken);
+        using var otherReports = await client.ForTenant(otherTenant).GetAsync($"{Path(otherProviderId)}/assurance-reports", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
@@ -130,17 +130,17 @@ public sealed class ProviderAssuranceTransportTests
         var gapId = Uuid.CreateVersion4();
 
         // Act
-        using var link = await client.PutAsync(
-            $"{Path(tenantId, providerId)}/coverage-gaps/{gapId}/risk-acceptances/link-provider-coverage-gap-risk-acceptance/{Uuid.CreateVersion4()}",
-            new StringContent("{\"program_id\":\"" + Uuid.CreateVersion4() + "\",\"expected_gap_revision\":1,\"risk_id\":\"" +
+        using var link = await client.ForTenant(tenantId).PutAsync(
+            $"/v1/provider-coverage-gap-risk-acceptances/{Uuid.CreateVersion4()}",
+            new StringContent("{\"provider_id\":\"" + providerId + "\",\"gap_id\":\"" + gapId + "\",\"program_id\":\"" + Uuid.CreateVersion4() + "\",\"expected_gap_revision\":1,\"risk_id\":\"" +
                 Uuid.CreateVersion4() + "\",\"acceptance_id\":\"" + Uuid.CreateVersion4() + "\"}", Encoding.UTF8, "application/json"), cancellationToken: TestContext.Current.CancellationToken);
-        using var close = await client.PutAsync(
-            $"{Path(tenantId, providerId)}/coverage-gaps/close-provider-coverage-gap/{Uuid.CreateVersion4()}",
-            new StringContent("{\"gap_id\":\"" + gapId + "\",\"expected_revision\":1,\"content\":" +
+        using var close = await client.ForTenant(tenantId).PutAsync(
+            $"/v1/provider-coverage-gap-closures/{Uuid.CreateVersion4()}",
+            new StringContent("{\"provider_id\":\"" + providerId + "\",\"gap_id\":\"" + gapId + "\",\"expected_revision\":1,\"content\":" +
                 JsonSerializer.Serialize(new ProviderCoverageGapClosureContent("coverage_restored", "assurance_report",
                     Uuid.CreateVersion4(), 2, "Covered."), ComplianceCoreJsonContext.Default.ProviderCoverageGapClosureContent) + "}",
                 Encoding.UTF8, "application/json"), cancellationToken: TestContext.Current.CancellationToken);
-        using var missing = await client.GetAsync($"{Path(tenantId, providerId)}/coverage-gaps/{gapId}", cancellationToken: TestContext.Current.CancellationToken);
+        using var missing = await client.ForTenant(tenantId).GetAsync($"{Path(providerId)}/coverage-gaps/{gapId}", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: both routes bind their command id and reach the gap owner, which does not know the gap.
         Assert.Equal(HttpStatusCode.NotFound, link.StatusCode);
@@ -152,9 +152,9 @@ public sealed class ProviderAssuranceTransportTests
     public async Task ShouldRecordReportAndReadCoverageGivenAuthorizedMcpCaller()
     {
         // Arrange
-        await using var factory = ProviderHttpMcpTests.CreateFactory();
+        await using var factory = ProviderHttpMcpTests.CreateMcpFactory();
         using var client = factory.CreateClient();
-        await LoginAsync(client, "assurance-mcp@example.com");
+        await McpHostSession.SignInAsync(client, factory.Services, "assurance-mcp");
         var tenantId = Uuid.CreateVersion4();
         var providerId = await RecordProviderAsync(factory.Services, tenantId);
         var reportId = Uuid.CreateVersion4();
@@ -202,11 +202,11 @@ public sealed class ProviderAssuranceTransportTests
 
     static JsonElement Result(McpCallSnapshot snapshot) => Assert.IsType<JsonElement>(snapshot.StructuredJson).GetProperty("result");
 
-    static string Path(Uuid tenant, Uuid provider) => $"/api/v1/tenants/{tenant}/providers/{provider}";
+    static string Path(Uuid provider) => $"/v1/providers/{provider}";
 
     static async Task LoginAsync(HttpClient client, string email)
     {
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = email });
+        using var login = await client.PostAsJsonAsync("/v1/developer-user-sessions", new { email_address = email });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 

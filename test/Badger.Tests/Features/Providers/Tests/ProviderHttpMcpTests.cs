@@ -90,16 +90,17 @@ public sealed class ProviderHttpMcpTests
     public async Task ShouldAcceptRecordAndRevisionWithFrozenResponseGivenAuthorizedHttpOrMcpRetries(bool mcp)
     {
         // Arrange
-        await using var factory = CreateFactory();
-        using var client = factory.CreateClient();
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new Login("provider-author@example.com"), CancellationToken.None);
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        await using var api = mcp ? null : CreateFactory();
+        await using var tools = mcp ? CreateMcpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        await SignInAsync(client, services, mcp, "provider-author@example.com");
         var tenantId = Uuid.CreateVersion4();
         var recordedId = Uuid.CreateVersion4();
         var revisedId = Uuid.CreateVersion4();
         var revisionCommand = Uuid.CreateVersion4();
         var content = new ProviderContent("Supplier", "Authored kind", "not_material", [], "No customer data or critical path");
-        await NamedRecordFacts.SeedProviderAsync(factory.Services, tenantId, revisedId, content with { Name = "Other supplier" });
+        await NamedRecordFacts.SeedProviderAsync(services, tenantId, revisedId, content with { Name = "Other supplier" });
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"),
             TestContext.Current.CancellationToken) : null;
 
@@ -108,8 +109,8 @@ public sealed class ProviderHttpMcpTests
         var recordRetry = await RecordAsync();
         var revise = await ReviseAsync();
         var reviseRetry = await ReviseAsync();
-        var recorded = await ProgramManagementServices.HydrateAsync(factory.Services, new Provider(tenantId, recordedId));
-        var revising = await ProgramManagementServices.HydrateAsync(factory.Services, new Provider(tenantId, revisedId));
+        var recorded = await ProgramManagementServices.HydrateAsync(services, new Provider(tenantId, recordedId));
+        var revising = await ProgramManagementServices.HydrateAsync(services, new Provider(tenantId, revisedId));
 
         // Assert
         Assert.Equal(record, recordRetry);
@@ -132,7 +133,7 @@ public sealed class ProviderHttpMcpTests
                     ["content"] = JsonSerializer.SerializeToElement(content, ComplianceCoreJsonContext.Default.ProviderContent),
                 }).ExpectSuccess()).GetRawText();
             using var body = Body(content);
-            using var response = await client.PutAsync($"/api/v1/tenants/{tenantId}/providers/{recordedId}", body);
+            using var response = await client.ForTenant(tenantId).PutAsync($"/v1/providers/{recordedId}", body);
             var text = await response.Content.ReadAsStringAsync();
             Assert.True(response.StatusCode == HttpStatusCode.Accepted, text);
             return text;
@@ -152,8 +153,7 @@ public sealed class ProviderHttpMcpTests
                 }).ExpectSuccess()).GetRawText();
             using var body = new StringContent("{\"provider_id\":\"" + revisedId + "\",\"expected_revision\":1,\"content\":" + JsonSerializer.Serialize(changed,
                 ComplianceCoreJsonContext.Default.ProviderContent) + "}", Encoding.UTF8, "application/json");
-            using var response = await client.PutAsync(
-                $"/api/v1/tenants/{tenantId}/providers/revise-provider/{revisionCommand}", body);
+            using var response = await client.ForTenant(tenantId).PutAsync($"/v1/provider-revisions/{revisionCommand}", body);
             var text = await response.Content.ReadAsStringAsync();
             Assert.True(response.StatusCode == HttpStatusCode.Accepted, text);
             return text;
@@ -166,10 +166,11 @@ public sealed class ProviderHttpMcpTests
     public async Task ShouldReadEmptyTenantRegisterGivenAuthorizedHttpOrMcpCaller(bool mcp)
     {
         // Arrange
-        await using var factory = CreateFactory();
-        using var client = factory.CreateClient();
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new Login("provider-reader@example.com"), CancellationToken.None);
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        await using var api = mcp ? null : CreateFactory();
+        await using var tools = mcp ? CreateMcpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        await SignInAsync(client, services, mcp, "provider-reader@example.com");
         var tenantId = Uuid.CreateVersion4();
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"),
             TestContext.Current.CancellationToken) : null;
@@ -187,7 +188,7 @@ public sealed class ProviderHttpMcpTests
         }
         else
         {
-            using var listed = await client.GetAsync($"/api/v1/tenants/{tenantId}/providers?limit=1", cancellationToken: TestContext.Current.CancellationToken);
+            using var listed = await client.ForTenant(tenantId).GetAsync("/v1/providers?limit=1", cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
             using var json = JsonDocument.Parse(await listed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             page = json.RootElement.Clone();
@@ -195,6 +196,17 @@ public sealed class ProviderHttpMcpTests
 
         // Assert
         Assert.Equal(0, page.GetProperty("items").GetArrayLength());
+    }
+
+    static async Task SignInAsync(HttpClient client, IServiceProvider services, bool mcp, string subject)
+    {
+        if (mcp)
+        {
+            await McpHostSession.SignInAsync(client, services, subject);
+            return;
+        }
+        using var login = await client.PostAsJsonAsync("/v1/developer-user-sessions", new Login(subject), CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
     static JsonElement Result(McpCallSnapshot snapshot) => Assert.IsType<JsonElement>(snapshot.StructuredJson).GetProperty("result");

@@ -220,14 +220,15 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
     }
 
     [Fact]
-    public async Task ShouldUseCurrentPersonCorrelationGivenRelinkedOwnerMembership()
+    public async Task ShouldUseCurrentPersonLinksGivenRelinkedOwnerMembership()
     {
         // Arrange
         var priorMember = Uuid.CreateVersion4();
         var currentMember = Uuid.CreateVersion4();
         await using var scenario = await Scenario.CreateAsync(Uuid.CreateVersion4(),
             accessOwnerUserId: priorMember);
-        await scenario.CorrelateOwnerAsync(currentMember);
+        await scenario.UnlinkOwnerAsync(priorMember);
+        await scenario.LinkOwnerAsync(currentMember);
 
         // Act
         var denied = await scenario.DecideHandler().HandleAsync(
@@ -241,13 +242,35 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
     }
 
     [Fact]
+    public async Task ShouldRefuseEveryLinkedMemberWithoutFactGivenOwnerWithSeveralLinks()
+    {
+        // Arrange
+        var firstMember = Uuid.CreateVersion4();
+        var secondMember = Uuid.CreateVersion4();
+        await using var scenario = await Scenario.CreateAsync(Uuid.CreateVersion4(),
+            accessOwnerUserId: firstMember);
+        await scenario.LinkOwnerAsync(secondMember);
+
+        // Act
+        var first = await scenario.DecideHandler().HandleAsync(
+            scenario.DecideContext(firstMember), CancellationToken.None);
+        var second = await scenario.DecideHandler().HandleAsync(
+            scenario.DecideContext(secondMember), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Forbidden, Assert.IsType<RequestError>(first.Error).Kind);
+        Assert.Equal(RequestErrorKind.Forbidden, Assert.IsType<RequestError>(second.Error).Kind);
+        Assert.Empty(await scenario.ReadDecisionsAsync());
+    }
+
+    [Fact]
     public async Task ShouldAllowIndependentApprovalGivenOwnerMembershipUnlinked()
     {
         // Arrange
         var userId = Uuid.CreateVersion4();
         await using var scenario = await Scenario.CreateAsync(Uuid.CreateVersion4(),
             accessOwnerUserId: userId);
-        await scenario.CorrelateOwnerAsync(null);
+        await scenario.UnlinkOwnerAsync(userId);
 
         // Act
         var result = await scenario.DecideHandler().HandleAsync(scenario.DecideContext(userId),
@@ -258,7 +281,7 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
     }
 
     [Fact]
-    public async Task ShouldIgnoreForeignPersonCorrelationGivenSamePersonIdOutsideTenant()
+    public async Task ShouldIgnoreForeignPersonLinkGivenSamePersonIdOutsideTenant()
     {
         // Arrange
         var userId = Uuid.CreateVersion4();
@@ -468,9 +491,8 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
             [
                 DomainEventSeed.Attach(new PersonRecorded(tenant, personId, "Access owner",
                     "owner@example.test", actor, Now), personId, 1),
-                DomainEventSeed.Attach(new PersonMembershipCorrelated(tenant, personId, 2,
-                    userId, actor, Now), personId, 2),
             ]);
+            await PersonLinkProcess.LinkAsync(Events, tenant, personId, userId, TestContext.Current.CancellationToken);
             return personId;
         }
 
@@ -485,14 +507,11 @@ public sealed class AccessReviewScopeLegacyAndProjectionTests
                 AccessOwnerPersonId: personId), ApplicationId, (ulong)revision)]);
         }
 
-        public async Task CorrelateOwnerAsync(Uuid? userId)
-        {
-            var personId = AccessOwnerPersonId!.Value;
-            await Events.AppendAsync(new EventStreamAddress(TenantId.ToString(), "people",
-                personId.ToString()), 2,
-            [DomainEventSeed.Attach(new PersonMembershipCorrelated(TenantId, personId, 3,
-                userId, ActorReference.ForMember(Uuid.CreateVersion4(), "Manager"), Now), personId, 3)]);
-        }
+        public Task LinkOwnerAsync(Uuid userId) => PersonLinkProcess.LinkAsync(Events, TenantId,
+            AccessOwnerPersonId!.Value, userId, TestContext.Current.CancellationToken);
+
+        public Task UnlinkOwnerAsync(Uuid userId) => PersonLinkProcess.UnlinkAsync(Events, TenantId,
+            AccessOwnerPersonId!.Value, userId, TestContext.Current.CancellationToken);
 
         public async Task<Uuid> RecordOwnerWaiverAsync(Uuid userId)
         {

@@ -360,6 +360,43 @@
       ]
     },
     {
+      "process": "RiskDecisionProcess",
+      "ordered": true,
+      "rootSourceEvents": [
+        "RiskDecisionRequested"
+      ],
+      "stages": [
+        {
+          "stage": "acquire",
+          "receivers": [
+            "AuthorizeRiskMethodDecisionUse",
+            "AuthorizeRiskGovernanceDecisionUse",
+            "AuthorizeRiskTreatmentDecisionUse"
+          ],
+          "rule": null
+        },
+        {
+          "stage": "complete",
+          "receivers": [
+            "CompleteRiskDecision"
+          ],
+          "rule": null
+        },
+        {
+          "stage": "settle",
+          "receivers": [
+            "SettleRiskMethodDecisionUse",
+            "SettleRiskGovernanceDecisionUse",
+            "SettleRiskTreatmentDecisionUse"
+          ],
+          "rule": null
+        }
+      ],
+      "abort": [
+        "CancelRiskDecision"
+      ]
+    },
+    {
       "process": "ReadinessDecisionProcess",
       "ordered": true,
       "rootSourceEvents": [
@@ -703,7 +740,9 @@
           "rule": "Exact pending adoption generation."
         }
       ],
-      "abort": []
+      "abort": [
+        "AbortReadinessRun"
+      ]
     },
     {
       "process": "IdentityRecoveryProcess",

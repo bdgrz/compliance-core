@@ -304,7 +304,6 @@ sealed class AdministratorTransitionHost : IAsyncDisposable
         var content = Content;
         var executor = Provider.GetRequiredService<IAggregateExecutor>();
         return new HistoricalAssignTeamMemberHandler(new NativeOperationExecutor(_gate, executor, content), _admissions, _gate,
-            new MemberAuthorityCleanup(_gate, executor, Events, new InMemoryProjectionCheckpointStore(), _clock),
             content, _clock);
     }
 

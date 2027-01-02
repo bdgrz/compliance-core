@@ -140,6 +140,30 @@ public sealed class ApplicationListContractTests
     }
 
     [Theory]
+    [InlineData(true, RequestErrorKind.Conflict)]
+    [InlineData(false, RequestErrorKind.NotFound)]
+    public async Task ShouldSeparateLagFromAbsenceGivenApplicationMissingFromDirectory(bool declared,
+        RequestErrorKind expected)
+    {
+        // Arrange
+        var tenantId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        var source = Declare(tenantId, Uuid.CreateVersion4(), "Payroll", false, RbacIds.Member(tenantId, userId),
+            DateTimeOffset.UtcNow);
+        var sourceReader = new SourceMapReader(source);
+        var handler = new GetApplicationHandler(new FitzApplicationDirectory(new InMemoryKvClient()), sourceReader,
+            RestrictedApplicationVisibilityFixture.Create(sourceReader));
+
+        // Act
+        var result = await handler.HandleAsync(new RequestContext<GetApplication>(new GetApplication(tenantId,
+            declared ? source.Id : Uuid.CreateVersion4()), Actor(userId)), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(expected, result.Error?.Kind);
+        Assert.Equal(declared, result.Error?.IsTransient);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(201)]
     public async Task ShouldRejectOutOfRangeLimitGivenApplicationLists(int limit)

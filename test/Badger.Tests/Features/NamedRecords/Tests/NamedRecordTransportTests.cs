@@ -35,6 +35,7 @@ using Badger.Tests.Features.Evaluations.Tests;
 using Badger.Tests.Features.Evidence.Tests;
 using Badger.Tests.Features.NativeOperations.Tests;
 using Badger.Tests.Features.PolicyDistribution.Tests;
+using Badger.Host.Mcp;
 using Badger.Tests.Features.Providers.Tests;
 using Badger.Tests.Features.SystemDescription.Tests;
 using Badger.Tests.Features.Tenants.Tests;
@@ -65,13 +66,18 @@ public sealed class NamedRecordTransportTests
     public async Task ShouldAcceptRecordAndRevisionWithFrozenResponseGivenExactRetries(string kind, bool mcp)
     {
         // Arrange
-        await using var factory = Factory();
-        using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await using var api = mcp ? null : Factory();
+        await using var tools = mcp ? McpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        if (mcp)
+            await McpHostSession.SignInAsync(client, services, "named-record-transport");
+        else
+            await LoginAsync(client);
         var tenant = Uuid.CreateVersion4();
-        var owner = await SeedOwnerAsync(factory, tenant);
+        var owner = await SeedOwnerAsync(services, tenant);
         var (recordId, revisedId, command) = (Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        await SeedAsync(factory, kind, tenant, revisedId, owner);
+        await SeedAsync(services, kind, tenant, revisedId, owner);
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
 
         // Act
@@ -85,15 +91,15 @@ public sealed class NamedRecordTransportTests
         Assert.Equal(revise, reviseRetry);
         Assert.Equal(recordId.ToString(), JsonElement.Parse(record).GetProperty("operation_id").GetString());
         Assert.Equal(command.ToString(), JsonElement.Parse(revise).GetProperty("operation_id").GetString());
-        var accepted = await AcceptedCountAsync(factory, kind, tenant, recordId);
+        var accepted = await AcceptedCountAsync(services, kind, tenant, recordId);
         Assert.Equal(1, accepted);
     }
 
     [Theory]
-    [InlineData("providers", "/revise-provider/")]
-    [InlineData("locations", "/revise-location/")]
-    [InlineData("operational-processes", "/revise-operational-process/")]
-    public async Task ShouldRefuseMalformedIdentityAndRetireOldRoutesGivenNamedRecordRoutes(string area, string reviseSegment)
+    [InlineData("providers", "provider-revisions")]
+    [InlineData("locations", "location-revisions")]
+    [InlineData("operational-processes", "operational-process-revisions")]
+    public async Task ShouldRefuseMalformedIdentityAndRetireOldRoutesGivenNamedRecordRoutes(string area, string revisions)
     {
         // Arrange
         await using var factory = Factory();
@@ -102,12 +108,12 @@ public sealed class NamedRecordTransportTests
         var tenant = Uuid.CreateVersion4();
 
         // Act
-        using var malformedRecord = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/{area}/not-a-uuid", new { }, cancellationToken: TestContext.Current.CancellationToken);
-        using var emptyRecord = await client.PutAsJsonAsync(
-            $"/api/v1/tenants/{tenant}/{area}/00000000-0000-0000-0000-000000000000", new { }, cancellationToken: TestContext.Current.CancellationToken);
-        using var malformedRevision = await client.PutAsJsonAsync(
-            $"/api/v1/tenants/{tenant}/{area}{reviseSegment}not-a-uuid", new { }, cancellationToken: TestContext.Current.CancellationToken);
-        using var oldCreate = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/{area}", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var malformedRecord = await client.ForTenant(tenant).PutAsJsonAsync($"/v1/{area}/not-a-uuid", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var emptyRecord = await client.ForTenant(tenant).PutAsJsonAsync(
+            $"/v1/{area}/00000000-0000-0000-0000-000000000000", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var malformedRevision = await client.ForTenant(tenant).PutAsJsonAsync(
+            $"/v1/{revisions}/not-a-uuid", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var oldCreate = await client.ForTenant(tenant).PostAsJsonAsync($"/v1/{area}", new { }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, malformedRecord.StatusCode);
@@ -126,9 +132,9 @@ public sealed class NamedRecordTransportTests
     public async Task ShouldRequireTypedIdentityGivenMcpNamedRecordTool(string tool, string identity)
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await McpHostSession.SignInAsync(client, factory.Services, "named-record-transport");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
         // Act
@@ -157,24 +163,22 @@ public sealed class NamedRecordTransportTests
             return Assert.IsType<JsonElement>(snapshot.StructuredJson).GetProperty("result").GetRawText();
         }
 
-        var path = Path(kind, tenant, id, command);
+        var path = Path(kind, id, command);
         using var body = new StringContent(JsonSerializer.Serialize(Arguments(kind, tenant, id, command, owner)
             .Where(item => item.Key is not ("tenant_id" or "command_id") &&
                 (revise || item.Key is not ("provider_id" or "location_id" or "operational_process_id")))
             .ToDictionary(static item => item.Key, static item => item.Value)), Encoding.UTF8, "application/json");
-        using var response = await client.PutAsync(path, body);
+        using var response = await client.ForTenant(tenant).PutAsync(path, body);
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.Accepted, text);
         return text;
     }
 
-    static string Path(string kind, Uuid tenant, Uuid id, Uuid? command)
+    static string Path(string kind, Uuid id, Uuid? command)
     {
         var area = kind switch { "provider" => "providers", "location" => "locations", _ => "operational-processes" };
-        var revise = kind switch { "provider" => "revise-provider", "location" => "revise-location", _ => "revise-operational-process" };
-        return command is null
-            ? $"/api/v1/tenants/{tenant}/{area}/{id}"
-            : $"/api/v1/tenants/{tenant}/{area}/{revise}/{command}";
+        var revise = kind switch { "provider" => "provider-revisions", "location" => "location-revisions", _ => "operational-process-revisions" };
+        return command is null ? $"/v1/{area}/{id}" : $"/v1/{revise}/{command}";
     }
 
     static Dictionary<string, object?> Arguments(string kind, Uuid tenant, Uuid id, Uuid? command, Uuid owner)
@@ -217,29 +221,29 @@ public sealed class NamedRecordTransportTests
         return arguments;
     }
 
-    static async Task SeedAsync(WebApplicationFactory<Program> factory, string kind, Uuid tenant, Uuid id, Uuid owner)
+    static async Task SeedAsync(IServiceProvider services, string kind, Uuid tenant, Uuid id, Uuid owner)
     {
         switch (kind)
         {
             case "provider":
-                await NamedRecordFacts.SeedProviderAsync(factory.Services, tenant, id,
+                await NamedRecordFacts.SeedProviderAsync(services, tenant, id,
                     new ProviderContent("Seeded supplier", "supplier"));
                 break;
             case "location":
-                await NamedRecordFacts.SeedLocationAsync(factory.Services, tenant, id,
+                await NamedRecordFacts.SeedLocationAsync(services, tenant, id,
                     new LocationContent("physical_site", "Seeded site", null, owner, "active"));
                 break;
             default:
-                await NamedRecordFacts.SeedProcessAsync(factory.Services, tenant, id,
+                await NamedRecordFacts.SeedProcessAsync(services, tenant, id,
                     new OperationalProcessContent("Seeded process", "Purpose", owner, null, null, "active"));
                 break;
         }
     }
 
-    static async Task<Uuid> SeedOwnerAsync(WebApplicationFactory<Program> factory, Uuid tenant)
+    static async Task<Uuid> SeedOwnerAsync(IServiceProvider services, Uuid tenant)
     {
         var owner = Uuid.CreateVersion4();
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var rules = new PersonRules(tenant, owner);
         var result = rules.Record("Owner", null, ActorReference.ForMember(Uuid.CreateVersion4(), "Seed"), DateTimeOffset.UtcNow);
         await PersonSeeds.AppendAsync(scope.ServiceProvider, rules);
@@ -247,9 +251,9 @@ public sealed class NamedRecordTransportTests
         return owner;
     }
 
-    static async Task<int> AcceptedCountAsync(WebApplicationFactory<Program> factory, string kind, Uuid tenant, Uuid id)
+    static async Task<int> AcceptedCountAsync(IServiceProvider services, string kind, Uuid tenant, Uuid id)
     {
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var count = kind switch
         {
@@ -261,17 +265,22 @@ public sealed class NamedRecordTransportTests
     }
 
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPermissionAuthorizer>();
-            services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static void AllowEveryPermission(IServiceCollection services)
+    {
+        services.RemoveAll<IPermissionAuthorizer>();
+        services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
+    }
 
     static async Task LoginAsync(HttpClient client)
     {
         using var body = new StringContent("{\"email_address\":\"named-record-transport@example.com\"}", Encoding.UTF8,
             "application/json");
-        using var response = await client.PostAsync("/api/v1/developer-user-sessions", body);
+        using var response = await client.PostAsync("/v1/developer-user-sessions", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 

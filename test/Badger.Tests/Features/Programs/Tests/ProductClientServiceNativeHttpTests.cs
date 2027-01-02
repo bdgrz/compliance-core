@@ -95,24 +95,24 @@ public sealed class ProductClientServiceNativeHttpTests
         // Arrange
         await using var fixture = new Fixture();
         await fixture.SeedAsync();
-        var body = Value("Payroll");
-        using var first = await fixture.Client.PutAsJsonAsync(fixture.CreatePath +
+        var body = Value(fixture.Program, "Payroll");
+        using var first = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(fixture.Path +
             $"?tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}&service_id={Uuid.CreateVersion4()}", body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var original = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var revision = fixture.Path + $"/revisions/{Uuid.CreateVersion4()}";
-        using var revised = await fixture.Client.PutAsJsonAsync(revision, new { expected_revision = 1, name = "Second", purpose = "Monthly payroll", owner_reference = "Operations" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var revised = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(revision, new { program_id = fixture.Program.ToString(), expected_revision = 1, name = "Second", purpose = "Monthly payroll", owner_reference = "Operations" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         var retirement = fixture.Path + $"/retirements/{Uuid.CreateVersion4()}";
-        var retireBody = new { expected_revision = 2, rationale = "Service ended" };
-        using var firstRetire = await fixture.Client.PutAsJsonAsync(retirement, retireBody, cancellationToken: TestContext.Current.CancellationToken);
+        var retireBody = new { program_id = fixture.Program.ToString(), expected_revision = 2, rationale = "Service ended" };
+        using var firstRetire = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(retirement, retireBody, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, firstRetire.StatusCode);
 
         // Act
-        using var createReplay = await fixture.Client.PutAsJsonAsync(fixture.CreatePath, body, cancellationToken: TestContext.Current.CancellationToken);
-        using var retireReplay = await fixture.Client.PutAsJsonAsync(retirement, retireBody, cancellationToken: TestContext.Current.CancellationToken);
+        using var createReplay = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(fixture.Path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var retireReplay = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(retirement, retireBody, cancellationToken: TestContext.Current.CancellationToken);
         fixture.Permissions.Allowed = false;
-        using var denied = await fixture.Client.PutAsJsonAsync(retirement, retireBody, cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(retirement, retireBody, cancellationToken: TestContext.Current.CancellationToken);
         var history = await fixture.HistoryAsync();
 
         // Assert
@@ -141,11 +141,11 @@ public sealed class ProductClientServiceNativeHttpTests
         // Arrange
         await using var fixture = new Fixture();
         await fixture.SeedAsync();
-        using var first = await fixture.Client.PutAsJsonAsync(fixture.CreatePath, Value("Payroll"), cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(fixture.Path, Value(fixture.Program, "Payroll"), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
         // Act
-        using var changed = await fixture.Client.PutAsJsonAsync(fixture.CreatePath, Value("Other"), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await fixture.Client.ForTenant(fixture.Tenant).PutAsJsonAsync(fixture.Path, Value(fixture.Program, "Other"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
@@ -163,22 +163,22 @@ public sealed class ProductClientServiceNativeHttpTests
         await fixture.SeedAsync();
         var path = invalid switch
         {
-            "empty-id" => $"/api/v1/tenants/{fixture.Tenant}/programs/{fixture.Program}/client-services/{Uuid.Empty}",
+            "empty-id" => $"/v1/client-services/{Uuid.Empty}",
             "invalid-id" => fixture.Path + "/revisions/not-a-uuid",
-            _ => fixture.CreatePath,
+            _ => fixture.Path,
         };
         using var body = new StringContent(invalid == "invalid-body" ? "{" :
-            "{\"name\":\"Payroll\",\"purpose\":\"Process payroll\",\"owner_reference\":\"Operations\"}", Encoding.UTF8, "application/json");
+            "{\"program_id\":\"" + fixture.Program + "\",\"name\":\"Payroll\",\"purpose\":\"Process payroll\",\"owner_reference\":\"Operations\"}", Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await fixture.Client.PutAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var response = await fixture.Client.ForTenant(fixture.Tenant).PutAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty((await fixture.HistoryAsync()).Facts);
     }
 
-    static object Value(string name) => new { name, purpose = "Process payroll", owner_reference = "Operations" };
+    static object Value(Uuid program, string name) => new { program_id = program.ToString(), name, purpose = "Process payroll", owner_reference = "Operations" };
 
     sealed class Fixture : IAsyncDisposable
     {
@@ -189,8 +189,7 @@ public sealed class ProductClientServiceNativeHttpTests
         public Uuid Program { get; } = Uuid.CreateVersion4();
         public Uuid Service { get; } = Uuid.CreateVersion4();
         public MutablePermissions Permissions { get; } = new();
-        public string Path => $"/api/v1/tenants/{Tenant}/client-services/{Service}";
-        public string CreatePath => $"/api/v1/tenants/{Tenant}/programs/{Program}/client-services/{Service}";
+        public string Path => $"/v1/client-services/{Service}";
 
         public Fixture()
         {
@@ -225,7 +224,7 @@ public sealed class ProductClientServiceNativeHttpTests
 
         public async Task SeedAsync()
         {
-            using var login = await Client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = "product-client-service@example.test" });
+            using var login = await Client.PostAsJsonAsync("/v1/developer-user-sessions", new { email_address = "product-client-service@example.test" });
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await using var scope = _factory.Services.CreateAsyncScope();
             var services = scope.ServiceProvider;

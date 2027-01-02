@@ -16,6 +16,7 @@ using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Processes;
 using Badger.Features.AccessControl.Services;
 using Badger.Features.Applications.Models;
+using Badger.Features.Applications.Queries;
 using Badger.Features.AuditPackages.Models;
 using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditPopulations.Models;
@@ -114,13 +115,13 @@ public sealed class ComplianceWebTests
         // Act
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/v1/", StringComparison.Ordinal) == true)
+            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/v1/", StringComparison.Ordinal) == true)
             .Where(endpoint => endpoint.RoutePattern.RawText is not
-                "/api/v1/developer-user-sessions" and not "/api/v1/oidc-user-sessions" and not
-                "/api/v1/my/oidc-identity-links" and not
-                "/api/v1/identity-recovery/challenges/{challenge_id}" and not
-                "/api/v1/identity-recovery/options" and not
-                "/api/v1/identity-recovery/challenges/{challenge_id}/completion")
+                "/v1/developer-user-sessions" and not "/v1/oidc-user-sessions" and not
+                "/v1/my/oidc-identity-links" and not
+                "/v1/identity-recovery/challenges/{challenge_id}" and not
+                "/v1/identity-recovery/options" and not
+                "/v1/identity-recovery/challenges/{challenge_id}/completion")
             .ToArray();
 
         // Assert
@@ -143,52 +144,68 @@ public sealed class ComplianceWebTests
         // Arrange
         await using var factory = CreateBrokerFreeFactory("Production");
         using var client = factory.CreateClient();
-        // ADR 0009: only these self-, platform-, and sign-in-scoped routes may omit the
-        // organization. Every other route selects exactly one organization by tenant_id.
+        // ADR 0011: the Tenant-Id header is the only organization selector. Only these self-,
+        // system-, and sign-in-scoped routes may omit it.
         string[] unscopedPrefixes =
         [
-            "/api/v1/developer-user-sessions",
-            "/api/v1/oidc-user-sessions",
-            "/api/v1/my/",
-            "/api/v1/users/{user_id}/",
-            "/api/v1/identity-recovery/",
-            "/api/v1/platform/",
-            "/api/v1/tenant-slugs/{slug}/mine",
+            "/v1/developer-user-sessions",
+            "/v1/oidc-user-sessions",
+            "/v1/my/",
+            "/v1/users/{user_id}/",
+            "/v1/email-challenges",
+            "/v1/user-email-addresses",
+            "/v1/identity-recovery/",
+            "/v1/system/",
         ];
-        string[] unscopedRoutes = ["/api/v1/tenants", "/api/v1/tenants/mine"];
+        string[] unscopedRoutes = ["/v1/tenants/{tenant_id}", "/v1/tenants/mine"];
+        // A system operator reads one member's digest state inside one organization.
+        const string scopedSystemPrefix = "/v1/system/members/";
         string[] organizationIdentifiers =
             ["organization_id", "org_id", "organization", "org", "slug", "tenant_slug", "tenant"];
 
         // Act
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/v1/",
+            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/v1/",
                 StringComparison.Ordinal) == true)
             .Select(endpoint => endpoint.RoutePattern)
+            .Where(route => route.RawText != "/v1/{**path}")
             .ToArray();
+        using var document = JsonDocument.Parse(
+            await client.GetStringAsync("/openapi/v1.json", CancellationToken.None));
 
         // Assert
         Assert.NotEmpty(routes);
+        var paths = document.RootElement.GetProperty("paths");
         foreach (var route in routes)
         {
             var raw = route.RawText!;
-            var parameters = route.Parameters.Select(parameter => parameter.Name).ToArray();
-            // Slug resolution is the one operation that accepts a slug, and only to map it to a
-            // tenant_id from the caller's own memberships.
-            if (raw != "/api/v1/tenant-slugs/{slug}/mine")
-                Assert.DoesNotContain(parameters, organizationIdentifiers.Contains);
-            if (raw.StartsWith("/api/v1/tenants/{tenant_id}", StringComparison.Ordinal))
+            var routeParameters = route.Parameters.Select(parameter => parameter.Name).ToArray();
+            Assert.DoesNotContain(routeParameters, organizationIdentifiers.Contains);
+            if (raw == "/v1/tenants/{tenant_id}")
+                Assert.Equal(["tenant_id"], routeParameters);
+            else
+                Assert.DoesNotContain("tenant_id", routeParameters);
+            var unscoped = !raw.StartsWith(scopedSystemPrefix, StringComparison.Ordinal) &&
+                (unscopedRoutes.Contains(raw) ||
+                 unscopedPrefixes.Any(prefix => raw.StartsWith(prefix, StringComparison.Ordinal)));
+            foreach (var operation in paths.GetProperty(raw).EnumerateObject())
             {
-                Assert.Single(parameters, name => name == "tenant_id");
-                continue;
+                var parameters = operation.Value.TryGetProperty("parameters", out var documented)
+                    ? documented.EnumerateArray().ToArray()
+                    : [];
+                Assert.DoesNotContain(parameters, parameter =>
+                    parameter.GetProperty("in").GetString() != "path" &&
+                    parameter.GetProperty("name").GetString() == "tenant_id");
+                var selectors = parameters.Where(parameter =>
+                    parameter.GetProperty("in").GetString() == "header" &&
+                    parameter.GetProperty("name").GetString() == "Tenant-Id").ToArray();
+                if (unscoped)
+                    Assert.Empty(selectors);
+                else
+                    Assert.True(selectors is [var selector] && selector.GetProperty("required").GetBoolean(),
+                        $"Route '{operation.Name} {raw}' must select its organization with one required Tenant-Id header.");
             }
-
-            // Platform-operator routes may name a tenant, but only by tenant_id.
-            if (!raw.StartsWith("/api/v1/platform/", StringComparison.Ordinal))
-                Assert.DoesNotContain("tenant_id", parameters);
-            Assert.True(unscopedRoutes.Contains(raw) ||
-                    unscopedPrefixes.Any(prefix => raw.StartsWith(prefix, StringComparison.Ordinal)),
-                $"Route '{raw}' must select its organization with /api/v1/tenants/{{tenant_id}}.");
         }
     }
 
@@ -201,7 +218,7 @@ public sealed class ComplianceWebTests
         var route = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Single(endpoint => endpoint.RoutePattern.RawText ==
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/actual-assignments/{staff_member_id}/revocations/{command_id}");
+                "/v1/service-engagements/{engagement_id}/actual-assignments/{staff_member_id}/revocations/{command_id}");
 
         // Act
         var methods = route.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods;
@@ -210,7 +227,7 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Contains("PUT", methods ?? []);
         Assert.Equal("BdgrzApiUser", Assert.Single(authorization).Policy);
-        Assert.Equal(["tenant_id", "engagement_id", "staff_member_id", "command_id"],
+        Assert.Equal(["engagement_id", "staff_member_id", "command_id"],
             route.RoutePattern.Parameters.Select(parameter => parameter.Name));
     }
 
@@ -225,10 +242,10 @@ public sealed class ComplianceWebTests
         var unmapped = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText is
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/acceptance" or
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/partner-evaluations" or
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/partner-review-context" or
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/actual-assignments/{staff_member_id}")
+                "/v1/service-engagements/{engagement_id}/acceptance" or
+                "/v1/service-engagements/{engagement_id}/partner-evaluations" or
+                "/v1/service-engagements/{engagement_id}/partner-review-context" or
+                "/v1/service-engagements/{engagement_id}/actual-assignments/{staff_member_id}")
             .Where(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Any(method =>
                 method is "POST" or "PUT") == true || endpoint.RoutePattern.RawText!.EndsWith("partner-review-context",
                 StringComparison.Ordinal))
@@ -250,8 +267,8 @@ public sealed class ComplianceWebTests
         var mapped = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText is
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/management-acknowledgements/{acknowledgement_id}" or
-                "/api/v1/tenants/{tenant_id}/service-engagements/{engagement_id}/partner-evaluations/{evaluation_id}")
+                "/v1/service-engagements/{engagement_id}/management-acknowledgements/{acknowledgement_id}" or
+                "/v1/service-engagements/{engagement_id}/partner-evaluations/{evaluation_id}")
             .Select(endpoint => (endpoint.RoutePattern.RawText, Methods: endpoint.Metadata
                 .GetMetadata<HttpMethodMetadata>()?.HttpMethods.Order(StringComparer.Ordinal).ToArray() ?? []))
             .ToArray();
@@ -267,35 +284,33 @@ public sealed class ComplianceWebTests
         // Arrange
         await using var factory = CreateBrokerFreeFactory("Development");
         using var client = factory.CreateClient();
-        var expectedMethods = new Dictionary<string, string[]>
+        // The shared read has one endpoint per representation and one that rejects an unknown selector.
+        var expectedEndpoints = new Dictionary<string, (string Method, int Count)>
         {
-            ["/api/v1/tenants/{tenant_id}/applications/{source_application_id}/relationships"] =
-                ["POST"],
-            ["/api/v1/tenants/{tenant_id}/applications/{source_application_id}/relationships/{relationship_type}/{target_application_id}"] =
-                ["DELETE"],
-            ["/api/v1/tenants/{tenant_id}/applications/{application_id}/relationships"] =
-                ["GET"],
-            ["/api/v1/tenants/{tenant_id}/applications/{application_id}/relationships/directed"] =
-                ["GET"],
-            ["/api/v1/tenants/{tenant_id}/applications/{predecessor_application_id}/successors/{successor_application_id}/approval"] =
-                ["POST"],
+            ["/v1/applications/{source_application_id}/relationships"] = ("POST", 1),
+            ["/v1/applications/{source_application_id}/relationships/{relationship_type}/{target_application_id}"] =
+                ("DELETE", 1),
+            ["/v1/application-relationships"] = ("GET", 3),
+            ["/v1/applications/{predecessor_application_id}/successors/{successor_application_id}/approval"] =
+                ("POST", 1),
         };
 
         // Act
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(endpoint => expectedMethods.ContainsKey(endpoint.RoutePattern.RawText ?? ""))
-            .ToDictionary(endpoint => endpoint.RoutePattern.RawText!);
+            .Where(endpoint => expectedEndpoints.ContainsKey(endpoint.RoutePattern.RawText ?? ""))
+            .ToLookup(endpoint => endpoint.RoutePattern.RawText!);
 
         // Assert
-        Assert.Equal(expectedMethods.Keys.OrderBy(static path => path, StringComparer.Ordinal),
-            endpoints.Keys.OrderBy(static path => path, StringComparer.Ordinal));
-        foreach (var (path, methods) in expectedMethods)
+        foreach (var (path, (method, count)) in expectedEndpoints)
         {
-            var endpoint = endpoints[path];
-            Assert.Equal(methods, endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods);
-            Assert.Equal("BdgrzApiUser",
-                Assert.Single(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy);
+            Assert.Equal(count, endpoints[path].Count());
+            Assert.All(endpoints[path], endpoint =>
+            {
+                Assert.Equal(new[] { method }, endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods);
+                Assert.Equal("BdgrzApiUser",
+                    Assert.Single(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy);
+            });
         }
     }
 
@@ -309,9 +324,9 @@ public sealed class ComplianceWebTests
         // Act
         var endpoint = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Single(item => item.RoutePattern.RawText == "/api/v1/my/oidc-identity-links");
+            .Single(item => item.RoutePattern.RawText == "/v1/my/oidc-identity-links");
         var policy = Assert.Single(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy;
-        using var response = await client.PostAsync("/api/v1/my/oidc-identity-links",
+        using var response = await client.PostAsync("/v1/my/oidc-identity-links",
             null, CancellationToken.None);
 
         // Assert
@@ -333,19 +348,19 @@ public sealed class ComplianceWebTests
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText is
-                "/api/v1/identity-recovery/challenges/{challenge_id}" or
-                "/api/v1/identity-recovery/options" or
-                "/api/v1/identity-recovery/challenges/{challenge_id}/completion")
+                "/v1/identity-recovery/challenges/{challenge_id}" or
+                "/v1/identity-recovery/options" or
+                "/v1/identity-recovery/challenges/{challenge_id}/completion")
             .ToDictionary(endpoint => endpoint.RoutePattern.RawText!);
 
         // Assert
         Assert.Equal(3, endpoints.Count);
-        Assert.NotNull(endpoints["/api/v1/identity-recovery/challenges/{challenge_id}"]
+        Assert.NotNull(endpoints["/v1/identity-recovery/challenges/{challenge_id}"]
             .Metadata.GetMetadata<IAllowAnonymous>());
         foreach (var route in new[]
                  {
-                     "/api/v1/identity-recovery/options",
-                     "/api/v1/identity-recovery/challenges/{challenge_id}/completion",
+                     "/v1/identity-recovery/options",
+                     "/v1/identity-recovery/challenges/{challenge_id}/completion",
                  })
         {
             var policy = Assert.Single(endpoints[route].Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy;
@@ -386,7 +401,7 @@ public sealed class ComplianceWebTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync("/api/missing", CancellationToken.None);
+        using var response = await client.GetAsync("/v1/missing", CancellationToken.None);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -401,7 +416,7 @@ public sealed class ComplianceWebTests
         using var client = factory.CreateClient();
 
         // Act
-        using var response = await client.GetAsync("/api/missing", CancellationToken.None);
+        using var response = await client.GetAsync("/v1/missing", CancellationToken.None);
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -446,7 +461,7 @@ public sealed class ComplianceWebTests
         Assert.Equal(HttpStatusCode.OK, liveness.StatusCode);
         Assert.Equal(HttpStatusCode.OK, readiness.StatusCode);
         Assert.Equal(HttpStatusCode.OK, openApi.StatusCode);
-        Assert.Contains("/api/v1/developer-user-sessions", openApiDocument, StringComparison.Ordinal);
+        Assert.Contains("/v1/developer-user-sessions", openApiDocument, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -455,11 +470,11 @@ public sealed class ComplianceWebTests
         // Arrange
         await using var factory = CreateBrokerFreeFactory("Development");
         using var client = factory.CreateClient();
-        const string route = "/api/v1/tenants/{tenant_id}/programs/{program_id}/type-ii-periods/{period_id}";
+        const string route = "/v1/type-ii-periods/{period_id}";
         const string amendmentRoute = route + "/amendments/{command_id}";
         const string cancellationRoute = route + "/amendments/{amendment_id}/cancellations/{command_id}";
-        const string closeApprovalRoute = "/api/v1/tenants/{tenant_id}/programs/{program_id}/observation-periods/{period_id}/close-approvals";
-        const string closeFreezeRoute = "/api/v1/tenants/{tenant_id}/programs/{program_id}/observation-periods/{period_id}/close-snapshots/{close_snapshot_id}/freezes";
+        const string closeApprovalRoute = "/v1/observation-period-close-approvals/{command_id}";
+        const string closeFreezeRoute = "/v1/observation-period-close-freezes/{command_id}";
 
         // Act
         using var response = await client.GetAsync("/openapi/v1.json", CancellationToken.None);
@@ -470,20 +485,16 @@ public sealed class ComplianceWebTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var operation = document.RootElement.GetProperty("paths").GetProperty(route)
             .GetProperty("put");
-        Assert.True(operation.TryGetProperty("requestBody", out _));
-        var parameters = operation.GetProperty("parameters").EnumerateArray()
-            .Select(parameter => parameter.GetProperty("name").GetString()).ToArray();
-        Assert.Contains("tenant_id", parameters);
-        Assert.Contains("program_id", parameters);
+        var parameters = ParameterNames(operation);
+        Assert.Contains("Tenant-Id", parameters);
         Assert.Contains("period_id", parameters);
+        Assert.Contains("program_id", BodyPropertyNames(document, operation));
         var paths = document.RootElement.GetProperty("paths");
         Assert.True(paths.GetProperty(amendmentRoute).TryGetProperty("put", out _));
         Assert.True(paths.GetProperty(cancellationRoute).TryGetProperty("put", out _));
-        Assert.True(paths.GetProperty(closeApprovalRoute).TryGetProperty("post", out _));
-        var closeFreeze = paths.GetProperty(closeFreezeRoute).GetProperty("post");
-        Assert.True(closeFreeze.TryGetProperty("requestBody", out _));
-        Assert.Contains("close_snapshot_id", closeFreeze.GetProperty("parameters")
-            .EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()));
+        Assert.True(paths.GetProperty(closeApprovalRoute).TryGetProperty("put", out _));
+        var closeFreeze = paths.GetProperty(closeFreezeRoute).GetProperty("put");
+        Assert.Contains("close_snapshot_id", BodyPropertyNames(document, closeFreeze));
     }
 
     [Fact]
@@ -492,7 +503,7 @@ public sealed class ComplianceWebTests
         // Arrange
         await using var factory = CreateBrokerFreeFactory("Development");
         using var client = factory.CreateClient();
-        const string route = "/api/v1/tenants/{tenant_id}/programs/{program_id}/examinations/{examination_id}/type-ii-plans/{plan_id}/proposals";
+        const string route = "/v1/type-ii-operating-plans/{plan_id}";
 
         // Act
         using var response = await client.GetAsync("/openapi/v1.json", CancellationToken.None);
@@ -502,14 +513,13 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var operation = document.RootElement.GetProperty("paths").GetProperty(route)
-            .GetProperty("post");
-        Assert.True(operation.TryGetProperty("requestBody", out _));
-        var parameters = operation.GetProperty("parameters").EnumerateArray()
-            .Select(parameter => parameter.GetProperty("name").GetString()).ToArray();
-        Assert.Contains("tenant_id", parameters);
-        Assert.Contains("program_id", parameters);
-        Assert.Contains("examination_id", parameters);
+            .GetProperty("put");
+        var parameters = ParameterNames(operation);
+        Assert.Contains("Tenant-Id", parameters);
         Assert.Contains("plan_id", parameters);
+        var body = BodyPropertyNames(document, operation);
+        Assert.Contains("program_id", body);
+        Assert.Contains("examination_id", body);
     }
 
     [Fact]
@@ -518,9 +528,9 @@ public sealed class ComplianceWebTests
         // Arrange
         await using var factory = CreateBrokerFreeFactory("Development");
         using var client = factory.CreateClient();
-        const string closeRoute = "/api/v1/tenants/{tenant_id}/programs/{program_id}/advisor-handoffs/{handoff_id}/closures/{command_id}";
-        const string revokeRoute = "/api/v1/tenants/{tenant_id}/programs/{program_id}/advisor-handoffs/{handoff_id}/revocations/{command_id}";
-        const string responseRoute = "/api/v1/tenants/{tenant_id}/programs/{program_id}/advisor-handoffs/{handoff_id}/feedback/{feedback_id}/responses/{command_id}";
+        const string closeRoute = "/v1/advisor-handoffs/{handoff_id}/closures/{command_id}";
+        const string revokeRoute = "/v1/advisor-handoffs/{handoff_id}/revocations/{command_id}";
+        const string responseRoute = "/v1/advisor-handoffs/{handoff_id}/feedback/{feedback_id}/responses/{command_id}";
 
         // Act
         using var response = await client.GetAsync("/openapi/v1.json", CancellationToken.None);
@@ -533,11 +543,9 @@ public sealed class ComplianceWebTests
         foreach (var route in new[] { closeRoute, revokeRoute, responseRoute })
         {
             var operation = paths.GetProperty(route).GetProperty("put");
-            Assert.True(operation.TryGetProperty("requestBody", out _));
-            var parameters = operation.GetProperty("parameters").EnumerateArray()
-                .Select(parameter => parameter.GetProperty("name").GetString()).ToArray();
-            Assert.Contains("tenant_id", parameters);
-            Assert.Contains("program_id", parameters);
+            var parameters = ParameterNames(operation);
+            Assert.Contains("Tenant-Id", parameters);
+            Assert.Contains("program_id", BodyPropertyNames(document, operation));
             Assert.Contains("handoff_id", parameters);
             Assert.Contains("command_id", parameters);
             if (route == responseRoute)
@@ -551,8 +559,8 @@ public sealed class ComplianceWebTests
         // Arrange
         await using var factory = CreateBrokerFreeFactory("Development");
         using var client = factory.CreateClient();
-        const string risk = "/api/v1/tenants/{tenant_id}/programs/{program_id}/risks/{risk_id}";
-        const string method = "/api/v1/tenants/{tenant_id}/programs/{program_id}/risk-method";
+        const string risk = "/v1/risks/{risk_id}";
+        const string method = "/v1/risk-method";
 
         // Act
         using var response = await client.GetAsync("/openapi/v1.json", CancellationToken.None);
@@ -565,7 +573,7 @@ public sealed class ComplianceWebTests
         foreach (var (route, verb) in new[]
                  {
                      (method + "/versions", "post"), (method, "get"),
-                     (method + "/versions/{version}", "get"),
+                     ("/v1/risk-method-version", "get"),
                      (risk + "/assessments/{command_id}", "put"), (risk + "/treatment", "put"),
                      (risk + "/acceptances/{command_id}", "put"), (risk + "/evaluation", "get"),
                      (risk + "/evaluation/history", "get"),
@@ -588,51 +596,51 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var paths = document.RootElement.GetProperty("paths");
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/client-services")
-            .GetProperty("post").TryGetProperty("requestBody", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/setup-work")
+        Assert.True(paths.GetProperty("/v1/client-services/{service_id}")
+            .GetProperty("put").TryGetProperty("requestBody", out _));
+        Assert.True(paths.GetProperty("/v1/setup-work")
             .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/client-services/{service_id}")
-            .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
-        Assert.True(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/revisions/{revision}")
+        Assert.True(paths.GetProperty("/v1/client-services/{service_id}")
             .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
         Assert.True(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/client-services/{service_id}/revisions/{revision}")
+                "/v1/program-revision")
+            .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
+        Assert.True(paths.GetProperty(
+                "/v1/client-service-revision")
             .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
         Assert.Contains(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/revisions")
+                "/v1/revisions")
                 .GetProperty("get").GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() ==
                          "minimum_program_revision");
         Assert.Contains(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/client-services/{service_id}/revisions")
+                "/v1/client-services/{service_id}/revisions")
                 .GetProperty("get").GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() ==
                          "minimum_service_revision");
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/boundaries/{boundary_id}")
+        Assert.True(paths.GetProperty("/v1/programs/{program_id}/boundary")
             .GetProperty("put").TryGetProperty("requestBody", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/drafts/{draft_version_id}/reviews/{command_id}")
+        Assert.True(paths.GetProperty("/v1/boundaries/{boundary_id}/drafts/{draft_version_id}/reviews/{command_id}")
             .GetProperty("put").TryGetProperty("requestBody", out _));
-        Assert.True(paths.GetProperty("/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/drafts/{draft_version_id}/approvals/{command_id}")
+        Assert.True(paths.GetProperty("/v1/boundaries/{boundary_id}/drafts/{draft_version_id}/approvals/{command_id}")
             .GetProperty("put").TryGetProperty("requestBody", out _));
         foreach (var route in new[]
                  {
-                     "/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/versions/{version_id}",
-                     "/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/versions",
-                     "/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/effective-version",
+                     "/v1/boundary-versions/{version_id}",
+                     "/v1/boundary-versions",
+                     "/v1/boundaries/{boundary_id}/effective-version",
                  })
             Assert.Contains(paths.GetProperty(route).GetProperty("get")
                     .GetProperty("parameters").EnumerateArray(),
                 parameter => parameter.GetProperty("name").GetString() ==
                              "minimum_boundary_revision");
         Assert.True(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/drafts/{draft_version_id}/impact-preview")
+                "/v1/boundary-versions/{draft_version_id}/impact")
             .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
         Assert.False(paths.TryGetProperty(
-            "/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/effective_version", out _));
+            "/v1/boundaries/{boundary_id}/effective_version", out _));
         Assert.False(paths.TryGetProperty(
-            "/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/drafts/{draft_version_id}/impact_preview",
+            "/v1/boundary-versions/{draft_version_id}/impact_preview",
             out _));
     }
 
@@ -653,37 +661,35 @@ public sealed class ComplianceWebTests
         var paths = document.RootElement.GetProperty("paths");
         var contracts = new (string Route, string[] Parameters)[]
         {
-            ("/api/v1/tenants/{tenant_id}/programs", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/programs/{program_id}/revisions", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/programs/{program_id}/setup-work",
+            ("/v1/programs", ["limit", "cursor"]),
+            ("/v1/revisions", ["limit", "cursor"]),
+            ("/v1/setup-work",
                 ["boundary_limit", "boundary_cursor"]),
-            ("/api/v1/tenants/{tenant_id}/client-services", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/programs/{program_id}/client-services",
+            ("/v1/client-services", ["limit", "cursor"]),
+            ("/v1/program-client-services",
                 ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/client-services/{service_id}/revisions",
+            ("/v1/client-services/{service_id}/revisions",
                 ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/programs/{program_id}/boundaries",
+            ("/v1/boundaries",
                 ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/versions",
+            ("/v1/boundary-versions",
                 ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/boundaries/{boundary_id}/decisions",
+            ("/v1/boundary-decisions",
                 ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/programs/{program_id}/scope-snapshots",
+            ("/v1/scope-snapshots",
                 ["limit", "cursor"]),
-            ("/api/v1/platform/tenants", ["limit", "cursor"]),
-            ("/api/v1/tenants/mine", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/members", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/member-invitations",
+            ("/v1/system/tenants", ["limit", "cursor"]),
+            ("/v1/tenants/mine", ["limit", "cursor"]),
+            ("/v1/members", ["limit", "cursor"]),
+            ("/v1/member-invitations",
                 ["limit", "cursor", "email_address"]),
-            ("/api/v1/tenants/{tenant_id}/teams", ["limit", "cursor", "search", "sort"]),
-            ("/api/v1/tenants/{tenant_id}/teams/{team_id}/members", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/roles", ["limit", "cursor", "search", "sort"]),
-            ("/api/v1/tenants/{tenant_id}/roles/{role_id}/permissions", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/roles/{role_id}/teams", ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/applications/{application_id}/boundary-references",
-                ["limit", "cursor"]),
-            ("/api/v1/tenants/{tenant_id}/applications/{application_id}/system-instances/{system_instance_id}/boundary-references",
-                ["limit", "cursor"]),
+            ("/v1/teams", ["limit", "cursor", "search", "sort"]),
+            ("/v1/teams/{team_id}/members", ["limit", "cursor"]),
+            ("/v1/roles", ["limit", "cursor", "search", "sort"]),
+            ("/v1/roles/{role_id}/permissions", ["limit", "cursor"]),
+            ("/v1/roles/{role_id}/teams", ["limit", "cursor"]),
+            ("/v1/application-boundary-references",
+                ["limit", "cursor", "application_id", "system_instance_id"]),
         };
         foreach (var (route, parameters) in contracts)
         {
@@ -712,7 +718,7 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var paths = document.RootElement.GetProperty("paths");
-        var freeze = paths.GetProperty("/api/v1/tenants/{tenant_id}/scope-snapshots")
+        var freeze = paths.GetProperty("/v1/scope-snapshots")
             .GetProperty("post");
         var freezeSchema = freeze.GetProperty("requestBody").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema");
@@ -729,7 +735,7 @@ public sealed class ComplianceWebTests
         Assert.True(freeze.GetProperty("responses").TryGetProperty("409", out _));
 
         var amendment = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/scope-snapshots/{snapshot_id}/amendments")
+                "/v1/scope-snapshots/{snapshot_id}/amendments")
             .GetProperty("post");
         var amendmentSchema = amendment.GetProperty("requestBody").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema");
@@ -738,7 +744,7 @@ public sealed class ComplianceWebTests
             required => required.GetString() == "reason");
         Assert.True(amendment.GetProperty("responses").TryGetProperty("200", out _));
 
-        var get = paths.GetProperty("/api/v1/tenants/{tenant_id}/scope-snapshots/{snapshot_id}")
+        var get = paths.GetProperty("/v1/scope-snapshots/{snapshot_id}")
             .GetProperty("get");
         Assert.Contains(get.GetProperty("parameters").EnumerateArray(), parameter =>
             parameter.GetProperty("name").GetString() == "minimum_revision" &&
@@ -746,7 +752,7 @@ public sealed class ComplianceWebTests
         Assert.True(get.GetProperty("responses").TryGetProperty("200", out _));
 
         var verification = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/scope-snapshots/{snapshot_id}/verification")
+                "/v1/scope-snapshots/{snapshot_id}/verification")
             .GetProperty("get");
         Assert.True(verification.GetProperty("responses").TryGetProperty("200", out _));
         Assert.Contains(verification.GetProperty("parameters").EnumerateArray(), parameter =>
@@ -754,7 +760,7 @@ public sealed class ComplianceWebTests
             parameter.GetProperty("in").GetString() == "path");
 
         var regeneration = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/scope-snapshots/{snapshot_id}/manifest-regeneration")
+                "/v1/scope-snapshots/{snapshot_id}/manifest-regeneration")
             .GetProperty("get");
         Assert.True(regeneration.GetProperty("responses").TryGetProperty("200", out _));
         Assert.Contains(regeneration.GetProperty("parameters").EnumerateArray(), parameter =>
@@ -772,7 +778,7 @@ public sealed class ComplianceWebTests
             Assert.True(regenerationSchema.TryGetProperty(name, out _));
 
         var list = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/scope-snapshots")
+                "/v1/scope-snapshots")
             .GetProperty("get");
         Assert.Contains(list.GetProperty("parameters").EnumerateArray(), parameter =>
             parameter.GetProperty("name").GetString() == "cursor" &&
@@ -795,8 +801,8 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var paths = document.RootElement.GetProperty("paths");
-        var applications = paths.GetProperty("/api/v1/tenants/{tenant_id}/applications");
-        var declare = paths.GetProperty("/api/v1/tenants/{tenant_id}/applications/{application_id}")
+        var applications = paths.GetProperty("/v1/applications");
+        var declare = paths.GetProperty("/v1/applications/{application_id}")
             .GetProperty("put");
         var declareSchema = declare.GetProperty("requestBody").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema");
@@ -815,22 +821,22 @@ public sealed class ComplianceWebTests
                 parameter.GetProperty("name").GetString() == name &&
                 parameter.GetProperty("in").GetString() == "query");
         var application = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/applications/{application_id}");
+            "/v1/applications/{application_id}");
         Assert.True(application.GetProperty("put").TryGetProperty("requestBody", out _));
         Assert.Contains(application.GetProperty("get").GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "minimum_revision" &&
                          parameter.GetProperty("in").GetString() == "query");
         var history = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/applications/{application_id}/revisions");
+            "/v1/application-revisions");
         var historyResponse = history.GetProperty("get").GetProperty("responses")
             .GetProperty("200").GetProperty("content").GetProperty("application/json")
             .GetProperty("schema");
         var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
         var historySchema = schemas.GetProperty(historyResponse.GetProperty("$ref")
             .GetString()!.Split('/')[^1]);
-        Assert.True(historySchema.GetProperty("properties").TryGetProperty("next_cursor", out _));
-        var historyItem = historySchema.GetProperty("properties").GetProperty("items")
-            .GetProperty("items");
+        Assert.True(historySchema.GetProperty("properties").TryGetProperty("nextCursor", out _));
+        var historyItem = ResolveSchema(document, historySchema.GetProperty("properties").GetProperty("items")
+            .GetProperty("items"));
         Assert.True(historyItem.GetProperty("properties").TryGetProperty("change_kind", out _));
         Assert.Contains(history.GetProperty("get").GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() ==
@@ -839,7 +845,7 @@ public sealed class ComplianceWebTests
         Assert.True(history.GetProperty("get").GetProperty("responses")
             .TryGetProperty("400", out _));
         var exactResponse = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/applications/{application_id}/revisions/{revision}")
+                "/v1/application-revision")
             .GetProperty("get").GetProperty("responses").GetProperty("200")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema");
         var exactSchema = schemas.GetProperty(exactResponse.GetProperty("$ref")
@@ -847,12 +853,12 @@ public sealed class ComplianceWebTests
         Assert.True(exactSchema.GetProperty("properties").TryGetProperty("system_instance_id", out _));
         Assert.True(exactSchema.GetProperty("properties").TryGetProperty("system_instance", out _));
         var instances = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/applications/{application_id}/system-instances");
+            "/v1/system-instances");
         var instanceSchema = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/applications/{application_id}/system-instances/{system_instance_id}")
+                "/v1/system-instances/{system_instance_id}")
             .GetProperty("put").GetProperty("requestBody")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        foreach (var name in new[] { "expected_application_revision", "name", "kind" })
+        foreach (var name in new[] { "application_id", "expected_application_revision", "name", "kind" })
             Assert.Contains(instanceSchema.GetProperty("required").EnumerateArray(),
                 required => required.GetString() == name);
         Assert.True(instanceSchema.GetProperty("properties")
@@ -865,7 +871,7 @@ public sealed class ComplianceWebTests
                  {
                      instances.GetProperty("get"),
                      paths.GetProperty(
-                         "/api/v1/tenants/{tenant_id}/applications/{application_id}/system-instances/{system_instance_id}")
+                         "/v1/system-instances/{system_instance_id}")
                          .GetProperty("get"),
                  })
         {
@@ -876,26 +882,17 @@ public sealed class ComplianceWebTests
                              parameter.GetProperty("in").GetString() == "query");
         }
         Assert.True(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/applications/{application_id}/system-instances/{system_instance_id}")
+                "/v1/system-instances/{system_instance_id}")
             .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
-        foreach (var path in new[]
-                 {
-                     "/api/v1/tenants/{tenant_id}/applications/{application_id}/boundary-references",
-                     "/api/v1/tenants/{tenant_id}/applications/{application_id}/system-instances/{system_instance_id}/boundary-references",
-                 })
-        {
-            var operation = paths.GetProperty(path).GetProperty("get");
-            Assert.True(operation.GetProperty("responses").TryGetProperty("200", out _));
-            Assert.True(operation.GetProperty("responses").TryGetProperty("409", out _));
-            Assert.Contains(operation.GetProperty("parameters").EnumerateArray(),
-                parameter => parameter.GetProperty("name").GetString() == "limit" &&
+        var references = paths.GetProperty("/v1/application-boundary-references").GetProperty("get");
+        Assert.True(references.GetProperty("responses").TryGetProperty("200", out _));
+        Assert.True(references.GetProperty("responses").TryGetProperty("409", out _));
+        foreach (var name in new[] { "application_id", "system_instance_id", "limit", "cursor" })
+            Assert.Contains(references.GetProperty("parameters").EnumerateArray(),
+                parameter => parameter.GetProperty("name").GetString() == name &&
                              parameter.GetProperty("in").GetString() == "query");
-            Assert.Contains(operation.GetProperty("parameters").EnumerateArray(),
-                parameter => parameter.GetProperty("name").GetString() == "cursor" &&
-                             parameter.GetProperty("in").GetString() == "query");
-        }
         var changePreview = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/applications/{application_id}/change-previews")
+            "/v1/applications/{application_id}/change-previews")
             .GetProperty("post");
         var previewSchema = changePreview.GetProperty("requestBody").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema");
@@ -959,7 +956,7 @@ public sealed class ComplianceWebTests
             schema = Resolve(schema);
             return schema.TryGetProperty("items", out var items) ? Resolve(items) : schema;
         }
-        var editions = paths.GetProperty("/api/v1/tenants/{tenant_id}/criteria-editions")
+        var editions = paths.GetProperty("/v1/criteria-catalog-editions")
             .GetProperty("get");
         foreach (var name in new[]
                  {
@@ -969,16 +966,16 @@ public sealed class ComplianceWebTests
             Assert.True(ResponseSchema(editions).GetProperty("properties")
                 .TryGetProperty(name, out _), name);
         Assert.True(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/criteria-editions/{edition_id}")
+                "/v1/criteria-catalog-editions/{edition_id}")
             .GetProperty("get").GetProperty("responses").TryGetProperty("200", out _));
         var entries = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/criteria-editions/{edition_id}/entries").GetProperty("get");
+            "/v1/criteria-catalog-editions/{edition_id}/entries").GetProperty("get");
         foreach (var name in new[] { "category", "kind", "parent_identifier", "limit", "cursor" })
             Assert.Contains(entries.GetProperty("parameters").EnumerateArray(), parameter =>
                 parameter.GetProperty("name").GetString() == name &&
                 parameter.GetProperty("in").GetString() == "query");
         var entry = ResponseSchema(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/criteria-editions/{edition_id}/entries/{identifier}")
+                "/v1/criteria-catalog-entries")
             .GetProperty("get"));
         foreach (var name in new[]
                  {
@@ -988,15 +985,15 @@ public sealed class ComplianceWebTests
             Assert.True(entry.GetProperty("properties").TryGetProperty(name, out _), name);
         Assert.False(entry.GetProperty("properties").TryGetProperty("text", out _));
         var select = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/criteria-edition")
+                "/v1/criteria-edition/selections/{command_id}")
             .GetProperty("put");
         var selectSchema = select.GetProperty("requestBody").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema");
-        foreach (var name in new[] { "expected_revision", "edition_id" })
+        foreach (var name in new[] { "program_id", "expected_revision", "edition_id" })
             Assert.True(selectSchema.GetProperty("properties").TryGetProperty(name, out _), name);
         Assert.True(select.GetProperty("responses").TryGetProperty("409", out _));
         var program = ResponseSchema(paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}").GetProperty("get"));
+            "/v1/programs/{program_id}").GetProperty("get"));
         Assert.True(program.GetProperty("properties").TryGetProperty("criteria_edition_id", out _));
     }
 
@@ -1019,7 +1016,7 @@ public sealed class ComplianceWebTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var paths = document.RootElement.GetProperty("paths");
         if (environment == "Production")
-            Assert.True(paths.TryGetProperty("/api/v1/my/oidc-identity-links", out _));
+            Assert.True(paths.TryGetProperty("/v1/my/oidc-identity-links", out _));
         foreach (var path in paths.EnumerateObject())
         {
             foreach (var segment in path.Name.Split('/', StringSplitOptions.RemoveEmptyEntries))
@@ -1058,8 +1055,8 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var paths = document.RootElement.GetProperty("paths");
-        Assert.False(paths.TryGetProperty("/api/v1/tenants/{tenant_id}/application-imports", out _));
-        var stage = paths.GetProperty("/api/v1/tenants/{tenant_id}/application-imports/{submission_id}")
+        Assert.False(paths.TryGetProperty("/v1/application-imports", out _));
+        var stage = paths.GetProperty("/v1/application-imports/{submission_id}")
             .GetProperty("put");
         var body = stage.GetProperty("requestBody").GetProperty("content")
             .GetProperty("application/json").GetProperty("schema");
@@ -1067,10 +1064,10 @@ public sealed class ComplianceWebTests
             Assert.True(body.GetProperty("properties").TryGetProperty(name, out _));
         Assert.False(body.GetProperty("properties").TryGetProperty("tenant_id", out _));
         Assert.True(stage.GetProperty("responses").TryGetProperty("200", out _));
-        var batch = paths.GetProperty("/api/v1/tenants/{tenant_id}/application-imports/{batch_id}");
+        var batch = paths.GetProperty("/v1/application-imports/{batch_id}");
         Assert.True(batch.TryGetProperty("get", out _));
         var cancellation = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/application-imports/{batch_id}/cancellations/{command_id}");
+            "/v1/application-imports/{batch_id}/cancellations/{command_id}");
         Assert.True(cancellation.TryGetProperty("put", out var cancel));
         Assert.True(cancel.GetProperty("responses").TryGetProperty("202", out _));
         var cancelBody = cancel.GetProperty("requestBody").GetProperty("content")
@@ -1078,25 +1075,26 @@ public sealed class ComplianceWebTests
         Assert.True(cancelBody.GetProperty("properties").TryGetProperty("expected_revision", out _));
         Assert.True(cancelBody.GetProperty("properties").TryGetProperty("reason", out _));
         var acceptance = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/application-imports/{batch_id}/acceptances/{command_id}");
+            "/v1/application-imports/{batch_id}/status");
         Assert.True(acceptance.GetProperty("put").GetProperty("responses").TryGetProperty("202", out _));
-        foreach (var suffix in new[] { "/rows", "/preview", "/preview/missing" })
-        {
-            var read = paths.GetProperty(
-                $"/api/v1/tenants/{{tenant_id}}/application-imports/{{batch_id}}{suffix}")
-                .GetProperty("get");
-            Assert.Contains(read.GetProperty("parameters").EnumerateArray(), parameter =>
-                parameter.GetProperty("name").GetString() == "minimum_revision");
-        }
-        var previewResponse = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/application-imports/{batch_id}/preview")
-            .GetProperty("get").GetProperty("responses").GetProperty("200")
-            .GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
-        var previewPage = schemas.GetProperty(previewResponse.GetProperty("$ref")
-            .GetString()!.Split('/')[^1]);
-        var previewItem = previewPage.GetProperty("properties").GetProperty("items")
-            .GetProperty("items");
+        foreach (var request in new[]
+                 {
+                     typeof(ListApplicationImportRows), typeof(PreviewApplicationImport),
+                     typeof(PreviewMissingApplicationImportRows),
+                 })
+            Assert.NotNull(request.GetProperty("MinimumRevision"));
+        var rows = paths.GetProperty("/v1/application-import-rows").GetProperty("get");
+        foreach (var name in new[] { "batch_id", "state", "minimum_revision" })
+            Assert.Contains(rows.GetProperty("parameters").EnumerateArray(), parameter =>
+                parameter.GetProperty("name").GetString() == name &&
+                parameter.GetProperty("in").GetString() == "query");
+        var previewReference = Assert.Single(rows.GetProperty("responses").GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema")
+            .GetProperty("anyOf").EnumerateArray(), schema => schema.GetProperty("$ref").GetString()!
+            .Contains("PageOfApplicationImportPreviewRow", StringComparison.Ordinal));
+        var previewPage = ResolveSchema(document, previewReference);
+        var previewItem = ResolveSchema(document, previewPage.GetProperty("properties")
+            .GetProperty("items").GetProperty("items"));
         var candidateApplicationIds = previewItem.GetProperty("properties")
             .GetProperty("candidate_application_ids");
         Assert.Equal("array", candidateApplicationIds.GetProperty("type").GetString());
@@ -1125,7 +1123,7 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var operation = document.RootElement.GetProperty("paths")
-            .GetProperty("/api/v1/tenants/{tenant_id}/member-invitations")
+            .GetProperty("/v1/member-invitations")
             .GetProperty("get");
         Assert.True(operation.GetProperty("responses").TryGetProperty("200", out _));
         var parameterNames = operation.GetProperty("parameters").EnumerateArray()
@@ -1149,13 +1147,28 @@ public sealed class ComplianceWebTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var operation = document.RootElement.GetProperty("paths")
-            .GetProperty("/api/v1/platform/tenants").GetProperty("get");
+            .GetProperty("/v1/system/tenants").GetProperty("get");
         Assert.True(operation.GetProperty("responses").TryGetProperty("200", out _));
         var parameters = operation.GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString()).ToArray();
         Assert.Contains("limit", parameters);
         Assert.Contains("cursor", parameters);
     }
+
+    static string?[] ParameterNames(JsonElement operation) =>
+        [.. operation.GetProperty("parameters").EnumerateArray()
+            .Select(parameter => parameter.GetProperty("name").GetString())];
+
+    static string[] BodyPropertyNames(JsonDocument document, JsonElement operation) =>
+        [.. ResolveSchema(document, operation.GetProperty("requestBody").GetProperty("content")
+                .GetProperty("application/json").GetProperty("schema"))
+            .GetProperty("properties").EnumerateObject().Select(property => property.Name)];
+
+    static JsonElement ResolveSchema(JsonDocument document, JsonElement schema) =>
+        schema.TryGetProperty("$ref", out var reference)
+            ? document.RootElement.GetProperty("components").GetProperty("schemas")
+                .GetProperty(reference.GetString()!.Split('/')[^1])
+            : schema;
 
     static void AssertSnakeCaseJsonProperties(JsonElement element)
     {
@@ -1171,7 +1184,12 @@ public sealed class ComplianceWebTests
         {
             if (property.NameEquals("properties"))
                 foreach (var jsonProperty in property.Value.EnumerateObject())
+                {
+                    // Portia owns the Page<T> envelope and names its continuation in camel case.
+                    if (jsonProperty.NameEquals("nextCursor") && property.Value.TryGetProperty("items", out _))
+                        continue;
                     Assert.Matches("^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", jsonProperty.Name);
+                }
             AssertSnakeCaseJsonProperties(property.Value);
         }
     }

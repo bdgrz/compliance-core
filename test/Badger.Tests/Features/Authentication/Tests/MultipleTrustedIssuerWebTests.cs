@@ -163,7 +163,7 @@ public sealed class MultipleTrustedIssuerWebTests
 
     static async Task<HttpResponseMessage> ContinueAsync(HttpClient client, string token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/oidc-user-sessions")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/oidc-user-sessions")
         {
             Content = JsonContent.Create(new { }),
         };
@@ -177,6 +177,9 @@ public sealed class MultipleTrustedIssuerWebTests
         {
             builder.UseEnvironment("Production");
             ProductionEmailDeliveryTestConfiguration.Apply(builder);
+            builder.UseSetting("Compliance:WorkDigest:ApplicationOrigin", "https://app.example.com");
+            builder.UseSetting("Compliance:WorkDigest:ClientWorkItemRouteTemplate",
+                "/tenants/{tenant_id}/{tenant_slug}/programs/{program_id}/work-items/{work_item_id}");
             builder.UseSetting("Compliance:Authentication:Mode", "External");
             builder.UseSetting("Compliance:Authentication:Authority", FirmIssuer);
             builder.UseSetting("Compliance:Authentication:ClientId", "compliance-spa");

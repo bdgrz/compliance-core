@@ -391,7 +391,7 @@ public sealed class TechnologyInventoryRestrictedReadHandlerTests
         var directory = new InventoryDirectory([asset]);
         var handler = new PreviewInformationAssetChangeHandler(new AggregateReader(AssetAggregate(asset)),
             directory,
-            Consistency(directory, AssetAggregate(asset)), Visibility());
+            Consistency(directory, AssetAggregate(asset)), Visibility(), TimeProvider.System);
 
         // Act
         var result = await handler.HandleAsync(Context(new PreviewInformationAssetChange(

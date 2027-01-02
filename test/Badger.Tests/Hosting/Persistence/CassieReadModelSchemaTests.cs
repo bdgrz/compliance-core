@@ -210,7 +210,7 @@ public sealed class CassieReadModelSchemaTests
         await using (var connection = await previous.DataSource.OpenConnectionAsync(cancellationToken: TestContext.Current.CancellationToken))
         await using (var command = connection.CreateCommand())
         {
-            command.CommandText = "INSERT INTO workforce_people (row_key, projection_key, model_id, row_json, sort_key, correlated_user_id) VALUES ('old', 'old', 'old', '{}', 'old', '')";
+            command.CommandText = "INSERT INTO workforce_people (row_key, projection_key, model_id, row_json, sort_key) VALUES ('old', 'old', 'old', '{}', 'old')";
             _ = await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
             command.CommandText = "INSERT INTO portia_projection_checkpoints (identity, cursor, revision) VALUES ('old', 'committed', 1)";
             _ = await command.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);

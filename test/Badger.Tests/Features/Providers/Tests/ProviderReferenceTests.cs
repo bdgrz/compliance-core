@@ -159,8 +159,8 @@ public sealed class ProviderReferenceTests
         Assert.Equal(fixture.PersonId, resolved.Value.OwnerPersonId);
         Assert.Equal(fixture.Now, resolved.Value.Dependencies![0].EffectiveFrom);
         Assert.Equal(fixture.Now.AddDays(1), resolved.Value.Dependencies![0].EffectiveUntilExclusive);
-        Assert.Null((await ProgramManagementServices.HydrateAsync(fixture.Services,
-            new Person(fixture.TenantId, fixture.PersonId))).CorrelatedUserId);
+        Assert.Empty((await ProgramManagementServices.HydrateAsync(fixture.Services,
+            new Person(fixture.TenantId, fixture.PersonId))).MemberLinks);
     }
 
     [Fact]
