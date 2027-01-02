@@ -99,6 +99,11 @@ static class FindingClosureProcess
             throw new SourceFactVerificationException($"The frozen closure cannot be verified yet: {exception.Message}");
         }
 
+        // A finding without planned actions has no use to hold or settle, so its per-action steps are skipped.
+        if (step.Target is null && step.Receiver is nameof(AuthorizeCorrectiveActionFindingClosureUse)
+                or nameof(SettleCorrectiveActionFindingClosureUse))
+            return null;
+
         var finding = new FindingAggregate(tenant, decision.ProgramId, intent.ParentId);
         var root = record.Key.RootOperationId;
         var generation = (long)intent.ParentGeneration;
