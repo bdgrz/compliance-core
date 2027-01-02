@@ -28,8 +28,9 @@ public static class ReactorScenarioExtensions
         where TReactor : class, IReactor =>
         scenario.RunAsync<TReactor>(builder =>
         {
-            builder.AddReactor<TReactor>(workloadName, pattern);
+            // Registered first so AddReactor keeps this instance instead of activating its own.
             builder.Services.AddSingleton(reactor);
+            builder.AddReactor<TReactor>(workloadName, pattern);
             if (checkpoints is not null)
                 builder.Services.AddSingleton(checkpoints);
         }, ct);

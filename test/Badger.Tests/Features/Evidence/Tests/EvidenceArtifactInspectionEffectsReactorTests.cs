@@ -697,7 +697,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
         }
     }
 
-    sealed class CheckpointStore : IProjectionCheckpointStore
+    sealed class CheckpointStore : IProjectionCheckpointStore, IConditionalProjectionCheckpointStore
     {
         readonly InMemoryProjectionCheckpointStore _inner = new();
         public string? RefusedCursor { get; set; }
@@ -708,6 +708,13 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             if (checkpoint.Cursor.Value == RefusedCursor)
                 throw new IOException("Checkpoint acknowledgement failed.");
             return _inner.SaveAsync(identity, checkpoint, ct);
+        }
+        public ValueTask SaveAsync(CheckpointIdentity identity, ProjectionCheckpoint expected, ProjectionCheckpoint checkpoint,
+            CancellationToken ct = default)
+        {
+            if (checkpoint.Cursor.Value == RefusedCursor)
+                throw new IOException("Checkpoint acknowledgement failed.");
+            return ((IConditionalProjectionCheckpointStore)_inner).SaveAsync(identity, expected, checkpoint, ct);
         }
     }
 

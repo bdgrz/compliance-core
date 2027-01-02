@@ -560,7 +560,7 @@ public sealed class MemberRetirementRecoveryTests
         }
     }
 
-    sealed class InterruptedCoverageStore : IProjectionCheckpointStore
+    sealed class InterruptedCoverageStore : IProjectionCheckpointStore, IConditionalProjectionCheckpointStore
     {
         readonly InMemoryProjectionCheckpointStore _inner = new();
         bool _failed;
@@ -570,6 +570,18 @@ public sealed class MemberRetirementRecoveryTests
             CancellationToken ct = default)
         {
             await _inner.SaveAsync(identity, checkpoint, ct);
+            FailOnce(identity);
+        }
+
+        public async ValueTask SaveAsync(CheckpointIdentity identity, ProjectionCheckpoint expected,
+            ProjectionCheckpoint checkpoint, CancellationToken ct = default)
+        {
+            await ((IConditionalProjectionCheckpointStore)_inner).SaveAsync(identity, expected, checkpoint, ct);
+            FailOnce(identity);
+        }
+
+        void FailOnce(CheckpointIdentity identity)
+        {
             if (!_failed && identity.ComponentName.StartsWith("MemberRetirementCoverage:", StringComparison.Ordinal))
             {
                 _failed = true;
