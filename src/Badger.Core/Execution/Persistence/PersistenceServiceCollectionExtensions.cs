@@ -72,9 +72,6 @@ static class PersistenceServiceCollectionExtensions
         Decorate<IAggregateReader>(services, (provider, inner) =>
             new ProfessionalDutyAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>()));
         Decorate<IAggregateReader>(services, (provider, inner) =>
-            new WorkDigestAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>(),
-                provider.GetRequiredService<ISourceFactResolver>()));
-        Decorate<IAggregateReader>(services, (provider, inner) =>
             new PracticeCommitmentAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>()));
         Decorate<IAggregateReader>(services, (provider, inner) =>
             new TemplateVersionApplicationAggregateReader(inner, provider.GetRequiredService<IDomainEventReader>()));

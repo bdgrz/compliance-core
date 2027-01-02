@@ -413,11 +413,9 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<WorkDigestContentReader>();
         services.AddScoped<IWorkDigestContentReader>(provider =>
             provider.GetRequiredService<WorkDigestContentReader>());
-        services.AddScoped<WorkDigestHistoryReader>();
-        services.AddScoped<WorkDigestRetryOperations>();
-        services.AddScoped<WorkDigestDispatchProcessor>();
         services.AddScoped<WeeklyWorkDigestProcessor>();
         services.AddScoped<WorkDigestDispatchSweep>();
+        services.AddScoped<WorkEscalationSweep>();
         services.AddSingleton(EmailChallengeTokenKeys.FromConfiguration(configuration,
             emailDeliverySettings.Mode == "mock"));
         services.AddSingleton<MockEmailChallengeDelivery>();
@@ -689,6 +687,8 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<PersonReadConsistency>();
         services.AddScoped<PersonReader>();
         services.AddScoped<PersonOperations>();
+        services.AddScoped<PersonMemberLinkAccess>();
+        services.AddScoped<PersonMemberLinks>();
         services.AddScoped<WorkRelationshipReadConsistency>();
         services.AddScoped<WorkRelationshipSponsorship>();
         services.AddScoped<CassieWorkforceObservationDirectory>();
@@ -899,15 +899,11 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<IAdvisorHandoffListAccess>(provider =>
             provider.GetRequiredService<ProfessionalAdvisoryReadAccess>());
         services.AddScoped<PolicyAcknowledgementRecorderGuard>();
-        services.AddScoped<LegacyWorkAssignmentHistory>();
         services.AddScoped<WorkAssignmentReader>();
         services.AddScoped<WorkAssignmentAuthorization>();
         services.AddScoped<WorkAssignmentOperations>();
         services.AddScoped<WorkQueueReader>();
         services.AddScoped<FindingReader>();
-        services.AddScoped<WeeklyWorkDigestRecipientResolver>();
-        services.AddScoped<WeeklyDigestOperations>();
-        services.AddScoped<IWeeklyDigestSchedulePages, FitzKvWeeklyDigestSchedulePages>();
         services.AddScoped<IProgramResourceScopeResolver, ProgramResourceScopeResolver>();
         services.AddScoped<BoundaryResponsibilityScopeValidator>();
         services.AddScoped<ControlResponsibilityScopeValidator>();
@@ -988,7 +984,6 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<ITypeIIPeriodCloseReconciliation, TypeIIPeriodCloseReconciliation>();
         services.AddScoped<ReadinessReader>();
         services.AddScoped<ReadinessVerifier>();
-        services.AddScoped<ReadinessDecisionFences>();
         services.AddScoped<ReadinessDecisionAdmission>();
         services.AddScoped<ReadinessDecisionCompleter>();
         services.AddScoped<ReadinessProjectionReadConsistency>();
@@ -1076,6 +1071,8 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<FollowUpCompletionVerifier>();
         services.AddSingleton<IProcessRecordStore>(provider =>
             new FitzKvProcessRecordStore(provider.GetRequiredService<IKvClient>()));
+        services.AddSingleton<IQuarantinedProcessReader>(provider =>
+            new FitzKvProcessRecordStore(provider.GetRequiredService<IKvClient>()));
         services.AddSingleton<ProcessCatalog>(provider =>
             new ProcessCatalog(provider.GetServices<ProcessDefinition>()));
         services.AddScoped<ProcessDriver>();
@@ -1124,6 +1121,8 @@ public static class BadgerServiceCollectionExtensions
         services.AddScoped<AccessReviewCompletionVerifier>();
         services.AddScoped<AccessReviewCompletionFences>();
         services.AddSingleton(FindingClosureProcess.Definition());
+        services.AddSingleton(RiskDecisionProcess.Definition());
+        services.AddScoped<RiskDecisionVerifier>();
         services.AddSingleton<IChildMaterializationReceiver, global::Badger.Features.Remediation.Processes.IndependentChildMaterialization>();
         services.AddSingleton<IChildMaterializationReceiver, global::Badger.Features.PolicyDistribution.Processes.IndependentChildMaterialization>();
         services.AddScoped<AuditorRequestReader>();
@@ -1136,7 +1135,6 @@ public static class BadgerServiceCollectionExtensions
         services.AddSingleton<IChildMaterializationReceiver, AuditorCommentMaterializationReceiver>();
         services.AddSingleton<IChildMaterializationReceiver, AuditorSampleSelectionMaterializationReceiver>();
         services.AddScoped<AuditorRequestResolutionVerifier>();
-        services.AddScoped<AuditorRequestResolutionFences>();
         services.AddScoped<SampleSelectionAdmission>();
         services.AddScoped<FindingClosureVerifier>();
         services.AddScoped<FindingClosureFences>();
@@ -1307,6 +1305,10 @@ public static class BadgerServiceCollectionExtensions
             .AddRequestHandler<ApproveArtifactDisclosureHandler>()
             .AddRequestHandler<RecordArtifactDisclosureDeliveryHandler>()
             .AddRequestHandler<RevokeArtifactDisclosureHandler>()
+            .AddRequestAuthorizer<ReleaseArtifactForDisclosureAuthorizer>()
+            .AddRequestHandler<ReleaseArtifactForDisclosureHandler>()
+            .AddRequestAuthorizer<RecordArtifactDisclosureDecisionAuthorizer>()
+            .AddRequestHandler<RecordArtifactDisclosureDecisionHandler>()
             .AddRequestHandler<AssignArtifactHandlingPolicyHandler>()
             .AddRequestHandler<PlaceArtifactEngagementHoldHandler>()
             .AddRequestHandler<RecordEngagementReportIssuedHandler>()
@@ -1385,7 +1387,10 @@ public static class BadgerServiceCollectionExtensions
             .AddRequestHandler<RecordPersonHandler>()
             .AddRequestHandler<RevisePersonHandler>()
             .AddRequestHandler<ChangePersonDetailsHandler>()
-            .AddRequestHandler<CorrelatePersonMembershipHandler>()
+            .AddRequestHandler<LinkPersonToMemberHandler>()
+            .AddRequestHandler<UnlinkPersonFromMemberHandler>()
+            .AddRequestHandler<ApplyPersonMemberLinkHandler>()
+            .AddRequestHandler<ConcludeMemberPersonLinkHandler>()
             .AddRequestHandler<GetPersonHandler>()
             .AddRequestHandler<ListPeopleHandler>()
             .AddRequestHandler<RecordWorkRelationshipHandler>()
@@ -1707,15 +1712,8 @@ public static class BadgerServiceCollectionExtensions
             .AddRequestHandler<ListWorkRemindersHandler>()
             .AddRequestHandler<GetWorkDigestHandler>()
             .AddRequestHandler<GetWorkDigestDispatchStatusHandler>()
-            .AddRequestHandler<AuthorizeWorkDigestUnknownRetryHandler>()
             .AddRequestHandler<SetWorkDigestPreferenceHandler>()
             .AddRequestHandler<GetWorkDigestPreferenceHandler>()
-            .AddRequestHandler<ScheduleWeeklyWorkDigestHandler>()
-            .AddRequestAuthorizer<ScheduleWeeklyWorkDigestAuthorizer>()
-            .AddRequestHandler<DeliverWeeklyWorkDigestHandler>()
-            .AddRequestAuthorizer<DeliverWeeklyWorkDigestAuthorizer>()
-            .AddRequestHandler<RecordWorkDigestDeliveryHandler>()
-            .AddRequestAuthorizer<RecordWorkDigestDeliveryAuthorizer>()
             .AddRequestAuthorizer<OperationsReactionAuthorizer>()
             .AddRequestHandler<AcceptAccessPopulationHandler>()
             .AddRequestHandler<ApproveAccessExpectationHandler>()
@@ -1765,6 +1763,21 @@ public static class BadgerServiceCollectionExtensions
             .AddRequestHandler<DisposeControlEvaluationDeviationHandler>()
             .AddRequestHandler<SubmitControlEvaluationHandler>()
             .AddRequestHandler<ReviewControlEvaluationHandler>()
+            .AddRequestHandler<CancelControlEvaluationHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.RecordResidualRiskAssessmentHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.CompleteRiskDecisionHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.CancelRiskDecisionHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.AuthorizeRiskMethodDecisionUseHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.AuthorizeRiskGovernanceDecisionUseHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.AuthorizeRiskTreatmentDecisionUseHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.SettleRiskMethodDecisionUseHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.SettleRiskGovernanceDecisionUseHandler>()
+            .AddRequestHandler<Badger.Features.Risks.Handlers.SettleRiskTreatmentDecisionUseHandler>()
+            .AddRequestAuthorizer<RiskDecisionReceiverAuthorizer>()
+            .AddRequestHandler<Badger.Features.Readiness.Handlers.AbortReadinessRunHandler>()
+            .AddRequestHandler<Badger.Features.AuditorRequests.Handlers.DiscardAuditResponseDraftHandler>()
+            .AddRequestHandler<Badger.Features.Processes.Handlers.ListQuarantinedProcessesHandler>()
+            .AddRequestHandler<Badger.Features.Processes.Handlers.ResolveProcessQuarantineHandler>()
             .AddRequestHandler<GetControlEvaluationHandler>()
             .AddRequestHandler<ListControlEvaluationsHandler>()
             .AddRequestHandler<RaiseEvaluationDeviationFindingHandler>()
@@ -1946,7 +1959,16 @@ public static class BadgerServiceCollectionExtensions
             .AddRequestAuthorizer<ClientRbacMutationAuthorizer>()
             .AddRequestAuthorizer<SeparationOfDutiesWaiverAuthorizer>()
             .AddTenantsFeature()
+            .AddReactor<Badger.Features.Retention.Reactors.ArtifactDisclosureReleaseReactor>(Badger.Features.Retention.Reactors.ArtifactDisclosureReleaseReactor.WorkloadName, EventStreamPattern.ForTenant("artifact-disclosures"), options =>
+            {
+                options.FailureAttemptLimit = int.MaxValue;
+                options.MaximumFailureDelay = TimeSpan.FromSeconds(2);
+            })
             .AddReactor<EvidenceArtifactInspectionEffectsReactor>(EvidenceArtifactInspectionEffectsReactor.WorkloadName, EventStreamPattern.ForTenant(EvidenceStreams.Area))
+            .AddReactor<RiskDecisionReactor>(RiskDecisionReactor.WorkloadName, EventStreamPattern.ForTenant(RiskEvaluation.Area), options => { options.FailureAttemptLimit = int.MaxValue; options.MaximumFailureDelay = TimeSpan.FromSeconds(2); })
+            .AddReactor<Badger.Features.Processes.Reactors.ProcessQuarantineReactor>(Badger.Features.Processes.Reactors.ProcessQuarantineReactor.WorkloadName, EventStreamPattern.ForPattern("bdgrz", Badger.Features.Processes.Aggregates.ProcessQuarantine.Area), options => options.FailureAttemptLimit = int.MaxValue)
+            .AddReactor<Badger.Features.Workforce.Reactors.PersonMemberLinkAdmissionReactor>(Badger.Features.Workforce.Reactors.PersonMemberLinkAdmissionReactor.WorkloadName, EventStreamPattern.ForTenant("rbac-members"), options => { options.FailureAttemptLimit = int.MaxValue; options.MaximumFailureDelay = TimeSpan.FromSeconds(2); })
+            .AddReactor<Badger.Features.Workforce.Reactors.PersonMemberLinkConclusionReactor>(Badger.Features.Workforce.Reactors.PersonMemberLinkConclusionReactor.WorkloadName, EventStreamPattern.ForTenant("people"), options => { options.FailureAttemptLimit = int.MaxValue; options.MaximumFailureDelay = TimeSpan.FromSeconds(2); })
             .AddReactor<EmailReservationReactor>("EmailReservation", EventStreamPattern.ForPattern("bdgrz", "user-identities"))
             .AddReactor<EmailChallengeDeliveryReactor>("EmailChallengeDeliveryV1", EventStreamPattern.ForPattern("bdgrz", "email-addresses"), options => options.FailureAttemptLimit = int.MaxValue)
             .AddReactor<IdentityRecoveryAcceptanceReactor>("IdentityRecoveryAcceptanceV1", EventStreamPattern.ForPattern("bdgrz", "email-addresses"), options => options.FailureAttemptLimit = int.MaxValue)

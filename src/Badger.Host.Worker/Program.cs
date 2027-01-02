@@ -1,5 +1,6 @@
 using Badger.Features.Criteria.Services;
 using Badger.Features.Processes.Processes;
+using Badger.Features.Work.Services;
 using Badger.Host;
 using Badger.Host.Health;
 using Cntryl.Portia;
@@ -33,6 +34,7 @@ public static class WorkerProgram
             .AddWorkers();
         builder.Services.AddHostedService<PlatformCriteriaSeedWorker>();
         builder.Services.AddHostedService<WorkDigestDispatchBackgroundService>();
+        builder.Services.AddHostedService<WorkEscalationWorker>();
         builder.Services.AddHostedService<ProcessSweep>();
         builder.Services.AddComplianceHealthChecks();
         builder.Services.AddTenantPathLogRedaction();

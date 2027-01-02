@@ -197,6 +197,14 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RevokePlatformOperator>("/v1/system/operator-revocations/{command_id}")
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Platform operators");
+    app.MapPortiaGet<Badger.Features.Processes.Queries.ListQuarantinedProcesses, Page<Badger.Features.Processes.Models.QuarantinedProcessView>>(
+            "/v1/system/process-quarantines")
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Platform operators");
+    app.MapPortiaPut<Badger.Features.Processes.Commands.ResolveProcessQuarantine>(
+            "/v1/system/process-quarantine-resolutions/{resolution_id}")
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Platform operators");
     app.MapPortiaPut<DesignatePlatformPrimary>("/v1/system/operators/{user_id}/primary-designations/{command_id}")
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Platform operators");
@@ -239,17 +247,6 @@ static async Task RunApiAsync(string[] args)
                 .Parameter<Uuid>("Tenant-Id", PortiaHttpParameterLocation.Header, required: true)
                 .Parameter<Uuid>("member_id", PortiaHttpParameterLocation.Route, required: true)
                 .Parameter<DateOnly>("week_of", PortiaHttpParameterLocation.Query, required: true))
-        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
-        .WithTags("Platform operators");
-    app.MapPortiaPut<AuthorizeWorkDigestUnknownRetry, WorkDigestDispatchStatusView>(
-            "/v1/system/members/{member_id}/work-digest-dispatches/retry-authorizations/{command_id}", config => config
-                .OnBind(WorkDigestHttp.BindRetryAsync)
-                .Accepts<WorkDigestRetryHttpBody>("application/json", isOptional: false)
-                .Parameter<Uuid>("Tenant-Id", PortiaHttpParameterLocation.Header, required: true)
-                .Parameter<Uuid>("member_id", PortiaHttpParameterLocation.Route, required: true)
-                .Parameter<DateOnly>("week_of", PortiaHttpParameterLocation.Query, required: true)
-                .Parameter<Uuid>("command_id", PortiaHttpParameterLocation.Route, required: true)
-                .OnNativeResult()).WithNativeFirstResponse<AuthorizeWorkDigestUnknownRetry>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Platform operators");
     app.MapPortiaPut<InviteTenantMember>("/v1/invitations/{invitation_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<InviteTenantMember>()
@@ -895,8 +892,12 @@ static async Task RunApiAsync(string[] args)
             "/v1/risks/{risk_id}/treatment", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<ChooseRiskTreatment>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Risks");
-    app.MapPortiaPut<AcceptRisk, RiskAcceptanceView>(
-            "/v1/risks/{risk_id}/acceptances/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<AcceptRisk>()
+    app.MapPortiaPut<AcceptRisk, OperationAcceptedResponse>(
+            "/v1/risks/{risk_id}/acceptances/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnAcceptedOperation()).WithNativeFirstResponse<AcceptRisk>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Risks");
+    app.MapPortiaPut<RecordResidualRiskAssessment, OperationAcceptedResponse>(
+            "/v1/risks/{risk_id}/residual-assessments/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnAcceptedOperation()).WithNativeFirstResponse<RecordResidualRiskAssessment>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Risks");
     app.MapPortiaGet<GetRiskEvaluation, RiskEvaluationView>(
@@ -1053,7 +1054,7 @@ static async Task RunApiAsync(string[] args)
         .WithTags("Control evaluations");
     app.MapPortiaPost<DefineControlEvaluationPlan, PortiaCreateOutcome<ControlEvaluationPlanVersionView>>(
             "/v1/controls/{control_id}/evaluation-plan/versions",
-            config => config.FromHeader(x => x.TenantId, "Tenant-Id").Created("/v1/controls/{control_id}/evaluation-plan/versions/{PlanVersionId}")).WithNativeFirstResponse<DefineControlEvaluationPlan>()
+            config => config.FromHeader(x => x.TenantId, "Tenant-Id").Created("/v1/control-evaluation-plan-versions/{PlanVersionId}")).WithNativeFirstResponse<DefineControlEvaluationPlan>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Control evaluations");
     app.MapPortiaGet<ListControlEvaluationPlanVersions,
@@ -1087,6 +1088,10 @@ static async Task RunApiAsync(string[] args)
         .WithTags("Control evaluations");
     app.MapPortiaPut<ReviewControlEvaluation, ControlEvaluationView>(
             "/v1/controls/{control_id}/evaluations/{evaluation_id}/reviews/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<ReviewControlEvaluation>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Control evaluations");
+    app.MapPortiaPut<CancelControlEvaluation, ControlEvaluationView>(
+            "/v1/control-evaluation-cancellations/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<CancelControlEvaluation>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Control evaluations");
     app.MapPortiaPut<OpenEvidenceRequest, EvidenceRequestView>(
@@ -1188,10 +1193,19 @@ static async Task RunApiAsync(string[] args)
             "/v1/findings/{finding_id}/acceptances/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<LinkFindingAcceptance>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
-    app.MapPortiaPut<CloseFinding, OperationAcceptedResponse>(
-            "/v1/findings/{finding_id}/closures/{command_id}",
-            config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .OnAcceptedOperation()).WithNativeFirstResponse<CloseFinding>()
+    app.MapPortiaPut<ProposeFindingClosure, FindingView>(
+            "/v1/finding-closure-proposals/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id")
+                .OnNativeResult()).WithNativeFirstResponse<ProposeFindingClosure>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Findings");
+    app.MapPortiaPut<ReviewFindingClosure, OperationAcceptedResponse>(
+            "/v1/finding-closure-reviews/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id")
+                .OnAcceptedOperation()).WithNativeFirstResponse<ReviewFindingClosure>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Findings");
+    app.MapPortiaPut<WithdrawFindingClosure, FindingView>(
+            "/v1/finding-closure-withdrawals/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id")
+                .OnNativeResult()).WithNativeFirstResponse<WithdrawFindingClosure>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
     app.MapPortiaPut<ReopenFinding, FindingView>(
@@ -1251,6 +1265,10 @@ static async Task RunApiAsync(string[] args)
         .WithTags("Auditor requests");
     app.MapPortiaPut<ReviseAuditResponseDraft>(
             "/v1/audit-responses/{response_id}/draft", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<ReviseAuditResponseDraft>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Auditor requests");
+    app.MapPortiaPut<DiscardAuditResponseDraft>(
+            "/v1/audit-response-discards/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<DiscardAuditResponseDraft>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Auditor requests");
     app.MapPortiaPut<SubmitAuditResponse>(
@@ -1494,14 +1512,14 @@ static async Task RunApiAsync(string[] args)
                 .OnNativeResult()).WithNativeFirstResponse<ChangePersonDetails>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Workforce");
-    app.MapPortiaPut<CorrelatePersonMembership, UnitResult>(
-            "/v1/people/{person_id}/membership-correlations/{command_id}", config => config
-                .OnBind(PersonHttp.BindCorrelateAsync)
-                .Accepts<PersonHttp.CorrelateBody>("application/json", isOptional: false)
-                .Parameter<Uuid>("Tenant-Id", PortiaHttpParameterLocation.Header, required: true)
-                .Parameter<Uuid>("person_id", PortiaHttpParameterLocation.Route, required: true)
-                .Parameter<Uuid>("command_id", PortiaHttpParameterLocation.Route, required: true)
-                .OnNativeResult()).WithNativeFirstResponse<CorrelatePersonMembership>()
+    app.MapPortiaPut<LinkPersonToMember, UnitResult>(
+            "/v1/person-member-links/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id")
+                .FromQuery(x => x.PersonId).FromQuery(x => x.UserId).OnNativeResult()).WithNativeFirstResponse<LinkPersonToMember>()
+        .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
+        .WithTags("Workforce");
+    app.MapPortiaPut<UnlinkPersonFromMember, UnitResult>(
+            "/v1/person-member-unlinks/{command_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id")
+                .FromQuery(x => x.PersonId).FromQuery(x => x.UserId).OnNativeResult()).WithNativeFirstResponse<UnlinkPersonFromMember>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Workforce");
     app.MapPortiaGet<GetPerson, PersonView>(
@@ -2116,7 +2134,7 @@ static async Task RunApiAsync(string[] args)
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Client services");
     app.MapPortiaPut<CreateBoundary, BoundaryRegistration>(
-            "/v1/boundaries/{boundary_id}", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<CreateBoundary>()
+            "/v1/programs/{program_id}/boundary", config => config.FromHeader(x => x.TenantId, "Tenant-Id").OnNativeResult()).WithNativeFirstResponse<CreateBoundary>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Boundaries");
     app.MapPortiaGet<ListProgramBoundaries, Page<BoundaryView>>(
