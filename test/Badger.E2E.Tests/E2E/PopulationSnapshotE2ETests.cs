@@ -79,28 +79,26 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"population-outsider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        var root = $"/api/v1/tenants/{tenantId}";
-        _ = await RecordWhenAuthorizedAsync(owner, $"{root}/people",
+        _ = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), $"/v1/people/{Guid.NewGuid()}",
             new { display_name = "Person 0000" });
         await Parallel.ForEachAsync(Enumerable.Range(1, People - 1),
             new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (index, ct) =>
             {
-                using var response = await owner.PostAsJsonAsync($"{root}/people",
+                using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/people/{Guid.NewGuid()}",
                     new { display_name = $"Person {index.ToString("D4", CultureInfo.InvariantCulture)}" }, ct);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             });
 
         // Act
-        var registration = await FreezeWhenCaughtUpAsync(owner, $"{root}/workforce-roster-snapshots");
+        var registration = await FreezeWhenCaughtUpAsync(owner.ForTenant(tenantId), "/v1/workforce-roster-snapshots");
         var snapshotId = registration.GetProperty("snapshot_id").GetString();
-        var snapshotPath = $"{root}/workforce-roster-snapshots/{snapshotId}";
-        var frozen = await WaitForOkAsync(owner, snapshotPath);
-        var first = await WaitForOkAsync(owner, $"{snapshotPath}/manifest-regeneration");
+        var frozen = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/workforce-roster-snapshots/{snapshotId}");
+        var first = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/workforce-roster-snapshots/{snapshotId}/manifest-regeneration");
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-        var duringLag = await WaitForOkAsync(owner, snapshotPath);
-        var regeneratedDuringLag = await WaitForOkAsync(owner, $"{snapshotPath}/manifest-regeneration");
-        using var outsiderRead = await outsider.GetAsync(snapshotPath, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderRegenerate = await outsider.GetAsync($"{snapshotPath}/manifest-regeneration", Xunit.TestContext.Current.CancellationToken);
+        var duringLag = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/workforce-roster-snapshots/{snapshotId}");
+        var regeneratedDuringLag = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/workforce-roster-snapshots/{snapshotId}/manifest-regeneration");
+        using var outsiderRead = await outsider.ForTenant(tenantId).GetAsync($"/v1/workforce-roster-snapshots/{snapshotId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRegenerate = await outsider.ForTenant(tenantId).GetAsync($"/v1/workforce-roster-snapshots/{snapshotId}/manifest-regeneration", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         // The roster snapshot directory is not asserted here: it never projects in split-host
@@ -109,7 +107,8 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
         await using var replayFactory = E2EAppFactory.Create(broker, applicationName);
         using var replayClient = ApiClient(replayFactory);
         await TenantInvitationTestSupport.LoginAsync(replayClient, ownerEmail);
-        var replayed = await WaitForOkAsync(replayClient, $"{snapshotPath}/manifest-regeneration");
+        var replayed = await WaitForOkAsync(replayClient.ForTenant(tenantId),
+            $"/v1/workforce-roster-snapshots/{snapshotId}/manifest-regeneration");
         await using var mcp = await McpScenario.ConnectAsync(owner, new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.snapshot.workforce_roster.manifest_regenerate",
             new Dictionary<string, object?>
@@ -162,21 +161,21 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Population tenant",
             slug = $"population-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         return Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
     }
 
-    static async Task<string> RecordWhenAuthorizedAsync(HttpClient owner, string path, object body)
+    static async Task<string> RecordWhenAuthorizedAsync(TenantHttpClient owner, string path, object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PostAsJsonAsync(path, body);
+            using var response = await owner.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadAsync(response)).GetProperty("person_id").GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -187,7 +186,7 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
     }
 
     /// <summary>Retries the freeze while the roster projections catch up to their sources.</summary>
-    static async Task<JsonElement> FreezeWhenCaughtUpAsync(HttpClient owner, string path)
+    static async Task<JsonElement> FreezeWhenCaughtUpAsync(TenantHttpClient owner, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -201,10 +200,10 @@ public sealed class PopulationSnapshotE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The roster freeze never caught up with its projections.");
     }
 
-    static Task<JsonElement> WaitForOkAsync(HttpClient client, string path) =>
+    static Task<JsonElement> WaitForOkAsync(TenantHttpClient client, string path) =>
         WaitForAsync(client, path, static _ => true);
 
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> condition)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

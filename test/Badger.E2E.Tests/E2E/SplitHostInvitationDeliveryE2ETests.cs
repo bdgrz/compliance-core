@@ -48,12 +48,12 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
         using var administrator = client;
         await TenantInvitationTestSupport.LoginAsync(administrator,
             $"administrator-{Guid.NewGuid():N}@example.com");
-        using var registered = await administrator.PostAsJsonAsync("/api/v1/tenants", new
+        using var registered = await administrator.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Invitation Restart",
             slug = $"invite-restart-{Guid.NewGuid():N}"[..24],
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
         var registration = await registered.Content.ReadFromJsonAsync<Registration>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(registration);
         var tenantId = Uuid.Parse(registration.TenantId, CultureInfo.InvariantCulture);
@@ -61,8 +61,7 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
         var adminAccess = HttpStatusCode.Forbidden;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administrator.GetAsync(
-                $"/api/v1/tenants/{tenantId}/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}", Xunit.TestContext.Current.CancellationToken);
+            using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}", Xunit.TestContext.Current.CancellationToken);
             adminAccess = response.StatusCode;
             if (adminAccess == HttpStatusCode.OK)
                 break;
@@ -74,12 +73,12 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
         await firstWorker.StopAsync(TestContext.Current.CancellationToken);
         var invitee = $"member-{Guid.NewGuid():N}@example.com";
         var invitationId = Uuid.CreateVersion4();
-        using var invited = await administrator.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/member-invitations/{invitationId}", new
+        using var invited = await administrator.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{invitationId}", new
         {
             email_address = invitee,
             built_in_role = BuiltInRbac.ComplianceParticipationRole,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, invited.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
         Assert.False(factory.Services.GetRequiredService<MockTenantInvitationDelivery>()
             .TryGetLatest(tenantId, invitee, out _));
         using var restartedWorker = CreateWorker(applicationName);
@@ -99,8 +98,7 @@ public sealed class SplitHostInvitationDeliveryE2ETests(BrokerStackFixture broke
             InvitationPage? page = null;
             while (DateTimeOffset.UtcNow < deadline)
             {
-                using var response = await administrator.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/member-invitations?email_address=" +
+                using var response = await administrator.ForTenant(tenantId).GetAsync("/v1/member-invitations?email_address=" +
                     Uri.EscapeDataString(invitee), Xunit.TestContext.Current.CancellationToken);
                 if (response.StatusCode == HttpStatusCode.OK)
                 {

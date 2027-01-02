@@ -74,50 +74,43 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 var inviteeEmail = $"member-invitee-{Guid.NewGuid():N}@example.com";
                 await TenantInvitationTestSupport.LoginAsync(administrator, adminEmail);
                 var inviteeId = await TenantInvitationTestSupport.LoginAsync(invitee, inviteeEmail);
-                using var registered = await administrator.PostAsJsonAsync("/api/v1/tenants", new
+                using var registered = await administrator.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
                 {
                     name = "Member access tenant",
                     slug = $"member-access-{Guid.NewGuid():N}"[..24],
                 }, cancellationToken: TestContext.Current.CancellationToken);
-                Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+                Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
                 var tenant = await registered.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                 Assert.NotNull(tenant);
                 var tenantId = Uuid.Parse(tenant.TenantId, CultureInfo.InvariantCulture);
-                var accessPath = $"/api/v1/tenants/{tenantId}/members/{inviteeId}/access";
-                var expectedAccessPath = $"{accessPath}?expected_built_in_role=" +
-                    BuiltInRbac.ComplianceManagementRole;
-                var invitePath = $"/api/v1/tenants/{tenantId}/member-invitations";
-                var invitationStatusPath = $"{invitePath}?email_address=" +
-                    Uri.EscapeDataString(inviteeEmail);
                 var administratorDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 var adminAccess = HttpStatusCode.Forbidden;
                 while (DateTimeOffset.UtcNow < administratorDeadline)
                 {
-                    using var response = await administrator.GetAsync(
-                        $"/api/v1/tenants/{tenantId}/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}", Xunit.TestContext.Current.CancellationToken);
+                    using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/teams/{BuiltInRbac.AdministratorsTeamId(tenantId)}", Xunit.TestContext.Current.CancellationToken);
                     adminAccess = response.StatusCode;
                     if (adminAccess == HttpStatusCode.OK)
                         break;
                     await Task.Delay(250, TestContext.Current.CancellationToken);
                 }
                 Assert.Equal(HttpStatusCode.OK, adminAccess);
-                using var beforeInvitation = await administrator.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
+                using var beforeInvitation = await administrator.ForTenant(tenantId).GetAsync($"/v1/member-invitations?email_address={Uri.EscapeDataString(inviteeEmail)}", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, beforeInvitation.StatusCode);
                 Assert.Empty((await beforeInvitation.Content.ReadFromJsonAsync<InvitationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken))!.Items);
 
                 // Act
                 var inviteeInvitationId = Uuid.CreateVersion4();
-                using var deniedInvite = await invitee.PutAsJsonAsync($"{invitePath}/{Uuid.CreateVersion4()}", new
+                using var deniedInvite = await invitee.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{Uuid.CreateVersion4()}", new
                 {
                     email_address = inviteeEmail,
                     built_in_role = BuiltInRbac.ComplianceManagementRole,
                 }, cancellationToken: TestContext.Current.CancellationToken);
-                using var invalidRole = await administrator.PutAsJsonAsync($"{invitePath}/{Uuid.CreateVersion4()}", new
+                using var invalidRole = await administrator.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{Uuid.CreateVersion4()}", new
                 {
                     email_address = inviteeEmail,
                     built_in_role = "unapproved_role",
                 }, cancellationToken: TestContext.Current.CancellationToken);
-                using var invited = await administrator.PutAsJsonAsync($"{invitePath}/{inviteeInvitationId}", new
+                using var invited = await administrator.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{inviteeInvitationId}", new
                 {
                     email_address = inviteeEmail,
                     built_in_role = BuiltInRbac.ComplianceManagementRole,
@@ -126,14 +119,14 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 // Assert
                 Assert.Equal(HttpStatusCode.NotFound, deniedInvite.StatusCode);
                 Assert.Equal(HttpStatusCode.BadRequest, invalidRole.StatusCode);
-                Assert.Equal(HttpStatusCode.NoContent, invited.StatusCode);
-                using var deniedStatus = await invitee.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
+                Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
+                using var deniedStatus = await invitee.ForTenant(tenantId).GetAsync($"/v1/member-invitations?email_address={Uri.EscapeDataString(inviteeEmail)}", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, deniedStatus.StatusCode);
                 InvitationPageDocument? pendingInvitations = null;
                 var invitationDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < invitationDeadline)
                 {
-                    using var response = await administrator.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
+                    using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/member-invitations?email_address={Uri.EscapeDataString(inviteeEmail)}", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                     pendingInvitations = await response.Content.ReadFromJsonAsync<InvitationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     if (pendingInvitations?.Items.SingleOrDefault()?.Status == "pending")
@@ -157,14 +150,14 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 await TenantInvitationTestSupport.VerifyEmailAsync(factory, invitee,
                     inviteeId, inviteeEmail,
                     splitHosts ? worker!.Services.GetRequiredService<MockEmailChallengeDelivery>() : null);
-                using var accepted = await invitee.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/invitations/{inviteeInvitationId}/acceptance", new { email_address = inviteeEmail, token }, cancellationToken: TestContext.Current.CancellationToken);
-                Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+                using var accepted = await invitee.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{inviteeInvitationId}/acceptance", new { email_address = inviteeEmail, token }, cancellationToken: TestContext.Current.CancellationToken);
+                Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
 
                 MemberAccessDocument? explanation = null;
                 var accessDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < accessDeadline)
                 {
-                    using var response = await administrator.GetAsync(expectedAccessPath, Xunit.TestContext.Current.CancellationToken);
+                    using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/members/{inviteeId}/access?expected_built_in_role={BuiltInRbac.ComplianceManagementRole}", Xunit.TestContext.Current.CancellationToken);
                     if (response.StatusCode == HttpStatusCode.OK)
                     {
                         explanation = await response.Content.ReadFromJsonAsync<MemberAccessDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -188,7 +181,7 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 var activationDeadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (DateTimeOffset.UtcNow < activationDeadline)
                 {
-                    using var response = await administrator.GetAsync(invitationStatusPath, Xunit.TestContext.Current.CancellationToken);
+                    using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/member-invitations?email_address={Uri.EscapeDataString(inviteeEmail)}", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                     activeInvitations = await response.Content.ReadFromJsonAsync<InvitationPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
                     if (activeInvitations?.Items.SingleOrDefault()?.Status == "active")
@@ -197,13 +190,12 @@ public sealed class MemberAccessE2ETests(BrokerStackFixture broker)
                 }
                 Assert.Equal("active", Assert.Single(activeInvitations!.Items).Status);
                 Assert.Equal(inviteeId, activeInvitations.Items[0].AcceptedUserId);
-                using var deniedRead = await invitee.GetAsync(accessPath, Xunit.TestContext.Current.CancellationToken);
-                using var missingRead = await administrator.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/members/{Uuid.CreateVersion4()}/access", Xunit.TestContext.Current.CancellationToken);
+                using var deniedRead = await invitee.ForTenant(tenantId).GetAsync($"/v1/members/{inviteeId}/access", Xunit.TestContext.Current.CancellationToken);
+                using var missingRead = await administrator.ForTenant(tenantId).GetAsync($"/v1/members/{Uuid.CreateVersion4()}/access", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.Forbidden, deniedRead.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, missingRead.StatusCode);
-                using var invalidExpectation = await administrator.GetAsync(
-                    $"{accessPath}?expected_built_in_role=unapproved_role", Xunit.TestContext.Current.CancellationToken);
+                using var invalidExpectation = await administrator.ForTenant(tenantId).GetAsync(
+                    $"/v1/members/{inviteeId}/access?expected_built_in_role=unapproved_role", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.BadRequest, invalidExpectation.StatusCode);
 
                 await using var mcp = await McpScenario.ConnectAsync(administrator,

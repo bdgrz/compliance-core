@@ -102,9 +102,8 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                 await TenantInvitationTestSupport.LoginAsync(ordinarySeedClient, ordinaryEmail);
                 activeTenantId = await RegisterAsync(ordinarySeedClient, "Active");
                 await WaitForActiveAsync(seedClient, suspendedTenantId);
-                using var suspended = await seedClient.PostAsync(
-                    $"/api/v1/tenants/{suspendedTenantId}/suspensions", null, Xunit.TestContext.Current.CancellationToken);
-                Assert.Equal(HttpStatusCode.NoContent, suspended.StatusCode);
+                using var suspended = await TenantLifecycleRequests.SuspendAsync(seedClient, suspendedTenantId);
+                Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
             }
 
             await using var factory = E2EAppFactory.Create(broker, applicationName)
@@ -140,7 +139,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                     Assert.Fail($"The worker did not read the operator bootstrap; API operator active={apiOwner.IsActive}.");
                 }
             }
-            const string path = "/api/v1/platform/tenants";
+            const string path = "/v1/system/tenants";
 
             // Act
             var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -159,13 +158,13 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                 $"Expected suspended tenant {suspendedTenantId}; observed {string.Join(", ", observed)}");
             Assert.True(observed.GetValueOrDefault(activeTenantId) == "active",
                 $"Expected active tenant {activeTenantId}; observed {string.Join(", ", observed)}");
-            using var firstPage = await operatorClient.GetAsync($"{path}?limit=1", Xunit.TestContext.Current.CancellationToken);
+            using var firstPage = await operatorClient.GetAsync("/v1/system/tenants?limit=1", Xunit.TestContext.Current.CancellationToken);
             using var firstDocument = JsonDocument.Parse(await firstPage.Content.ReadAsStreamAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken));
-            var cursor = firstDocument.RootElement.GetProperty("next_cursor").GetString();
+            var cursor = firstDocument.RootElement.NextCursor();
             Assert.NotNull(cursor);
             Assert.Single(firstDocument.RootElement.GetProperty("items").EnumerateArray());
             using var secondPage = await operatorClient.GetAsync(
-                $"{path}?limit=1&cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
+                $"/v1/system/tenants?limit=1&cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
             using var secondDocument = JsonDocument.Parse(await secondPage.Content.ReadAsStreamAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken));
             Assert.Single(secondDocument.RootElement.GetProperty("items").EnumerateArray());
             Assert.NotEqual(
@@ -178,13 +177,12 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             }
 
-            using var denied = await ordinaryClient.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            using var denied = await ordinaryClient.GetAsync("/v1/system/tenants", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
             using var unauthenticated = factory.CreateClient();
-            using var unauthorized = await unauthenticated.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            using var unauthorized = await unauthenticated.GetAsync("/v1/system/tenants", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
-            using var noClientRecordAccess = await operatorClient.GetAsync(
-                $"/api/v1/tenants/{activeTenantId}/programs", Xunit.TestContext.Current.CancellationToken);
+            using var noClientRecordAccess = await operatorClient.ForTenant(activeTenantId).GetAsync("/v1/programs", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, noClientRecordAccess.StatusCode);
 
             await using var operatorMcp = await McpScenario.ConnectAsync(operatorClient,
@@ -206,7 +204,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
 
             var initialOperator = await ReadOperatorStateAsync(operatorClient, operatorId);
             var initialOrdinary = await ReadOperatorStateAsync(operatorClient, ordinaryId);
-            using var deniedGrant = await ordinaryClient.PutAsJsonAsync($"/api/v1/platform/operator-grants/{Guid.NewGuid()}", new
+            using var deniedGrant = await ordinaryClient.PutAsJsonAsync($"/v1/system/operator-grants/{Guid.NewGuid()}", new
             {
                 user_id = operatorId.ToString(),
                 reason = "Attempt without platform access",
@@ -215,7 +213,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
             Assert.Equal(HttpStatusCode.Forbidden, deniedGrant.StatusCode);
             _ = await ordinaryMcp.When("bdgrz.platform.operator.list",
                 new Dictionary<string, object?>(), Xunit.TestContext.Current.CancellationToken).ExpectFailure();
-            using var unknownUserGrant = await operatorClient.PutAsJsonAsync($"/api/v1/platform/operator-grants/{Guid.NewGuid()}", new
+            using var unknownUserGrant = await operatorClient.PutAsJsonAsync($"/v1/system/operator-grants/{Guid.NewGuid()}", new
             {
                 user_id = Uuid.CreateVersion4().ToString(),
                 reason = "Unknown user cannot receive access",
@@ -254,11 +252,11 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
             // Establish a confirmed replacement before releasing the original primary.
             var current = await ReadOperatorStateAsync(ordinaryClient, ordinaryId);
             await RetryPrimaryAsync(ordinaryClient,
-                $"/api/v1/platform/operators/{ordinaryId}/primary-designations/{Guid.NewGuid()}",
+                $"/v1/system/operators/{ordinaryId}/primary-designations/{Guid.NewGuid()}",
                 new { expected_revision = current.GetProperty("primary_revision").GetUInt64() });
             current = await ReadOperatorStateAsync(ordinaryClient, operatorId);
             await RetryPrimaryAsync(ordinaryClient,
-                $"/api/v1/platform/operators/{operatorId}/primary-releases/{Guid.NewGuid()}",
+                $"/v1/system/operators/{operatorId}/primary-releases/{Guid.NewGuid()}",
                 new
                 {
                     generation = current.GetProperty("seat_generation").GetUInt64(),
@@ -275,12 +273,12 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                     ["expected_revision"] = current.GetProperty("operator_revision").GetUInt64(),
                     ["assignment_id"] = current.GetProperty("grant_episode_id").GetString(),
                 }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-            using var revokedAccess = await operatorClient.GetAsync("/api/v1/platform/operators", TestContext.Current.CancellationToken);
+            using var revokedAccess = await operatorClient.GetAsync("/v1/system/operators", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, revokedAccess.StatusCode);
             _ = await operatorMcp.When("bdgrz.platform.operator.list",
                 new Dictionary<string, object?>(), Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             var sole = await ReadOperatorStateAsync(ordinaryClient, ordinaryId);
-            using var lastOperator = await ordinaryClient.PutAsJsonAsync($"/api/v1/platform/operator-revocations/{Guid.NewGuid()}", new
+            using var lastOperator = await ordinaryClient.PutAsJsonAsync($"/v1/system/operator-revocations/{Guid.NewGuid()}", new
             {
                 user_id = ordinaryId.ToString(),
                 reason = "Would leave no primary",
@@ -294,7 +292,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                     services.AddSingleton(new PlatformOperatorAuthority([operatorId]))));
             using var restartedOperator = CreateClient(restartedApi, splitHosts);
             await TenantInvitationTestSupport.LoginAsync(restartedOperator, operatorEmail);
-            using var stillRevoked = await restartedOperator.GetAsync("/api/v1/platform/operators", TestContext.Current.CancellationToken);
+            using var stillRevoked = await restartedOperator.GetAsync("/v1/system/operators", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, stillRevoked.StatusCode);
 
             current = await ReadOperatorStateAsync(ordinaryClient, operatorId);
@@ -308,11 +306,11 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
                 }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             current = await ReadOperatorStateAsync(ordinaryClient, operatorId);
             await RetryPrimaryAsync(ordinaryClient,
-                $"/api/v1/platform/operators/{operatorId}/primary-designations/{Guid.NewGuid()}",
+                $"/v1/system/operators/{operatorId}/primary-designations/{Guid.NewGuid()}",
                 new { expected_revision = current.GetProperty("primary_revision").GetUInt64() });
             current = await ReadOperatorStateAsync(operatorClient, ordinaryId);
             await RetryPrimaryAsync(operatorClient,
-                $"/api/v1/platform/operators/{ordinaryId}/primary-releases/{Guid.NewGuid()}",
+                $"/v1/system/operators/{ordinaryId}/primary-releases/{Guid.NewGuid()}",
                 new
                 {
                     generation = current.GetProperty("seat_generation").GetUInt64(),
@@ -342,7 +340,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
 
     static async Task<JsonElement> ReadOperatorStateAsync(HttpClient client, Uuid userId)
     {
-        using var response = await client.GetAsync($"/api/v1/platform/operators/{userId}");
+        using var response = await client.GetAsync($"/v1/system/operators/{userId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
         return document.RootElement.Clone();
@@ -380,12 +378,12 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
 
     static async Task<Uuid> RegisterAsync(HttpClient client, string name)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"portfolio-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
         return Uuid.Parse(document.RootElement.GetProperty("tenant_id").GetString()!,
             CultureInfo.InvariantCulture);
@@ -396,7 +394,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"/api/v1/tenants/{tenantId}");
+            using var response = await client.GetAsync($"/v1/tenants/{tenantId}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
@@ -424,7 +422,7 @@ public sealed class OperatorPortfolioE2ETests(BrokerStackFixture broker)
             foreach (var item in document.RootElement.GetProperty("items").EnumerateArray())
                 observed[Uuid.Parse(item.GetProperty("tenant_id").GetString()!, CultureInfo.InvariantCulture)] =
                     item.GetProperty("status").GetString()!;
-            cursor = document.RootElement.GetProperty("next_cursor").GetString();
+            cursor = document.RootElement.NextCursor();
         } while (cursor is not null);
         return observed;
     }

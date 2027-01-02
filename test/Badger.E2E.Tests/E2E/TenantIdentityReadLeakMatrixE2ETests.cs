@@ -155,13 +155,13 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
 
             // Assert
             // Current tenant metadata permits an operator; all other reads retain their own rules.
-            AssertTenant(await ReadHttpAsync(ownerBClient, TenantPath(tenantB)), tenantB);
-            AssertTenant(await ReadHttpAsync(ownerAClient, TenantPath(tenantA)), tenantA);
-            AssertTenant(await ReadHttpAsync(operatorClient, TenantPath(tenantA)), tenantA);
-            AssertTenant(await ReadHttpAsync(operatorClient, TenantPath(tenantB)), tenantB);
-            await AssertDeniedHttpAsync(ownerBClient, TenantPath(tenantA), HttpStatusCode.NotFound,
+            AssertTenant(await ReadHttpAsync(ownerBClient, $"/v1/tenants/{tenantB}"), tenantB);
+            AssertTenant(await ReadHttpAsync(ownerAClient, $"/v1/tenants/{tenantA}"), tenantA);
+            AssertTenant(await ReadHttpAsync(operatorClient, $"/v1/tenants/{tenantA}"), tenantA);
+            AssertTenant(await ReadHttpAsync(operatorClient, $"/v1/tenants/{tenantB}"), tenantB);
+            await AssertDeniedHttpAsync(ownerBClient, $"/v1/tenants/{tenantA}", HttpStatusCode.NotFound,
                 "Identity Read A");
-            await AssertDeniedHttpAsync(outsider, TenantPath(tenantB), HttpStatusCode.NotFound,
+            await AssertDeniedHttpAsync(outsider, $"/v1/tenants/{tenantB}", HttpStatusCode.NotFound,
                 "Identity Read B");
 
             Assert.Equal([tenantA.ToString()], await ReadMyTenantIdsAsync(ownerAClient));
@@ -169,42 +169,40 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             Assert.Empty(await ReadMyTenantIdsAsync(outsider));
             Assert.Empty(await ReadMyTenantIdsAsync(operatorClient));
             using (var anonymous = factory.CreateClient())
-                await AssertDeniedHttpAsync(anonymous, "/api/v1/tenants/mine",
+                await AssertDeniedHttpAsync(anonymous, "/v1/tenants/mine",
                     HttpStatusCode.Unauthorized, "Identity Read A");
 
             Assert.Equal(invitationsA.Order(StringComparer.Ordinal),
                 (await ReadInvitationEmailsAsync(ownerAClient, tenantA)).Order(StringComparer.Ordinal));
             Assert.Equal(invitationsB.Order(StringComparer.Ordinal),
                 (await ReadInvitationEmailsAsync(ownerBClient, tenantB)).Order(StringComparer.Ordinal));
-            await AssertDeniedHttpAsync(ownerBClient, TenantPath(tenantA) + "/member-invitations",
+            await AssertDeniedHttpAsync(ownerBClient.ForTenant(tenantA), "/v1/member-invitations",
                 HttpStatusCode.NotFound, invitationsA[0]);
-            await AssertDeniedHttpAsync(ownerAClient, TenantPath(tenantB) + "/member-invitations",
+            await AssertDeniedHttpAsync(ownerAClient.ForTenant(tenantB), "/v1/member-invitations",
                 HttpStatusCode.NotFound, invitationsB[0]);
-            var foreignFilter = await ReadHttpAsync(ownerBClient,
-                TenantPath(tenantB) + "/member-invitations?email_address=" +
-                Uri.EscapeDataString(invitationsA[0]));
+            var foreignFilter = await ReadHttpAsync(ownerBClient.ForTenant(tenantB),
+                $"/v1/member-invitations?email_address={Uri.EscapeDataString(invitationsA[0])}");
             Assert.Empty(foreignFilter.GetProperty("items").EnumerateArray());
-            var httpInvitationCursorA = (await ReadHttpAsync(ownerAClient,
-                TenantPath(tenantA) + "/member-invitations?limit=1"))
-                .GetProperty("next_cursor").GetString();
+            var httpInvitationCursorA = (await ReadHttpAsync(ownerAClient.ForTenant(tenantA),
+                "/v1/member-invitations?limit=1")).NextCursor();
             Assert.NotNull(httpInvitationCursorA);
             await AssertForeignHttpInvitationCursorRejectedAsync(ownerBClient, tenantB,
                 httpInvitationCursorA);
 
-            var accessA = await ReadHttpAsync(ownerAClient,
-                TenantPath(tenantA) + $"/members/{ownerAId}/access");
-            var accessB = await ReadHttpAsync(ownerBClient,
-                TenantPath(tenantB) + $"/members/{ownerBId}/access");
+            var accessA = await ReadHttpAsync(ownerAClient.ForTenant(tenantA),
+                $"/v1/members/{ownerAId}/access");
+            var accessB = await ReadHttpAsync(ownerBClient.ForTenant(tenantB),
+                $"/v1/members/{ownerBId}/access");
             AssertMemberAccess(accessA, tenantA, ownerAId);
             AssertMemberAccess(accessB, tenantB, ownerBId);
-            await AssertDeniedHttpAsync(ownerBClient,
-                TenantPath(tenantA) + $"/members/{ownerAId}/access",
+            await AssertDeniedHttpAsync(ownerBClient.ForTenant(tenantA),
+                $"/v1/members/{ownerAId}/access",
                 HttpStatusCode.NotFound, ownerAEmail);
-            await AssertDeniedHttpAsync(ownerBClient,
-                TenantPath(tenantB) + $"/members/{ownerAId}/access",
+            await AssertDeniedHttpAsync(ownerBClient.ForTenant(tenantB),
+                $"/v1/members/{ownerAId}/access",
                 HttpStatusCode.NotFound, ownerAEmail);
-            await AssertDeniedHttpAsync(ownerAClient,
-                TenantPath(tenantB) + $"/members/{ownerBId}/access",
+            await AssertDeniedHttpAsync(ownerAClient.ForTenant(tenantB),
+                $"/v1/members/{ownerBId}/access",
                 HttpStatusCode.NotFound, ownerBEmail);
 
             await using var ownerAMcp = await McpScenario.ConnectAsync(ownerAClient,
@@ -249,8 +247,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             var firstMcpInvitationInput = TenantInput(tenantA);
             firstMcpInvitationInput["limit"] = 1;
             var mcpInvitationCursorA = (await ReadToolAsync(ownerAMcp,
-                "bdgrz.tenant-invitation.list", firstMcpInvitationInput))
-                .GetProperty("next_cursor").GetString();
+                "bdgrz.tenant-invitation.list", firstMcpInvitationInput)).NextCursor();
             Assert.NotNull(mcpInvitationCursorA);
             await AssertForeignMcpInvitationCursorRejectedAsync(ownerBMcp, tenantB,
                 mcpInvitationCursorA);
@@ -267,9 +264,9 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 [ownerBId, memberBId], tenantA);
             Assert.Equal(membersB, await AssertTenantMemberPagesAsync(ownerBClient, tenantB,
                 [ownerBId, memberBId], tenantA, HttpStatusCode.NotFound));
-            await AssertDeniedHttpAsync(ownerBClient, TenantPath(tenantA) + "/members",
+            await AssertDeniedHttpAsync(ownerBClient.ForTenant(tenantA), "/v1/members",
                 HttpStatusCode.NotFound, ownerAEmail);
-            await AssertDeniedHttpAsync(outsider, TenantPath(tenantA) + "/members",
+            await AssertDeniedHttpAsync(outsider.ForTenant(tenantA), "/v1/members",
                 HttpStatusCode.NotFound, ownerAEmail);
             Assert.Equal(membersA, Ids(await ReadToolAsync(operatorMcp,
                 "bdgrz.tenant-member.list", TenantInput(tenantA)), "user_id"));
@@ -312,17 +309,16 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
     static async Task VerifyEmailAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory,
         IHost? worker, HttpClient client, Uuid userId, string email)
     {
-        var path = $"/api/v1/users/{userId}/email-addresses/{email}";
         await WaitUntilAsync(async () =>
         {
-            using var response = await client.GetAsync(path);
+            using var response = await client.GetAsync($"/v1/user-email-addresses?user_id={userId}&email_address={email}");
             return response.StatusCode == HttpStatusCode.OK;
         }, "The email reservation was not projected.");
-        if ((await ReadHttpAsync(client, path)).GetProperty("verified").GetBoolean())
+        if ((await ReadHttpAsync(client, $"/v1/user-email-addresses?user_id={userId}&email_address={email}")).GetProperty("verified").GetBoolean())
             return;
         var challengeId = Guid.NewGuid();
-        using var issued = await client.PutAsync($"{path}/challenges/{challengeId}", null);
-        Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
+        using var issued = await client.PutAsJsonAsync($"/v1/email-challenges/{challengeId}", new { user_id = userId, email_address = email });
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
         var delivery = (worker?.Services ?? factory.Services)
             .GetRequiredService<MockEmailChallengeDelivery>();
         string? token = null;
@@ -333,17 +329,17 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         }, "The challenge token was not delivered.");
         await WaitUntilAsync(async () =>
         {
-            using var response = await client.GetAsync(path + "/challenges/status");
+            using var response = await client.GetAsync($"/v1/email-challenges?user_id={userId}&email_address={email}");
             if (response.StatusCode != HttpStatusCode.OK)
                 return false;
             var status = await ReadJsonAsync(response);
             return status.GetProperty("delivery_status").GetString() == "delivered";
         }, "The challenge delivery outcome was not recorded.");
-        using var verified = await client.PutAsJsonAsync($"{path}/verifications/{challengeId}", new { token });
-        Assert.Equal(HttpStatusCode.NoContent, verified.StatusCode);
+        using var verified = await client.PutAsJsonAsync($"/v1/email-challenges/{challengeId}/verification", new { user_id = userId, email_address = email, token });
+        Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
         await WaitUntilAsync(async () =>
         {
-            using var response = await client.GetAsync(path);
+            using var response = await client.GetAsync($"/v1/user-email-addresses?user_id={userId}&email_address={email}");
             if (response.StatusCode != HttpStatusCode.OK)
                 return false;
             return (await ReadJsonAsync(response)).GetProperty("verified").GetBoolean();
@@ -352,12 +348,12 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
 
     static async Task<Uuid> RegisterTenantAsync(HttpClient client, string name)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"identity-read-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return Uuid.Parse((await ReadJsonAsync(response)).GetProperty("tenant_id").GetString()!,
             CultureInfo.InvariantCulture);
     }
@@ -365,7 +361,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
     static Task WaitForActiveAsync(HttpClient client, Uuid tenantId) =>
         WaitUntilAsync(async () =>
         {
-            using var response = await client.GetAsync(TenantPath(tenantId));
+            using var response = await client.GetAsync($"/v1/tenants/{tenantId}");
             return response.StatusCode == HttpStatusCode.OK &&
                    (await ReadJsonAsync(response)).GetProperty("status").GetString() == "active";
         }, $"Tenant {tenantId} did not activate.");
@@ -373,20 +369,20 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
     static Task WaitForInvitationAuthorityAsync(HttpClient client, Uuid tenantId) =>
         WaitUntilAsync(async () =>
         {
-            using var response = await client.GetAsync(
-                TenantPath(tenantId) + "/member-invitations");
+            using var response = await client.ForTenant(tenantId).GetAsync(
+                "/v1/member-invitations");
             return response.StatusCode == HttpStatusCode.OK;
         }, $"Invitation authority for {tenantId} did not become available.");
 
     static async Task InviteAsync(HttpClient client, Uuid tenantId, string email)
     {
-        using var response = await client.PutAsJsonAsync(
-            TenantPath(tenantId) + $"/member-invitations/{Uuid.CreateVersion4()}", new
+        using var response = await client.ForTenant(tenantId).PutAsJsonAsync(
+            $"/v1/member-invitations/{Uuid.CreateVersion4()}", new
             {
                 email_address = email,
                 built_in_role = BuiltInRbac.ComplianceParticipationRole,
             });
-        Assert.True(response.StatusCode == HttpStatusCode.NoContent,
+        Assert.True(response.StatusCode == HttpStatusCode.OK,
             $"Invitation returned {response.StatusCode}: " +
             await response.Content.ReadAsStringAsync());
     }
@@ -395,7 +391,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         IReadOnlyList<string> expected) =>
         WaitUntilAsync(async () =>
         {
-            var page = await ReadHttpAsync(client, TenantPath(tenantId) + "/member-invitations");
+            var page = await ReadHttpAsync(client.ForTenant(tenantId), "/v1/member-invitations");
             return expected.All(email => Ids(page, "email_address").Contains(email));
         }, $"Invitations for {tenantId} were not projected.");
 
@@ -404,14 +400,14 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         IHost? worker, bool splitHosts, HttpClient inviter, Uuid tenantId, string email)
     {
         var invitationId = Uuid.CreateVersion4();
-        using var invitation = await inviter.PutAsJsonAsync(
-            TenantPath(tenantId) + $"/invitations/{invitationId}", new
+        using var invitation = await inviter.ForTenant(tenantId).PutAsJsonAsync(
+            $"/v1/invitations/{invitationId}", new
             {
                 email_address = email,
                 affiliation = "client_personnel",
                 administrator = false,
             });
-        Assert.Equal(HttpStatusCode.NoContent, invitation.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, invitation.StatusCode);
         using var member = CreateClient(factory, splitHosts);
         var memberId = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(member, email),
             CultureInfo.InvariantCulture);
@@ -422,13 +418,13 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 out token)), $"The invitation for {email} was not delivered.");
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, member, memberId.ToString(),
             email, services.GetRequiredService<MockEmailChallengeDelivery>());
-        using var accepted = await member.PutAsJsonAsync(
-            TenantPath(tenantId) + $"/invitations/{invitationId}/acceptance", new
+        using var accepted = await member.ForTenant(tenantId).PutAsJsonAsync(
+            $"/v1/invitations/{invitationId}/acceptance", new
             {
                 email_address = email,
                 token,
             });
-        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         return memberId;
     }
 
@@ -438,7 +434,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await operatorClient.GetAsync(TenantPath(tenantId) + "/members");
+            using var response = await operatorClient.ForTenant(tenantId).GetAsync("/v1/members");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var page = await ReadJsonAsync(response);
@@ -462,17 +458,15 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         Uuid tenantId, IReadOnlyCollection<Uuid> expectedIds, Uuid otherTenantId,
         HttpStatusCode foreignCursorStatus = HttpStatusCode.BadRequest)
     {
-        var path = TenantPath(tenantId) + "/members";
         var ids = new List<string>();
         string? cursor = null;
         var pageCount = 0;
         do
         {
             Assert.True(++pageCount <= 10, "The tenant member cursor did not terminate.");
-            var pagePath = path + "?limit=1" + (cursor is null
+            var page = await ReadHttpAsync(operatorClient.ForTenant(tenantId), $"/v1/members?limit=1{(cursor is null
                 ? string.Empty
-                : "&cursor=" + Uri.EscapeDataString(cursor));
-            var page = await ReadHttpAsync(operatorClient, pagePath);
+                : "&cursor=" + Uri.EscapeDataString(cursor))}");
             var items = page.GetProperty("items").EnumerateArray().ToArray();
             Assert.Single(items);
             foreach (var item in items)
@@ -481,16 +475,15 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 Assert.Equal("client_personnel", item.GetProperty("affiliation").GetString());
                 ids.Add(item.GetProperty("user_id").GetString()!);
             }
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
         Assert.Equal(expectedIds.Select(id => id.ToString()).Order(StringComparer.Ordinal),
             ids.Order(StringComparer.Ordinal));
 
-        var firstPage = await ReadHttpAsync(operatorClient, path + "?limit=1");
-        var foreignCursor = firstPage.GetProperty("next_cursor").GetString();
+        var firstPage = await ReadHttpAsync(operatorClient.ForTenant(tenantId), "/v1/members?limit=1");
+        var foreignCursor = firstPage.NextCursor();
         Assert.False(string.IsNullOrWhiteSpace(foreignCursor));
-        using var transplanted = await operatorClient.GetAsync(TenantPath(otherTenantId) +
-            "/members?limit=1&cursor=" + Uri.EscapeDataString(foreignCursor));
+        using var transplanted = await operatorClient.ForTenant(otherTenantId).GetAsync($"/v1/members?limit=1&cursor={Uri.EscapeDataString(foreignCursor)}");
         Assert.Equal(foreignCursorStatus, transplanted.StatusCode);
         return ids.ToArray();
     }
@@ -517,7 +510,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
                 Assert.Equal("client_personnel", item.GetProperty("affiliation").GetString());
                 ids.Add(item.GetProperty("user_id").GetString()!);
             }
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
         Assert.Equal(expectedIds.Select(id => id.ToString()).Order(StringComparer.Ordinal),
             ids.Order(StringComparer.Ordinal));
@@ -525,7 +518,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         var firstInput = TenantInput(tenantId);
         firstInput["limit"] = 1;
         var firstPage = await ReadToolAsync(mcp, "bdgrz.tenant-member.list", firstInput);
-        var foreignCursor = firstPage.GetProperty("next_cursor").GetString();
+        var foreignCursor = firstPage.NextCursor();
         Assert.False(string.IsNullOrWhiteSpace(foreignCursor));
         var foreignInput = TenantInput(otherTenantId);
         foreignInput["limit"] = 1;
@@ -541,13 +534,13 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         var pages = 0;
         do
         {
-            var path = TenantPath(tenantId) + "/member-invitations?limit=1";
+            var path = "/v1/member-invitations?limit=1";
             if (cursor is not null)
                 path += "&cursor=" + Uri.EscapeDataString(cursor);
-            var page = await ReadHttpAsync(client, path);
+            var page = await ReadHttpAsync(client.ForTenant(tenantId), path);
             Assert.True(Ids(page, "email_address").Length <= 1);
             emails.AddRange(Ids(page, "email_address"));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
             Assert.True(++pages <= 10, "The invitation cursor did not terminate.");
         } while (cursor is not null);
         Assert.Equal(2, emails.Count);
@@ -561,13 +554,13 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
         var pages = 0;
         do
         {
-            var path = "/api/v1/tenants/mine?limit=1";
+            var path = "/v1/tenants/mine?limit=1";
             if (cursor is not null)
                 path += "&cursor=" + Uri.EscapeDataString(cursor);
             var page = await ReadHttpAsync(client, path);
             Assert.True(Ids(page, "tenant_id").Length <= 1);
             tenantIds.AddRange(Ids(page, "tenant_id"));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
             Assert.True(++pages <= 10, "The self-list cursor did not terminate.");
         } while (cursor is not null);
         return tenantIds;
@@ -586,7 +579,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             var page = await ReadToolAsync(mcp, "bdgrz.tenant-membership.list-mine", input);
             Assert.True(Ids(page, "tenant_id").Length <= 1);
             tenantIds.AddRange(Ids(page, "tenant_id"));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
             Assert.True(++pages <= 10, "The MCP self-list cursor did not terminate.");
         } while (cursor is not null);
         return tenantIds;
@@ -607,7 +600,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             var page = await ReadToolAsync(mcp, "bdgrz.tenant-invitation.list", input);
             Assert.True(Ids(page, "email_address").Length <= 1);
             emails.AddRange(Ids(page, "email_address"));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
             Assert.True(++pages <= 10, "The MCP invitation cursor did not terminate.");
         } while (cursor is not null);
         Assert.Equal(2, emails.Count);
@@ -617,8 +610,7 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
     static async Task AssertForeignHttpInvitationCursorRejectedAsync(HttpClient client,
         Uuid tenantId, string cursor)
     {
-        using var response = await client.GetAsync(TenantPath(tenantId) +
-            "/member-invitations?limit=1&cursor=" + Uri.EscapeDataString(cursor));
+        using var response = await client.ForTenant(tenantId).GetAsync($"/v1/member-invitations?limit=1&cursor={Uri.EscapeDataString(cursor)}");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -635,17 +627,30 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
     static async Task<string[]> ReadIdsAsync(HttpClient client, string path, string field) =>
         Ids(await ReadHttpAsync(client, path), field);
 
-    static async Task<JsonElement> ReadHttpAsync(HttpClient client, string path)
+    static async Task<JsonElement> ReadHttpAsync(HttpClient client, string path) =>
+        await ReadOkAsync(await client.GetAsync(path));
+
+    static async Task<JsonElement> ReadHttpAsync(TenantHttpClient client, string path) =>
+        await ReadOkAsync(await client.GetAsync(path));
+
+    static async Task<JsonElement> ReadOkAsync(HttpResponseMessage received)
     {
-        using var response = await client.GetAsync(path);
+        using var response = received;
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await ReadJsonAsync(response);
     }
 
     static async Task AssertDeniedHttpAsync(HttpClient client, string path,
-        HttpStatusCode expected, string privateValue)
+        HttpStatusCode expected, string privateValue) =>
+        await AssertDeniedAsync(await client.GetAsync(path), expected, privateValue);
+
+    static async Task AssertDeniedHttpAsync(TenantHttpClient client, string path,
+        HttpStatusCode expected, string privateValue) =>
+        await AssertDeniedAsync(await client.GetAsync(path), expected, privateValue);
+
+    static async Task AssertDeniedAsync(HttpResponseMessage received, HttpStatusCode expected, string privateValue)
     {
-        using var response = await client.GetAsync(path);
+        using var response = received;
         Assert.Equal(expected, response.StatusCode);
         Assert.DoesNotContain(privateValue, await response.Content.ReadAsStringAsync(),
             StringComparison.OrdinalIgnoreCase);
@@ -717,6 +722,4 @@ public sealed class TenantIdentityReadLeakMatrixE2ETests(BrokerStackFixture brok
             TestHostMode.Set(previousMode);
         }
     }
-
-    static string TenantPath(Uuid tenantId) => "/api/v1/tenants/" + tenantId;
 }

@@ -53,3 +53,4 @@ global using Badger.Features.UserIdentities.Reactors;
 global using Badger.Features.UserIdentities.Readers;
 global using Badger;
 global using Cntryl.Portia;
+global using Badger.Tests.Testing;

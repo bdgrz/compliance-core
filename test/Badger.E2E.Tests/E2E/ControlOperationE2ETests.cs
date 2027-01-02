@@ -102,16 +102,16 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
         await SeedAsync(factory, new Member(tenant, reviewerUserId), member => member.Register());
         await SeedApprovedControlAsync(factory, tenant, program, controlId, ownerMemberId,
             effectiveFrom);
-        var programPath = $"/api/v1/tenants/{tenantId}/programs/{programId}";
-        var controlPath = $"{programPath}/controls/{controlId}";
-        var blocked = await WaitForAsync(owner, $"{programPath}/operating-blockers",
+        var blocked = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/operating-blockers?program_id={programId}",
             page => page.GetProperty("items").EnumerateArray().Any(item =>
                 item.GetProperty("kind").GetString() == "missing_plan"));
 
         // Act
         var planVersionId = Guid.NewGuid().ToString();
-        using var proposal = await owner.PutAsJsonAsync($"{controlPath}/operating-plan/proposals/{planVersionId}", new
+        using var proposal = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/control-operating-plan-versions/{planVersionId}", new
         {
+            program_id = programId,
+            control_id = controlId,
             expected_revision = 0,
             control_version_id = ControlVersionIds.Initial(controlId).ToString(),
             owner = new { kind = "member", id = ownerMemberId.ToString() },
@@ -127,15 +127,16 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
             rationale = "Owner runs the access review monthly.",
         }, cancellationToken: TestContext.Current.CancellationToken);
         var proposed = await ReadAsync(proposal);
-        using var selfApproval = await owner.PutAsJsonAsync($"{controlPath}/operating-plan/proposals/{planVersionId}/approvals/{Guid.NewGuid()}", new { expected_revision = 1, rationale = "Mine." }, cancellationToken: TestContext.Current.CancellationToken);
+        using var selfApproval = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/operating-plan/proposals/{planVersionId}/approvals/{Guid.NewGuid()}", new { program_id = programId, expected_revision = 1, rationale = "Mine." }, cancellationToken: TestContext.Current.CancellationToken);
         await ControlOperatingSeed.ApproveAsync(factory.Services, tenant, program, controlId,
             Uuid.Parse(planVersionId, CultureInfo.InvariantCulture), Uuid.CreateVersion4(), "Approver",
             DateTimeOffset.UtcNow);
-        using var missedResponse = await owner.GetAsync($"{controlPath}/occurrences?state=missed", Xunit.TestContext.Current.CancellationToken);
+        using var missedResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/control-occurrences?program_id={programId}&control_id={controlId}&state=missed", Xunit.TestContext.Current.CancellationToken);
         var missed = (await ReadAsync(missedResponse)).GetProperty("items")[0];
         var occurrenceId = missed.GetProperty("occurrence_id").GetString();
-        using var attestation = await owner.PutAsJsonAsync($"{controlPath}/occurrences/{occurrenceId}/attestations/{Guid.NewGuid()}", new
+        using var attestation = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/occurrences/{occurrenceId}/attestations/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 0,
             result = "failed",
             performed_at = DateTimeOffset.UtcNow.AddMinutes(-5),
@@ -144,20 +145,20 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
             evidence = Array.Empty<object>(),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var attested = await ReadAsync(attestation);
-        using var selfReview = await owner.PutAsJsonAsync($"{controlPath}/occurrences/{occurrenceId}/reviews/{Guid.NewGuid()}", new
+        using var selfReview = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/occurrences/{occurrenceId}/reviews/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 2,
             attestation_id = attested.GetProperty("attestations")[0]
                     .GetProperty("attestation_id").GetString(),
             outcome = "approved",
             rationale = "Self review.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var findings = await WaitForAsync(owner, $"{programPath}/findings",
+        var findings = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/findings?program_id={programId}",
             page => page.GetProperty("items").GetArrayLength() > 0);
-        using var work = await owner.GetAsync($"{programPath}/my-work", Xunit.TestContext.Current.CancellationToken);
-        using var outsiderPlan = await outsider.GetAsync($"{controlPath}/operating-plan", Xunit.TestContext.Current.CancellationToken);
-        using var otherProgram = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/controls/{controlId}/operating-plan", Xunit.TestContext.Current.CancellationToken);
+        using var work = await owner.ForTenant(tenantId).GetAsync($"/v1/my-work?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderPlan = await outsider.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/operating-plan?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var otherProgram = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/operating-plan?program_id={Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, proposal.StatusCode);
@@ -243,19 +244,19 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
 
     internal static async Task<(Guid TenantId, Guid ProgramId)> CreateProgramAsync(HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Control operations tenant",
             slug = $"ops-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         var tenantId = Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var program = await owner.PutAsJsonAsync(
-                $"/api/v1/tenants/{tenantId}/programs" + $"/{Uuid.CreateVersion4()}", new
+            using var program = await owner.ForTenant(tenantId).PutAsJsonAsync(
+                $"/v1/programs/{Uuid.CreateVersion4()}", new
                 {
                     name = "SOC 2",
                     plan = new
@@ -278,7 +279,7 @@ public sealed class ControlOperationE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Program creation never became authorized after tenant bootstrap.");
     }
 
-    internal static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    internal static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> ready)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

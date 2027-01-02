@@ -54,16 +54,14 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         using var owner = client;
         await TenantInvitationTestSupport.LoginAsync(owner, $"provider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/providers";
-        var registration = await RecordWhenAuthorizedAsync(owner, path);
-        var exact = $"{path}/{registration.ProviderId}";
-        await WaitForRevisionAsync(owner, exact, 1);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
+        var registration = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), "/v1/providers");
+        await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/providers/{registration.ProviderId}", 1);
         if (worker is not null)
             await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var revised = await owner.PutAsJsonAsync($"{path}/revise-provider/{Guid.NewGuid()}", new
+        using var revised = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/provider-revisions/{Guid.NewGuid()}", new
         {
             provider_id = registration.ProviderId,
             expected_revision = 1,
@@ -72,22 +70,22 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.Accepted, revised.StatusCode);
         if (split)
         {
-            using var lagging = await owner.GetAsync($"{exact}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+            using var lagging = await owner.ForTenant(tenantId).GetAsync($"/v1/providers/{registration.ProviderId}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, lagging.StatusCode);
             Assert.Equal("true", lagging.Headers.GetValues("Portia-Transient").Single());
         }
         using var restartedWorker = split ? BuildWorker(applicationName) : null;
         if (restartedWorker is not null)
             await restartedWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-        await WaitForRevisionAsync(owner, exact, 2);
+        await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/providers/{registration.ProviderId}", 2);
 
         // Assert
-        using var historical = await owner.GetAsync($"{exact}/revisions/1", Xunit.TestContext.Current.CancellationToken);
+        using var historical = await owner.ForTenant(tenantId).GetAsync($"/v1/provider-revision?provider_id={registration.ProviderId}&revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, historical.StatusCode);
         var original = await historical.Content.ReadFromJsonAsync<ProviderDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(1, original!.Revision);
         Assert.Equal("Original supplier", original.Content.Name);
-        using var currentResponse = await owner.GetAsync(exact, Xunit.TestContext.Current.CancellationToken);
+        using var currentResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/providers/{registration.ProviderId}", Xunit.TestContext.Current.CancellationToken);
         var current = await currentResponse.Content.ReadFromJsonAsync<ProviderDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(2, current!.Revision);
         Assert.Equal("Revised supplier", current.Content.Name);
@@ -101,11 +99,10 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         Assert.Equal(1, Assert.IsType<JsonElement>(mcpHistory.StructuredJson)
             .GetProperty("result").GetProperty("revision").GetInt64());
         var otherTenantId = await CreateTenantAsync(owner);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, otherTenantId);
-        var otherPath = $"/api/v1/tenants/{otherTenantId}/providers";
-        await RecordWhenAuthorizedAsync(owner, otherPath);
-        using var foreign = await owner.GetAsync($"{otherPath}/{registration.ProviderId}", Xunit.TestContext.Current.CancellationToken);
-        using var foreignHistory = await owner.GetAsync($"{otherPath}/{registration.ProviderId}/revisions/1", Xunit.TestContext.Current.CancellationToken);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, otherTenantId);
+        await RecordWhenAuthorizedAsync(owner.ForTenant(otherTenantId), "/v1/providers");
+        using var foreign = await owner.ForTenant(otherTenantId).GetAsync($"/v1/providers/{registration.ProviderId}", Xunit.TestContext.Current.CancellationToken);
+        using var foreignHistory = await owner.ForTenant(otherTenantId).GetAsync($"/v1/provider-revision?provider_id={registration.ProviderId}&revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignHistory.StatusCode);
         if (restartedWorker is not null)
@@ -127,16 +124,16 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient client)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Provider tenant",
             slug = $"provider-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<TenantDocument>())!.TenantId;
     }
 
-    static async Task<RegistrationDocument> RecordWhenAuthorizedAsync(HttpClient client, string path)
+    static async Task<RegistrationDocument> RecordWhenAuthorizedAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -155,12 +152,12 @@ public sealed class ProviderRegisterE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The explicit organization provider management grant was not projected.");
     }
 
-    static async Task WaitForRevisionAsync(HttpClient client, string path, long revision)
+    static async Task WaitForRevisionAsync(TenantHttpClient client, string path, long revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}?minimum_revision={revision}");
+            using var response = await client.GetAsync($"{path}{(path.Contains('?') ? '&' : '?')}minimum_revision={revision}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var view = await response.Content.ReadFromJsonAsync<ProviderDocument>();

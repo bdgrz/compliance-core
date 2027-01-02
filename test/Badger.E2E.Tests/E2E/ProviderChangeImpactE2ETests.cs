@@ -91,23 +91,22 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"provider-impact-outsider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var tenantPath = $"/api/v1/tenants/{tenantId}";
-        var personId = await PostIdAsync(owner, $"{tenantPath}/people",
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
+        var personId = await PutResultIdAsync(owner.ForTenant(tenantId), $"/v1/people/{Guid.NewGuid()}",
             new { display_name = "Provider inventory owner" }, "person_id");
         var programId = await CreateProgramAsync(owner, tenantId);
-        var applicationId = await PostIdAsync(owner, $"{tenantPath}/applications/{Guid.NewGuid()}",
-            new { name = "Payroll", purpose = "Run payroll" }, "application_id", HttpMethod.Put);
-        var applicationPath = $"{tenantPath}/applications/{applicationId}";
-        var systemInstanceId = await PostIdAsync(owner, $"{applicationPath}/system-instances/{Guid.NewGuid()}",
+        var applicationId = await PutResultIdAsync(owner.ForTenant(tenantId), $"/v1/applications/{Guid.NewGuid()}",
+            new { name = "Payroll", purpose = "Run payroll" }, "application_id");
+        var systemInstanceId = await PutResultIdAsync(owner.ForTenant(tenantId), $"/v1/system-instances/{Guid.NewGuid()}",
             new
             {
+                application_id = applicationId,
                 expected_application_revision = 1,
                 name = "Payroll production",
                 kind = "production",
                 source_identifier = "payroll-prod",
-            }, "system_instance_id", HttpMethod.Put);
-        var informationAssetId = await PutIdAsync(owner, $"{tenantPath}/information-assets",
+            }, "system_instance_id");
+        var informationAssetId = await PutIdAsync(owner.ForTenant(tenantId), "/v1/information-assets",
             new
             {
                 name = "Payroll records",
@@ -116,7 +115,7 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
                 owner_person_id = personId,
                 description = "Employee payroll data",
             }, "information_asset_id");
-        var componentId = await PutIdAsync(owner, $"{tenantPath}/technology-components",
+        var componentId = await PutIdAsync(owner.ForTenant(tenantId), "/v1/technology-components",
             new
             {
                 category = "cloud_account",
@@ -124,28 +123,28 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
                 owner_person_id = personId,
                 system_instance_id = systemInstanceId,
             }, "component_id");
-        var firstFlowId = await RecordFlowAsync(owner, tenantPath, systemInstanceId,
+        var firstFlowId = await RecordFlowAsync(owner.ForTenant(tenantId), systemInstanceId,
             informationAssetId, personId, "Payroll processing");
-        var controlId = await PostIdAsync(owner,
-            $"{tenantPath}/programs/{programId}/controls", new
+        var controlId = await PutResultIdAsync(owner.ForTenant(tenantId),
+            "/v1/controls/AC-PROVIDER-IMPACT", new
             {
-                identifier = "AC-PROVIDER-IMPACT",
+                program_id = programId,
                 content = ControlContent(applicationId),
             }, "control_id");
         var ownerMemberId = RbacIds.Member(Uuid.Parse(tenantId.ToString(),
             CultureInfo.InvariantCulture), ownerUser);
-        await PostWithoutResultAsync(owner, $"{tenantPath}/programs/{programId}/evidence-requests",
+        await PutWithoutResultAsync(owner.ForTenant(tenantId), $"/v1/evidence-requests/{Guid.NewGuid()}",
             new
             {
+                program_id = programId,
                 title = "Payroll access review",
                 instructions = "Attach the current access review record.",
                 owner_member_id = ownerMemberId,
                 due_on = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30),
                 control_id = controlId,
             });
-        var providerId = await RecordProviderAsync(owner, tenantPath, applicationId,
+        var providerId = await RecordProviderAsync(owner.ForTenant(tenantId), applicationId,
             systemInstanceId);
-        var previewPath = $"{tenantPath}/providers/{providerId}/change-impact-previews";
         var previewRequest = new
         {
             expected_revision = 1,
@@ -157,29 +156,29 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         using var restartedWorker = split ? BuildWorker(applicationName) : null;
 
         // Act
-        using var preview = await PreviewWhenCaughtUpAsync(owner, previewPath, previewRequest);
+        using var preview = await PreviewWhenCaughtUpAsync(owner.ForTenant(tenantId), $"/v1/providers/{providerId}/change-impact-previews", previewRequest);
         var previewDocument = preview.RootElement;
         if (worker is not null)
         {
             await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-            var recoveredFlowId = await RecordFlowAsync(owner, tenantPath, systemInstanceId,
+            var recoveredFlowId = await RecordFlowAsync(owner.ForTenant(tenantId), systemInstanceId,
                 informationAssetId, personId, "Payroll processing after region change");
-            using var lagging = await owner.PostAsJsonAsync(previewPath, previewRequest, Xunit.TestContext.Current.CancellationToken);
+            using var lagging = await owner.ForTenant(tenantId).PostAsJsonAsync($"/v1/providers/{providerId}/change-impact-previews", previewRequest, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, lagging.StatusCode);
             Assert.Equal("true", lagging.Headers.GetValues("Portia-Transient").Single());
             await restartedWorker!.StartAsync(TestContext.Current.CancellationToken);
-            using var recovered = await PreviewWhenCaughtUpAsync(owner, previewPath,
+            using var recovered = await PreviewWhenCaughtUpAsync(owner.ForTenant(tenantId), $"/v1/providers/{providerId}/change-impact-previews",
                 previewRequest);
             AssertImpact(recovered.RootElement, applicationId, systemInstanceId,
                 componentId, informationAssetId, recoveredFlowId, controlId);
-            using var replay = await owner.PostAsJsonAsync(previewPath, previewRequest, Xunit.TestContext.Current.CancellationToken);
+            using var replay = await owner.ForTenant(tenantId).PostAsJsonAsync($"/v1/providers/{providerId}/change-impact-previews", previewRequest, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
             using var replayBody = JsonDocument.Parse(await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             Assert.Equal(recovered.RootElement.GetProperty("digest").GetString(),
                 replayBody.RootElement.GetProperty("digest").GetString());
         }
 
-        using var stale = await owner.PostAsJsonAsync(previewPath, new
+        using var stale = await owner.ForTenant(tenantId).PostAsJsonAsync($"/v1/providers/{providerId}/change-impact-previews", new
         {
             expected_revision = 2,
             change_kind = "renewal",
@@ -187,11 +186,10 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
             change_summary = "The current provider revision is stale.",
         }, cancellationToken: TestContext.Current.CancellationToken);
         var otherTenantId = await CreateTenantAsync(owner);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, otherTenantId);
-        using var foreign = await owner.PostAsJsonAsync(
-            $"/api/v1/tenants/{otherTenantId}/providers/{providerId}/change-impact-previews",
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, otherTenantId);
+        using var foreign = await owner.ForTenant(otherTenantId).PostAsJsonAsync($"/v1/providers/{providerId}/change-impact-previews",
             previewRequest, Xunit.TestContext.Current.CancellationToken);
-        using var unauthorized = await outsider.PostAsJsonAsync(previewPath, previewRequest, Xunit.TestContext.Current.CancellationToken);
+        using var unauthorized = await outsider.ForTenant(tenantId).PostAsJsonAsync($"/v1/providers/{providerId}/change-impact-previews", previewRequest, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         AssertImpact(previewDocument, applicationId, systemInstanceId,
@@ -201,7 +199,7 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
                      staleTransient.Contains("true", StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         Assert.True(unauthorized.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
-        using var provider = await owner.GetAsync($"{tenantPath}/providers/{providerId}", Xunit.TestContext.Current.CancellationToken);
+        using var provider = await owner.ForTenant(tenantId).GetAsync($"/v1/providers/{providerId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, provider.StatusCode);
         using var providerBody = JsonDocument.Parse(await provider.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, providerBody.RootElement.GetProperty("revision").GetInt64());
@@ -225,23 +223,22 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient client)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Provider impact tenant",
             slug = $"impact-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<TenantDocument>())!.TenantId;
     }
 
     static async Task<Guid> CreateProgramAsync(HttpClient client, Guid tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(client, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(client, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await client.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "SOC 2",
                 plan = new
@@ -264,13 +261,13 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Program creation remained unauthorized after bootstrap.");
     }
 
-    static async Task<Guid> PostIdAsync(HttpClient client, string path, object body,
-        string property, HttpMethod? method = null)
+    static async Task<Guid> PutResultIdAsync(TenantHttpClient client, string path, object body,
+        string property)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.SendAsync(new HttpRequestMessage(method ?? HttpMethod.Post, path) { Content = JsonContent.Create(body) });
+            using var response = await client.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -280,14 +277,14 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
                 await response.Content.ReadAsStringAsync());
             await Task.Delay(250);
         }
-        throw new TimeoutException($"POST {path} remained unauthorized after bootstrap.");
+        throw new TimeoutException($"PUT {path} remained unauthorized after bootstrap.");
     }
 
     /// <summary>
     ///     Puts an identified create: the caller names the identity in the route, the body carries the rest, and the
     ///     answer is the immediate 200 registration or the 202 acknowledgment of an asynchronous name claim.
     /// </summary>
-    static async Task<Guid> PutIdAsync(HttpClient client, string collectionPath, object body, string property)
+    static async Task<Guid> PutIdAsync(TenantHttpClient client, string collectionPath, object body, string property)
     {
         var id = Guid.NewGuid();
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -303,24 +300,24 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"PUT {collectionPath} remained unauthorized after bootstrap ({property}).");
     }
 
-    static async Task PostWithoutResultAsync(HttpClient client, string path, object body)
+    static async Task PutWithoutResultAsync(TenantHttpClient client, string path, object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.PostAsJsonAsync(path, body);
+            using var response = await client.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
                 await response.Content.ReadAsStringAsync());
             await Task.Delay(250);
         }
-        throw new TimeoutException($"POST {path} remained unauthorized after bootstrap.");
+        throw new TimeoutException($"PUT {path} remained unauthorized after bootstrap.");
     }
 
-    static async Task<Guid> RecordFlowAsync(HttpClient client, string tenantPath,
+    static async Task<Guid> RecordFlowAsync(TenantHttpClient client,
         Guid systemInstanceId, Guid informationAssetId, Guid ownerPersonId, string purpose) =>
-        await PutIdAsync(client, $"{tenantPath}/data-flows", new
+        await PutIdAsync(client, "/v1/data-flows", new
         {
             source_type = "system_instance",
             source_id = systemInstanceId,
@@ -334,9 +331,9 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
             destination_party = "Payroll processor",
         }, "data_flow_id");
 
-    static async Task<Guid> RecordProviderAsync(HttpClient client, string tenantPath,
+    static async Task<Guid> RecordProviderAsync(TenantHttpClient client,
         Guid applicationId, Guid systemInstanceId) =>
-        await PutIdAsync(client, $"{tenantPath}/providers", new
+        await PutIdAsync(client, "/v1/providers", new
         {
             content = new
             {
@@ -356,7 +353,7 @@ public sealed class ProviderChangeImpactE2ETests(BrokerStackFixture broker)
             },
         }, "provider_id");
 
-    static async Task<JsonDocument> PreviewWhenCaughtUpAsync(HttpClient client, string path,
+    static async Task<JsonDocument> PreviewWhenCaughtUpAsync(TenantHttpClient client, string path,
         object request)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

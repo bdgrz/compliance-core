@@ -69,27 +69,24 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"policy-outsider-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var root = $"/api/v1/tenants/{tenantId}";
-        var program = $"{root}/programs/{programId}";
-        var ada = await RecordWorkerAsync(owner, root, "Ada Lovelace", "E-1", "employee",
+        var ada = await RecordWorkerAsync(owner.ForTenant(tenantId), "Ada Lovelace", "E-1", "employee",
             "Engineering");
-        await RecordWorkerAsync(owner, root, "Bob Contractor", "C-1", "contractor", "Sales");
-        var firstRoster = await FreezeRosterAsync(owner, root);
+        await RecordWorkerAsync(owner.ForTenant(tenantId), "Bob Contractor", "C-1", "contractor", "Sales");
+        var firstRoster = await FreezeRosterAsync(owner.ForTenant(tenantId));
 
         // Act
         var claimedPolicyId = Policy.IdFor(Uuid.Parse(tenantId.ToString(), System.Globalization.CultureInfo.InvariantCulture), Uuid.Parse(programId.ToString(), System.Globalization.CultureInfo.InvariantCulture), "POL-AC");
-        using var created = await owner.PutAsJsonAsync($"{program}/policies/{claimedPolicyId}", new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/policies/{claimedPolicyId}", new
         {
+            program_id = programId,
             identifier = "pol-ac",
             content = Content("Access Control Policy"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var policyId = (await ReadAsync(created)).GetProperty("policy_id").GetString();
-        var policyPath = $"{program}/policies/{policyId}";
-        using var selfReview = await owner.PutAsJsonAsync($"{policyPath}/reviews/{Guid.NewGuid()}", new { expected_revision = 1, outcome = "accept", rationale = "Mine" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var outsiderRead = await outsider.GetAsync(policyPath, Xunit.TestContext.Current.CancellationToken);
+        using var selfReview = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/policies/{policyId}/reviews/{Guid.NewGuid()}", new { program_id = programId, expected_revision = 1, outcome = "accept", rationale = "Mine" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var outsiderRead = await outsider.ForTenant(tenantId).GetAsync($"/v1/policies/{policyId}?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
         var (otherTenantId, otherProgramId) = await CreateProgramAsync(owner);
-        using var crossTenant = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/programs/{otherProgramId}/policies/{policyId}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenant = await owner.ForTenant(otherTenantId).GetAsync($"/v1/policies/{policyId}?program_id={otherProgramId}", Xunit.TestContext.Current.CancellationToken);
         await using var mcp = await McpScenario.ConnectAsync(owner,
             new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await mcp.When("bdgrz.policy.draft.revise", new Dictionary<string, object?>
@@ -101,8 +98,8 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             ["expected_revision"] = 1,
             ["content"] = Content("Access Control Policy (revised)"),
         }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        using var policy = await owner.GetAsync(policyPath, Xunit.TestContext.Current.CancellationToken);
-        var policies = await WaitForAsync(owner, $"{program}/policies",
+        using var policy = await owner.ForTenant(tenantId).GetAsync($"/v1/policies/{policyId}?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        var policies = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/policies?program_id={programId}",
             static body => Items(body).Any(item => item.GetProperty("revision").GetInt64() == 2));
         var requirement = await mcp.When("bdgrz.training_requirement.define",
             new Dictionary<string, object?>
@@ -122,8 +119,9 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         var requirementId = Assert.IsType<JsonElement>(requirement.StructuredJson)
             .GetProperty("result").GetProperty("requirement_id").GetString();
         var campaignId = Guid.NewGuid().ToString();
-        using var launched = await owner.PutAsJsonAsync($"{program}/training-campaigns/{campaignId}", new
+        using var launched = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/training-campaigns/{campaignId}", new
         {
+            program_id = programId,
             requirement_id = requirementId,
             requirement_version = 1,
             roster_snapshot_id = firstRoster,
@@ -131,7 +129,6 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
                 CultureInfo.InvariantCulture),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var launchBody = await ReadAsync(launched);
-        var campaignPath = $"{program}/campaigns/{campaignId}";
         _ = await mcp.When("bdgrz.training_completion.record", new Dictionary<string, object?>
         {
             ["tenant_id"] = tenantId,
@@ -145,8 +142,9 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             ["source"] = "lms_export",
             ["evidence_reference"] = "lms-export.csv#2",
         }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        using var wrongVersion = await owner.PutAsJsonAsync($"{campaignPath}/completions/{Guid.NewGuid()}", new
+        using var wrongVersion = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/campaigns/{campaignId}/completions/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_campaign_revision = 2,
             person_id = ada,
             requirement_version = 2,
@@ -154,15 +152,15 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             source = "manual",
             evidence_reference = "certificate.pdf",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var cy = await RecordWorkerAsync(owner, root, "Cy Joiner", "E-2", "employee",
+        var cy = await RecordWorkerAsync(owner.ForTenant(tenantId), "Cy Joiner", "E-2", "employee",
             "Engineering");
-        var secondRoster = await FreezeRosterAsync(owner, root);
-        using var reconciled = await owner.PutAsJsonAsync($"{campaignPath}/reconciliations/{Guid.NewGuid()}", new { roster_snapshot_id = secondRoster, expected_revision = 2 }, cancellationToken: TestContext.Current.CancellationToken);
-        var campaign = await WaitForAsync(owner, campaignPath,
+        var secondRoster = await FreezeRosterAsync(owner.ForTenant(tenantId));
+        using var reconciled = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/campaigns/{campaignId}/reconciliations/{Guid.NewGuid()}", new { program_id = programId, roster_snapshot_id = secondRoster, expected_revision = 2 }, cancellationToken: TestContext.Current.CancellationToken);
+        var campaign = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/campaigns/{campaignId}?program_id={programId}",
             static body => body.GetProperty("totals").GetProperty("satisfied").GetInt32() == 1);
-        var campaigns = await WaitForAsync(owner, $"{program}/campaigns",
+        var campaigns = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/campaigns?program_id={programId}",
             static body => Items(body).Any());
-        using var outsiderCampaign = await outsider.GetAsync(campaignPath, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderCampaign = await outsider.ForTenant(tenantId).GetAsync($"/v1/campaigns/{campaignId}?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -210,25 +208,25 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"policy-split-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var program = $"/api/v1/tenants/{tenantId}/programs/{programId}";
-        _ = await WaitForAsync(owner, $"{program}/policies", static _ => true);
+        _ = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/policies?program_id={programId}", static _ => true);
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
         var claimedPolicyId = Policy.IdFor(Uuid.Parse(tenantId.ToString(), System.Globalization.CultureInfo.InvariantCulture), Uuid.Parse(programId.ToString(), System.Globalization.CultureInfo.InvariantCulture), "POL-SPLIT");
-        using var created = await owner.PutAsJsonAsync($"{program}/policies/{claimedPolicyId}", new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/policies/{claimedPolicyId}", new
         {
+            program_id = programId,
             identifier = "POL-SPLIT",
             content = Content("Split host policy"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var policyId = (await ReadAsync(created)).GetProperty("policy_id").GetString();
-        using var source = await owner.GetAsync($"{program}/policies/{policyId}", Xunit.TestContext.Current.CancellationToken);
-        using var lagged = await owner.GetAsync($"{program}/policies", Xunit.TestContext.Current.CancellationToken);
+        using var source = await owner.ForTenant(tenantId).GetAsync($"/v1/policies/{policyId}?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.ForTenant(tenantId).GetAsync($"/v1/policies?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var recovered = await WaitForAsync(owner, $"{program}/policies",
+            var recovered = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/policies?program_id={programId}",
                 static body => Items(body).Any());
 
             // Assert
@@ -267,18 +265,18 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
 
     static async Task<(Guid TenantId, Guid ProgramId)> CreateProgramAsync(HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Policy tenant",
             slug = $"policy-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         var tenantId = Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var program = await owner.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/programs" + $"/{Uuid.CreateVersion4()}",
+            using var program = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}",
                 new
                 {
                     name = "SOC 2",
@@ -303,14 +301,14 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
     }
 
     /// <summary>Records a person and work relationship once workforce access has been granted.</summary>
-    static async Task<string> RecordWorkerAsync(HttpClient owner, string root, string name,
+    static async Task<string> RecordWorkerAsync(TenantHttpClient owner, string name,
         string workerId, string workerType, string department)
     {
         string? personId = null;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (personId is null && DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PostAsJsonAsync($"{root}/people",
+            using var response = await owner.PutAsJsonAsync($"/v1/people/{Uuid.CreateVersion4()}",
                 new { display_name = name });
             if (response.StatusCode == HttpStatusCode.OK)
                 personId = (await ReadAsync(response)).GetProperty("person_id").GetString();
@@ -322,7 +320,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             }
         }
         Assert.NotNull(personId);
-        using var job = await owner.PostAsJsonAsync($"{root}/work-relationships", new
+        using var job = await owner.PostAsJsonAsync("/v1/work-relationships", new
         {
             person_id = personId,
             source_worker_id = workerId,
@@ -331,22 +329,22 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
             start_date = Today,
             department,
         });
-        Assert.Equal(HttpStatusCode.OK, job.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, job.StatusCode);
         var relationshipId = (await ReadAsync(job)).GetProperty("relationship_id").GetString();
-        _ = await WaitForAsync(owner, $"{root}/people/{personId}?minimum_revision=1",
+        _ = await WaitForAsync(owner, $"/v1/people/{personId}?minimum_revision=1",
             static _ => true);
         _ = await WaitForAsync(owner,
-            $"{root}/work-relationships/{relationshipId}?minimum_revision=1", static _ => true);
+            $"/v1/work-relationships/{relationshipId}?minimum_revision=1", static _ => true);
         return personId;
     }
 
     /// <summary>Freezes the roster once the workforce projections have reached their sources.</summary>
-    static async Task<string> FreezeRosterAsync(HttpClient owner, string root)
+    static async Task<string> FreezeRosterAsync(TenantHttpClient owner)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PostAsJsonAsync($"{root}/workforce-roster-snapshots",
+            using var response = await owner.PostAsJsonAsync("/v1/workforce-roster-snapshots",
                 new { });
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadAsync(response)).GetProperty("snapshot_id").GetString()!;
@@ -357,7 +355,7 @@ public sealed class PolicyDistributionE2ETests(BrokerStackFixture broker)
     }
 
     /// <summary>Retries transient projection lag until the body satisfies the condition.</summary>
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> condition)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

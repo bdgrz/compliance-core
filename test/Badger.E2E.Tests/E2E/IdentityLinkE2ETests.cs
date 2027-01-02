@@ -62,7 +62,7 @@ public sealed class IdentityLinkE2ETests(BrokerStackFixture broker)
                     CancellationToken.None);
                 using var firstClient = firstFactory.CreateClient();
                 using var request = new HttpRequestMessage(HttpMethod.Post,
-                    "/api/v1/my/oidc-identity-links")
+                    "/v1/my/oidc-identity-links")
                 {
                     Content = JsonContent.Create(new { }),
                 };
@@ -84,7 +84,7 @@ public sealed class IdentityLinkE2ETests(BrokerStackFixture broker)
             await using var secondFactory = CreateExternalFactory(applicationName);
             using var secondClient = secondFactory.CreateClient();
             using var continuationRequest = new HttpRequestMessage(HttpMethod.Post,
-                "/api/v1/oidc-user-sessions")
+                "/v1/oidc-user-sessions")
             {
                 Content = JsonContent.Create(new { }),
             };

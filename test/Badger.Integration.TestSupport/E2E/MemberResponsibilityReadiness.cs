@@ -14,7 +14,7 @@ namespace Badger.Tests.E2E;
 static class MemberResponsibilityReadiness
 {
     public static async Task<JsonElement> WaitForAsync(IServiceProvider workerServices,
-        HttpClient administrator, Uuid tenantId, Uuid boundaryId, Uuid versionId,
+        TenantHttpClient administrator, Uuid tenantId, Uuid boundaryId, Uuid versionId,
         Uuid memberId, string path)
     {
         var responsibilityScope = new ResponsibilityScope("boundary", boundaryId, versionId, 1);

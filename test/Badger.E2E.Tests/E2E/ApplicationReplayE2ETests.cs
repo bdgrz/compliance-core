@@ -76,7 +76,7 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                 var first = await SeedAsync(owner, "Application Replay A");
                 var second = await SeedAsync(owner, "Application Replay B");
                 foreach (var scope in new[] { first, second })
-                    _ = await WaitForHttpAsync(owner, scope.Path + "?minimum_revision=1",
+                    _ = await WaitForHttpAsync(owner.ForTenant(scope.TenantId), scope.Path + "?minimum_revision=1",
                         document => document.GetProperty("revision").GetInt64() == 1);
 
                 await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -84,20 +84,20 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                 // Act: revise each application and register a system instance while its projector is stopped.
                 foreach (var scope in new[] { first, second })
                 {
-                    using var revised = await owner.PutAsJsonAsync($"/api/v1/tenants/{scope.TenantId}/applications/revise-application/{Guid.NewGuid()}", new
+                    using var revised = await owner.ForTenant(scope.TenantId).PutAsJsonAsync($"/v1/applications/{scope.ApplicationId}/details?command_id={Guid.NewGuid()}", new
                     {
-                        application_id = scope.ApplicationId,
                         expected_revision = 1,
                         name = scope.Label + " after worker restart",
                         purpose = "Updated while the Application projection worker is stopped",
                     }, cancellationToken: TestContext.Current.CancellationToken);
-                    Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
+                    Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
 
-                    using var stale = await owner.GetAsync(scope.Path + "?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+                    using var stale = await owner.ForTenant(scope.TenantId).GetAsync(scope.Path + "?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
-                    using var registered = await owner.PutAsJsonAsync(scope.Path + $"/system-instances/{Guid.NewGuid()}", new
+                    using var registered = await owner.ForTenant(scope.TenantId).PutAsJsonAsync($"/v1/system-instances/{Guid.NewGuid()}", new
                     {
+                        application_id = scope.ApplicationId,
                         expected_application_revision = 2,
                         name = scope.Label + " replay instance",
                         kind = "production",
@@ -119,7 +119,7 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                     new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in new[] { first, second })
                 {
-                    var current = await WaitForHttpAsync(owner,
+                    var current = await WaitForHttpAsync(owner.ForTenant(scope.TenantId),
                         scope.Path + "?minimum_revision=2", document =>
                             document.GetProperty("revision").GetInt64() == 2);
                     Assert.Equal(scope.TenantId.ToString(),
@@ -131,13 +131,15 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
                     AssertActorSnapshot(current, "last_changed_by",
                         "last_changed_by_member_id", "last_changed_by_display");
 
-                    var historyPath = scope.Path + "/revisions?minimum_application_revision=2";
-                    var history = await WaitForHttpAsync(owner, historyPath, document =>
+                    var historyPath = $"/v1/application-revisions?application_id={scope.ApplicationId}" +
+                        "&minimum_application_revision=2";
+                    var history = await WaitForHttpAsync(owner.ForTenant(scope.TenantId), historyPath, document =>
                         document.GetProperty("items").GetArrayLength() == 2);
                     AssertHistory(history.GetProperty("items"), scope);
 
-                    var instanceListPath = scope.Path + "/system-instances?minimum_application_revision=2";
-                    var instances = await WaitForHttpAsync(owner, instanceListPath, document =>
+                    var instanceListPath = $"/v1/system-instances?application_id={scope.ApplicationId}" +
+                        "&minimum_application_revision=2";
+                    var instances = await WaitForHttpAsync(owner.ForTenant(scope.TenantId), instanceListPath, document =>
                         document.GetProperty("items").GetArrayLength() == 2);
                     AssertInstanceIds(instances.GetProperty("items"), scope);
                     AssertActorSnapshot(Assert.Single(instances.GetProperty("items")
@@ -202,39 +204,37 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
 
     static async Task<ReplayScope> SeedAsync(HttpClient owner, string label)
     {
-        using var tenantResponse = await PostUntilAuthorizedAsync(owner, "/api/v1/tenants",
+        var tenant = await TenantRegistrationRequests.RegisterAsync(owner,
             new { name = label, slug = $"application-replay-{Guid.NewGuid():N}"[..24] });
-        var tenantId = Guid.Parse((await ReadAsync(tenantResponse))
-            .GetProperty("tenant_id").GetString()!);
-        var applicationsPath = $"/api/v1/tenants/{tenantId}/applications";
-        using var applicationResponse = await PostUntilAuthorizedAsync(owner,
-            $"{applicationsPath}/{Guid.NewGuid()}",
-            new { name = label, purpose = "Prove replay after worker restart" }, HttpMethod.Put);
+        var tenantId = Guid.Parse(tenant.GetProperty("tenant_id").GetString()!);
+        using var applicationResponse = await PutUntilAuthorizedAsync(owner.ForTenant(tenantId),
+            $"/v1/applications/{Guid.NewGuid()}",
+            new { name = label, purpose = "Prove replay after worker restart" });
         var applicationId = Guid.Parse((await ReadAsync(applicationResponse))
             .GetProperty("application_id").GetString()!);
-        var applicationPath = applicationsPath + "/" + applicationId;
-        _ = await WaitForHttpAsync(owner, applicationPath + "?minimum_revision=1",
+        _ = await WaitForHttpAsync(owner.ForTenant(tenantId), $"/v1/applications/{applicationId}?minimum_revision=1",
             document => document.GetProperty("revision").GetInt64() == 1);
-        using var instanceResponse = await PostUntilAuthorizedAsync(owner,
-            applicationPath + $"/system-instances/{Guid.NewGuid()}", new
+        using var instanceResponse = await PutUntilAuthorizedAsync(owner.ForTenant(tenantId),
+            $"/v1/system-instances/{Guid.NewGuid()}", new
             {
+                application_id = applicationId,
                 expected_application_revision = 1,
                 name = label + " initial instance",
                 kind = "production",
                 source_identifier = label + "-initial-instance",
-            }, HttpMethod.Put);
+            });
         var instanceId = Guid.Parse((await ReadAsync(instanceResponse))
             .GetProperty("system_instance_id").GetString()!);
-        return new ReplayScope(label, tenantId, applicationId, applicationPath, instanceId);
+        return new ReplayScope(label, tenantId, applicationId, $"/v1/applications/{applicationId}", instanceId);
     }
 
-    static async Task<HttpResponseMessage> PostUntilAuthorizedAsync(HttpClient client,
-        string path, object body, HttpMethod? method = null)
+    static async Task<HttpResponseMessage> PutUntilAuthorizedAsync(TenantHttpClient client,
+        string path, object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var response = await client.SendAsync(new HttpRequestMessage(method ?? HttpMethod.Post, path) { Content = JsonContent.Create(body) });
+            var response = await client.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return response;
             Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound,
@@ -242,10 +242,10 @@ public sealed class ApplicationReplayE2ETests(BrokerStackFixture broker)
             response.Dispose();
             await Task.Delay(250);
         }
-        throw new TimeoutException($"POST {path} remained unauthorized after tenant bootstrap.");
+        throw new TimeoutException($"PUT {path} remained unauthorized after tenant bootstrap.");
     }
 
-    static async Task<JsonElement> WaitForHttpAsync(HttpClient owner, string path,
+    static async Task<JsonElement> WaitForHttpAsync(TenantHttpClient owner, string path,
         Func<JsonElement, bool> predicate)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

@@ -81,9 +81,8 @@ public sealed class FullStackE2ETests
         }, ct);
 
         var requestedTenantId = Guid.NewGuid();
-        using var registered = await client.PostAsJsonAsync("/v1/tenants", new
+        using var registered = await client.PutAsJsonAsync($"/v1/tenants/{requestedTenantId}", new
         {
-            tenant_id = requestedTenantId,
             name = "Full stack tenant",
             legal_name = "Full stack tenant LLC",
             slug = $"e2e-{Guid.NewGuid():N}"[..24],

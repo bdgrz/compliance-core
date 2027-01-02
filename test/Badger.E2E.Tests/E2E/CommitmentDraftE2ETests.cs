@@ -1,4 +1,4 @@
-using Badger.Tests.Testing;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -12,6 +12,7 @@ using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditPopulations.Models;
 using Badger.Features.AuditorRequests.Processes;
 using Badger.Features.Boundaries.Rules;
+using Badger.Features.Commitments.Aggregates;
 using Badger.Features.Commitments.Rules;
 using Badger.Features.ControlMappings.History;
 using Badger.Features.Controls.Contracts;
@@ -66,11 +67,10 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             $"commitment-outsider-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId, serviceId) = await CreateServiceAsync(owner);
         var providerId = await CreateSubserviceProviderAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/commitment-drafts";
-        using var empty = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var empty = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var created = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var created = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = serviceId,
             kind = "service_commitment",
@@ -82,8 +82,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var registration = await ReadAsync(created);
         var draftId = registration.GetProperty("draft_id").GetString();
-        var draftPath = $"{path}/{draftId}";
-        using var duplicate = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var duplicate = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = serviceId,
             kind = "service_commitment",
@@ -92,7 +91,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             context = "Not reviewed",
             source_reference = "Contract section 4",
         });
-        using var missingService = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var missingService = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = Guid.NewGuid(),
             kind = "system_requirement",
@@ -102,58 +101,52 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             source_reference = "Policy section 1",
         });
         var otherProgramId = await CreateProgramAsync(owner, tenantId);
-        using var wrongProgramService = await CommitmentHttpRequests.CreateAsync(owner,
-            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts", new
-            {
-                service_id = serviceId,
-                kind = "system_requirement",
-                identifier = "REQ-98",
-                statement = "Another requirement",
-                context = "Draft",
-                source_reference = "Policy section 2",
-            });
-        var first = await WaitForRevisionAsync(owner, draftPath, 1);
-        using var revised = await CommitmentHttpRequests.ReviseAsync(owner, draftPath, new
+        using var wrongProgramService = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{otherProgramId}", new
+        {
+            service_id = serviceId,
+            kind = "system_requirement",
+            identifier = "REQ-98",
+            statement = "Another requirement",
+            context = "Draft",
+            source_reference = "Policy section 2",
+        });
+        var first = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts/{draftId}?program_id={programId}", 1);
+        using var revised = await CommitmentHttpRequests.ReviseAsync(owner, $"{tenantId}", $"{programId}", $"{draftId}", new
         {
             expected_revision = 1,
             statement = "Revised draft promise",
             context = "Still unreviewed",
             source_reference = "Contract section 5",
         });
-        using var stale = await CommitmentHttpRequests.ReviseAsync(owner, draftPath, new
+        using var stale = await CommitmentHttpRequests.ReviseAsync(owner, $"{tenantId}", $"{programId}", $"{draftId}", new
         {
             expected_revision = 1,
             statement = "Stale draft",
             context = "",
             source_reference = "Contract section 6",
         });
-        var second = await WaitForRevisionAsync(owner, draftPath, 2);
-        using var historical = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
-        var historyPath = $"{draftPath}/revisions";
-        var firstHistory = await WaitForHistoryPageAsync(owner,
-            $"{historyPath}?limit=1&minimum_draft_revision=2");
-        var historyCursor = firstHistory.GetProperty("next_cursor").GetString();
+        var second = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts/{draftId}?program_id={programId}", 2);
+        using var historical = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-draft-revision?program_id={programId}&draft_id={draftId}&revision=1", Xunit.TestContext.Current.CancellationToken);
+        var firstHistory = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+            $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&limit=1&minimum_draft_revision=2");
+        var historyCursor = firstHistory.NextCursor();
         Assert.NotNull(historyCursor);
-        var secondHistory = await WaitForHistoryPageAsync(owner,
-            $"{historyPath}?limit=1&cursor={Uri.EscapeDataString(historyCursor!)}");
-        using var futureHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_draft_revision=3", Xunit.TestContext.Current.CancellationToken);
-        using var invalidMinimumHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_draft_revision=0", Xunit.TestContext.Current.CancellationToken);
-        using var malformedHistoryCursor = await owner.GetAsync($"{historyPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
-        using var otherProgram = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/commitment-drafts/{draftId}", Xunit.TestContext.Current.CancellationToken);
-        using var otherProgramHistory = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts/{draftId}/revisions", Xunit.TestContext.Current.CancellationToken);
+        var secondHistory = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+            $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&limit=1&cursor={Uri.EscapeDataString(historyCursor!)}");
+        using var futureHistory = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=3", Xunit.TestContext.Current.CancellationToken);
+        using var invalidMinimumHistory = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=0", Xunit.TestContext.Current.CancellationToken);
+        using var malformedHistoryCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var otherProgram = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}?program_id={Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken);
+        using var otherProgramHistory = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/revisions?program_id={otherProgramId}", Xunit.TestContext.Current.CancellationToken);
         var (otherTenantId, otherTenantProgramId, _) = await CreateServiceAsync(owner);
-        using var crossTenantRead = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/programs/{otherTenantProgramId}/commitment-drafts/{draftId}", Xunit.TestContext.Current.CancellationToken);
-        using var crossTenantHistory = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/programs/{otherTenantProgramId}/commitment-drafts/{draftId}/revisions", Xunit.TestContext.Current.CancellationToken);
-        using var outsiderRead = await outsider.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderHistory = await outsider.GetAsync(historyPath, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderWrite = await CommitmentHttpRequests.ReviseAsync(outsider, draftPath, new
+        using var crossTenantRead = await owner.ForTenant(otherTenantId).GetAsync($"/v1/commitment-drafts/{draftId}?program_id={otherTenantProgramId}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantHistory = await owner.ForTenant(otherTenantId).GetAsync($"/v1/commitment-drafts/{draftId}/revisions?program_id={otherTenantProgramId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRead = await outsider.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderList = await outsider.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderHistory = await outsider.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderWrite = await CommitmentHttpRequests.ReviseAsync(outsider, $"{tenantId}", $"{programId}", $"{draftId}", new
         {
             expected_revision = 2,
             statement = "Unauthorized",
@@ -172,6 +165,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["program_id"] = programId,
                     ["service_id"] = serviceId,
                     ["kind"] = kind,
+                    ["draft_id"] = DraftId(tenantId, programId, kind, $"{kind.ToUpperInvariant()}-01"),
                     ["identifier"] = $"{kind.ToUpperInvariant()}-01",
                     ["statement"] = $"Draft {kind}",
                     ["context"] = "Not reviewed",
@@ -183,6 +177,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             }
             _ = await mcp.When("bdgrz.commitment.draft.revise", new Dictionary<string, object?>
             {
+                ["command_id"] = Guid.NewGuid(),
                 ["tenant_id"] = tenantId,
                 ["program_id"] = programId,
                 ["draft_id"] = draftId,
@@ -191,10 +186,10 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                 ["context"] = "Still unreviewed",
                 ["source_reference"] = "Contract section 5",
             }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-            _ = await WaitForRevisionAsync(owner, draftPath, 3);
-            _ = await WaitForHistoryPageAsync(owner,
-                $"{historyPath}?minimum_draft_revision=3");
-            _ = await WaitForListCountAsync(owner, path, 4);
+            _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts/{draftId}?program_id={programId}", 3);
+            _ = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+                $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=3");
+            _ = await WaitForListCountAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts?program_id={programId}", 4);
             _ = await mcp.When("bdgrz.commitment.draft.get", new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
@@ -260,6 +255,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["program_id"] = programId,
                     ["service_id"] = serviceId,
                     ["kind"] = "service_commitment",
+                    ["draft_id"] = DraftId(tenantId, programId, "service_commitment", "NO-ACCESS"),
                     ["identifier"] = "NO-ACCESS",
                     ["statement"] = "Unauthorized",
                     ["context"] = "",
@@ -273,17 +269,16 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
                     ["draft_id"] = draftId,
                 }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
-        using var listedResponse = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var listedResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
         var listed = await ReadAsync(listedResponse);
-        using var firstPageResponse = await owner.GetAsync($"{path}?limit=1", Xunit.TestContext.Current.CancellationToken);
+        using var firstPageResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}&limit=1", Xunit.TestContext.Current.CancellationToken);
         var firstPage = await ReadAsync(firstPageResponse);
-        var cursor = firstPage.GetProperty("next_cursor").GetString();
+        var cursor = firstPage.NextCursor();
         Assert.NotNull(cursor);
-        using var malformedCursor = await owner.GetAsync($"{path}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
-        using var invalidLimit = await owner.GetAsync($"{path}?limit=201", Xunit.TestContext.Current.CancellationToken);
-        using var crossProgramCursor = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{otherProgramId}/commitment-drafts?cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
-        using var oversized = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var malformedCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}&cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}&limit=201", Xunit.TestContext.Current.CancellationToken);
+        using var crossProgramCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={otherProgramId}&cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
+        using var oversized = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = serviceId,
             kind = "service_commitment",
@@ -342,16 +337,16 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.BadRequest, oversized.StatusCode);
         Assert.Equal(6, draftEvents.Count);
         var collection = openApi.GetProperty("paths").GetProperty(
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}/commitment-drafts");
+            "/v1/commitment-drafts");
         Assert.False(collection.TryGetProperty("post", out _));
         Assert.True(collection.TryGetProperty("get", out _));
         var createOperation = openApi.GetProperty("paths").GetProperty(
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}/commitment-drafts/{draft_id}").GetProperty("put");
+            "/v1/commitment-drafts/{draft_id}").GetProperty("put");
         Assert.True(createOperation.GetProperty("requestBody")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema")
             .GetProperty("properties").TryGetProperty("source_reference", out _));
         var historyOperation = openApi.GetProperty("paths").GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/commitment-drafts/{draft_id}/revisions")
+                "/v1/commitment-drafts/{draft_id}/revisions")
             .GetProperty("get");
         Assert.True(historyOperation.GetProperty("responses").TryGetProperty("200", out _));
         Assert.True(historyOperation.GetProperty("responses").TryGetProperty("400", out _));
@@ -359,7 +354,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             Assert.Contains(historyOperation.GetProperty("parameters").EnumerateArray(), parameter =>
                 parameter.GetProperty("name").GetString() == name &&
                 parameter.GetProperty("in").GetString() == "query");
-        using var otherDraft = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var otherDraft = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = serviceId,
             kind = "system_requirement",
@@ -370,12 +365,11 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         });
         Assert.Equal(HttpStatusCode.OK, otherDraft.StatusCode);
         var otherDraftId = (await ReadAsync(otherDraft)).GetProperty("draft_id").GetString();
-        _ = await WaitForRevisionAsync(owner, $"{path}/{otherDraftId}", 1);
-        var otherHistoryPath = $"{path}/{otherDraftId}/revisions";
-        _ = await WaitForHistoryPageAsync(owner,
-            $"{otherHistoryPath}?minimum_draft_revision=1");
-        using var crossDraftHistoryCursor = await owner.GetAsync(
-            $"{otherHistoryPath}?cursor={Uri.EscapeDataString(historyCursor!)}", Xunit.TestContext.Current.CancellationToken);
+        _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts/{otherDraftId}?program_id={programId}", 1);
+        _ = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+            $"/v1/commitment-drafts/{otherDraftId}/revisions?program_id={programId}&minimum_draft_revision=1");
+        using var crossDraftHistoryCursor = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/commitment-drafts/{otherDraftId}/revisions?program_id={programId}&cursor={Uri.EscapeDataString(historyCursor!)}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, crossDraftHistoryCursor.StatusCode);
     }
 
@@ -402,11 +396,10 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"commitment-split-owner-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId, serviceId) = await CreateServiceAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/commitment-drafts";
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var created = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var created = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = serviceId,
             kind = "service_commitment",
@@ -416,20 +409,18 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             source_reference = "Management note",
         });
         var draftId = (await ReadAsync(created)).GetProperty("draft_id").GetString();
-        var draftPath = $"{path}/{draftId}";
-        var historyPath = $"{draftPath}/revisions";
-        using var lagged = await owner.GetAsync($"{draftPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
-        using var laggedList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-        using var laggedHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_draft_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}?program_id={programId}&minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var laggedList = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var laggedHistory = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=1", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var projected = await WaitForRevisionAsync(owner, draftPath, 1);
-            using var exact = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
-            var history = await WaitForHistoryPageAsync(owner,
-                $"{historyPath}?minimum_draft_revision=1");
+            var projected = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts/{draftId}?program_id={programId}", 1);
+            using var exact = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-draft-revision?program_id={programId}&draft_id={draftId}&revision=1", Xunit.TestContext.Current.CancellationToken);
+            var history = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+                $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=1");
 
             // Assert
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -444,15 +435,15 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             Assert.Equal([1L], history.GetProperty("items").EnumerateArray()
                 .Select(item => item.GetProperty("revision").GetInt64()));
             await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-            using var revised = await CommitmentHttpRequests.ReviseAsync(owner, draftPath, new
+            using var revised = await CommitmentHttpRequests.ReviseAsync(owner, $"{tenantId}", $"{programId}", $"{draftId}", new
             {
                 expected_revision = 1,
                 statement = "Revised while the worker is stopped",
                 context = "Still unreviewed",
                 source_reference = "Management note",
             });
-            using var staleHistory = await owner.GetAsync(
-                $"{historyPath}?minimum_draft_revision=2", Xunit.TestContext.Current.CancellationToken);
+            using var staleHistory = await owner.ForTenant(tenantId).GetAsync(
+                $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=2", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, staleHistory.StatusCode);
             Assert.Equal("true", staleHistory.Headers.GetValues("Portia-Transient").Single());
@@ -460,8 +451,8 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             await resumed.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             try
             {
-                var recoveredHistory = await WaitForHistoryPageAsync(owner,
-                    $"{historyPath}?minimum_draft_revision=2");
+                var recoveredHistory = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+                    $"/v1/commitment-drafts/{draftId}/revisions?program_id={programId}&minimum_draft_revision=2");
                 Assert.Equal([1L, 2L], recoveredHistory.GetProperty("items").EnumerateArray()
                     .Select(item => item.GetProperty("revision").GetInt64()));
                 Assert.Equal("Draft", recoveredHistory.GetProperty("items")[0]
@@ -506,8 +497,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"commitment-review-outsider-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId, serviceId) = await CreateServiceAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/commitment-drafts";
-        using var created = await CommitmentHttpRequests.CreateAsync(owner, path, new
+        using var created = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
         {
             service_id = serviceId,
             kind = "user_entity_responsibility",
@@ -516,13 +506,13 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             context = "Carve-out",
             source_reference = "MSA 4.1",
         });
-        var draftPath = $"{path}/{(await ReadAsync(created)).GetProperty("draft_id").GetString()}";
-        _ = await WaitForRevisionAsync(owner, draftPath, 1);
+        var draftId = (await ReadAsync(created)).GetProperty("draft_id").GetString();
+        _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/commitment-drafts/{draftId}?program_id={programId}", 1);
 
         // Act
-        using var preview = await owner.GetAsync($"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var preview = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/impact-preview?program_id={programId}&expected_revision=1", Xunit.TestContext.Current.CancellationToken);
         var previewBody = await ReadAsync(preview);
-        using var selfReview = await CommitmentHttpRequests.DecideAsync(owner, $"{draftPath}/reviews", new
+        using var selfReview = await CommitmentHttpRequests.DecideAsync(owner, $"{tenantId}", $"{programId}", $"{draftId}", "reviews", new
         {
             expected_revision = 1,
             outcome = "accept",
@@ -533,7 +523,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             source_verified_reference = "MSA 4.1",
             source_evidence = "Signed MSA v3, section 4.1",
         });
-        using var unreviewedApproval = await CommitmentHttpRequests.DecideAsync(owner, $"{draftPath}/approvals", new
+        using var unreviewedApproval = await CommitmentHttpRequests.DecideAsync(owner, $"{tenantId}", $"{programId}", $"{draftId}", "approvals", new
         {
             expected_revision = 1,
             accepted_review_decision_id = Guid.NewGuid(),
@@ -541,9 +531,9 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
             rationale = "Approve without review",
             impact_digest = previewBody.GetProperty("digest").GetString(),
         });
-        using var versions = await owner.GetAsync($"{draftPath}/versions", Xunit.TestContext.Current.CancellationToken);
-        using var effective = await owner.GetAsync($"{draftPath}/effective-version?effective_on=2027-06-01", Xunit.TestContext.Current.CancellationToken);
-        using var outsiderPreview = await outsider.GetAsync($"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var versions = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/versions?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var effective = await owner.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/effective-version?program_id={programId}&effective_on=2027-06-01", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderPreview = await outsider.ForTenant(tenantId).GetAsync($"/v1/commitment-drafts/{draftId}/impact-preview?program_id={programId}&expected_revision=1", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
@@ -557,20 +547,25 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.NotFound, outsiderPreview.StatusCode);
     }
 
+    static string DraftId(Guid tenantId, Guid programId, string kind, string identifier) =>
+        CommitmentDraft.IdFor(Uuid.Parse(tenantId.ToString(), CultureInfo.InvariantCulture),
+            Uuid.Parse(programId.ToString(), CultureInfo.InvariantCulture), kind, identifier).ToString();
+
     static async Task<(Guid TenantId, Guid ProgramId, Guid ServiceId)> CreateServiceAsync(
         HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Commitment draft tenant",
             slug = $"commitment-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         var tenantId = Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
         var programId = await CreateProgramAsync(owner, tenantId);
-        using var service = await owner.PutAsJsonAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{programId}/client-services" + $"/{Uuid.CreateVersion4()}", new
+        using var service = await owner.ForTenant(tenantId).PutAsJsonAsync(
+            $"/v1/client-services/{Uuid.CreateVersion4()}", new
             {
+                program_id = programId,
                 name = "Client service",
                 purpose = "Provide the contracted service",
                 owner_reference = "Operations",
@@ -582,12 +577,11 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateSubserviceProviderAsync(HttpClient owner, Guid tenantId)
     {
-        var path = $"/api/v1/tenants/{tenantId}/providers";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
             var providerId = Guid.NewGuid();
-            using var provider = await owner.PutAsJsonAsync($"{path}/{providerId}", new
+            using var provider = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/providers/{providerId}", new
             {
                 content = new
                 {
@@ -611,12 +605,11 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateProgramAsync(HttpClient owner, Guid tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var program = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var program = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "SOC 2",
                 plan = new
@@ -638,13 +631,13 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Program creation never became authorized after tenant bootstrap.");
     }
 
-    static async Task<JsonElement> WaitForRevisionAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForRevisionAsync(TenantHttpClient client, string path,
         int revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}?minimum_revision={revision}");
+            using var response = await client.GetAsync($"{path}{(path.Contains('?') ? '&' : '?')}minimum_revision={revision}");
             if (response.StatusCode == HttpStatusCode.OK)
                 return await ReadAsync(response);
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -653,7 +646,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The commitment draft projection did not catch up.");
     }
 
-    static async Task<JsonElement> WaitForHistoryPageAsync(HttpClient client, string path)
+    static async Task<JsonElement> WaitForHistoryPageAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -668,7 +661,7 @@ public sealed class CommitmentDraftE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The commitment draft history projection did not catch up.");
     }
 
-    static async Task<JsonElement> WaitForListCountAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForListCountAsync(TenantHttpClient client, string path,
         int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

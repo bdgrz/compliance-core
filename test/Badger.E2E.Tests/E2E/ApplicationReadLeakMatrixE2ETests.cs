@@ -117,13 +117,12 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 await TenantInvitationTestSupport.VerifyEmailAsync(factory, reviewer,
                     reviewerId, reviewerEmail,
                     splitHosts ? worker!.Services.GetRequiredService<MockEmailChallengeDelivery>() : null);
-                var delivery = splitHosts
-                    ? worker!.Services.GetRequiredService<MockTenantInvitationDelivery>()
-                    : factory.Services.GetRequiredService<MockTenantInvitationDelivery>();
+                var services = worker?.Services ?? factory.Services;
+                var delivery = services.GetRequiredService<MockTenantInvitationDelivery>();
                 await TenantInvitationTestSupport.LoginAsync(outsider,
                     $"application-matrix-outsider-{Guid.NewGuid():N}@example.com");
-                var first = await SeedAsync(owner, reviewer, reviewerEmail, delivery, "A");
-                var second = await SeedAsync(owner, reviewer, reviewerEmail, delivery, "B");
+                var first = await SeedAsync(services, owner, reviewer, reviewerEmail, delivery, "A");
+                var second = await SeedAsync(services, owner, reviewer, reviewerEmail, delivery, "B");
                 var firstAdditionalApplication = await AddApplicationAsync(owner, first,
                     "A additional");
                 var secondAdditionalApplication = await AddApplicationAsync(owner, second,
@@ -146,12 +145,10 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 {
                     foreach (var spec in ReadSpecs(tenant))
                         await AssertHttpPagesAsync(owner, spec);
-                    using (var revision = await owner.GetAsync(
-                               $"/api/v1/tenants/{tenant.TenantId}/applications/" +
-                               $"{tenant.ApplicationId}/revisions/3", Xunit.TestContext.Current.CancellationToken))
-                    using (var instance = await owner.GetAsync(
-                               $"/api/v1/tenants/{tenant.TenantId}/applications/" +
-                               $"{tenant.ApplicationId}/system-instances/{tenant.Instances[0]}", Xunit.TestContext.Current.CancellationToken))
+                    using (var revision = await owner.ForTenant(tenant.TenantId).GetAsync(
+                               $"/v1/application-revision?application_id={tenant.ApplicationId}&revision=3", Xunit.TestContext.Current.CancellationToken))
+                    using (var instance = await owner.ForTenant(tenant.TenantId).GetAsync(
+                               $"/v1/system-instances/{tenant.Instances[0]}?application_id={tenant.ApplicationId}", Xunit.TestContext.Current.CancellationToken))
                     {
                         Assert.Equal(HttpStatusCode.OK, revision.StatusCode);
                         Assert.Equal(HttpStatusCode.OK, instance.StatusCode);
@@ -165,13 +162,13 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
                 foreach (var spec in ReadSpecs(first))
                 {
-                    using var firstPage = await owner.GetAsync(spec.Path + "?limit=1", Xunit.TestContext.Current.CancellationToken);
+                    using var firstPage = await owner.ForTenant(spec.TenantId).GetAsync(spec.Path + "&limit=1", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, firstPage.StatusCode);
-                    var cursor = (await ReadAsync(firstPage)).GetProperty("next_cursor").GetString();
+                    var cursor = (await ReadAsync(firstPage)).NextCursor();
                     Assert.False(string.IsNullOrWhiteSpace(cursor));
                     var foreignSpec = ReadSpecs(second).Single(other => other.Tool == spec.Tool);
-                    using var foreignPage = await owner.GetAsync(foreignSpec.Path +
-                        "?limit=1&cursor=" + Uri.EscapeDataString(cursor), Xunit.TestContext.Current.CancellationToken);
+                    using var foreignPage = await owner.ForTenant(foreignSpec.TenantId).GetAsync(foreignSpec.Path +
+                        "&limit=1&cursor=" + Uri.EscapeDataString(cursor), Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.BadRequest, foreignPage.StatusCode);
                 }
 
@@ -210,7 +207,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                                 AssertPageBelongsTo(page, spec);
                                 foreach (var item in page.GetProperty("items").EnumerateArray())
                                     Assert.True(seen.Add(item.GetProperty(spec.IdProperty).ToString()));
-                                cursor = page.GetProperty("next_cursor").GetString();
+                                cursor = page.NextCursor();
                             } while (cursor is not null && seen.Count < spec.ExpectedIds.Length);
                             Assert.Equal(spec.ExpectedIds.Order(StringComparer.OrdinalIgnoreCase),
                                 seen.Order(StringComparer.OrdinalIgnoreCase));
@@ -251,7 +248,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         };
                         var firstPage = await mcp.When(spec.Tool, firstArgs, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
                         var cursor = Assert.IsType<JsonElement>(firstPage.StructuredJson)
-                            .GetProperty("result").GetProperty("next_cursor").GetString();
+                            .GetProperty("result").NextCursor();
                         Assert.False(string.IsNullOrWhiteSpace(cursor));
                         var foreignSpec = ReadSpecs(second).Single(other => other.Tool == spec.Tool);
                         var foreignArgs = new Dictionary<string, object?>(foreignSpec.Args)
@@ -344,28 +341,26 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         return builder.Build();
     }
 
-    static async Task<Seed> SeedAsync(HttpClient owner, HttpClient reviewer,
+    static async Task<Seed> SeedAsync(IServiceProvider services, HttpClient owner, HttpClient reviewer,
         string reviewerEmail, MockTenantInvitationDelivery delivery, string label)
     {
-        var tenantId = Guid.Parse((await PostUntilAuthorizedAsync(owner,
-            "/api/v1/tenants", new
-            {
-                name = "Application matrix " + label,
-                slug = $"app-matrix-{Guid.NewGuid():N}"[..24],
-            })).GetProperty("tenant_id").GetString()!);
-        var applicationsPath = $"/api/v1/tenants/{tenantId}/applications";
-        var applicationId = Guid.Parse((await PostUntilAuthorizedAsync(owner,
-            $"{applicationsPath}/{Guid.NewGuid()}",
-            new { name = "Payroll " + label, purpose = "Run payroll " + label }, HttpMethod.Put))
+        var tenantId = Guid.Parse((await TenantRegistrationRequests.RegisterAsync(owner, new
+        {
+            name = "Application matrix " + label,
+            slug = $"app-matrix-{Guid.NewGuid():N}"[..24],
+        })).GetProperty("tenant_id").GetString()!);
+        var applicationId = Guid.Parse((await PutUntilAuthorizedAsync(owner.ForTenant(tenantId),
+            $"/v1/applications/{Guid.NewGuid()}",
+            new { name = "Payroll " + label, purpose = "Run payroll " + label }))
             .GetProperty("application_id").GetString()!);
-        var applicationPath = $"{applicationsPath}/{applicationId}";
-        _ = await WaitForOkAsync(() => owner.GetAsync(applicationPath));
+        _ = await WaitForOkAsync(() => owner.ForTenant(tenantId).GetAsync($"/v1/applications/{applicationId}"));
         var instances = new Guid[2];
         for (var index = 0; index < instances.Length; index++)
         {
-            using var declared = await owner.PutAsJsonAsync(applicationPath + $"/system-instances/{Guid.NewGuid()}",
+            using var declared = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/system-instances/{Guid.NewGuid()}",
                 new
                 {
+                    application_id = applicationId,
                     expected_application_revision = 1,
                     name = $"Payroll {label} instance {index}",
                     kind = "production",
@@ -378,51 +373,37 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         // Instance declarations no longer revise the application; build metadata history directly.
         for (var revision = 1; revision <= 2; revision++)
         {
-            using var revised = await owner.PutAsJsonAsync(
-                $"/api/v1/tenants/{tenantId}/applications/revise-application/{Guid.NewGuid()}", new
+            using var revised = await owner.ForTenant(tenantId).PutAsJsonAsync(
+                $"/v1/applications/{applicationId}/details?command_id={Guid.NewGuid()}", new
                 {
-                    application_id = applicationId,
                     expected_revision = revision,
                     name = "Payroll " + label,
                     purpose = "Run payroll " + label,
                     owner_reference = $"Payroll owner {label} {revision + 1}",
                 });
-            Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         }
-        _ = await WaitForOkAsync(() => owner.GetAsync(applicationPath + "/revisions/3"));
-        _ = await WaitForOkAsync(() => owner.GetAsync(
-            applicationPath + "/system-instances?minimum_application_revision=3"));
+        _ = await WaitForOkAsync(() => owner.ForTenant(tenantId).GetAsync($"/v1/application-revision?application_id={applicationId}&revision=3"));
+        _ = await WaitForOkAsync(() => owner.ForTenant(tenantId).GetAsync(
+            $"/v1/system-instances?application_id={applicationId}&minimum_application_revision=3"));
 
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var programId = Guid.Parse((await PostUntilAuthorizedAsync(owner,
-            $"/api/v1/tenants/{tenantId}/programs", new
-            {
-                name = "Application matrix " + label,
-                plan = new
-                {
-                    target_readiness_date = "2027-01-31",
-                    target_type_i_as_of_date = "2027-03-31",
-                    target_type_ii_start_date = "2027-04-01",
-                    target_type_ii_end_date = "2028-03-31",
-                    readiness_advisor = "Advisor",
-                    audit_firm = (string?)null,
-                },
-            })).GetProperty("program_id").GetString()!);
-        var boundaryPath = $"/api/v1/tenants/{tenantId}/programs/{programId}/boundaries";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var applicationBoundaries = new Guid[2];
         var instanceBoundaries = new Guid[2];
         for (var index = 0; index < 2; index++)
         {
-            applicationBoundaries[index] = await CreateBoundaryAsync(owner, boundaryPath,
+            applicationBoundaries[index] = await CreateProgramWithBoundaryAsync(owner.ForTenant(tenantId),
                 "application", applicationId, label);
-            instanceBoundaries[index] = await CreateBoundaryAsync(owner, boundaryPath,
+            instanceBoundaries[index] = await CreateProgramWithBoundaryAsync(owner.ForTenant(tenantId),
                 "system_instance", instances[0], label);
         }
+        // A program has one boundary, and the program identifies it.
+        var programId = applicationBoundaries[0];
         var controlEntryId = Guid.NewGuid();
-        var controlId = Guid.Parse((await PostUntilAuthorizedAsync(owner,
-            $"/api/v1/tenants/{tenantId}/programs/{programId}/controls", new
+        var controlId = Guid.Parse((await PutUntilAuthorizedAsync(owner.ForTenant(tenantId),
+            $"/v1/controls/APP-ACCESS-{label}", new
             {
-                identifier = $"APP-ACCESS-{label}",
+                program_id = programId,
                 content = new
                 {
                     title = $"Review Payroll {label} access",
@@ -444,13 +425,12 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     },
                 },
             })).GetProperty("control_id").GetString()!);
-        await ApproveBoundaryAsync(owner, reviewer, reviewerEmail, delivery,
+        await ApproveBoundaryAsync(services, owner, reviewer, reviewerEmail, delivery,
             tenantId, applicationId, applicationBoundaries[0]);
-        await WaitForItemsAsync(owner, applicationPath + "/boundary-references", 2);
-        await WaitForItemsAsync(owner, applicationPath + "/system-instances/" + instances[0] +
-            "/boundary-references", 2);
-        _ = await WaitForOkAsync(() => owner.PostAsJsonAsync(
-            applicationPath + "/change-previews", new
+        await WaitForItemsAsync(owner.ForTenant(tenantId), $"/v1/application-boundary-references?application_id={applicationId}", 2);
+        await WaitForItemsAsync(owner.ForTenant(tenantId), $"/v1/application-boundary-references?application_id={applicationId}&system_instance_id={instances[0]}", 2);
+        _ = await WaitForOkAsync(() => owner.ForTenant(tenantId).PostAsJsonAsync(
+            $"/v1/applications/{applicationId}/change-previews", new
             {
                 expected_application_revision = 3,
                 change_kind = "retire",
@@ -459,33 +439,32 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
             instances, applicationBoundaries, instanceBoundaries);
     }
 
-    static async Task ApproveBoundaryAsync(HttpClient owner, HttpClient reviewer,
+    static async Task ApproveBoundaryAsync(IServiceProvider services, HttpClient owner, HttpClient reviewer,
         string reviewerEmail, MockTenantInvitationDelivery delivery, Guid tenantId,
         Guid applicationId, Guid boundaryId)
     {
-        var tenantPath = $"/api/v1/tenants/{tenantId}";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         HttpStatusCode invited;
         var invitationId = Uuid.CreateVersion4();
         do
         {
             // The tenant's membership projection can still lag, which is a transient conflict.
-            using var invitation = await owner.PutAsJsonAsync(tenantPath + $"/invitations/{invitationId}",
+            using var invitation = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}",
                 new { email_address = reviewerEmail, affiliation = "client_personnel", administrator = false });
             invited = invitation.StatusCode;
             if (invited == HttpStatusCode.Conflict)
                 await Task.Delay(250);
         } while (invited == HttpStatusCode.Conflict && DateTimeOffset.UtcNow < deadline);
-        Assert.Equal(HttpStatusCode.NoContent, invited);
+        Assert.Equal(HttpStatusCode.OK, invited);
         string? token = null;
         while (DateTimeOffset.UtcNow < deadline &&
                !delivery.TryGetLatest(Uuid.Parse(tenantId.ToString(), CultureInfo.InvariantCulture),
                    reviewerEmail, out token))
             await Task.Delay(250);
         Assert.NotNull(token);
-        using (var accepted = await reviewer.PutAsJsonAsync(tenantPath + $"/invitations/{invitationId}/acceptance",
+        using (var accepted = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance",
                    new { email_address = reviewerEmail, token }))
-            Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         using (var session = await reviewer.GetAsync("/auth/session"))
         {
             Assert.Equal(HttpStatusCode.OK, session.StatusCode);
@@ -493,31 +472,28 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 CultureInfo.InvariantCulture);
             var tenant = Uuid.Parse(tenantId.ToString(), CultureInfo.InvariantCulture);
             var memberId = RbacIds.Member(tenant, reviewerId);
-            using var assigned = await owner.PostAsync(tenantPath + "/teams/" +
-                BuiltInRbac.PowerUsersTeamId(tenant) + "/members/" + memberId, null);
-            Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
-            await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(owner, tenant);
+            using var assigned = await MembershipRequests.AssignTeamMemberAsync(services, owner, tenant,
+                BuiltInRbac.PowerUsersTeamId(tenant), memberId);
+            Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+            await TeamAuthorityE2ESupport.WaitForPowerUsersTeamRoleAsync(owner, tenant);
         }
 
-        var boundaryPath = tenantPath + "/boundaries/" + boundaryId;
-        var boundary = await WaitForOkAsync(() => owner.GetAsync(boundaryPath));
+        var boundary = await WaitForOkAsync(() => owner.ForTenant(tenantId).GetAsync($"/v1/boundaries/{boundaryId}"));
         var versionId = boundary.GetProperty("draft").GetProperty("version_id").GetString()!;
-        var preview = await WaitForOkAsync(() => owner.GetAsync(boundaryPath + "/drafts/" +
-            versionId + "/impact-preview?expected_revision=1"));
+        var preview = await WaitForOkAsync(() => owner.ForTenant(tenantId).GetAsync($"/v1/boundary-versions/{versionId}/impact?boundary_id={boundaryId}&expected_revision=1"));
         string? reviewId = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         var reviewedCommand = false;
         string? lastReviewResponse = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var review = await reviewer.PostAsJsonAsync(boundaryPath + "/drafts/" +
-                versionId + "/reviews", new
-                {
-                    expected_revision = 1,
-                    outcome = "accept",
-                    rationale = "A separate tenant member reviewed this application reference.",
-                });
-            if (review.StatusCode == HttpStatusCode.NoContent)
+            using var review = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/boundaries/{boundaryId}/drafts/{versionId}/reviews/{Guid.NewGuid()}", new
+            {
+                expected_revision = 1,
+                outcome = "accept",
+                rationale = "A separate tenant member reviewed this application reference.",
+            });
+            if (review.StatusCode == HttpStatusCode.OK)
             {
                 reviewedCommand = true;
                 break;
@@ -528,27 +504,25 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 lastReviewResponse);
             await Task.Delay(250);
         }
-        Assert.True(reviewedCommand, $"Review command for {boundaryPath} did not succeed; " +
+        Assert.True(reviewedCommand, $"Review command for {boundaryId} did not succeed; " +
             $"last response: {lastReviewResponse}");
-        var reviewed = await WaitForAsync(owner, boundaryPath, result =>
+        var reviewed = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/boundaries/{boundaryId}", result =>
             result.GetProperty("latest_decision").ValueKind == JsonValueKind.Object &&
             result.GetProperty("latest_decision").GetProperty("outcome").GetString() == "accept");
         reviewId = reviewed.GetProperty("latest_decision").GetProperty("decision_id").GetString();
-        using (var approved = await reviewer.PostAsJsonAsync(boundaryPath + "/drafts/" +
-                   versionId + "/approvals", new
-                   {
-                       expected_revision = 1,
-                       accepted_review_decision_id = reviewId,
-                       effective_from = "2027-01-01",
-                       rationale = "Approved for application reference isolation proof.",
-                       impact_digest = preview.GetProperty("digest").GetString(),
-                   }))
-            Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
-        var referencesPath = $"/api/v1/tenants/{tenantId}/applications/{applicationId}/boundary-references";
+        using (var approved = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/boundaries/{boundaryId}/drafts/{versionId}/approvals/{Guid.NewGuid()}", new
+        {
+            expected_revision = 1,
+            accepted_review_decision_id = reviewId,
+            effective_from = "2027-01-01",
+            rationale = "Approved for application reference isolation proof.",
+            impact_digest = preview.GetProperty("digest").GetString(),
+        }))
+            Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var references = await owner.GetAsync(referencesPath);
+            using var references = await owner.ForTenant(tenantId).GetAsync($"/v1/application-boundary-references?application_id={applicationId}");
             if (references.StatusCode == HttpStatusCode.OK)
             {
                 var rows = (await ReadAsync(references)).GetProperty("items").EnumerateArray();
@@ -565,27 +539,24 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> AddApplicationAsync(HttpClient owner, Seed seed, string label)
     {
-        var path = $"/api/v1/tenants/{seed.TenantId}/applications";
-        var applicationId = Guid.Parse((await PostUntilAuthorizedAsync(owner, $"{path}/{Guid.NewGuid()}",
-            new { name = "Payroll " + label, purpose = "Run payroll " + label }, HttpMethod.Put))
+        var applicationId = Guid.Parse((await PutUntilAuthorizedAsync(owner.ForTenant(seed.TenantId), $"/v1/applications/{Guid.NewGuid()}",
+            new { name = "Payroll " + label, purpose = "Run payroll " + label }))
             .GetProperty("application_id").GetString()!);
-        _ = await WaitForOkAsync(() => owner.GetAsync(path + "/" + applicationId));
+        _ = await WaitForOkAsync(() => owner.ForTenant(seed.TenantId).GetAsync($"/v1/applications/{applicationId}"));
         return applicationId;
     }
 
     static async Task AssertApplicationPagesAsync(HttpClient owner, Seed tenant,
         Guid additionalApplication, Guid otherTenantId)
     {
-        var path = $"/api/v1/tenants/{tenant.TenantId}/applications";
         var seen = new HashSet<Guid>();
         string? cursor = null;
         var pageCount = 0;
         do
         {
             Assert.True(pageCount++ < 10, "HTTP application list cursor did not terminate.");
-            using var response = await owner.GetAsync(path + "?limit=1" + (cursor is null
-                ? string.Empty
-                : "&cursor=" + Uri.EscapeDataString(cursor)));
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync("/v1/applications?limit=1" +
+                (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor)));
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var page = await ReadAsync(response);
             var items = page.GetProperty("items").EnumerateArray().ToArray();
@@ -599,15 +570,13 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 }, StringComparer.OrdinalIgnoreCase);
                 Assert.True(seen.Add(Guid.Parse(item.GetProperty("application_id").GetString()!)));
             }
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
 
         Assert.Equal(new[] { tenant.ApplicationId, additionalApplication }.Order(), seen.Order());
-        using var firstPage = await owner.GetAsync(path + "?limit=1");
+        using var firstPage = await owner.ForTenant(tenant.TenantId).GetAsync("/v1/applications?limit=1");
         var firstPageJson = await ReadAsync(firstPage);
-        var foreignPath = $"/api/v1/tenants/{otherTenantId}/applications";
-        using var transplanted = await owner.GetAsync(foreignPath + "?limit=1&cursor=" +
-            Uri.EscapeDataString(firstPageJson.GetProperty("next_cursor").GetString()!));
+        using var transplanted = await owner.ForTenant(otherTenantId).GetAsync($"/v1/applications?limit=1&cursor={Uri.EscapeDataString(firstPageJson.NextCursor()!)}");
         Assert.Equal(HttpStatusCode.BadRequest, transplanted.StatusCode);
     }
 
@@ -641,7 +610,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 }, StringComparer.OrdinalIgnoreCase);
                 Assert.True(seen.Add(Guid.Parse(item.GetProperty("application_id").GetString()!)));
             }
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
 
         Assert.Equal(new[] { tenant.ApplicationId, additionalApplication }.Order(), seen.Order());
@@ -651,7 +620,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
             ["limit"] = 1,
         }).ExpectSuccess();
         var transplantedCursor = Assert.IsType<JsonElement>(firstPage.StructuredJson)
-            .GetProperty("result").GetProperty("next_cursor").GetString();
+            .GetProperty("result").NextCursor();
         Assert.False(string.IsNullOrWhiteSpace(transplantedCursor));
         _ = await mcp.When("bdgrz.application.list", new Dictionary<string, object?>
         {
@@ -661,10 +630,23 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }).ExpectFailure("Validation");
     }
 
-    static async Task<Guid> CreateBoundaryAsync(HttpClient owner, string path,
+    static async Task<Guid> CreateProgramWithBoundaryAsync(TenantHttpClient owner,
         string subjectType, Guid governedRecordId, string label)
     {
-        using var response = await owner.PostAsJsonAsync(path, new
+        var programId = (await PutUntilAuthorizedAsync(owner, $"/v1/programs/{Guid.NewGuid()}", new
+        {
+            name = "Application matrix " + label,
+            plan = new
+            {
+                target_readiness_date = "2027-01-31",
+                target_type_i_as_of_date = "2027-03-31",
+                target_type_ii_start_date = "2027-04-01",
+                target_type_ii_end_date = "2028-03-31",
+                readiness_advisor = "Advisor",
+                audit_firm = (string?)null,
+            },
+        })).GetProperty("program_id").GetString()!;
+        var boundary = await PutUntilAuthorizedAsync(owner, $"/v1/programs/{programId}/boundary", new
         {
             content = new
             {
@@ -687,17 +669,16 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 },
             },
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return Guid.Parse((await ReadAsync(response)).GetProperty("boundary_id").GetString()!);
+        Assert.Equal(programId, boundary.GetProperty("boundary_id").GetString());
+        return Guid.Parse(programId);
     }
 
     static ReadSpec[] ReadSpecs(Seed seed)
     {
-        var applicationPath = $"/api/v1/tenants/{seed.TenantId}/applications/" +
-            seed.ApplicationId;
+        var application = $"?application_id={seed.ApplicationId}";
         return
         [
-            new(applicationPath + "/revisions", "bdgrz.application.revision.list", "revision",
+            new("/v1/application-revisions" + application, "bdgrz.application.revision.list", "revision",
                 ["1", "2", "3"], seed.Label, seed.TenantId, seed.ApplicationId,
                 new Dictionary<string, object?>
                 {
@@ -705,7 +686,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     ["application_id"] = seed.ApplicationId,
                     ["minimum_application_revision"] = 3,
                 }, "minimum_application_revision=3"),
-            new(applicationPath + "/system-instances", "bdgrz.system_instance.list",
+            new("/v1/system-instances" + application, "bdgrz.system_instance.list",
                 "system_instance_id", seed.Instances.Select(id => id.ToString()).ToArray(),
                 seed.Label, seed.TenantId, seed.ApplicationId, new Dictionary<string, object?>
                 {
@@ -713,7 +694,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     ["application_id"] = seed.ApplicationId,
                     ["minimum_application_revision"] = 3,
                 }, "minimum_application_revision=3"),
-            new(applicationPath + "/boundary-references",
+            new("/v1/application-boundary-references" + application,
                 "bdgrz.application.boundary_references.list", "boundary_id",
                 seed.ApplicationBoundaries.Select(id => id.ToString()).ToArray(),
                 seed.Label, seed.TenantId, seed.ApplicationId, new Dictionary<string, object?>
@@ -721,8 +702,8 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     ["tenant_id"] = seed.TenantId,
                     ["application_id"] = seed.ApplicationId,
                 }, ExpectedApprovedBoundaryId: seed.ApplicationBoundaries[0]),
-            new(applicationPath + "/system-instances/" + seed.Instances[0] +
-                "/boundary-references", "bdgrz.system_instance.boundary_references.list",
+            new("/v1/application-boundary-references" + application + "&system_instance_id=" +
+                seed.Instances[0], "bdgrz.system_instance.boundary_references.list",
                 "boundary_id", seed.InstanceBoundaries.Select(id => id.ToString()).ToArray(),
                 seed.Label, seed.TenantId, seed.Instances[0], new Dictionary<string, object?>
                 {
@@ -741,16 +722,16 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         do
         {
             Assert.True(pageCount++ < 50, "HTTP application read cursor did not terminate.");
-            var query = "?limit=1" + (spec.MinimumRevisionQuery is null ? string.Empty :
+            var query = "&limit=1" + (spec.MinimumRevisionQuery is null ? string.Empty :
                 "&" + spec.MinimumRevisionQuery) + (cursor is null ? string.Empty :
                 "&cursor=" + Uri.EscapeDataString(cursor));
-            using var response = await owner.GetAsync(spec.Path + query);
+            using var response = await owner.ForTenant(spec.TenantId).GetAsync(spec.Path + query);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var page = await ReadAsync(response);
             AssertPageBelongsTo(page, spec);
             foreach (var item in page.GetProperty("items").EnumerateArray())
                 Assert.True(seen.Add(item.GetProperty(spec.IdProperty).ToString()));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null && seen.Count < spec.ExpectedIds.Length);
         Assert.Equal(spec.ExpectedIds.Order(StringComparer.OrdinalIgnoreCase),
             seen.Order(StringComparer.OrdinalIgnoreCase));
@@ -821,8 +802,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
     static async Task AssertHttpPreviewAsync(HttpClient owner, Seed seed,
         Seed first, Seed second)
     {
-        using var response = await owner.PostAsJsonAsync(
-            $"/api/v1/tenants/{seed.TenantId}/applications/{seed.ApplicationId}/change-previews",
+        using var response = await owner.ForTenant(seed.TenantId).PostAsJsonAsync($"/v1/applications/{seed.ApplicationId}/change-previews",
             new { expected_application_revision = 3, change_kind = "retire" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertPreviewBelongsTo(await ReadAsync(response), seed, first, second);
@@ -883,52 +863,51 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
     static async Task AssertHttpDenialsAsync(HttpClient owner, HttpClient outsider,
         Seed first, Seed second)
     {
-        var firstPath = $"/api/v1/tenants/{first.TenantId}/applications/" +
-            first.ApplicationId;
-        var foreignPath = $"/api/v1/tenants/{second.TenantId}/applications/" +
-            first.ApplicationId;
-        foreach (var suffix in new[]
+        foreach (var path in new[]
                  {
-                     "/revisions/1", "/revisions", "/system-instances/" + first.Instances[0],
-                     "/system-instances", "/boundary-references",
-                     "/system-instances/" + first.Instances[0] + "/boundary-references",
+                     $"/v1/application-revision?application_id={first.ApplicationId}&revision=1",
+                     $"/v1/application-revisions?application_id={first.ApplicationId}",
+                     $"/v1/system-instances/{first.Instances[0]}?application_id={first.ApplicationId}",
+                     $"/v1/system-instances?application_id={first.ApplicationId}",
+                     $"/v1/application-boundary-references?application_id={first.ApplicationId}",
+                     $"/v1/application-boundary-references?application_id={first.ApplicationId}" +
+                     $"&system_instance_id={first.Instances[0]}",
                  })
         {
-            using var foreign = await owner.GetAsync(foreignPath + suffix);
-            using var denied = await outsider.GetAsync(firstPath + suffix);
+            using var foreign = await owner.ForTenant(second.TenantId).GetAsync(path);
+            using var denied = await outsider.ForTenant(first.TenantId).GetAsync(path);
             Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         }
-        using (var foreignInstance = await owner.GetAsync(
-                   $"/api/v1/tenants/{second.TenantId}/applications/" +
-                   $"{second.ApplicationId}/system-instances/{first.Instances[0]}"))
+        using (var foreignInstance = await owner.ForTenant(second.TenantId).GetAsync(
+                   $"/v1/system-instances/{first.Instances[0]}?application_id={second.ApplicationId}"))
             Assert.Equal(HttpStatusCode.NotFound, foreignInstance.StatusCode);
-        using (var foreignInstanceReferences = await owner.GetAsync(
-                   $"/api/v1/tenants/{second.TenantId}/applications/" +
-                   $"{second.ApplicationId}/system-instances/{first.Instances[0]}/boundary-references"))
+        using (var foreignInstanceReferences = await owner.ForTenant(second.TenantId).GetAsync(
+                   $"/v1/application-boundary-references?application_id={second.ApplicationId}" +
+                   $"&system_instance_id={first.Instances[0]}"))
             Assert.Equal(HttpStatusCode.NotFound, foreignInstanceReferences.StatusCode);
-        using var foreignPreview = await owner.PostAsJsonAsync(foreignPath + "/change-previews",
+        using var foreignPreview = await owner.ForTenant(second.TenantId).PostAsJsonAsync($"/v1/applications/{first.ApplicationId}/change-previews",
             new { expected_application_revision = 3, change_kind = "retire" });
-        using var deniedPreview = await outsider.PostAsJsonAsync(firstPath + "/change-previews",
+        using var deniedPreview = await outsider.ForTenant(first.TenantId).PostAsJsonAsync($"/v1/applications/{first.ApplicationId}/change-previews",
             new { expected_application_revision = 3, change_kind = "retire" });
         Assert.Equal(HttpStatusCode.NotFound, foreignPreview.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedPreview.StatusCode);
     }
 
-    static async Task<JsonElement> PostUntilAuthorizedAsync(HttpClient client, string path,
-        object body, HttpMethod? method = null)
+    static async Task<JsonElement> PutUntilAuthorizedAsync(TenantHttpClient client, string path,
+        object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.SendAsync(new HttpRequestMessage(method ?? HttpMethod.Post, path) { Content = JsonContent.Create(body) });
+            using var response = await client.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return await ReadAsync(response);
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
                 await response.Content.ReadAsStringAsync());
             await Task.Delay(250);
         }
-        throw new TimeoutException($"POST {path} remained unauthorized after bootstrap.");
+        throw new TimeoutException($"PUT {path} remained unauthorized after bootstrap.");
     }
 
     static async Task<JsonElement> WaitForOkAsync(Func<Task<HttpResponseMessage>> send)
@@ -946,7 +925,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The application read did not catch up before the deadline.");
     }
 
-    static async Task WaitForItemsAsync(HttpClient owner, string path, int count)
+    static async Task WaitForItemsAsync(TenantHttpClient owner, string path, int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -962,7 +941,7 @@ public sealed class ApplicationReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"GET {path} did not reach {count} items.");
     }
 
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> ready)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

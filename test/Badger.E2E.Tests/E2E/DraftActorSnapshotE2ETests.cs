@@ -60,8 +60,9 @@ namespace Badger.Tests.E2E;
 public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
     : IClassFixture<BrokerStackFixture>
 {
-    sealed record Draft(string Collection, string Current, string Id, string IdKey,
-        string StreamArea, string Tool, string HistoryTool);
+    sealed record Draft(string TenantId, string Collection, string Current,
+        string History, string Exact, string Id, string IdKey, string StreamArea, string Tool,
+        string HistoryTool);
 
     [Theory]
     [InlineData(false)]
@@ -117,14 +118,16 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
                 // Act: a linked developer identity changes the session display but keeps
                 // the same platform user and tenant member.
                 Assert.Equal(userId, await TenantInvitationTestSupport.LoginAsync(owner, secondEmail));
-                using (var controlRevision = await owner.PutAsJsonAsync(drafts[0].Current, new
+                using (var controlRevision = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{drafts[0].Id}/draft", new
                 {
+                    program_id = programId,
                     expected_revision = 1,
                     command_id = Uuid.CreateVersion4(),
                     content = ControlContent("Monthly access review"),
                 }, cancellationToken: TestContext.Current.CancellationToken))
-                    Assert.Equal(HttpStatusCode.NoContent, controlRevision.StatusCode);
-                using (var commitmentRevision = await CommitmentHttpRequests.ReviseAsync(owner, drafts[1].Current,
+                    Assert.Equal(HttpStatusCode.OK, controlRevision.StatusCode);
+                using (var commitmentRevision = await CommitmentHttpRequests.ReviseAsync(owner, tenantId, programId,
+                           drafts[1].Id,
                            new
                            {
                                expected_revision = 1,
@@ -133,14 +136,15 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
                                source_reference = "Contract section 5",
                            }))
                     Assert.Equal(HttpStatusCode.OK, commitmentRevision.StatusCode);
-                using (var riskRevision = await RiskDraftHttpRequests.ReviseAsync(owner, drafts[2].Current, new
-                {
-                    expected_revision = 1,
-                    title = "Provider outage",
-                    scenario = "Extended provider outage",
-                    potential_effect = "Requests cannot be processed",
-                    source_note = "Management note",
-                }))
+                using (var riskRevision = await RiskDraftHttpRequests.ReviseAsync(owner, tenantId, programId,
+                           drafts[2].Id, new
+                           {
+                               expected_revision = 1,
+                               title = "Provider outage",
+                               scenario = "Extended provider outage",
+                               potential_effect = "Requests cannot be processed",
+                               source_note = "Management note",
+                           }))
                     Assert.Equal(HttpStatusCode.OK, riskRevision.StatusCode);
 
                 // Assert: current and immutable history use saved IDs and displays.
@@ -150,19 +154,19 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
                 {
                     var current = await WaitForCurrentAsync(owner, draft, 2);
                     AssertActor(current.GetProperty("last_changed_by"), memberId, secondEmail);
-                    using var listResponse = await owner.GetAsync(draft.Collection, Xunit.TestContext.Current.CancellationToken);
+                    using var listResponse = await owner.ForTenant(tenantId).GetAsync(draft.Collection, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
                     var listed = (await ReadJsonAsync(listResponse)).GetProperty("items");
                     AssertActor(Assert.Single(listed.EnumerateArray(),
                         item => item.GetProperty(draft.IdKey).GetString() == draft.Id)
                         .GetProperty("last_changed_by"), memberId, secondEmail);
-                    var history = await WaitForHistoryAsync(owner, draft.Current, 2);
+                    var history = await WaitForHistoryAsync(owner, draft, 2);
                     AssertActor(history[0].GetProperty("actor"), memberId, firstEmail);
                     AssertActor(history[1].GetProperty("actor"), memberId, secondEmail);
                     for (var revision = 1; revision <= 2; revision++)
                     {
-                        using var exactResponse = await owner.GetAsync(
-                            $"{draft.Current}/revisions/{revision}", Xunit.TestContext.Current.CancellationToken);
+                        using var exactResponse = await owner.ForTenant(tenantId).GetAsync(
+                            $"{draft.Exact}&revision={revision}", Xunit.TestContext.Current.CancellationToken);
                         Assert.Equal(HttpStatusCode.OK, exactResponse.StatusCode);
                         AssertActor((await ReadJsonAsync(exactResponse)).GetProperty("actor"),
                             memberId, revision == 1 ? firstEmail : secondEmail);
@@ -221,20 +225,19 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
 
     static async Task<(string TenantId, string ProgramId)> CreateProgramAsync(HttpClient owner)
     {
-        using var tenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Draft actor tenant",
             slug = $"draft-actor-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
         var tenantId = (await ReadJsonAsync(tenantResponse)).GetProperty("tenant_id")
             .GetString()!;
-        var path = $"/api/v1/tenants/{tenantId}/programs";
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Draft actor program",
                 plan = new
@@ -260,12 +263,12 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
     static async Task<string> CreateServiceAsync(HttpClient owner, string tenantId,
         string programId)
     {
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/client-services";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
             {
+                program_id = programId,
                 name = "Payroll",
                 purpose = "Process payroll",
                 owner_reference = "Operations",
@@ -282,16 +285,13 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
     static async Task<Draft[]> CreateDraftsAsync(HttpClient owner, string tenantId,
         string programId, string serviceId)
     {
-        var prefix = $"/api/v1/tenants/{tenantId}/programs/{programId}";
-        var controls = prefix + "/controls";
-        var commitments = prefix + "/commitment-drafts";
-        var risks = prefix + "/risks";
-        using var controlResponse = await owner.PostAsJsonAsync(controls, new
+        var program = $"program_id={programId}";
+        using var controlResponse = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-01", new
         {
-            identifier = "AC-01",
+            program_id = programId,
             content = ControlContent("Quarterly access review"),
         });
-        using var commitmentResponse = await CommitmentHttpRequests.CreateAsync(owner, commitments, new
+        using var commitmentResponse = await CommitmentHttpRequests.CreateAsync(owner, tenantId, programId, new
         {
             service_id = serviceId,
             kind = "service_commitment",
@@ -300,7 +300,7 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
             context = "Draft context",
             source_reference = "Contract section 4",
         });
-        using var riskResponse = await RiskDraftHttpRequests.CreateAsync(owner, risks, new
+        using var riskResponse = await RiskDraftHttpRequests.CreateAsync(owner, tenantId, programId, new
         {
             identifier = "R-01",
             title = "Provider outage",
@@ -318,11 +318,20 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
             .GetString()!;
         return
         [
-            new Draft(controls, $"{controls}/{controlId}/draft", controlId, "control_id",
+            new Draft(tenantId, $"/v1/controls?{program}",
+                $"/v1/controls/{controlId}/draft?{program}",
+                $"/v1/controls/{controlId}/draft-revisions?{program}",
+                $"/v1/control-draft-revision?{program}&control_id={controlId}", controlId, "control_id",
                 "controls", "bdgrz.control.draft", "bdgrz.control.draft.revisions.list"),
-            new Draft(commitments, $"{commitments}/{commitmentId}", commitmentId, "draft_id",
+            new Draft(tenantId, $"/v1/commitment-drafts?{program}",
+                $"/v1/commitment-drafts/{commitmentId}?{program}",
+                $"/v1/commitment-drafts/{commitmentId}/revisions?{program}",
+                $"/v1/commitment-draft-revision?{program}&draft_id={commitmentId}", commitmentId, "draft_id",
                 "commitment-drafts", "bdgrz.commitment.draft", "bdgrz.commitment.draft.revision.list"),
-            new Draft(risks, $"{risks}/{riskId}/draft", riskId, "risk_id",
+            new Draft(tenantId, $"/v1/risks?{program}",
+                $"/v1/risks/{riskId}/draft?{program}",
+                $"/v1/risks/{riskId}/draft/revisions?{program}",
+                $"/v1/risk-draft-revision?{program}&risk_id={riskId}", riskId, "risk_id",
                 "risks", "bdgrz.risk.draft", "bdgrz.risk.draft.revisions.list"),
         ];
     }
@@ -342,7 +351,7 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(draft.Current);
+            using var response = await owner.ForTenant(draft.TenantId).GetAsync(draft.Current);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var current = await ReadJsonAsync(response);
@@ -354,13 +363,13 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"{draft.Tool} revision {revision} did not project.");
     }
 
-    static async Task<JsonElement[]> WaitForHistoryAsync(HttpClient owner, string currentPath,
+    static async Task<JsonElement[]> WaitForHistoryAsync(HttpClient owner, Draft draft,
         int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync($"{currentPath}/revisions");
+            using var response = await owner.ForTenant(draft.TenantId).GetAsync(draft.History);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var items = (await ReadJsonAsync(response)).GetProperty("items")
@@ -370,7 +379,7 @@ public sealed class DraftActorSnapshotE2ETests(BrokerStackFixture broker)
             }
             await Task.Delay(250);
         }
-        throw new TimeoutException($"{currentPath} history did not reach {count} revisions.");
+        throw new TimeoutException($"{draft.History} history did not reach {count} revisions.");
     }
 
     static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)

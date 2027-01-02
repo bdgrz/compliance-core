@@ -100,13 +100,11 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                     $"projection-outsider-{Guid.NewGuid():N}@example.com");
                 var tenantA = await CreateTenantAsync(owner, "Projection client A");
                 var tenantB = await CreateTenantAsync(owner, "Projection client B");
-                var applicationsA = $"/api/v1/tenants/{tenantA}/applications";
-                var applicationsB = $"/api/v1/tenants/{tenantB}/applications";
-                var applicationId = await PostUntilOkAsync(owner, applicationsA,
+                var applicationId = await PutUntilOkAsync(owner.ForTenant(tenantA), "/v1/applications",
                     new { name = "Payroll", purpose = "Run payroll" }, "application_id");
-                await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantA);
-                var programId = await PostUntilOkAsync(owner,
-                    $"/api/v1/tenants/{tenantA}/programs", new
+                await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantA);
+                var programId = await PutUntilOkAsync(owner.ForTenant(tenantA),
+                    "/v1/programs", new
                     {
                         name = "Projection program",
                         plan = new
@@ -119,10 +117,8 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                             audit_firm = (string?)null,
                         },
                     }, "program_id");
-                var referencesPath =
-                    $"{applicationsA}/{applicationId}/boundary-references";
-                _ = await WaitForOkAsync(owner, referencesPath);
-                _ = await WaitForOkAsync(owner, applicationsB);
+                _ = await WaitForOkAsync(owner.ForTenant(tenantA), $"/v1/application-boundary-references?application_id={applicationId}");
+                _ = await WaitForOkAsync(owner.ForTenant(tenantB), "/v1/applications");
                 if (worker is not null)
                 {
                     await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -130,15 +126,15 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                 }
 
                 // Act
-                using var boundaryResponse = await owner.PostAsJsonAsync(
-                    $"/api/v1/tenants/{tenantA}/programs/{programId}/boundaries",
+                using var boundaryResponse = await owner.ForTenant(tenantA).PutAsJsonAsync(
+                    $"/v1/programs/{programId}/boundary",
                     new { content = BoundaryContent(applicationId) }, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, boundaryResponse.StatusCode);
                 var boundaryId = (await ReadAsync(boundaryResponse))
                     .GetProperty("boundary_id").GetString()!;
                 if (splitHosts)
                 {
-                    using var pending = await owner.GetAsync(referencesPath, Xunit.TestContext.Current.CancellationToken);
+                    using var pending = await owner.ForTenant(tenantA).GetAsync($"/v1/application-boundary-references?application_id={applicationId}", Xunit.TestContext.Current.CancellationToken);
                     AssertTransientConflict(pending);
                     restartedWorker = BuildWorker(applicationName);
                     await restartedWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -148,7 +144,7 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                 var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
                 while (caughtUp is null && DateTimeOffset.UtcNow < deadline)
                 {
-                    using var response = await owner.GetAsync(referencesPath, Xunit.TestContext.Current.CancellationToken);
+                    using var response = await owner.ForTenant(tenantA).GetAsync($"/v1/application-boundary-references?application_id={applicationId}", Xunit.TestContext.Current.CancellationToken);
                     if (response.StatusCode == HttpStatusCode.Conflict)
                     {
                         AssertTransientConflict(response);
@@ -165,17 +161,16 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
                 // Assert
                 Assert.True(caughtUp is not null,
                     "The boundary-reference projection did not catch up before the deadline.");
-                using (var crossTenantReferences = await owner.GetAsync(
-                           $"{applicationsB}/{applicationId}/boundary-references", Xunit.TestContext.Current.CancellationToken))
-                using (var crossTenantApplication = await owner.GetAsync(
-                           $"{applicationsB}/{applicationId}", Xunit.TestContext.Current.CancellationToken))
-                using (var absentInTenantB = await owner.GetAsync(
-                           $"{applicationsB}/{Guid.NewGuid()}/boundary-references", Xunit.TestContext.Current.CancellationToken))
-                using (var tenantBApplications = await owner.GetAsync(applicationsB, Xunit.TestContext.Current.CancellationToken))
-                using (var outsiderReferences = await outsider.GetAsync(referencesPath, Xunit.TestContext.Current.CancellationToken))
-                using (var unknownTenantReferences = await outsider.GetAsync(
-                           $"/api/v1/tenants/{Guid.NewGuid()}/applications/{applicationId}" +
-                           "/boundary-references", Xunit.TestContext.Current.CancellationToken))
+                using (var crossTenantReferences = await owner.ForTenant(tenantB).GetAsync(
+                           $"/v1/application-boundary-references?application_id={applicationId}", Xunit.TestContext.Current.CancellationToken))
+                using (var crossTenantApplication = await owner.ForTenant(tenantB).GetAsync(
+                           $"/v1/applications/{applicationId}", Xunit.TestContext.Current.CancellationToken))
+                using (var absentInTenantB = await owner.ForTenant(tenantB).GetAsync(
+                           $"/v1/application-boundary-references?application_id={Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken))
+                using (var tenantBApplications = await owner.ForTenant(tenantB).GetAsync("/v1/applications", Xunit.TestContext.Current.CancellationToken))
+                using (var outsiderReferences = await outsider.ForTenant(tenantA).GetAsync($"/v1/application-boundary-references?application_id={applicationId}", Xunit.TestContext.Current.CancellationToken))
+                using (var unknownTenantReferences = await outsider.ForTenant(Guid.NewGuid()).GetAsync(
+                           $"/v1/application-boundary-references?application_id={applicationId}", Xunit.TestContext.Current.CancellationToken))
                 {
                     Assert.Equal(HttpStatusCode.NotFound, crossTenantReferences.StatusCode);
                     Assert.Equal(HttpStatusCode.NotFound, crossTenantApplication.StatusCode);
@@ -264,32 +259,33 @@ public sealed class ProjectionReadConsistencyE2ETests(BrokerStackFixture broker)
 
     static async Task<string> CreateTenantAsync(HttpClient owner, string name)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"projection-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadAsync(response)).GetProperty("tenant_id").GetString()!;
     }
 
-    static async Task<string> PostUntilOkAsync(HttpClient client, string path, object body,
+    static async Task<string> PutUntilOkAsync(TenantHttpClient client, string path, object body,
         string idProperty)
     {
+        var resourceId = Guid.NewGuid();
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.PostAsJsonAsync(path, body);
+            using var response = await client.PutAsJsonAsync($"{path}/{resourceId}", body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadAsync(response)).GetProperty(idProperty).GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
                 await response.Content.ReadAsStringAsync());
             await Task.Delay(250);
         }
-        throw new TimeoutException($"POST {path} remained unauthorized after bootstrap.");
+        throw new TimeoutException($"PUT {path} remained unauthorized after bootstrap.");
     }
 
-    static async Task<JsonElement> WaitForOkAsync(HttpClient client, string path)
+    static async Task<JsonElement> WaitForOkAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)

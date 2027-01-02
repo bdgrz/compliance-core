@@ -89,18 +89,17 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
             using var owner = ownerClient;
             await TenantInvitationTestSupport.LoginAsync(owner,
                 $"boundary-mcp-owner-{Guid.NewGuid():N}@example.com");
-            using var tenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+            using var tenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
             {
                 name = "Boundary MCP authoring",
                 slug = $"boundary-mcp-{Guid.NewGuid():N}"[..24],
             }, cancellationToken: TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
             using var tenantDocument = JsonDocument.Parse(
                 await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             var tenantId = tenantDocument.RootElement.GetProperty("tenant_id").GetString()!;
-            await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
+            await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
 
-            var programsPath = $"/api/v1/tenants/{tenantId}/programs";
             var plan = new
             {
                 target_readiness_date = "2027-01-31",
@@ -110,8 +109,8 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
                 readiness_advisor = "Advisor",
                 audit_firm = (string?)null,
             };
-            var programId = await CreateProgramWhenReadyAsync(owner, programsPath, plan);
-            await WaitForRevisionAsync(owner, $"{programsPath}/{programId}", 1);
+            var programId = await CreateProgramWhenReadyAsync(owner.ForTenant(tenantId), "/v1/programs", plan);
+            await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/programs/{programId}", 1);
             await using var mcp = await McpScenario.ConnectAsync(owner,
                 new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             var entryId = Guid.NewGuid().ToString("D");
@@ -130,8 +129,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
                 .GetProperty("result");
             var boundaryId = registration.GetProperty("boundary_id").GetString()!;
             var draftVersionId = registration.GetProperty("draft_version_id").GetString()!;
-            var boundaryPath = $"/api/v1/tenants/{tenantId}/boundaries/{boundaryId}";
-            await WaitForRevisionAsync(owner, boundaryPath, 1);
+            await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/boundaries/{boundaryId}", 1);
             var getInput = new Dictionary<string, object?>
             {
                 ["tenant_id"] = tenantId,
@@ -148,6 +146,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
 
             var reviseInput = new Dictionary<string, object?>
             {
+                ["command_id"] = Uuid.CreateVersion4().ToString(),
                 ["tenant_id"] = tenantId,
                 ["boundary_id"] = boundaryId,
                 ["draft_version_id"] = draftVersionId,
@@ -169,17 +168,18 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
             await blocker.RollbackAsync(TestContext.Current.CancellationToken);
 
             _ = await mcp.When("bdgrz.boundary.draft.revise", reviseInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-            await WaitForRevisionAsync(owner, boundaryPath, 2);
+            await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/boundaries/{boundaryId}", 2);
             getInput["minimum_revision"] = 2;
             var revisedRead = await mcp.When("bdgrz.boundary.get", getInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
             var revisedDraft = Assert.IsType<JsonElement>(revisedRead.StructuredJson)
                 .GetProperty("result").GetProperty("draft");
 
-            // Assert: the revision and content changed once, and a stale replay is rejected.
+            // Assert: the revision and content changed once, and a stale edit is rejected.
             Assert.Equal(draftVersionId, revisedDraft.GetProperty("version_id").GetString());
             Assert.Equal(2, revisedDraft.GetProperty("revision").GetInt64());
             Assert.Equal("The customer service and provider are in scope.",
                 revisedDraft.GetProperty("content").GetProperty("statement").GetString());
+            reviseInput["command_id"] = Uuid.CreateVersion4().ToString();
             _ = await mcp.When("bdgrz.boundary.draft.revise", reviseInput, Xunit.TestContext.Current.CancellationToken)
                 .ExpectFailure("Conflict");
             var finalRead = await mcp.When("bdgrz.boundary.get", getInput, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
@@ -213,7 +213,7 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
         return builder.Build();
     }
 
-    static async Task<string> CreateProgramWhenReadyAsync(HttpClient owner, string path, object plan)
+    static async Task<string> CreateProgramWhenReadyAsync(TenantHttpClient owner, string path, object plan)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         string? lastResponse = null;
@@ -235,13 +235,13 @@ public sealed class BoundaryMcpAuthoringE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"Program creation did not become available: {lastResponse}");
     }
 
-    static async Task WaitForRevisionAsync(HttpClient owner, string path, long revision)
+    static async Task WaitForRevisionAsync(TenantHttpClient owner, string path, long revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         string? lastResponse = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync($"{path}?minimum_revision={revision}");
+            using var response = await owner.GetAsync($"{path}{(path.Contains('?') ? '&' : '?')}minimum_revision={revision}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var document = JsonDocument.Parse(

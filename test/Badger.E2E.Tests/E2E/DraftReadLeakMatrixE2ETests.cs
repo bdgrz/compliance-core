@@ -116,7 +116,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     }
                     foreach (var spec in ExactSpecs(seed))
                     {
-                        exactReads.Add(new(spec, "HTTP", await ReadHttpAsync(owner, spec.Path)));
+                        exactReads.Add(new(spec, "HTTP", await ReadHttpAsync(owner.ForTenant(spec.Seed.TenantId), spec.Path)));
                         exactReads.Add(new(spec, "MCP",
                             await ReadToolAsync(mcp, spec.Tool, spec.Args)));
                     }
@@ -193,14 +193,16 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 // Act: append the third revision to both tenant streams with no projector running.
                 foreach (var scope in new[] { first, second })
                 {
-                    using var revised = await owner.PutAsJsonAsync(scope.DraftPath, new
+                    using var revised = await owner.ForTenant(scope.TenantId).PutAsJsonAsync(scope.DraftPath, new
                     {
+                        command_id = Guid.NewGuid(),
+                        program_id = scope.ProgramId,
                         expected_revision = 2,
                         content = ControlContent($"Control {scope.Label} after worker restart"),
                     }, cancellationToken: TestContext.Current.CancellationToken);
-                    Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
-                    using var stale = await owner.GetAsync(scope.DraftPath +
-                        "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
+                    Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
+                    using var stale = await owner.ForTenant(scope.TenantId).GetAsync(scope.DraftPath +
+                        $"?program_id={scope.ProgramId}&minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
                 }
 
@@ -214,9 +216,9 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in new[] { first, second })
                 {
-                    var currentPath = scope.DraftPath + "?minimum_revision=3";
-                    await WaitForHttpAsync(owner, currentPath);
-                    var current = await ReadHttpAsync(owner, currentPath);
+                    var currentPath = scope.DraftPath + $"?program_id={scope.ProgramId}&minimum_revision=3";
+                    await WaitForHttpAsync(owner.ForTenant(scope.TenantId), currentPath);
+                    var current = await ReadHttpAsync(owner.ForTenant(scope.TenantId), currentPath);
                     Assert.Equal(scope.TenantId.ToString(),
                         current.GetProperty("tenant_id").GetString());
                     Assert.Equal(scope.ProgramId.ToString(),
@@ -241,10 +243,10 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         currentMcp.GetProperty("control_id").GetString());
                     Assert.Equal(3, currentMcp.GetProperty("revision").GetInt64());
 
-                    var historyPath = scope.DraftPath +
-                        "/revisions?minimum_control_draft_revision=3";
-                    await WaitForHttpAsync(owner, historyPath);
-                    var history = (await ReadHttpAsync(owner, historyPath))
+                    var historyPath = $"/v1/controls/{scope.ControlId}/draft-revisions" +
+                        $"?program_id={scope.ProgramId}&minimum_control_draft_revision=3";
+                    await WaitForHttpAsync(owner.ForTenant(scope.TenantId), historyPath);
+                    var history = (await ReadHttpAsync(owner.ForTenant(scope.TenantId), historyPath))
                         .GetProperty("items").EnumerateArray().ToArray();
                     AssertControlReplayHistory(history, scope);
                     var historyMcp = await ReadToolAsync(mcp,
@@ -303,25 +305,22 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 // Act: append Commitment and Risk revisions while the projector is stopped.
                 foreach (var scope in new[] { first, second })
                 {
-                    var tenantPath = $"/api/v1/tenants/{scope.TenantId}";
-                    var commitmentPath = tenantPath + $"/programs/{scope.ProgramId}/commitment-drafts/" +
-                        scope.Commitments[0];
-                    using var commitment = await owner.PutAsJsonAsync(commitmentPath, new
-                    {
-                        expected_revision = 2,
-                        statement = $"Commitment {scope.Label} after worker restart",
-                        context = "Recorded while projection worker is stopped",
-                        source_reference = "Contract section 7",
-                    }, cancellationToken: TestContext.Current.CancellationToken);
-                    Assert.Equal(HttpStatusCode.NoContent, commitment.StatusCode);
-                    using var staleCommitment = await owner.GetAsync(commitmentPath +
-                        "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
+                    using var commitment = await CommitmentHttpRequests.ReviseAsync(owner, $"{scope.TenantId}",
+                        $"{scope.ProgramId}", $"{scope.Commitments[0]}", new
+                        {
+                            expected_revision = 2,
+                            statement = $"Commitment {scope.Label} after worker restart",
+                            context = "Recorded while projection worker is stopped",
+                            source_reference = "Contract section 7",
+                        });
+                    Assert.Equal(HttpStatusCode.OK, commitment.StatusCode);
+                    using var staleCommitment = await owner.ForTenant(scope.TenantId).GetAsync($"/v1/commitment-drafts/{scope.Commitments[0]}?program_id={scope.ProgramId}&minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, staleCommitment.StatusCode);
 
-                    var riskPath = tenantPath + $"/programs/{scope.ProgramId}/risks/" +
-                        scope.Risks[0] + "/draft";
-                    using var risk = await owner.PutAsJsonAsync(riskPath, new
+                    using var risk = await owner.ForTenant(scope.TenantId).PutAsJsonAsync($"/v1/risks/{scope.Risks[0]}/draft", new
                     {
+                        command_id = Guid.NewGuid(),
+                        program_id = scope.ProgramId,
                         expected_revision = 2,
                         title = $"Risk {scope.Label} after worker restart",
                         scenario = "Provider outage continues while worker is stopped",
@@ -329,7 +328,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         source_note = "Observed during projection recovery test",
                     }, cancellationToken: TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, risk.StatusCode);
-                    using var staleRisk = await owner.GetAsync(riskPath + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
+                    using var staleRisk = await owner.ForTenant(scope.TenantId).GetAsync($"/v1/risks/{scope.Risks[0]}/draft?program_id={scope.ProgramId}&minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, staleRisk.StatusCode);
                 }
 
@@ -344,17 +343,10 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in new[] { first, second })
                 {
-                    var tenantPath = $"/api/v1/tenants/{scope.TenantId}";
-                    var commitmentPath = tenantPath + $"/programs/{scope.ProgramId}/commitment-drafts/" +
-                        scope.Commitments[0];
-                    var riskPath = tenantPath + $"/programs/{scope.ProgramId}/risks/" +
-                        scope.Risks[0] + "/draft";
-                    var commitmentCurrentPath = commitmentPath + "?minimum_revision=3";
-                    var riskCurrentPath = riskPath + "?minimum_revision=3";
-                    await WaitForHttpAsync(owner, commitmentCurrentPath);
-                    await WaitForHttpAsync(owner, riskCurrentPath);
-                    var commitmentCurrent = await ReadHttpAsync(owner, commitmentCurrentPath);
-                    var riskCurrent = await ReadHttpAsync(owner, riskCurrentPath);
+                    await WaitForHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/commitment-drafts/{scope.Commitments[0]}?program_id={scope.ProgramId}&minimum_revision=3");
+                    await WaitForHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/risks/{scope.Risks[0]}/draft?program_id={scope.ProgramId}&minimum_revision=3");
+                    var commitmentCurrent = await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/commitment-drafts/{scope.Commitments[0]}?program_id={scope.ProgramId}&minimum_revision=3");
+                    var riskCurrent = await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/risks/{scope.Risks[0]}/draft?program_id={scope.ProgramId}&minimum_revision=3");
                     Assert.Equal(scope.TenantId.ToString(),
                         commitmentCurrent.GetProperty("tenant_id").GetString());
                     Assert.Equal(scope.ProgramId.ToString(),
@@ -405,16 +397,13 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     Assert.Equal($"Risk {scope.Label} after worker restart",
                         mcpRisk.GetProperty("content").GetProperty("title").GetString());
 
-                    var commitmentHistoryPath = commitmentPath +
-                        "/revisions?minimum_draft_revision=3";
-                    var riskHistoryPath = riskPath + "/revisions?minimum_risk_revision=3";
-                    await WaitForHttpAsync(owner, commitmentHistoryPath);
-                    await WaitForHttpAsync(owner, riskHistoryPath);
-                    AssertReplayHistory((await ReadHttpAsync(owner, commitmentHistoryPath))
+                    await WaitForHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/commitment-drafts/{scope.Commitments[0]}/revisions?program_id={scope.ProgramId}&minimum_draft_revision=3");
+                    await WaitForHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/risks/{scope.Risks[0]}/draft/revisions?program_id={scope.ProgramId}&minimum_risk_revision=3");
+                    AssertReplayHistory((await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/commitment-drafts/{scope.Commitments[0]}/revisions?program_id={scope.ProgramId}&minimum_draft_revision=3"))
                         .GetProperty("items").EnumerateArray().ToArray(), "draft_id",
                         scope.Commitments[0], "statement",
                         $"Commitment {scope.Label} after worker restart");
-                    AssertReplayHistory((await ReadHttpAsync(owner, riskHistoryPath))
+                    AssertReplayHistory((await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/risks/{scope.Risks[0]}/draft/revisions?program_id={scope.ProgramId}&minimum_risk_revision=3"))
                         .GetProperty("items").EnumerateArray().ToArray(), "risk_id",
                         scope.Risks[0], "content.title",
                         $"Risk {scope.Label} after worker restart");
@@ -453,18 +442,18 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<Seed> SeedAsync(HttpClient owner, string label)
     {
-        using var tenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = $"Draft read tenant {label}",
             slug = $"draft-read-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
         var tenantId = Guid.Parse((await ReadAsync(tenantResponse))
             .GetProperty("tenant_id").GetString()!);
         var programId = await CreateProgramAsync(owner, tenantId);
-        var servicePath = $"/api/v1/tenants/{tenantId}/programs/{programId}/client-services";
-        using var serviceResponse = await owner.PutAsJsonAsync(servicePath + $"/{Uuid.CreateVersion4()}", new
+        using var serviceResponse = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
         {
+            program_id = programId,
             name = $"Client service {label}",
             purpose = "Provide the contracted service",
             owner_reference = "Operations",
@@ -476,19 +465,18 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         var controls = new Guid[2];
         var commitments = new Guid[2];
         var risks = new Guid[2];
-        var prefix = $"/api/v1/tenants/{tenantId}/programs/{programId}";
         for (var index = 0; index < 2; index++)
         {
-            using var control = await owner.PostAsJsonAsync(prefix + "/controls", new
+            using var control = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/AC-{label}-{index}", new
             {
-                identifier = $"AC-{label}-{index}",
+                program_id = programId,
                 content = ControlContent($"Access review {label} {index}"),
             });
             Assert.Equal(HttpStatusCode.OK, control.StatusCode);
             controls[index] = Guid.Parse((await ReadAsync(control))
                 .GetProperty("control_id").GetString()!);
 
-            using var commitment = await owner.PostAsJsonAsync(prefix + "/commitment-drafts",
+            using var commitment = await CommitmentHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}",
                 new
                 {
                     service_id = serviceId,
@@ -502,7 +490,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
             commitments[index] = Guid.Parse((await ReadAsync(commitment))
                 .GetProperty("draft_id").GetString()!);
 
-            using var risk = await RiskDraftHttpRequests.CreateAsync(owner, prefix + "/risks", new
+            using var risk = await RiskDraftHttpRequests.CreateAsync(owner, $"{tenantId}", $"{programId}", new
             {
                 identifier = $"R-{label}-{index}",
                 title = $"Provider risk {label} {index}",
@@ -515,36 +503,37 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 .GetProperty("risk_id").GetString()!);
         }
 
-        using (var control = await owner.PutAsJsonAsync(
-                   $"{prefix}/controls/{controls[0]}/draft", new
+        using (var control = await owner.ForTenant(tenantId).PutAsJsonAsync(
+                   $"/v1/controls/{controls[0]}/draft", new
                    {
+                       command_id = Guid.NewGuid(),
+                       program_id = programId,
                        expected_revision = 1,
                        content = ControlContent($"Revised access review {label}"),
                    }))
-            Assert.Equal(HttpStatusCode.NoContent, control.StatusCode);
-        using (var commitment = await owner.PutAsJsonAsync(
-                   $"{prefix}/commitment-drafts/{commitments[0]}", new
+            Assert.Equal(HttpStatusCode.OK, control.StatusCode);
+        using (var commitment = await CommitmentHttpRequests.ReviseAsync(owner, $"{tenantId}", $"{programId}",
+                   $"{commitments[0]}", new
                    {
                        expected_revision = 1,
                        statement = $"Revised service promise {label}",
                        context = "Still draft",
                        source_reference = "Contract section 5",
                    }))
-            Assert.Equal(HttpStatusCode.NoContent, commitment.StatusCode);
-        using (var risk = await RiskDraftHttpRequests.ReviseAsync(owner,
-                   $"{prefix}/risks/{risks[0]}/draft", new
-                   {
-                       expected_revision = 1,
-                       title = $"Revised provider risk {label}",
-                       scenario = "Provider becomes unavailable",
-                       potential_effect = "Service requests cannot be processed",
-                       source_note = "Management observation",
-                   }))
+            Assert.Equal(HttpStatusCode.OK, commitment.StatusCode);
+        using (var risk = await RiskDraftHttpRequests.ReviseAsync(owner, $"{tenantId}", $"{programId}", $"{risks[0]}", new
+        {
+            expected_revision = 1,
+            title = $"Revised provider risk {label}",
+            scenario = "Provider becomes unavailable",
+            potential_effect = "Service requests cannot be processed",
+            source_note = "Management observation",
+        }))
             Assert.Equal(HttpStatusCode.OK, risk.StatusCode);
 
         var seed = new Seed(label, tenantId, programId, controls, commitments, risks);
         foreach (var spec in ExactSpecs(seed).Where(spec => spec.Revision == 2))
-            await WaitForHttpAsync(owner, spec.Path + "?minimum_revision=2");
+            await WaitForHttpAsync(owner.ForTenant(tenantId), spec.Path + "&minimum_revision=2");
         foreach (var spec in ListSpecs(seed).Where(spec => spec.ParentId is not null))
         {
             var minimum = spec.Tool switch
@@ -553,7 +542,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 "bdgrz.commitment.draft.revision.list" => "minimum_draft_revision",
                 _ => "minimum_risk_revision",
             };
-            await WaitForHttpAsync(owner, spec.Path + "?" + minimum + "=2");
+            await WaitForHttpAsync(owner.ForTenant(tenantId), spec.Path + "&" + minimum + "=2");
         }
         foreach (var spec in ListSpecs(seed).Where(spec => spec.ParentId is null))
             await WaitForListAsync(owner, spec);
@@ -562,30 +551,31 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<ControlReplayScope> SeedControlAsync(HttpClient owner, string label)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = $"Control replay tenant {label}",
             slug = $"control-replay-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         var tenantId = Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
         var programId = await CreateProgramAsync(owner, tenantId);
-        var controlsPath = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
-        using var created = await owner.PostAsJsonAsync(controlsPath, new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/CR-{label}-01", new
         {
-            identifier = $"CR-{label}-01",
+            program_id = programId,
             content = ControlContent($"Control {label} initial"),
         });
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var controlId = Guid.Parse((await ReadAsync(created)).GetProperty("control_id").GetString()!);
-        var draftPath = controlsPath + $"/{controlId}/draft";
-        using var revised = await owner.PutAsJsonAsync(draftPath, new
+        var draftPath = $"/v1/controls/{controlId}/draft";
+        using var revised = await owner.ForTenant(tenantId).PutAsJsonAsync(draftPath, new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 1,
             content = ControlContent($"Control {label} before worker restart"),
         });
-        Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
-        await WaitForHttpAsync(owner, draftPath + "?minimum_revision=2");
+        Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
+        await WaitForHttpAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}&minimum_revision=2");
         return new ControlReplayScope(label, tenantId, programId, controlId, draftPath);
     }
 
@@ -616,7 +606,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static ListSpec[] ListSpecs(Seed seed)
     {
-        var prefix = $"/api/v1/tenants/{seed.TenantId}/programs/{seed.ProgramId}";
+        var program = $"program_id={seed.ProgramId}";
         Dictionary<string, object?> Input() => new()
         {
             ["tenant_id"] = seed.TenantId,
@@ -630,21 +620,21 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }
         return
         [
-            new(prefix + "/controls", "bdgrz.control.draft.list", Input(),
+            new("/v1/controls?" + program, "bdgrz.control.draft.list", Input(),
                 "control_id", seed.Controls.Select(id => id.ToString()).ToArray(), seed),
-            new(prefix + "/commitment-drafts", "bdgrz.commitment.draft.list", Input(),
+            new("/v1/commitment-drafts?" + program, "bdgrz.commitment.draft.list", Input(),
                 "draft_id", seed.Commitments.Select(id => id.ToString()).ToArray(), seed),
-            new(prefix + "/risks", "bdgrz.risk.draft.list", Input(),
+            new("/v1/risks?" + program, "bdgrz.risk.draft.list", Input(),
                 "risk_id", seed.Risks.Select(id => id.ToString()).ToArray(), seed),
-            new($"{prefix}/controls/{seed.Controls[0]}/draft/revisions",
+            new($"/v1/controls/{seed.Controls[0]}/draft-revisions?{program}",
                 "bdgrz.control.draft.revisions.list",
                 History("control_id", seed.Controls[0]), "revision", ["1", "2"], seed,
                 seed.Controls[0], "control_id"),
-            new($"{prefix}/commitment-drafts/{seed.Commitments[0]}/revisions",
+            new($"/v1/commitment-drafts/{seed.Commitments[0]}/revisions?{program}",
                 "bdgrz.commitment.draft.revision.list",
                 History("draft_id", seed.Commitments[0]), "revision", ["1", "2"], seed,
                 seed.Commitments[0], "draft_id"),
-            new($"{prefix}/risks/{seed.Risks[0]}/draft/revisions",
+            new($"/v1/risks/{seed.Risks[0]}/draft/revisions?{program}",
                 "bdgrz.risk.draft.revisions.list",
                 History("risk_id", seed.Risks[0]), "revision", ["1", "2"], seed,
                 seed.Risks[0], "risk_id"),
@@ -653,7 +643,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static ExactSpec[] ExactSpecs(Seed seed)
     {
-        var prefix = $"/api/v1/tenants/{seed.TenantId}/programs/{seed.ProgramId}";
+        var program = $"program_id={seed.ProgramId}";
         Dictionary<string, object?> Input(string field, Guid value, long? revision = null)
         {
             var input = new Dictionary<string, object?>
@@ -668,24 +658,24 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }
         return
         [
-            new($"{prefix}/controls/{seed.Controls[0]}/draft",
+            new($"/v1/controls/{seed.Controls[0]}/draft?{program}",
                 "bdgrz.control.draft.get", Input("control_id", seed.Controls[0]),
                 seed, seed.Controls[0], "control_id", 2),
-            new($"{prefix}/commitment-drafts/{seed.Commitments[0]}",
+            new($"/v1/commitment-drafts/{seed.Commitments[0]}?{program}",
                 "bdgrz.commitment.draft.get", Input("draft_id", seed.Commitments[0]),
                 seed, seed.Commitments[0], "draft_id", 2),
-            new($"{prefix}/risks/{seed.Risks[0]}/draft",
+            new($"/v1/risks/{seed.Risks[0]}/draft?{program}",
                 "bdgrz.risk.draft.get", Input("risk_id", seed.Risks[0]),
                 seed, seed.Risks[0], "risk_id", 2),
-            new($"{prefix}/controls/{seed.Controls[0]}/draft/revisions/1",
+            new($"/v1/control-draft-revision?{program}&control_id={seed.Controls[0]}&revision=1",
                 "bdgrz.control.draft.revision.get",
                 Input("control_id", seed.Controls[0], 1),
                 seed, seed.Controls[0], "control_id", 1),
-            new($"{prefix}/commitment-drafts/{seed.Commitments[0]}/revisions/1",
+            new($"/v1/commitment-draft-revision?{program}&draft_id={seed.Commitments[0]}&revision=1",
                 "bdgrz.commitment.draft.revision.get",
                 Input("draft_id", seed.Commitments[0], 1),
                 seed, seed.Commitments[0], "draft_id", 1),
-            new($"{prefix}/risks/{seed.Risks[0]}/draft/revisions/1",
+            new($"/v1/risk-draft-revision?{program}&risk_id={seed.Risks[0]}&revision=1",
                 "bdgrz.risk.draft.revision.get",
                 Input("risk_id", seed.Risks[0], 1),
                 seed, seed.Risks[0], "risk_id", 1),
@@ -698,7 +688,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         foreach (var spec in ExactSpecs(first))
         {
             var foreign = ExactSpecs(second).Single(other => other.Tool == spec.Tool);
-            yield return new("record-swap " + spec.Tool,
+            yield return new("record-swap " + spec.Tool, second.TenantId,
                 foreign.Path.Replace(foreign.RecordId.ToString(), spec.RecordId.ToString(),
                     StringComparison.Ordinal),
                 foreign.Tool,
@@ -710,7 +700,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         foreach (var spec in ListSpecs(first).Where(item => item.ParentId is not null))
         {
             var foreign = ListSpecs(second).Single(other => other.Tool == spec.Tool);
-            yield return new("record-swap " + spec.Tool,
+            yield return new("record-swap " + spec.Tool, second.TenantId,
                 foreign.Path.Replace(foreign.ParentId!.Value.ToString(),
                     spec.ParentId!.Value.ToString(), StringComparison.Ordinal),
                 foreign.Tool,
@@ -725,16 +715,11 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
             .Concat(ExactSpecs(first).Select(spec => (spec.Path, spec.Tool, spec.Args)));
         foreach (var (path, tool, args) in specs)
         {
-            yield return new("tenant-swap " + tool,
-                path.Replace($"/tenants/{first.TenantId}/", $"/tenants/{second.TenantId}/",
-                    StringComparison.Ordinal),
-                tool,
+            yield return new("tenant-swap " + tool, second.TenantId, path, tool,
                 new Dictionary<string, object?>(args) { ["tenant_id"] = second.TenantId });
-            yield return new("program-swap " + tool,
-                path.Replace($"/programs/{first.ProgramId}/", $"/programs/{second.ProgramId}/",
-                    StringComparison.Ordinal)
-                    .Replace($"/programs/{first.ProgramId}", $"/programs/{second.ProgramId}",
-                        StringComparison.Ordinal),
+            yield return new("program-swap " + tool, first.TenantId,
+                path.Replace($"program_id={first.ProgramId}", $"program_id={second.ProgramId}",
+                    StringComparison.Ordinal),
                 tool,
                 new Dictionary<string, object?>(args) { ["program_id"] = second.ProgramId });
         }
@@ -742,7 +727,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<ProbeResult> RunProbeAsync(HttpClient client, McpScenario mcp, Probe probe)
     {
-        using var response = await client.GetAsync(probe.HttpPath);
+        using var response = await client.ForTenant(probe.TenantId).GetAsync(probe.HttpPath);
         var httpBody = await response.Content.ReadAsStringAsync();
         var call = await mcp.When(probe.Tool, probe.Args);
         // Failures carry Portia's details in result metadata; successes carry structured content.
@@ -755,15 +740,13 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
     static async Task<ProbeResult> ProbeCursorTransplantAsync(HttpClient owner,
         McpScenario mcp, ListSpec from, ListSpec to)
     {
-        var httpCursor = (await ReadHttpAsync(owner, from.Path + "?limit=1"))
-            .GetProperty("next_cursor").GetString();
+        var httpCursor = (await ReadHttpAsync(owner.ForTenant(from.Seed.TenantId), from.Path + "&limit=1")).NextCursor();
         Assert.False(string.IsNullOrWhiteSpace(httpCursor));
         var fromArgs = new Dictionary<string, object?>(from.Args) { ["limit"] = 1 };
-        var mcpCursor = (await ReadToolAsync(mcp, from.Tool, fromArgs))
-            .GetProperty("next_cursor").GetString();
+        var mcpCursor = (await ReadToolAsync(mcp, from.Tool, fromArgs)).NextCursor();
         Assert.False(string.IsNullOrWhiteSpace(mcpCursor));
-        return await RunProbeAsync(owner, mcp, new("cursor-transplant " + from.Tool,
-            to.Path + "?limit=1&cursor=" + Uri.EscapeDataString(httpCursor),
+        return await RunProbeAsync(owner, mcp, new("cursor-transplant " + from.Tool, to.Seed.TenantId,
+            to.Path + "&limit=1&cursor=" + Uri.EscapeDataString(httpCursor),
             to.Tool,
             new Dictionary<string, object?>(to.Args) { ["limit"] = 1, ["cursor"] = mcpCursor }));
     }
@@ -784,11 +767,11 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         do
         {
             Assert.True(pages.Count < 20, $"HTTP cursor did not terminate: {spec.Tool}");
-            var path = spec.Path + "?limit=1" +
+            var path = spec.Path + "&limit=1" +
                 (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor));
-            var page = await ReadHttpAsync(owner, path);
+            var page = await ReadHttpAsync(owner.ForTenant(spec.Seed.TenantId), path);
             pages.Add(page);
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
         return new(spec, "HTTP", pages);
     }
@@ -805,7 +788,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 args["cursor"] = cursor;
             var page = await ReadToolAsync(mcp, spec.Tool, args);
             pages.Add(page);
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
         return new(spec, "MCP", pages);
     }
@@ -855,7 +838,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         Assert.Contains($" {seed.Label}", text, StringComparison.Ordinal);
     }
 
-    static async Task<JsonElement> ReadHttpAsync(HttpClient client, string path)
+    static async Task<JsonElement> ReadHttpAsync(TenantHttpClient client, string path)
     {
         using var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -875,7 +858,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         return document.RootElement.Clone();
     }
 
-    static async Task WaitForHttpAsync(HttpClient client, string path)
+    static async Task WaitForHttpAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -894,7 +877,7 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync(spec.Path + "?limit=100");
+            using var response = await client.ForTenant(spec.Seed.TenantId).GetAsync(spec.Path + "&limit=100");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var ids = (await ReadAsync(response)).GetProperty("items").EnumerateArray()
@@ -912,12 +895,11 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateProgramAsync(HttpClient owner, Guid tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "SOC 2",
                 plan = new
@@ -972,20 +954,20 @@ public sealed class DraftReadLeakMatrixE2ETests(BrokerStackFixture broker)
         string IdField, string[] ExpectedIds, Seed Seed, Guid? ParentId = null,
         string? ParentField = null)
     {
-        public Probe AsProbe(string name) => new($"{name} {Tool}", Path, Tool, Args);
+        public Probe AsProbe(string name) => new($"{name} {Tool}", Seed.TenantId, Path, Tool, Args);
     }
 
     sealed record ExactSpec(string Path, string Tool, Dictionary<string, object?> Args,
         Seed Seed, Guid RecordId, string RecordField, long Revision)
     {
-        public Probe AsProbe(string name) => new($"{name} {Tool}", Path, Tool, Args);
+        public Probe AsProbe(string name) => new($"{name} {Tool}", Seed.TenantId, Path, Tool, Args);
     }
 
     sealed record ListWalk(ListSpec Spec, string Transport, List<JsonElement> Pages);
 
     sealed record ExactRead(ExactSpec Spec, string Transport, JsonElement View);
 
-    sealed record Probe(string Name, string HttpPath, string Tool,
+    sealed record Probe(string Name, Guid TenantId, string HttpPath, string Tool,
         Dictionary<string, object?> Args);
 
     sealed record ProbeResult(Probe Probe, HttpStatusCode HttpStatus, string HttpBody,

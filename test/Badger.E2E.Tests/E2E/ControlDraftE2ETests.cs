@@ -92,78 +92,76 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, author, authorUserId, authorEmail);
         var (tenantId, programId) = await CreateProgramAsync(author);
         var tenant = Uuid.Parse(tenantId.ToString(), CultureInfo.InvariantCulture);
-        var tenantPath = $"/api/v1/tenants/{tenantId}";
-        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, author, tenant,
+        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, author.ForTenant(tenantId), tenant,
             authorUserId, BuiltInRbac.AdministratorsTeamId(tenant), RbacPermissions.TenantRbacManage,
-            $"{tenantPath}/members/{authorUserId}");
+            $"/v1/members/{authorUserId}");
         var (reviewerUserId, reviewerEmail) = await InvitePersonalMemberAsync(reviewer, "reviewer");
         var (approverUserId, approverEmail) = await InvitePersonalMemberAsync(approver, "approver");
         Assert.NotEqual(authorUserId, reviewerUserId);
         Assert.NotEqual(authorUserId, approverUserId);
         Assert.NotEqual(reviewerUserId, approverUserId);
-        await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(author, tenant);
+        await TeamAuthorityE2ESupport.WaitForPowerUsersTeamRoleAsync(author, tenant);
         var outsiderEmail = $"control-publication-outsider-{Guid.NewGuid():N}@example.com";
         var outsiderUserId = await TenantInvitationTestSupport.LoginAsync(outsider, outsiderEmail);
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, outsider, outsiderUserId,
             outsiderEmail);
         var (outsiderTenantId, _) = await CreateProgramAsync(outsider);
         Assert.NotEqual(tenantId, outsiderTenantId);
-        using var personResponse = await author.PostAsJsonAsync($"{tenantPath}/people", new
+        using var personResponse = await author.ForTenant(tenantId).PutAsJsonAsync($"/v1/people/{Guid.NewGuid()}", new
         {
             display_name = "Access review owner",
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, personResponse.StatusCode);
         var personId = (await ReadAsync(personResponse)).GetProperty("person_id").GetGuid();
-        var controlsPath = $"{tenantPath}/programs/{programId}/controls";
-        using var created = await author.PostAsJsonAsync(controlsPath, new
+        using var created = await author.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-PUBLICATION-01", new
         {
-            identifier = "AC-PUBLICATION-01",
+            program_id = programId,
             content = Content("Review access monthly"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var controlId = (await ReadAsync(created)).GetProperty("control_id").GetGuid();
-        var controlPath = $"{controlsPath}/{controlId}";
-        var draftPath = $"{controlPath}/draft";
-        var decisionsPath = $"{controlPath}/decisions";
-        var original = await WaitForRevisionAsync(author, draftPath, 1);
+        var original = await WaitForRevisionAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
         var versionId = original.GetProperty("draft_version_id").GetGuid();
         Assert.NotEqual(Guid.Empty, versionId);
-        using var designated = await author.PutAsJsonAsync($"{draftPath}/owner-person", new
+        using var designated = await author.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft-owner-person", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 1,
             person_id = personId,
             rationale = "The workforce person owns the monthly access review without signing in.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, designated.StatusCode);
-        var owner = await ReadOkAsync(author, $"{draftPath}/owner-person");
+        Assert.Equal(HttpStatusCode.OK, designated.StatusCode);
+        var owner = await ReadOkAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/draft-owner-person?program_id={programId}");
         Assert.Equal(versionId, owner.GetProperty("draft_version_id").GetGuid());
         Assert.Equal(1, owner.GetProperty("revision").GetInt32());
         Assert.Equal(personId, owner.GetProperty("designation").GetProperty("person_id").GetGuid());
         var designationId = owner.GetProperty("designation").GetProperty("designation_id").GetGuid();
         Assert.NotEqual(Guid.Empty, designationId);
-        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, reviewer, tenant,
+        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, reviewer.ForTenant(tenantId), tenant,
             reviewerUserId, BuiltInRbac.PowerUsersTeamId(tenant), RbacPermissions.ProgramManage,
-            draftPath);
-        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, approver, tenant,
+            $"/v1/controls/{controlId}/draft?program_id={programId}");
+        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, approver.ForTenant(tenantId), tenant,
             approverUserId, BuiltInRbac.PowerUsersTeamId(tenant), RbacPermissions.ProgramManage,
-            draftPath);
+            $"/v1/controls/{controlId}/draft?program_id={programId}");
         var reviewerMemberId = RbacIds.Member(tenant,
             Uuid.Parse(reviewerUserId, CultureInfo.InvariantCulture)).ToString();
         var approverMemberId = RbacIds.Member(tenant,
             Uuid.Parse(approverUserId, CultureInfo.InvariantCulture)).ToString();
-        var initialHistory = await ReadOkAsync(author, decisionsPath);
+        var initialHistory = await ReadOkAsync(author.ForTenant(tenantId), $"/v1/control-decisions?program_id={programId}&control_id={controlId}");
         Assert.Empty(initialHistory.GetProperty("items").EnumerateArray());
         const string effectiveFrom = "2026-10-01";
         const string approvalRationale = "The independent review confirms this control is ready to operate.";
-        var currentPath = $"{controlPath}/current-version";
-        var exactPath = $"{controlPath}/versions/{versionId}";
-        var effectivePath = $"{controlPath}/effective-version?effective_on={effectiveFrom}";
+        var currentPath = $"/v1/controls/{controlId}/current-version?program_id={programId}";
+        var exactPath = $"/v1/control-versions/{versionId}?program_id={programId}&control_id={controlId}";
+        var effectivePath = $"/v1/controls/{controlId}/effective-version?program_id={programId}&effective_on={effectiveFrom}";
 
         if (!activationEnabled)
         {
             // Act: this placeholder only reaches the release gate; it is not an accepted review.
-            using var refused = await approver.PostAsJsonAsync($"{draftPath}/approvals", new
+            using var refused = await approver.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/approvals/{Guid.NewGuid()}", new
             {
+                program_id = programId,
                 expected_revision = 1,
                 accepted_review_decision_id = Guid.NewGuid(),
                 effective_from = effectiveFrom,
@@ -176,40 +174,42 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
                 "Control review and activation are unavailable until all active event readers are upgraded.",
                 await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.Equal(initialHistory.GetRawText(),
-                (await ReadOkAsync(author, decisionsPath)).GetRawText());
-            Assert.Empty((await ReadOkAsync(author, $"{controlPath}/versions"))
+                (await ReadOkAsync(author.ForTenant(tenantId), $"/v1/control-decisions?program_id={programId}&control_id={controlId}")).GetRawText());
+            Assert.Empty((await ReadOkAsync(author.ForTenant(tenantId), $"/v1/control-versions?program_id={programId}&control_id={controlId}"))
                 .GetProperty("items").EnumerateArray());
             foreach (var path in new[] { currentPath, exactPath, effectivePath })
             {
-                using var absent = await author.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+                using var absent = await author.ForTenant(tenantId).GetAsync(path, Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
             }
             Assert.Equal(original.GetRawText(),
-                (await WaitForRevisionAsync(author, draftPath, 1)).GetRawText());
+                (await WaitForRevisionAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1)).GetRawText());
             Assert.Equal(owner.GetRawText(),
-                (await ReadOkAsync(author, $"{draftPath}/owner-person")).GetRawText());
+                (await ReadOkAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/draft-owner-person?program_id={programId}")).GetRawText());
             return;
         }
 
         // Act
         const string reviewRationale = "The monthly review and retained access listing are complete.";
         var reviewStartedAt = DateTimeOffset.UtcNow;
-        using var reviewed = await reviewer.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var reviewed = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/reviews/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             outcome = "accept",
             rationale = reviewRationale,
         }, cancellationToken: TestContext.Current.CancellationToken);
         var reviewCompletedAt = DateTimeOffset.UtcNow;
-        Assert.Equal(HttpStatusCode.NoContent, reviewed.StatusCode);
-        var reviewDecision = Assert.Single((await ReadOkAsync(author, decisionsPath))
+        Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+        var reviewDecision = Assert.Single((await ReadOkAsync(author.ForTenant(tenantId), $"/v1/control-decisions?program_id={programId}&control_id={controlId}"))
             .GetProperty("items").EnumerateArray());
         AssertDecision(reviewDecision, "review", "accept", reviewerMemberId, reviewerEmail, reviewRationale,
             reviewStartedAt, reviewCompletedAt);
         var reviewId = reviewDecision.GetProperty("decision_id").GetGuid();
         var approvalStartedAt = DateTimeOffset.UtcNow;
-        using var approved = await approver.PostAsJsonAsync($"{draftPath}/approvals", new
+        using var approved = await approver.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/approvals/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             accepted_review_decision_id = reviewId,
             effective_from = effectiveFrom,
@@ -218,8 +218,8 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         var approvalCompletedAt = DateTimeOffset.UtcNow;
 
         // Assert
-        Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
-        var publication = await ReadOkAsync(author, currentPath);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        var publication = await ReadOkAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/current-version?program_id={programId}");
         Assert.Equal(tenantId, publication.GetProperty("tenant_id").GetGuid());
         Assert.Equal(programId, publication.GetProperty("program_id").GetGuid());
         Assert.Equal(controlId, publication.GetProperty("control_id").GetGuid());
@@ -256,7 +256,7 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         Assert.Equal(approvalRationale, publication.GetProperty("approval_rationale").GetString());
         Assert.InRange(publication.GetProperty("approved_at").GetDateTimeOffset(),
             approvalStartedAt, approvalCompletedAt);
-        var history = await ReadOkAsync(author, decisionsPath);
+        var history = await ReadOkAsync(author.ForTenant(tenantId), $"/v1/control-decisions?program_id={programId}&control_id={controlId}");
         var decisions = history.GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(2, decisions.Length);
         Assert.Equal(reviewDecision.GetRawText(), decisions[0].GetRawText());
@@ -271,13 +271,15 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             approvalDecision.GetProperty("decided_at").GetDateTimeOffset());
         await AssertPublicationUnchangedAsync();
         Assert.Equal(publication.GetRawText(),
-            (await ReadOkAsync(reviewer, effectivePath)).GetRawText());
-        using var beforeStart = await author.GetAsync(
-            $"{controlPath}/effective-version?effective_on=2026-09-30", Xunit.TestContext.Current.CancellationToken);
+            (await ReadOkAsync(reviewer.ForTenant(tenantId), $"/v1/controls/{controlId}/effective-version?program_id={programId}&effective_on={effectiveFrom}")).GetRawText());
+        using var beforeStart = await author.ForTenant(tenantId).GetAsync(
+            $"/v1/controls/{controlId}/effective-version?program_id={programId}&effective_on=2026-09-30", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, beforeStart.StatusCode);
 
-        using var edit = await author.PutAsJsonAsync(draftPath, new
+        using var edit = await author.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 1,
             content = Content("Attempt to rewrite the approved control"),
         }, cancellationToken: TestContext.Current.CancellationToken);
@@ -287,7 +289,7 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await AssertPublicationUnchangedAsync();
         foreach (var path in new[] { currentPath, exactPath, effectivePath })
         {
-            using var denied = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            using var denied = await outsider.ForTenant(tenantId).GetAsync(path, Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         }
         await AssertPublicationUnchangedAsync();
@@ -296,23 +298,23 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         {
             var email = $"control-publication-{role}-{Guid.NewGuid():N}@example.com";
             var invitationId = Uuid.CreateVersion4();
-            using var invited = await author.PutAsJsonAsync($"{tenantPath}/member-invitations/{invitationId}", new
+            using var invited = await author.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{invitationId}", new
             {
                 email_address = email,
                 built_in_role = BuiltInRbac.ComplianceManagementRole,
             });
-            Assert.Equal(HttpStatusCode.NoContent, invited.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
             var token = await TenantInvitationE2ETests.WaitForInvitationDeliveryReadyAsync(factory,
                 tenant, email);
             var userId = await TenantInvitationTestSupport.LoginAsync(client, email);
             await TenantInvitationTestSupport.VerifyEmailAsync(factory, client, userId, email);
-            using var accepted = await client.PutAsJsonAsync($"{tenantPath}/invitations/{invitationId}/acceptance",
+            using var accepted = await client.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance",
                 new { email_address = email, token });
-            Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
             return (userId, email);
         }
 
-        static async Task<JsonElement> ReadOkAsync(HttpClient client, string path)
+        static async Task<JsonElement> ReadOkAsync(TenantHttpClient client, string path)
         {
             using var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -340,8 +342,8 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         async Task AssertPublicationUnchangedAsync()
         {
             foreach (var path in new[] { currentPath, exactPath, effectivePath })
-                Assert.Equal(publication.GetRawText(), (await ReadOkAsync(author, path)).GetRawText());
-            Assert.Equal(history.GetRawText(), (await ReadOkAsync(author, decisionsPath)).GetRawText());
+                Assert.Equal(publication.GetRawText(), (await ReadOkAsync(author.ForTenant(tenantId), path)).GetRawText());
+            Assert.Equal(history.GetRawText(), (await ReadOkAsync(author.ForTenant(tenantId), $"/v1/control-decisions?program_id={programId}&control_id={controlId}")).GetRawText());
         }
     }
 
@@ -362,12 +364,12 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         var (tenantId, programId) = await CreateProgramAsync(author);
         var reviewerEmail = $"control-reviewer-{Guid.NewGuid():N}@example.com";
         var reviewerInvitationId = Uuid.CreateVersion4();
-        using var invited = await author.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/member-invitations/{reviewerInvitationId}", new
+        using var invited = await author.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{reviewerInvitationId}", new
         {
             email_address = reviewerEmail,
             built_in_role = BuiltInRbac.ComplianceManagementRole,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, invited.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
         var tenant = Uuid.Parse(tenantId.ToString(), CultureInfo.InvariantCulture);
         var token = await TenantInvitationE2ETests.WaitForInvitationDeliveryReadyAsync(factory,
             tenant, reviewerEmail);
@@ -375,32 +377,29 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, reviewer, reviewerUserId,
             reviewerEmail);
         Assert.NotEqual(authorUserId, reviewerUserId);
-        using var acceptedInvitation = await reviewer.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/invitations/{reviewerInvitationId}/acceptance", new
+        using var acceptedInvitation = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{reviewerInvitationId}/acceptance", new
         {
             email_address = reviewerEmail,
             token,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, acceptedInvitation.StatusCode);
-        await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(author, tenant);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
-        using var created = await author.PostAsJsonAsync(path, new
+        Assert.Equal(HttpStatusCode.OK, acceptedInvitation.StatusCode);
+        await TeamAuthorityE2ESupport.WaitForPowerUsersTeamRoleAsync(author, tenant);
+        using var created = await author.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-REVIEW-01", new
         {
-            identifier = "AC-REVIEW-01",
+            program_id = programId,
             content = Content("Review access quarterly"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var controlId = (await ReadAsync(created)).GetProperty("control_id").GetString();
-        var draftPath = $"{path}/{controlId}/draft";
-        var decisionsPath = $"{path}/{controlId}/decisions";
-        var original = await WaitForRevisionAsync(author, draftPath, 1);
+        var original = await WaitForRevisionAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
         var versionId = original.GetProperty("draft_version_id").GetGuid();
         Assert.NotEqual(Guid.Empty, versionId);
         Assert.Equal(1, original.GetProperty("revision").GetInt32());
         Assert.Equal("Review access quarterly",
             original.GetProperty("content").GetProperty("title").GetString());
-        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, reviewer, tenant,
+        await TenantInvitationE2ETests.WaitForMemberAccessReadyAsync(factory, reviewer.ForTenant(tenantId), tenant,
             reviewerUserId, BuiltInRbac.PowerUsersTeamId(tenant), RbacPermissions.ProgramManage,
-            draftPath);
+            $"/v1/controls/{controlId}/draft?program_id={programId}");
         var reviewerMemberId = RbacIds.Member(tenant,
             Uuid.Parse(reviewerUserId, CultureInfo.InvariantCulture)).ToString();
         const string requestedChange = "Review privileged access monthly and retain the access listing.";
@@ -408,61 +407,66 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
 
         // Act
         var requestChangesStartedAt = DateTimeOffset.UtcNow;
-        using var requestChanges = await reviewer.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var requestChanges = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/reviews/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             outcome = "request_changes",
             rationale = requestedChange,
         }, cancellationToken: TestContext.Current.CancellationToken);
         var requestChangesCompletedAt = DateTimeOffset.UtcNow;
-        Assert.Equal(HttpStatusCode.NoContent, requestChanges.StatusCode);
-        using var requestedHistory = await author.GetAsync(decisionsPath, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, requestChanges.StatusCode);
+        using var requestedHistory = await author.ForTenant(tenantId).GetAsync($"/v1/control-decisions?program_id={programId}&control_id={controlId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, requestedHistory.StatusCode);
         var firstDecision = Assert.Single((await ReadAsync(requestedHistory))
             .GetProperty("items").EnumerateArray());
         AssertReviewDecision(firstDecision, 1, "request_changes", requestedChange,
             requestChangesStartedAt, requestChangesCompletedAt);
 
-        using var revisedResponse = await author.PutAsJsonAsync(draftPath, new
+        using var revisedResponse = await author.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 1,
             content = Content("Review access monthly"),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, revisedResponse.StatusCode);
-        var revised = await WaitForRevisionAsync(author, draftPath, 2);
+        Assert.Equal(HttpStatusCode.OK, revisedResponse.StatusCode);
+        var revised = await WaitForRevisionAsync(author.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 2);
         Assert.Equal(versionId, revised.GetProperty("draft_version_id").GetGuid());
         Assert.Equal(2, revised.GetProperty("revision").GetInt32());
         Assert.Equal("Review access monthly",
             revised.GetProperty("content").GetProperty("title").GetString());
-        using var revisedHistory = await author.GetAsync(decisionsPath, Xunit.TestContext.Current.CancellationToken);
+        using var revisedHistory = await author.ForTenant(tenantId).GetAsync($"/v1/control-decisions?program_id={programId}&control_id={controlId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, revisedHistory.StatusCode);
         Assert.Equal(firstDecision.GetRawText(), Assert.Single((await ReadAsync(revisedHistory))
             .GetProperty("items").EnumerateArray()).GetRawText());
 
-        using var staleReview = await reviewer.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var staleReview = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/reviews/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             outcome = "accept",
             rationale = acceptanceReason,
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, staleReview.StatusCode);
-        using var refusedHistory = await author.GetAsync(decisionsPath, Xunit.TestContext.Current.CancellationToken);
+        using var refusedHistory = await author.ForTenant(tenantId).GetAsync($"/v1/control-decisions?program_id={programId}&control_id={controlId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, refusedHistory.StatusCode);
         Assert.Equal(firstDecision.GetRawText(), Assert.Single((await ReadAsync(refusedHistory))
             .GetProperty("items").EnumerateArray()).GetRawText());
 
         var acceptStartedAt = DateTimeOffset.UtcNow;
-        using var acceptedReview = await reviewer.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var acceptedReview = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/reviews/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 2,
             outcome = "accept",
             rationale = acceptanceReason,
         }, cancellationToken: TestContext.Current.CancellationToken);
         var acceptCompletedAt = DateTimeOffset.UtcNow;
-        using var finalHistory = await author.GetAsync(decisionsPath, Xunit.TestContext.Current.CancellationToken);
+        using var finalHistory = await author.ForTenant(tenantId).GetAsync($"/v1/control-decisions?program_id={programId}&control_id={controlId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.NoContent, acceptedReview.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, acceptedReview.StatusCode);
         Assert.Equal(HttpStatusCode.OK, finalHistory.StatusCode);
         var decisions = (await ReadAsync(finalHistory)).GetProperty("items").EnumerateArray()
             .ToArray();
@@ -506,82 +510,84 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"control-outsider-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
         var content = Content("Review access quarterly");
-        using var emptyResponse = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var emptyResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
         var empty = await ReadAsync(emptyResponse);
 
         // Act
-        using var createdResponse = await owner.PostAsJsonAsync(path, new
+        using var createdResponse = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{" ac-01 "}", new
         {
-            identifier = " ac-01 ",
+            program_id = programId,
             content,
         }, cancellationToken: TestContext.Current.CancellationToken);
         var registration = await ReadAsync(createdResponse);
         var controlId = registration.GetProperty("control_id").GetString();
-        var draftPath = $"{path}/{controlId}/draft";
-        using var duplicate = await owner.PostAsJsonAsync(path, new
+        using var duplicate = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-01", new
         {
-            identifier = "AC-01",
+            program_id = programId,
             content,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var changedDuplicate = await owner.PostAsJsonAsync(path, new
+        using var changedDuplicate = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-01", new
         {
-            identifier = "AC-01",
+            program_id = programId,
             content = Content("Different control"),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var original = await WaitForRevisionAsync(owner, draftPath, 1);
-        using var revisedResponse = await owner.PutAsJsonAsync(draftPath, new
+        var original = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
+        using var revisedResponse = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 1,
             content = Content("Review access monthly"),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var stale = await owner.PutAsJsonAsync(draftPath, new
+        using var stale = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 1,
             content = Content("Stale edit"),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var revised = await WaitForRevisionAsync(owner, draftPath, 2);
-        using var revisionOne = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
-        using var revisionTwo = await owner.GetAsync($"{draftPath}/revisions/2", Xunit.TestContext.Current.CancellationToken);
-        var historyPath = $"{draftPath}/revisions";
-        var firstHistory = await WaitForHistoryPageAsync(owner,
-            $"{historyPath}?limit=1&minimum_control_draft_revision=2");
-        var historyCursor = firstHistory.GetProperty("next_cursor").GetString();
+        var revised = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 2);
+        using var revisionOne = await owner.ForTenant(tenantId).GetAsync($"/v1/control-draft-revision?program_id={programId}&control_id={controlId}&revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var revisionTwo = await owner.ForTenant(tenantId).GetAsync($"/v1/control-draft-revision?program_id={programId}&control_id={controlId}&revision=2", Xunit.TestContext.Current.CancellationToken);
+        var firstHistory = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+            $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&limit=1&minimum_control_draft_revision=2");
+        var historyCursor = firstHistory.NextCursor();
         Assert.NotNull(historyCursor);
-        var secondHistory = await WaitForHistoryPageAsync(owner,
-            $"{historyPath}?limit=1&cursor={Uri.EscapeDataString(historyCursor!)}");
-        using var futureHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_control_draft_revision=3", Xunit.TestContext.Current.CancellationToken);
-        using var invalidMinimumHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_control_draft_revision=0", Xunit.TestContext.Current.CancellationToken);
-        using var malformedHistoryCursor = await owner.GetAsync($"{historyPath}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
-        using var listedResponse = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        var secondHistory = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+            $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&limit=1&cursor={Uri.EscapeDataString(historyCursor!)}");
+        using var futureHistory = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=3", Xunit.TestContext.Current.CancellationToken);
+        using var invalidMinimumHistory = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=0", Xunit.TestContext.Current.CancellationToken);
+        using var malformedHistoryCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft-revisions?program_id={programId}&cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var listedResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
         var listed = await ReadAsync(listedResponse);
-        using var outsiderRead = await outsider.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderHistory = await outsider.GetAsync(historyPath, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderRevise = await outsider.PutAsJsonAsync(draftPath, new
+        using var outsiderRead = await outsider.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderList = await outsider.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderHistory = await outsider.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft-revisions?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRevise = await outsider.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 2,
             content = Content("Unauthorized edit"),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var otherProgram = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/controls/{controlId}/draft", Xunit.TestContext.Current.CancellationToken);
+        using var otherProgram = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken);
         var otherTenant = await CreateProgramAsync(owner);
-        using var otherTenantRead = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenant.TenantId}/programs/{otherTenant.ProgramId}/controls/{controlId}/draft", Xunit.TestContext.Current.CancellationToken);
-        using var otherTenantHistory = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenant.TenantId}/programs/{otherTenant.ProgramId}/controls/{controlId}/draft/revisions", Xunit.TestContext.Current.CancellationToken);
-        using var otherTenantRevise = await owner.PutAsJsonAsync($"/api/v1/tenants/{otherTenant.TenantId}/programs/{otherTenant.ProgramId}/controls/{controlId}/draft", new
+        using var otherTenantRead = await owner.ForTenant(otherTenant.TenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={otherTenant.ProgramId}", Xunit.TestContext.Current.CancellationToken);
+        using var otherTenantHistory = await owner.ForTenant(otherTenant.TenantId).GetAsync($"/v1/controls/{controlId}/draft-revisions?program_id={otherTenant.ProgramId}", Xunit.TestContext.Current.CancellationToken);
+        using var otherTenantRevise = await owner.ForTenant(otherTenant.TenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = otherTenant.ProgramId,
             expected_revision = 2,
             content = Content("Cross-organization edit"),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var afterOtherTenantRevise = await WaitForRevisionAsync(owner, draftPath, 2);
-        using var oversized = await owner.PostAsJsonAsync(path, new
+        var afterOtherTenantRevise = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 2);
+        using var oversized = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/OVERSIZED-01", new
         {
-            identifier = "OVERSIZED-01",
+            program_id = programId,
             content = new
             {
                 title = "Oversized draft",
@@ -609,7 +615,7 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         Assert.Equal("draft", original.GetProperty("status").GetString());
         Assert.Equal("unresolved", original.GetProperty("owner_resolution").GetString());
         Assert.Equal("unresolved", original.GetProperty("applicability_resolution").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, revisedResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, revisedResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal("Review access monthly", revised.GetProperty("content")
             .GetProperty("title").GetString());
@@ -665,16 +671,17 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
                 ["identifier"] = "MCP-01",
                 ["content"] = Content("Review access through MCP"),
             }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-            _ = await WaitForRevisionAsync(owner, $"{path}/{mcpControlId}/draft", 1);
+            _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{mcpControlId}/draft?program_id={programId}", 1);
             _ = await mcp.When("bdgrz.control.draft.revise", new Dictionary<string, object?>
             {
+                ["command_id"] = Guid.NewGuid(),
                 ["tenant_id"] = tenantId,
                 ["program_id"] = programId,
                 ["control_id"] = mcpControlId,
                 ["expected_revision"] = 1,
                 ["content"] = Content("Review access through MCP monthly"),
             }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-            var mcpRevised = await WaitForRevisionAsync(owner, $"{path}/{mcpControlId}/draft", 2);
+            var mcpRevised = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{mcpControlId}/draft?program_id={programId}", 2);
             Assert.Equal("Review access through MCP monthly", mcpRevised.GetProperty("content")
                 .GetProperty("title").GetString());
             _ = await mcp.When("bdgrz.control.draft.get", new Dictionary<string, object?>
@@ -738,6 +745,7 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
             _ = await mcp.When("bdgrz.control.draft.revise", new Dictionary<string, object?>
             {
+                ["command_id"] = Guid.NewGuid(),
                 ["tenant_id"] = tenantId,
                 ["program_id"] = programId,
                 ["control_id"] = controlId,
@@ -775,18 +783,19 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         var openApi = await ReadAsync(openApiResponse);
         Assert.Equal(HttpStatusCode.OK, openApiResponse.StatusCode);
         var paths = openApi.GetProperty("paths");
-        var collection = paths.GetProperty(
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}/controls");
-        var createSchema = collection.GetProperty("post").GetProperty("requestBody")
+        var createOperation = paths.GetProperty("/v1/controls/{identifier}").GetProperty("put");
+        var createSchema = createOperation.GetProperty("requestBody")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        Assert.True(createSchema.GetProperty("properties").TryGetProperty("identifier", out _));
+        Assert.Contains(createOperation.GetProperty("parameters").EnumerateArray(), parameter =>
+            parameter.GetProperty("name").GetString() == "identifier" &&
+            parameter.GetProperty("in").GetString() == "path");
         Assert.True(createSchema.GetProperty("properties").TryGetProperty("content", out _));
         Assert.False(createSchema.GetProperty("properties").TryGetProperty("tenant_id", out _));
         Assert.True(paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/controls/{control_id}/draft")
+                "/v1/controls/{control_id}/draft")
             .TryGetProperty("put", out _));
         var historyOperation = paths.GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/controls/{control_id}/draft/revisions")
+                "/v1/controls/{control_id}/draft-revisions")
             .GetProperty("get");
         Assert.True(historyOperation.GetProperty("responses").TryGetProperty("200", out _));
         Assert.True(historyOperation.GetProperty("responses").TryGetProperty("400", out _));
@@ -794,30 +803,27 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             Assert.Contains(historyOperation.GetProperty("parameters").EnumerateArray(), parameter =>
                 parameter.GetProperty("name").GetString() == name &&
                 parameter.GetProperty("in").GetString() == "query");
-        using var secondControl = await owner.PostAsJsonAsync(path, new
+        using var secondControl = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-02", new
         {
-            identifier = "AC-02",
+            program_id = programId,
             content = Content("Review vendor access"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, secondControl.StatusCode);
         var secondControlId = (await ReadAsync(secondControl)).GetProperty("control_id").GetString();
-        _ = await WaitForRevisionAsync(owner, $"{path}/{secondControlId}/draft", 1);
-        var secondHistoryPath = $"{path}/{secondControlId}/draft/revisions";
-        _ = await WaitForHistoryPageAsync(owner,
-            $"{secondHistoryPath}?minimum_control_draft_revision=1");
-        using var crossControlHistoryCursor = await owner.GetAsync(
-            $"{secondHistoryPath}?cursor={Uri.EscapeDataString(historyCursor!)}", Xunit.TestContext.Current.CancellationToken);
-        using var firstPageResponse = await owner.GetAsync($"{path}?limit=1", Xunit.TestContext.Current.CancellationToken);
+        _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{secondControlId}/draft?program_id={programId}", 1);
+        _ = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+            $"/v1/controls/{secondControlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=1");
+        using var crossControlHistoryCursor = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/controls/{secondControlId}/draft-revisions?program_id={programId}&cursor={Uri.EscapeDataString(historyCursor!)}", Xunit.TestContext.Current.CancellationToken);
+        using var firstPageResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}&limit=1", Xunit.TestContext.Current.CancellationToken);
         var firstPage = await ReadAsync(firstPageResponse);
-        var cursor = firstPage.GetProperty("next_cursor").GetString();
+        var cursor = firstPage.NextCursor();
         Assert.NotNull(cursor);
-        using var malformedCursor = await owner.GetAsync($"{path}?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
-        using var invalidLimit = await owner.GetAsync($"{path}?limit=201", Xunit.TestContext.Current.CancellationToken);
+        using var malformedCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}&cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}&limit=201", Xunit.TestContext.Current.CancellationToken);
         var secondProgramId = await CreateProgramForTenantAsync(owner, tenantId);
-        using var crossProgramCursor = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{secondProgramId}/controls?cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
-        using var crossProgramHistory = await owner.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs/{secondProgramId}/controls/{controlId}/draft/revisions", Xunit.TestContext.Current.CancellationToken);
+        using var crossProgramCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={secondProgramId}&cursor={Uri.EscapeDataString(cursor)}", Xunit.TestContext.Current.CancellationToken);
+        using var crossProgramHistory = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft-revisions?program_id={secondProgramId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, malformedCursor.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalidLimit.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, crossProgramCursor.StatusCode);
@@ -834,43 +840,46 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"control-declarations-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
         var content = DeclaredContent("Review privileged access");
 
         // Act
-        using var created = await owner.PostAsJsonAsync(path, new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-DECLARED", new
         {
-            identifier = "AC-DECLARED",
+            program_id = programId,
             content,
         }, cancellationToken: TestContext.Current.CancellationToken);
         var registration = await ReadAsync(created);
         var controlId = registration.GetProperty("control_id").GetString();
-        var draftPath = $"{path}/{controlId}/draft";
-        var draft = await WaitForRevisionAsync(owner, draftPath, 1);
-        using var discarded = await owner.PostAsJsonAsync($"{draftPath}/discards", new
+        var draft = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
+        using var discarded = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/discards/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             rationale = "This is still linked to a proposed applicability entry.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var wrongProgram = await owner.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/controls/{controlId}/draft", new
+        using var wrongProgram = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = Guid.NewGuid(),
             expected_revision = 1,
             content = GovernedApplicationContent("Wrong-program revision", Guid.NewGuid()),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var staleInvalid = await owner.PutAsJsonAsync(draftPath, new
+        using var staleInvalid = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
         {
+            command_id = Guid.NewGuid(),
+            program_id = programId,
             expected_revision = 0,
             content = GovernedApplicationContent("Stale invalid revision", Guid.NewGuid()),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var staleInvalidBody = await staleInvalid.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var nullContent = await owner.PostAsJsonAsync(path, new
+        using var nullContent = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-NULL-CONTENT", new
         {
-            identifier = "AC-NULL-CONTENT",
+            program_id = programId,
             content = (object?)null,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var nullEvidence = await owner.PostAsJsonAsync(path, new
+        using var nullEvidence = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-NULL-EVIDENCE", new
         {
-            identifier = "AC-NULL-EVIDENCE",
+            program_id = programId,
             content = new
             {
                 title = "Null expected evidence",
@@ -880,9 +889,9 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
                 expected_evidence_descriptions = (object?)null,
             },
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var nullApplicabilityEntry = await owner.PostAsJsonAsync(path, new
+        using var nullApplicabilityEntry = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-NULL-ENTRY", new
         {
-            identifier = "AC-NULL-ENTRY",
+            program_id = programId,
             content = new
             {
                 title = "Null applicability entry",
@@ -893,14 +902,14 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
                 applicability = new List<object?> { null },
             },
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var invalid = await owner.PostAsJsonAsync(path, new
+        using var invalid = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-EMPTY-REF", new
         {
-            identifier = "AC-EMPTY-REF",
+            program_id = programId,
             content = GovernedApplicationContent("Invalid application reference", Guid.Empty),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var malformedGoverned = await owner.PostAsJsonAsync(path, new
+        using var malformedGoverned = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-MALFORMED-GOVERNED", new
         {
-            identifier = "AC-MALFORMED-GOVERNED",
+            program_id = programId,
             content = new
             {
                 title = "Malformed governed reference",
@@ -955,20 +964,19 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"control-discard-outsider-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
 
         // Act
-        using var created = await owner.PostAsJsonAsync(path, new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/AC-DISCARD", new
         {
-            identifier = "AC-DISCARD",
+            program_id = programId,
             content = Content("Discardable draft"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var registration = await ReadAsync(created);
         var controlId = registration.GetProperty("control_id").GetString();
-        var draftPath = $"{path}/{controlId}/draft";
-        _ = await WaitForRevisionAsync(owner, draftPath, 1);
-        using var outsiderDiscard = await outsider.PostAsJsonAsync($"{draftPath}/discards", new
+        _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
+        using var outsiderDiscard = await outsider.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/discards/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             rationale = "Outsiders cannot discard this.",
         }, cancellationToken: TestContext.Current.CancellationToken);
@@ -976,30 +984,34 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             new Uri(outsider.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         _ = await outsiderMcp.When("bdgrz.control.draft.discard", new Dictionary<string, object?>
         {
+            ["command_id"] = Guid.NewGuid(),
             ["tenant_id"] = tenantId,
             ["program_id"] = programId,
             ["control_id"] = controlId,
             ["expected_revision"] = 1,
             ["rationale"] = "Outsiders cannot discard this through MCP.",
         }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
-        using var blankRationale = await owner.PostAsJsonAsync($"{draftPath}/discards", new
+        using var blankRationale = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/discards/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             rationale = " ",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var wrongProgramDiscard = await owner.PostAsJsonAsync($"/api/v1/tenants/{tenantId}/programs/{Guid.NewGuid()}/controls/{controlId}/draft/discards", new
+        using var wrongProgramDiscard = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/discards/{Guid.NewGuid()}", new
         {
+            program_id = Guid.NewGuid(),
             expected_revision = 1,
             rationale = "A different program cannot discard this draft.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var discarded = await owner.PostAsJsonAsync($"{draftPath}/discards", new
+        using var discarded = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/discards/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             rationale = "This draft is not needed.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var discardedCurrent = await owner.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
-        using var discardedHistory = await owner.GetAsync($"{draftPath}/revisions", Xunit.TestContext.Current.CancellationToken);
-        using var discardedRevision = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
+        using var discardedCurrent = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var discardedHistory = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft-revisions?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var discardedRevision = await owner.ForTenant(tenantId).GetAsync($"/v1/control-draft-revision?program_id={programId}&control_id={controlId}&revision=1", Xunit.TestContext.Current.CancellationToken);
         var mcpControlId = ControlDraft.IdFor(Uuid.FromGuid(tenantId), Uuid.FromGuid(programId),
             "MCP-DISCARD");
         await using var mcp = await McpScenario.ConnectAsync(owner,
@@ -1011,16 +1023,17 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             ["identifier"] = "MCP-DISCARD",
             ["content"] = Content("Discard through MCP"),
         }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        _ = await WaitForRevisionAsync(owner, $"{path}/{mcpControlId}/draft", 1);
+        _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{mcpControlId}/draft?program_id={programId}", 1);
         _ = await mcp.When("bdgrz.control.draft.discard", new Dictionary<string, object?>
         {
+            ["command_id"] = Guid.NewGuid(),
             ["tenant_id"] = tenantId,
             ["program_id"] = programId,
             ["control_id"] = mcpControlId,
             ["expected_revision"] = 1,
             ["rationale"] = "MCP draft is not needed.",
         }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        using var mcpDiscarded = await owner.GetAsync($"{path}/{mcpControlId}/draft", Xunit.TestContext.Current.CancellationToken);
+        using var mcpDiscarded = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{mcpControlId}/draft?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
         using var openApiResponse = await owner.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
         var openApi = await ReadAsync(openApiResponse);
 
@@ -1029,14 +1042,14 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.NotFound, outsiderDiscard.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, blankRationale.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, wrongProgramDiscard.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, discarded.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, discardedCurrent.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, discardedHistory.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, discardedRevision.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, mcpDiscarded.StatusCode);
         var discardOperation = openApi.GetProperty("paths").GetProperty(
-                "/api/v1/tenants/{tenant_id}/programs/{program_id}/controls/{control_id}/draft/discards")
-            .GetProperty("post");
+                "/v1/controls/{control_id}/draft/discards/{command_id}")
+            .GetProperty("put");
         var discardSchema = discardOperation.GetProperty("requestBody")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema");
         Assert.True(discardSchema.GetProperty("properties").TryGetProperty("expected_revision", out _));
@@ -1067,31 +1080,28 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"control-split-owner-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var created = await owner.PostAsJsonAsync(path, new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/CC-01", new
         {
-            identifier = "CC-01",
+            program_id = programId,
             content = Content("Review changes"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var controlId = (await ReadAsync(created)).GetProperty("control_id").GetString();
-        var draftPath = $"{path}/{controlId}/draft";
-        var historyPath = $"{draftPath}/revisions";
-        using var lagged = await owner.GetAsync($"{draftPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
-        using var laggedList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-        using var laggedHistory = await owner.GetAsync(
-            $"{historyPath}?minimum_control_draft_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={programId}&minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var laggedList = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+        using var laggedHistory = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=1", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var projected = await WaitForRevisionAsync(owner, draftPath, 1);
-            using var exact = await owner.GetAsync($"{draftPath}/revisions/1", Xunit.TestContext.Current.CancellationToken);
-            using var listed = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-            var history = await WaitForHistoryPageAsync(owner,
-                $"{historyPath}?minimum_control_draft_revision=1");
+            var projected = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
+            using var exact = await owner.ForTenant(tenantId).GetAsync($"/v1/control-draft-revision?program_id={programId}&control_id={controlId}&revision=1", Xunit.TestContext.Current.CancellationToken);
+            using var listed = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+            var history = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+                $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=1");
 
             // Assert
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -1108,16 +1118,18 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             Assert.Equal([1L], history.GetProperty("items").EnumerateArray()
                 .Select(item => item.GetProperty("revision").GetInt64()));
             await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-            using var revisedResponse = await owner.PutAsJsonAsync(draftPath, new
+            using var revisedResponse = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new
             {
+                command_id = Guid.NewGuid(),
+                program_id = programId,
                 expected_revision = 1,
                 content = Content("Review changes monthly"),
             }, cancellationToken: TestContext.Current.CancellationToken);
-            using var staleCurrent = await owner.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
-            using var staleList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-            using var staleHistory = await owner.GetAsync(
-                $"{historyPath}?minimum_control_draft_revision=2", Xunit.TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, revisedResponse.StatusCode);
+            using var staleCurrent = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+            using var staleList = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+            using var staleHistory = await owner.ForTenant(tenantId).GetAsync(
+                $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=2", Xunit.TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, revisedResponse.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, staleCurrent.StatusCode);
             Assert.Equal("true", staleCurrent.Headers.GetValues("Portia-Transient").Single());
             Assert.Equal(HttpStatusCode.Conflict, staleList.StatusCode);
@@ -1128,9 +1140,9 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
             await resumed.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             try
             {
-                var latest = await WaitForRevisionAsync(owner, draftPath, 2);
-                var recoveredHistory = await WaitForHistoryPageAsync(owner,
-                    $"{historyPath}?minimum_control_draft_revision=2");
+                var latest = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 2);
+                var recoveredHistory = await WaitForHistoryPageAsync(owner.ForTenant(tenantId),
+                    $"/v1/controls/{controlId}/draft-revisions?program_id={programId}&minimum_control_draft_revision=2");
                 Assert.Equal("Review changes monthly", latest.GetProperty("content")
                     .GetProperty("title").GetString());
                 Assert.Equal([1L, 2L], recoveredHistory.GetProperty("items").EnumerateArray()
@@ -1174,39 +1186,38 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"control-discard-split-owner-{Guid.NewGuid():N}@example.com");
         var (tenantId, programId) = await CreateProgramAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls";
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var created = await owner.PostAsJsonAsync(path, new
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/CC-DISCARD-01", new
         {
-            identifier = "CC-DISCARD-01",
+            program_id = programId,
             content = Content("Review deployment changes"),
         }, cancellationToken: TestContext.Current.CancellationToken);
         var controlId = (await ReadAsync(created)).GetProperty("control_id").GetString();
-        var draftPath = $"{path}/{controlId}/draft";
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            _ = await WaitForRevisionAsync(owner, draftPath, 1);
+            _ = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
             await restarted.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-            using var discarded = await owner.PostAsJsonAsync($"{draftPath}/discards", new
+            using var discarded = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft/discards/{Guid.NewGuid()}", new
             {
+                program_id = programId,
                 expected_revision = 1,
                 rationale = "This control was created in the wrong program.",
             }, cancellationToken: TestContext.Current.CancellationToken);
-            using var sourceHidden = await owner.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
-            using var laggedList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            using var sourceHidden = await owner.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+            using var laggedList = await owner.ForTenant(tenantId).GetAsync($"/v1/controls?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
             using var resumed = BuildWorker(applicationName);
             await resumed.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             try
             {
-                var empty = await WaitForEmptyControlListAsync(owner, path);
+                var empty = await WaitForEmptyControlListAsync(owner.ForTenant(tenantId), $"/v1/controls?program_id={programId}");
 
                 // Assert
                 Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-                Assert.Equal(HttpStatusCode.NoContent, discarded.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, sourceHidden.StatusCode);
                 Assert.Equal(HttpStatusCode.Conflict, laggedList.StatusCode);
                 Assert.Equal("true", laggedList.Headers.GetValues("Portia-Transient").Single());
@@ -1291,24 +1302,23 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
 
     static async Task<(Guid TenantId, Guid ProgramId)> CreateProgramAsync(HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Control draft tenant",
             slug = $"control-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         var tenantId = Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
         return (tenantId, await CreateProgramForTenantAsync(owner, tenantId));
     }
 
     static async Task<Guid> CreateProgramForTenantAsync(HttpClient owner, Guid tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var program = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var program = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "SOC 2",
                 plan = new
@@ -1334,13 +1344,13 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Program creation never became authorized after tenant bootstrap.");
     }
 
-    static async Task<JsonElement> WaitForRevisionAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForRevisionAsync(TenantHttpClient client, string path,
         int revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}?minimum_revision={revision}");
+            using var response = await client.GetAsync($"{path}{(path.Contains('?') ? '&' : '?')}minimum_revision={revision}");
             if (response.StatusCode == HttpStatusCode.OK)
                 return await ReadAsync(response);
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -1349,7 +1359,7 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The control draft projection did not catch up.");
     }
 
-    static async Task<JsonElement> WaitForHistoryPageAsync(HttpClient client, string path)
+    static async Task<JsonElement> WaitForHistoryPageAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -1364,7 +1374,7 @@ public sealed class ControlDraftE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The control draft history projection did not catch up.");
     }
 
-    static async Task<JsonElement> WaitForEmptyControlListAsync(HttpClient client, string path)
+    static async Task<JsonElement> WaitForEmptyControlListAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)

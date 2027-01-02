@@ -70,7 +70,13 @@ namespace Badger.Tests.E2E;
 public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
     : IClassFixture<BrokerStackFixture>
 {
-    static readonly string[] ImportReadSuffixes = ["", "/rows", "/preview", "/preview/missing"];
+    static readonly string[] ImportReadPaths =
+    [
+        "/v1/application-imports/{0}",
+        "/v1/application-import-rows?batch_id={0}",
+        "/v1/application-import-rows?batch_id={0}&state=preview",
+        "/v1/application-import-rows?batch_id={0}&state=missing",
+    ];
     static readonly string[] ImportCursorTools =
     [
         "bdgrz.application_import.rows.list",
@@ -114,33 +120,28 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
             // Act and assert: names, cursors, and search results stay in their own realm.
             foreach (var scope in new[] { scopeA, scopeB })
             {
-                var teamsPath = TenantPath(scope.TenantId) + "/teams";
-                var rolesPath = TenantPath(scope.TenantId) + "/roles";
-                var teamIds = await ReadTwoHttpPagesAsync(owner,
-                    teamsPath + "?search=Matrix&limit=1", "team_id");
-                var roleIds = await ReadTwoHttpPagesAsync(owner,
-                    rolesPath + "?search=i&limit=1", "role_id");
+                var teamIds = await ReadTwoHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    "/v1/teams?search=Matrix&limit=1", "team_id");
+                var roleIds = await ReadTwoHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    "/v1/roles?search=i&limit=1", "role_id");
                 AssertIds(scope.TeamIds, teamIds);
                 AssertIds(scope.RoleIds, roleIds);
-                Assert.Empty(Ids(await ReadHttpPageAsync(owner,
-                    teamsPath + "?search=" + (scope == scopeA ? "Matrix-B" : "Matrix-A")), "team_id"));
+                Assert.Empty(Ids(await ReadHttpPageAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/teams?search={(scope == scopeA ? "Matrix-B" : "Matrix-A")}"), "team_id"));
                 var foreignRoleIds = scope == scopeA ? scopeB.RoleIds : scopeA.RoleIds;
                 Assert.Empty(roleIds.Intersect(foreignRoleIds));
 
-                var membersPath = teamsPath + "/" + scope.AdministratorsTeamId + "/members";
-                var permissionsPath = rolesPath + "/" + scope.AdministrationRoleId + "/permissions";
-                var roleTeamsPath = rolesPath + "/" + scope.AdministrationRoleId + "/teams";
                 var expectedMemberIds = scope.TenantId == tenantA
                     ? expectedMemberIdsA
                     : expectedMemberIdsB;
-                var members = await WaitForPageAsync(owner, membersPath,
+                var members = await WaitForPageAsync(owner.ForTenant(scope.TenantId), $"/v1/teams/{scope.AdministratorsTeamId}/members",
                     page => expectedMemberIds.All(id => Ids(page, "member_id").Contains(id)));
                 Assert.Contains(scope.MemberId, Ids(members, "member_id"));
                 Assert.All(Ids(members, "team_id"),
                     teamId => Assert.Equal(scope.AdministratorsTeamId, teamId));
-                Assert.Contains(scope.MemberId, Ids(await ReadHttpPageAsync(owner,
-                    membersPath + "?search=" + scope.MemberId[..8]), "member_id"));
-                var memberPages = await ReadAllHttpPagesAsync(owner, membersPath + "?limit=1");
+                Assert.Contains(scope.MemberId, Ids(await ReadHttpPageAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/teams/{scope.AdministratorsTeamId}/members?search={scope.MemberId[..8]}"), "member_id"));
+                var memberPages = await ReadAllHttpPagesAsync(owner.ForTenant(scope.TenantId), $"/v1/teams/{scope.AdministratorsTeamId}/members?limit=1");
                 Assert.True(memberPages.Count >= 2);
                 AssertIds(expectedMemberIds,
                     memberPages.SelectMany(page => Ids(page, "member_id")).ToArray());
@@ -149,61 +150,53 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     teamId => Assert.Equal(scope.AdministratorsTeamId, teamId));
                 memberPagesByTenant[scope.TenantId] = memberPages;
 
-                var permissions = await WaitForPageAsync(owner,
-                    permissionsPath + "?search=manage",
+                var permissions = await WaitForPageAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/roles/{scope.AdministrationRoleId}/permissions?search=manage",
                     page => Ids(page, "permission").Length >= 2);
-                var permissionPages = await ReadAllHttpPagesAsync(owner,
-                    permissionsPath + "?search=manage&limit=1");
+                var permissionPages = await ReadAllHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/roles/{scope.AdministrationRoleId}/permissions?search=manage&limit=1");
                 AssertIds(Ids(permissions, "permission"),
                     permissionPages.SelectMany(page => Ids(page, "permission")).ToArray());
                 Assert.All(permissionPages.SelectMany(page => Ids(page, "role_id")),
                     roleId => Assert.Equal(scope.AdministrationRoleId, roleId));
 
-                var roleTeams = await WaitForPageAsync(owner, roleTeamsPath,
+                var roleTeams = await WaitForPageAsync(owner.ForTenant(scope.TenantId), $"/v1/roles/{scope.AdministrationRoleId}/teams",
                     page => scope.RoleTeamIds.All(id => Ids(page, "team_id").Contains(id)));
                 Assert.Contains(scope.AdministratorsTeamId, Ids(roleTeams, "team_id"));
                 Assert.All(Ids(roleTeams, "role_id"),
                     roleId => Assert.Equal(scope.AdministrationRoleId, roleId));
-                var roleTeamPages = await ReadAllHttpPagesAsync(owner,
-                    roleTeamsPath + "?limit=1");
+                var roleTeamPages = await ReadAllHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/roles/{scope.AdministrationRoleId}/teams?limit=1");
                 Assert.True(roleTeamPages.Count >= 2);
                 AssertIds(scope.RoleTeamIds,
                     roleTeamPages.SelectMany(page => Ids(page, "team_id")).ToArray());
                 Assert.All(roleTeamPages.SelectMany(page => Ids(page, "role_id")),
                     roleId => Assert.Equal(scope.AdministrationRoleId, roleId));
-                Assert.Contains(scope.AdministratorsTeamId, Ids(await ReadHttpPageAsync(owner,
-                    roleTeamsPath + "?search=" + scope.AdministratorsTeamId[..8]), "team_id"));
+                Assert.Contains(scope.AdministratorsTeamId, Ids(await ReadHttpPageAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/roles/{scope.AdministrationRoleId}/teams?search={scope.AdministratorsTeamId[..8]}"), "team_id"));
 
                 // The team-keyed view of the same assignments lists the team's roles in one read.
-                var teamRoles = await WaitForPageAsync(owner,
-                    TenantPath(scope.TenantId) + "/teams/" + scope.AdministratorsTeamId + "/roles",
+                var teamRoles = await WaitForPageAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/teams/{scope.AdministratorsTeamId}/roles",
                     page => Ids(page, "role_id").Contains(scope.AdministrationRoleId));
                 Assert.All(Ids(teamRoles, "team_id"),
                     teamId => Assert.Equal(scope.AdministratorsTeamId, teamId));
             }
 
-            var memberCursorA = memberPagesByTenant[tenantA][0]
-                .GetProperty("next_cursor").GetString();
+            var memberCursorA = memberPagesByTenant[tenantA][0].NextCursor();
             Assert.NotNull(memberCursorA);
-            using (var foreignMemberCursor = await owner.GetAsync(TenantPath(tenantB) +
-                       "/teams/" + scopeB.AdministratorsTeamId + "/members?limit=1&cursor=" +
-                       Uri.EscapeDataString(memberCursorA)))
+            using (var foreignMemberCursor = await owner.ForTenant(tenantB).GetAsync($"/v1/teams/{scopeB.AdministratorsTeamId}/members?limit=1&cursor={Uri.EscapeDataString(memberCursorA)}"))
                 Assert.Equal(HttpStatusCode.BadRequest, foreignMemberCursor.StatusCode);
 
             // Foreign parent IDs disclose no edges, even to the member who owns both tenants.
-            await AssertEmptyHttpPageAsync(owner, TenantPath(tenantB) + "/teams/" +
-                scopeA.AdministratorsTeamId + "/members");
-            await AssertEmptyHttpPageAsync(owner, TenantPath(tenantB) + "/roles/" +
-                scopeA.AdministrationRoleId + "/permissions");
-            await AssertEmptyHttpPageAsync(owner, TenantPath(tenantB) + "/roles/" +
-                scopeA.AdministrationRoleId + "/teams");
-            var roleTeamCursor = await ReadHttpPageAsync(owner,
-                TenantPath(tenantA) + "/roles/" + scopeA.AdministrationRoleId + "/teams?limit=1");
-            var cursorAForRoleTeams = roleTeamCursor.GetProperty("next_cursor").GetString();
+            await AssertEmptyHttpPageAsync(owner.ForTenant(tenantB), $"/v1/teams/{scopeA.AdministratorsTeamId}/members");
+            await AssertEmptyHttpPageAsync(owner.ForTenant(tenantB), $"/v1/roles/{scopeA.AdministrationRoleId}/permissions");
+            await AssertEmptyHttpPageAsync(owner.ForTenant(tenantB), $"/v1/roles/{scopeA.AdministrationRoleId}/teams");
+            var roleTeamCursor = await ReadHttpPageAsync(owner.ForTenant(tenantA),
+                $"/v1/roles/{scopeA.AdministrationRoleId}/teams?limit=1");
+            var cursorAForRoleTeams = roleTeamCursor.NextCursor();
             Assert.NotNull(cursorAForRoleTeams);
-            using (var foreignRoleTeamCursor = await owner.GetAsync(TenantPath(tenantB) +
-                       "/roles/" + scopeB.AdministrationRoleId + "/teams?limit=1&cursor=" +
-                       Uri.EscapeDataString(cursorAForRoleTeams)))
+            using (var foreignRoleTeamCursor = await owner.ForTenant(tenantB).GetAsync($"/v1/roles/{scopeB.AdministrationRoleId}/teams?limit=1&cursor={Uri.EscapeDataString(cursorAForRoleTeams)}"))
                 Assert.Equal(HttpStatusCode.BadRequest, foreignRoleTeamCursor.StatusCode);
 
             await using (var mcp = await McpScenario.ConnectAsync(owner,
@@ -241,7 +234,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         teamId => Assert.Equal(scope.AdministratorsTeamId, teamId));
                     if (scope.TenantId == tenantA)
                     {
-                        var memberCursor = memberPages[0].GetProperty("next_cursor").GetString();
+                        var memberCursor = memberPages[0].NextCursor();
                         Assert.NotNull(memberCursor);
                         _ = await mcp.When("bdgrz.rbac.team-member.list",
                             new Dictionary<string, object?>
@@ -291,7 +284,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                                 ["tenant_id"] = scopeB.TenantId.ToString(),
                                 ["role_id"] = scopeB.AdministrationRoleId,
                                 ["limit"] = 1,
-                                ["cursor"] = roleTeamPages[0].GetProperty("next_cursor").GetString(),
+                                ["cursor"] = roleTeamPages[0].NextCursor(),
                             }).ExpectFailure("Validation");
                 }
                 foreach (var (tool, parentKey, parentId) in new[]
@@ -314,15 +307,15 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
             // An unrelated authenticated user gets the same denial for every RBAC list family.
             foreach (var path in new[]
                      {
-                         TenantPath(tenantA) + "/teams",
-                         TenantPath(tenantA) + "/roles",
-                         TenantPath(tenantA) + "/teams/" + scopeA.AdministratorsTeamId + "/members",
-                         TenantPath(tenantA) + "/roles/" + scopeA.AdministrationRoleId + "/permissions",
-                         TenantPath(tenantA) + "/roles/" + scopeA.AdministrationRoleId + "/teams",
-                         TenantPath(tenantA) + "/teams/" + scopeA.AdministratorsTeamId + "/roles",
+                         "/v1/teams",
+                         "/v1/roles",
+                         $"/v1/teams/{scopeA.AdministratorsTeamId}/members",
+                         $"/v1/roles/{scopeA.AdministrationRoleId}/permissions",
+                         $"/v1/roles/{scopeA.AdministrationRoleId}/teams",
+                         $"/v1/teams/{scopeA.AdministratorsTeamId}/roles",
                      })
             {
-                using var denied = await outsider.GetAsync(path);
+                using var denied = await outsider.ForTenant(tenantA).GetAsync(path);
                 Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
             }
             await using var outsiderMcp = await McpScenario.ConnectAsync(outsider,
@@ -355,7 +348,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 await BoundarySeeds.AppendAsync(scope.ServiceProvider.GetRequiredService<IAggregateReader>(),
                     scope.ServiceProvider.GetRequiredService<IAggregateWriter>(),
                     scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), boundary);
-            using (var assigned = await owner.PostAsJsonAsync(TenantPath(tenantA) + "/responsibilities", new
+            using (var assigned = await owner.ForTenant(tenantA).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
             {
                 member_user_id = invitedMemberA.UserId,
                 type = "control_owner",
@@ -367,45 +360,38 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 effective_until = (DateTimeOffset?)null,
                 separation_of_duties_waiver_ids = Array.Empty<string>(),
             }))
-                Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
 
-            var responsibilitiesA = TenantPath(tenantA) + "/members/" +
-                                    invitedMemberA.UserId + "/responsibilities";
-            var responsibilitiesB = TenantPath(tenantB) + "/members/" +
-                                    invitedMemberA.UserId + "/responsibilities";
             var openWork = await MemberResponsibilityReadiness.WaitForAsync(
-                worker?.Services ?? factory.Services, owner,
+                worker?.Services ?? factory.Services, owner.ForTenant(tenantA),
                 tenantA, boundaryId, versionId,
-                Uuid.Parse(invitedMemberA.MemberId, CultureInfo.InvariantCulture), responsibilitiesA);
+                Uuid.Parse(invitedMemberA.MemberId, CultureInfo.InvariantCulture), $"/v1/members/{invitedMemberA.UserId}/responsibilities");
             Assert.Equal(tenantA.ToString(), openWork[0].GetProperty("tenant_id").GetString());
-            using (var foreignMember = await owner.GetAsync(TenantPath(tenantB) +
-                       "/members/" + invitedMemberA.UserId))
+            using (var foreignMember = await owner.ForTenant(tenantB).GetAsync($"/v1/members/{invitedMemberA.UserId}"))
                 Assert.Equal(HttpStatusCode.NotFound, foreignMember.StatusCode);
-            using (var foreignWork = await owner.GetAsync(responsibilitiesB))
+            using (var foreignWork = await owner.ForTenant(tenantB).GetAsync($"/v1/members/{invitedMemberA.UserId}/responsibilities"))
             {
                 Assert.Equal(HttpStatusCode.OK, foreignWork.StatusCode);
                 Assert.Empty((await ReadJsonAsync(foreignWork)).EnumerateArray());
             }
 
-            using (var suspended = await owner.PostAsJsonAsync(TenantPath(tenantA) +
-                       "/members/" + invitedMemberA.UserId + "/suspensions",
-                       new { reason = "Reassign open work." }))
-                Assert.Equal(HttpStatusCode.NoContent, suspended.StatusCode);
-            var suspendedMember = await WaitForJsonAsync(owner,
-                TenantPath(tenantA) + "/members/" + invitedMemberA.UserId,
+            using (var suspended = await MembershipRequests.SuspendAsync(worker?.Services ?? factory.Services, owner,
+                       tenantA, Uuid.Parse(invitedMemberA.UserId, CultureInfo.InvariantCulture), "Reassign open work."))
+                Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+            var suspendedMember = await WaitForJsonAsync(owner.ForTenant(tenantA),
+                $"/v1/members/{invitedMemberA.UserId}",
                 result => result.GetProperty("is_suspended").GetBoolean());
             Assert.True(suspendedMember.GetProperty("is_suspended").GetBoolean());
-            using (var orphaned = await owner.GetAsync(responsibilitiesA))
+            using (var orphaned = await owner.ForTenant(tenantA).GetAsync($"/v1/members/{invitedMemberA.UserId}/responsibilities"))
             {
                 Assert.Equal(HttpStatusCode.OK, orphaned.StatusCode);
                 var work = await ReadJsonAsync(orphaned);
                 Assert.Equal(openWork[0].GetProperty("assignment_id").GetString(),
                     Assert.Single(work.EnumerateArray()).GetProperty("assignment_id").GetString());
             }
-            using (var outsiderRead = await outsider.GetAsync(responsibilitiesA))
+            using (var outsiderRead = await outsider.ForTenant(tenantA).GetAsync($"/v1/members/{invitedMemberA.UserId}/responsibilities"))
                 Assert.Equal(HttpStatusCode.NotFound, outsiderRead.StatusCode);
-            using (var outsiderMember = await outsider.GetAsync(TenantPath(tenantA) +
-                       "/members/" + invitedMemberA.UserId))
+            using (var outsiderMember = await outsider.ForTenant(tenantA).GetAsync($"/v1/members/{invitedMemberA.UserId}"))
                 Assert.Equal(HttpStatusCode.NotFound, outsiderMember.StatusCode);
             await using (var mcp = await McpScenario.ConnectAsync(owner,
                              new Uri(owner.BaseAddress!, "/mcp")))
@@ -443,25 +429,21 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 "import-matrix-outsider-" + Guid.NewGuid().ToString("N") + "@example.com");
             var tenantA = await CreateTenantAsync(owner, "Import matrix A");
             var tenantB = await CreateTenantAsync(owner, "Import matrix B");
-            var importsA = TenantPath(tenantA) + "/application-imports";
-            var importsB = TenantPath(tenantB) + "/application-imports";
-            var batchA = await StageImportAsync(owner, importsA, "A",
+            var batchA = await StageImportAsync(owner.ForTenant(tenantA), "A",
                 [ImportRow("A-1", "A one"), ImportRow("A-2", "A two"),
                     ImportRow("A-3", " ")]);
-            var batchB = await StageImportAsync(owner, importsB, "B",
+            var batchB = await StageImportAsync(owner.ForTenant(tenantB), "B",
                 [ImportRow("B-1", "B one")]);
-            var pathA = importsA + "/" + batchA;
-            var pathB = importsB + "/" + batchB;
-            var projectedA = await WaitForJsonAsync(owner, pathA,
+            var projectedA = await WaitForJsonAsync(owner.ForTenant(tenantA), $"/v1/application-imports/{batchA}",
                 document => document.GetProperty("row_count").GetInt32() == 3);
-            var projectedB = await WaitForJsonAsync(owner, pathB,
+            var projectedB = await WaitForJsonAsync(owner.ForTenant(tenantB), $"/v1/application-imports/{batchB}",
                 document => document.GetProperty("row_count").GetInt32() == 1);
 
             // Act and assert: the batch's counters are tenant-local.
             AssertImportCounts(projectedA, tenantA, batchA, rowCount: 3, invalidCount: 1);
             AssertImportCounts(projectedB, tenantB, batchB, rowCount: 1, invalidCount: 0);
-            var httpRowsA = await ReadAllHttpPagesAsync(owner, pathA + "/rows?limit=1");
-            var cursorA = httpRowsA[0].GetProperty("next_cursor").GetString();
+            var httpRowsA = await ReadAllHttpPagesAsync(owner.ForTenant(tenantA), $"/v1/application-import-rows?batch_id={batchA}&limit=1");
+            var cursorA = httpRowsA[0].NextCursor();
             Assert.NotNull(cursorA);
             AssertIds(["A-1", "A-2", "A-3"],
                 httpRowsA.SelectMany(page => Ids(page, "source_record_id")).ToArray());
@@ -473,12 +455,13 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     Assert.Equal(tenantA.ToString(), row.GetProperty("tenant_id").GetString());
                     Assert.Equal(batchA, row.GetProperty("batch_id").GetString());
                 });
-            var rowsB = await ReadHttpPageAsync(owner, pathB + "/rows");
+            var rowsB = await ReadHttpPageAsync(owner.ForTenant(tenantB), $"/v1/application-import-rows?batch_id={batchB}");
             Assert.Equal("B-1", Assert.Single(Ids(rowsB, "source_record_id")));
-            Assert.Null(rowsB.GetProperty("next_cursor").GetString());
-            var previewPagesA = await ReadAllHttpPagesAsync(owner,
-                pathA + "/preview?limit=1");
-            var previewB = await ReadHttpPageAsync(owner, pathB + "/preview");
+            Assert.Null(rowsB.NextCursor());
+            var previewPagesA = await ReadAllHttpPagesAsync(owner.ForTenant(tenantA),
+                $"/v1/application-import-rows?batch_id={batchA}&state=preview&limit=1");
+            var previewB = await ReadHttpPageAsync(owner.ForTenant(tenantB),
+                $"/v1/application-import-rows?batch_id={batchB}&state=preview");
             AssertIds(ImportSourceIdsA, previewPagesA
                 .SelectMany(page => Ids(page, "source_record_id")).ToArray());
             Assert.All(previewPagesA, page => Assert.True(
@@ -487,22 +470,20 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 row => Assert.Equal(tenantA.ToString(), row.GetProperty("tenant_id").GetString()));
             Assert.Equal("B-1", Assert.Single(Ids(previewB, "source_record_id")));
 
-            foreach (var suffix in ImportReadSuffixes)
+            foreach (var path in ImportReadPaths)
             {
-                using var cross = await owner.GetAsync(importsB + "/" + batchA + suffix);
-                using var absent = await owner.GetAsync(importsB + "/" + Guid.NewGuid() + suffix);
-                using var outsiderRead = await outsider.GetAsync(pathA + suffix);
+                using var cross = await owner.ForTenant(tenantB).GetAsync(path.Replace("{0}", batchA, StringComparison.Ordinal));
+                using var absent = await owner.ForTenant(tenantB).GetAsync(path.Replace("{0}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
+                using var outsiderRead = await outsider.ForTenant(tenantA).GetAsync(path.Replace("{0}", batchA, StringComparison.Ordinal));
                 Assert.Equal(HttpStatusCode.NotFound, cross.StatusCode);
                 Assert.Equal(cross.StatusCode, absent.StatusCode);
                 Assert.Equal(cross.StatusCode, outsiderRead.StatusCode);
             }
-            using (var foreignCursor = await owner.GetAsync(pathB + "/rows?limit=1&cursor=" +
-                       Uri.EscapeDataString(cursorA)))
+            using (var foreignCursor = await owner.ForTenant(tenantB).GetAsync($"/v1/application-import-rows?batch_id={batchB}&limit=1&cursor={Uri.EscapeDataString(cursorA)}"))
                 Assert.Equal(HttpStatusCode.BadRequest, foreignCursor.StatusCode);
-            var previewCursorA = previewPagesA[0].GetProperty("next_cursor").GetString();
+            var previewCursorA = previewPagesA[0].NextCursor();
             Assert.NotNull(previewCursorA);
-            using (var foreignPreviewCursor = await owner.GetAsync(pathB + "/preview?limit=1&cursor=" +
-                       Uri.EscapeDataString(previewCursorA)))
+            using (var foreignPreviewCursor = await owner.ForTenant(tenantB).GetAsync($"/v1/application-import-rows?batch_id={batchB}&state=preview&limit=1&cursor={Uri.EscapeDataString(previewCursorA)}"))
                 Assert.Equal(HttpStatusCode.BadRequest, foreignPreviewCursor.StatusCode);
 
             await using (var mcp = await McpScenario.ConnectAsync(owner,
@@ -550,7 +531,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                             ["batch_id"] = batchA,
                             ["limit"] = 1,
                         });
-                    var cursor = firstPage.GetProperty("next_cursor").GetString();
+                    var cursor = firstPage.NextCursor();
                     Assert.NotNull(cursor);
                     _ = await mcp.When(tool, new Dictionary<string, object?>
                     {
@@ -633,11 +614,9 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
     static async Task<TenantRbacScope> SeedRbacAsync(HttpClient owner, Uuid tenantId,
         Uuid userId, string namePrefix)
     {
-        var teamsPath = TenantPath(tenantId) + "/teams";
-        var rolesPath = TenantPath(tenantId) + "/roles";
         var administratorsTeam = BuiltInRbac.AdministratorsTeamId(tenantId).ToString();
         var administrationRole = BuiltInRbac.TenantAdministrationRoleId(tenantId).ToString();
-        _ = await WaitForPageAsync(owner, teamsPath,
+        _ = await WaitForPageAsync(owner.ForTenant(tenantId), "/v1/teams",
             page => Ids(page, "team_id").Contains(administratorsTeam));
         var teamIds = new[] { Uuid.CreateVersion4().ToString(), Uuid.CreateVersion4().ToString() };
         var roleIds = new[]
@@ -649,14 +628,14 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         };
         for (var index = 0; index < 2; index++)
         {
-            await PostUntilNoContentAsync(owner, teamsPath + "/" + teamIds[index],
+            await PutUntilOkAsync(owner.ForTenant(tenantId), $"/v1/teams/{teamIds[index]}",
                 new { name = namePrefix + "-team-" + index });
-            await PostUntilNoContentAsync(owner,
-                teamsPath + "/" + teamIds[index] + "/roles/" + administrationRole, new { });
+            await PutUntilOkAsync(owner.ForTenant(tenantId),
+                $"/v1/teams/{teamIds[index]}/role-assignments/{administrationRole}", new { expected_revision = 0 });
         }
-        _ = await WaitForPageAsync(owner, teamsPath + "?search=Matrix",
+        _ = await WaitForPageAsync(owner.ForTenant(tenantId), "/v1/teams?search=Matrix",
             page => Ids(page, "team_id").Length == 2);
-        _ = await WaitForPageAsync(owner, rolesPath + "?search=i",
+        _ = await WaitForPageAsync(owner.ForTenant(tenantId), "/v1/roles?search=i",
             page => roleIds.All(id => Ids(page, "role_id").Contains(id)));
         return new TenantRbacScope(tenantId, teamIds, roleIds,
             administratorsTeam, administrationRole, RbacIds.Member(tenantId, userId).ToString(),
@@ -666,18 +645,18 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<Uuid> CreateTenantAsync(HttpClient owner, string name)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = "read-matrix-" + Guid.NewGuid().ToString("N")[..12],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return Uuid.Parse((await ReadJsonAsync(response)).GetProperty("tenant_id").GetString()!,
             CultureInfo.InvariantCulture);
     }
 
-    static async Task<string> StageImportAsync(HttpClient owner, string importsPath,
-        string sourceNamespace, object[] rows)
+    static async Task<string> StageImportAsync(TenantHttpClient owner, string sourceNamespace,
+        object[] rows)
     {
         var body = new
         {
@@ -690,7 +669,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync($"{importsPath}/{body.submission_id}", body);
+            using var response = await owner.PutAsJsonAsync($"/v1/application-imports/{body.submission_id}", body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadJsonAsync(response)).GetProperty("batch_id").GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -708,7 +687,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         owner_reference = (string?)null,
     };
 
-    static async Task PutUntilOkAsync(HttpClient client, string path, object body)
+    static async Task PutUntilOkAsync(TenantHttpClient client, string path, object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -723,35 +702,20 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("RBAC management remained unauthorized after tenant bootstrap.");
     }
 
-    static async Task PostUntilNoContentAsync(HttpClient client, string path, object body)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            using var response = await client.PostAsJsonAsync(path, body);
-            if (response.StatusCode == HttpStatusCode.NoContent)
-                return;
-            Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
-                await response.Content.ReadAsStringAsync());
-            await Task.Delay(250);
-        }
-        throw new TimeoutException("RBAC management remained unauthorized after tenant bootstrap.");
-    }
-
     static async Task<(string MemberId, string UserId)> InviteAndAssignTeamMemberAsync(
         WebApplicationFactory<Program> factory, IHost? worker, bool splitHosts,
         HttpClient owner, Uuid tenantId, string teamId)
     {
         var email = "read-matrix-member-" + Guid.NewGuid().ToString("N") + "@example.com";
         var invitationId = Uuid.CreateVersion4();
-        using (var invitation = await owner.PutAsJsonAsync(
-                   TenantPath(tenantId) + $"/invitations/{invitationId}", new
+        using (var invitation = await owner.ForTenant(tenantId).PutAsJsonAsync(
+                   $"/v1/invitations/{invitationId}", new
                    {
                        email_address = email,
                        affiliation = "client_personnel",
                        administrator = false,
                    }))
-            Assert.Equal(HttpStatusCode.NoContent, invitation.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, invitation.StatusCode);
 
         using var member = CreateClient(factory, splitHosts);
         var userId = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(member, email),
@@ -767,13 +731,13 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, member, userId.ToString(), email,
             services.GetRequiredService<MockEmailChallengeDelivery>());
-        using (var accepted = await member.PutAsJsonAsync(
-                   TenantPath(tenantId) + $"/invitations/{invitationId}/acceptance", new
+        using (var accepted = await member.ForTenant(tenantId).PutAsJsonAsync(
+                   $"/v1/invitations/{invitationId}/acceptance", new
                    {
                        email_address = email,
                        token,
                    }))
-            Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
 
         var memberId = RbacIds.Member(tenantId, userId).ToString();
         var episodeId = Uuid.Empty;
@@ -789,13 +753,12 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 await Task.Delay(250);
         }
         Assert.NotEqual(Uuid.Empty, episodeId);
-        await PutUntilOkAsync(owner, TenantPath(tenantId) + "/teams/" + teamId +
-            "/members/" + memberId + "/" + Uuid.CreateVersion4(), new
-            {
-                member_episode_id = episodeId,
-                expected_assignment_revision = 0,
-                expected_assignment_generation = 0,
-            });
+        await PutUntilOkAsync(owner.ForTenant(tenantId), $"/v1/teams/{teamId}/members/{memberId}", new
+        {
+            member_episode_id = episodeId,
+            expected_assignment_revision = 0,
+            expected_assignment_generation = 0,
+        });
         return (memberId, userId.ToString());
     }
 
@@ -813,10 +776,10 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }
     }
 
-    static async Task<JsonElement> WaitForPageAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForPageAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> ready) => await WaitForJsonAsync(client, path, ready);
 
-    static async Task<JsonElement> WaitForJsonAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForJsonAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> ready)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -838,17 +801,17 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The tenant read projection did not reach the expected state: " + path);
     }
 
-    static async Task<JsonElement> ReadHttpPageAsync(HttpClient client, string path)
+    static async Task<JsonElement> ReadHttpPageAsync(TenantHttpClient client, string path)
     {
         using var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await ReadJsonAsync(response);
     }
 
-    static async Task AssertEmptyHttpPageAsync(HttpClient client, string path) =>
+    static async Task AssertEmptyHttpPageAsync(TenantHttpClient client, string path) =>
         Assert.Empty((await ReadHttpPageAsync(client, path)).GetProperty("items").EnumerateArray());
 
-    static async Task<IReadOnlyList<string>> ReadTwoHttpPagesAsync(HttpClient client, string firstPath,
+    static async Task<IReadOnlyList<string>> ReadTwoHttpPagesAsync(TenantHttpClient client, string firstPath,
         string property)
     {
         var pages = await ReadAllHttpPagesAsync(client, firstPath);
@@ -872,7 +835,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         return pages.SelectMany(page => Ids(page, property)).ToArray();
     }
 
-    static async Task<IReadOnlyList<JsonElement>> ReadAllHttpPagesAsync(HttpClient client,
+    static async Task<IReadOnlyList<JsonElement>> ReadAllHttpPagesAsync(TenantHttpClient client,
         string firstPath)
     {
         var pages = new List<JsonElement>();
@@ -884,7 +847,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
             var page = await ReadHttpPageAsync(client, path);
             pages.Add(page);
             Assert.True(pages.Count <= 50, "The permission cursor did not terminate.");
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
         return pages;
     }
@@ -901,7 +864,7 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
             var page = await ReadMcpPageAsync(mcp, tool, input);
             pages.Add(page);
             Assert.True(pages.Count <= 50, "The permission cursor did not terminate.");
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         } while (cursor is not null);
         return pages;
     }
@@ -931,8 +894,6 @@ public sealed class TenantReadLeakMatrixE2ETests(BrokerStackFixture broker)
         Assert.Equal(rowCount, view.GetProperty("row_count").GetInt32());
         Assert.Equal(invalidCount, view.GetProperty("invalid_count").GetInt32());
     }
-
-    static string TenantPath(Uuid tenantId) => "/api/v1/tenants/" + tenantId;
 
     static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response) =>
         (await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync())).RootElement.Clone();

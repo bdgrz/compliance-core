@@ -40,7 +40,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
     : IClassFixture<BrokerStackFixture>
 {
     [Fact]
-    public async Task ShouldCorrelateReconcileResolveAndFreezeGivenStandaloneHost()
+    public async Task ShouldLinkReconcileResolveAndFreezeGivenStandaloneHost()
     {
         // Arrange
         await using var factory = E2EAppFactory.Create(broker);
@@ -51,23 +51,22 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"reconcile-outsider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        var root = $"/api/v1/tenants/{tenantId}";
-        var adaId = await RecordWhenAuthorizedAsync(owner, $"{root}/people",
+        var adaId = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), $"/v1/people/{Guid.NewGuid()}",
             new { display_name = "Ada Lovelace" });
-        using var graceCreated = await owner.PostAsJsonAsync($"{root}/people",
+        using var graceCreated = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/people/{Guid.NewGuid()}",
             new { display_name = "Grace Hopper" }, Xunit.TestContext.Current.CancellationToken);
         var graceId = (await ReadAsync(graceCreated)).GetProperty("person_id").GetString();
-        _ = await WaitForOkAsync(owner, $"{root}/people/{adaId}?minimum_revision=1");
-        _ = await WaitForOkAsync(owner, $"{root}/people/{graceId}?minimum_revision=1");
+        _ = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/people/{adaId}?minimum_revision=1");
+        _ = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/people/{graceId}?minimum_revision=1");
 
         // Act
-        var initial = await WaitForOkAsync(owner, $"{root}/workforce-reconciliation-observations");
+        var initial = await WaitForOkAsync(owner.ForTenant(tenantId), "/v1/workforce-reconciliation-observations");
         var accessOnly = Items(initial).Single(item => Kind(item) == "access_only");
         var ownerUserId = accessOnly.GetProperty("user_ids")[0].GetString();
-        using var correlated = await owner.PutAsJsonAsync($"{root}/people/{adaId}/membership-correlation", new { expected_revision = 1, user_id = ownerUserId }, cancellationToken: TestContext.Current.CancellationToken);
-        using var unknownMember = await owner.PutAsJsonAsync($"{root}/people/{graceId}/membership-correlation", new { expected_revision = 1, user_id = Guid.NewGuid() }, cancellationToken: TestContext.Current.CancellationToken);
-        var linked = await WaitForOkAsync(owner, $"{root}/people/{adaId}?minimum_revision=2");
-        using var job = await owner.PostAsJsonAsync($"{root}/work-relationships", new
+        using var linkAccepted = await owner.ForTenant(tenantId).PutAsync($"/v1/person-member-links/{Guid.NewGuid()}?person_id={adaId}&user_id={ownerUserId}", null, cancellationToken: TestContext.Current.CancellationToken);
+        using var unknownMember = await owner.ForTenant(tenantId).PutAsync($"/v1/person-member-links/{Guid.NewGuid()}?person_id={graceId}&user_id={Guid.NewGuid()}", null, cancellationToken: TestContext.Current.CancellationToken);
+        var linked = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/people/{adaId}?minimum_revision=2");
+        using var job = await owner.ForTenant(tenantId).PostAsJsonAsync("/v1/work-relationships", new
         {
             person_id = adaId,
             source_worker_id = "E-100",
@@ -78,14 +77,13 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
             employment_status_reason = "retirement",
         }, cancellationToken: TestContext.Current.CancellationToken);
         var relationshipId = (await ReadAsync(job)).GetProperty("relationship_id").GetString();
-        var relationship = await WaitForAsync(owner,
-            $"{root}/work-relationships/{relationshipId}?minimum_revision=1",
+        var relationship = await WaitForAsync(owner.ForTenant(tenantId),
+            $"/v1/work-relationships/{relationshipId}?minimum_revision=1",
             static body => !body.GetProperty("restricted_fields_redacted").GetBoolean());
-        var reconciled = await WaitForAsync(owner, $"{root}/workforce-reconciliation-observations",
+        var reconciled = await WaitForAsync(owner.ForTenant(tenantId), "/v1/workforce-reconciliation-observations",
             static body => Items(body).All(item => Kind(item) != "access_only"));
         var graceMissing = Items(reconciled).Single(item => Kind(item) == "missing");
         var observationId = graceMissing.GetProperty("observation_id").GetString();
-        var resolutionPath = $"{root}/workforce-observations/{observationId}/resolution";
         await using var mcp = await McpScenario.ConnectAsync(owner,
             new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(async () =>
@@ -96,34 +94,35 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
                 ["resolution"] = "dismissed",
                 ["note"] = "Grace is tracked by the parent company.",
             }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess());
-        using var resolved = await owner.PutAsJsonAsync(resolutionPath, new { resolution = "dismissed", note = "Grace is tracked by the parent company." }, cancellationToken: TestContext.Current.CancellationToken);
-        using var replay = await owner.PutAsJsonAsync(resolutionPath, new { resolution = "dismissed", note = "Grace is tracked by the parent company." }, cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await owner.PutAsJsonAsync(resolutionPath, new { resolution = "resolved", note = "Different" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var unknown = await owner.PutAsJsonAsync($"{root}/workforce-observations/{Guid.NewGuid()}/resolution", new { resolution = "resolved", note = "Nothing" }, cancellationToken: TestContext.Current.CancellationToken);
-        var dismissed = await WaitForAsync(owner,
-            $"{root}/workforce-reconciliation-observations?status=dismissed",
+        using var resolved = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/workforce-observations/{observationId}/resolution", new { resolution = "dismissed", note = "Grace is tracked by the parent company." }, cancellationToken: TestContext.Current.CancellationToken);
+        using var replay = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/workforce-observations/{observationId}/resolution", new { resolution = "dismissed", note = "Grace is tracked by the parent company." }, cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/workforce-observations/{observationId}/resolution", new { resolution = "resolved", note = "Different" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var unknown = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/workforce-observations/{Guid.NewGuid()}/resolution", new { resolution = "resolved", note = "Nothing" }, cancellationToken: TestContext.Current.CancellationToken);
+        var dismissed = await WaitForAsync(owner.ForTenant(tenantId),
+            "/v1/workforce-reconciliation-observations?status=dismissed",
             static body => Items(body).Any());
-        using var invalidKind = await owner.GetAsync(
-            $"{root}/workforce-reconciliation-observations?kind=joiner", Xunit.TestContext.Current.CancellationToken);
-        using var freeze = await owner.PostAsJsonAsync($"{root}/workforce-roster-snapshots", new { }, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderList = await outsider.GetAsync(
-            $"{root}/workforce-reconciliation-observations", Xunit.TestContext.Current.CancellationToken);
-        using var outsiderResolve = await outsider.PutAsJsonAsync(resolutionPath, new { resolution = "resolved", note = "Intrusion" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var outsiderCorrelate = await outsider.PutAsJsonAsync(
-            $"{root}/people/{adaId}/membership-correlation",
-            new { expected_revision = 2 }, Xunit.TestContext.Current.CancellationToken);
+        using var invalidKind = await owner.ForTenant(tenantId).GetAsync(
+            "/v1/workforce-reconciliation-observations?kind=joiner", Xunit.TestContext.Current.CancellationToken);
+        using var freeze = await owner.ForTenant(tenantId).PostAsJsonAsync("/v1/workforce-roster-snapshots", new { }, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderList = await outsider.ForTenant(tenantId).GetAsync(
+            "/v1/workforce-reconciliation-observations", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderResolve = await outsider.ForTenant(tenantId).PutAsJsonAsync($"/v1/workforce-observations/{observationId}/resolution", new { resolution = "resolved", note = "Intrusion" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var outsiderUnlink = await outsider.ForTenant(tenantId).PutAsync(
+            $"/v1/person-member-unlinks/{Guid.NewGuid()}?person_id={adaId}&user_id={ownerUserId}",
+            null, Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(["access_only", "missing", "missing"],
             Items(initial).Select(Kind).Order().ToArray());
-        Assert.Equal(HttpStatusCode.NoContent, correlated.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, unknownMember.StatusCode);
-        Assert.Equal(ownerUserId, linked.GetProperty("correlated_user_id").GetString());
+        Assert.Equal(HttpStatusCode.OK, linkAccepted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknownMember.StatusCode);
+        Assert.Equal(ownerUserId, Assert.Single(linked.GetProperty("member_links").EnumerateArray())
+            .GetProperty("user_id").GetString());
         Assert.Equal(graceId, relationship.GetProperty("manager_person_id").GetString());
         Assert.Equal("retirement", relationship.GetProperty("employment_status_reason").GetString());
         Assert.Equal(graceId, graceMissing.GetProperty("person_ids")[0].GetString());
-        Assert.Equal(HttpStatusCode.NoContent, resolved.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, replay.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         var closure = Assert.Single(Items(dismissed));
@@ -134,7 +133,7 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.OK, freeze.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, outsiderList.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, outsiderResolve.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, outsiderCorrelate.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, outsiderUnlink.StatusCode);
         _ = await mcp.When("bdgrz.workforce.reconciliation.list", new Dictionary<string, object?>
         {
             ["tenant_id"] = tenantId,
@@ -165,28 +164,27 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"reconcile-split-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        var root = $"/api/v1/tenants/{tenantId}";
-        var personId = await RecordWhenAuthorizedAsync(owner, $"{root}/people",
+        var personId = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), $"/v1/people/{Guid.NewGuid()}",
             new { display_name = "Ada Lovelace" });
-        _ = await WaitForOkAsync(owner, $"{root}/people/{personId}?minimum_revision=1");
-        var listed = await WaitForOkAsync(owner, $"{root}/workforce-reconciliation-observations");
+        _ = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/people/{personId}?minimum_revision=1");
+        var listed = await WaitForOkAsync(owner.ForTenant(tenantId), "/v1/workforce-reconciliation-observations");
         var observationId = Items(listed).Single(item => Kind(item) == "missing")
             .GetProperty("observation_id").GetString();
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var resolved = await owner.PutAsJsonAsync($"{root}/workforce-observations/{observationId}/resolution", new { resolution = "resolved", note = "Work relationship to follow." }, cancellationToken: TestContext.Current.CancellationToken);
-        using var lagged = await owner.GetAsync($"{root}/workforce-reconciliation-observations", Xunit.TestContext.Current.CancellationToken);
+        using var resolved = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/workforce-observations/{observationId}/resolution", new { resolution = "resolved", note = "Work relationship to follow." }, cancellationToken: TestContext.Current.CancellationToken);
+        using var lagged = await owner.ForTenant(tenantId).GetAsync("/v1/workforce-reconciliation-observations", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var recovered = await WaitForAsync(owner,
-                $"{root}/workforce-reconciliation-observations?status=resolved",
+            var recovered = await WaitForAsync(owner.ForTenant(tenantId),
+                "/v1/workforce-reconciliation-observations?status=resolved",
                 static body => Items(body).Any());
 
             // Assert
-            Assert.Equal(HttpStatusCode.NoContent, resolved.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, lagged.StatusCode);
             Assert.Equal("true", lagged.Headers.GetValues("Portia-Transient").Single());
             Assert.Equal(observationId, Assert.Single(Items(recovered))
@@ -205,22 +203,22 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Reconciliation tenant",
             slug = $"recon-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         return Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
     }
 
     /// <summary>Retries until the tenant bootstrap and workforce grant backfill have landed.</summary>
-    static async Task<string> RecordWhenAuthorizedAsync(HttpClient owner, string path, object body)
+    static async Task<string> RecordWhenAuthorizedAsync(TenantHttpClient owner, string path, object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PostAsJsonAsync(path, body);
+            using var response = await owner.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadAsync(response)).GetProperty("person_id").GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -230,11 +228,11 @@ public sealed class WorkforceReconciliationE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Recording a person never became authorized after tenant bootstrap.");
     }
 
-    static Task<JsonElement> WaitForOkAsync(HttpClient client, string path) =>
+    static Task<JsonElement> WaitForOkAsync(TenantHttpClient client, string path) =>
         WaitForAsync(client, path, static _ => true);
 
     /// <summary>Retries transient projection lag until the body satisfies the condition.</summary>
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> condition)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

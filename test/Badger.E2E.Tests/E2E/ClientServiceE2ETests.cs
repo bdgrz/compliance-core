@@ -40,23 +40,22 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             $"service-outsider-{Guid.NewGuid():N}@example.com");
 
         // Act
-        using var tenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Service tenant",
             slug = $"service-{Guid.NewGuid():N}"[..24],
         }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
         var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
-        var programsPath = $"/api/v1/tenants/{tenant.TenantId}/programs";
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenant.TenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenant.TenantId);
         ProgramRegistrationDocument? program = null;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(programsPath + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Service program",
                 plan = new
@@ -79,11 +78,10 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(program);
-        var path = $"/api/v1/tenants/{tenant.TenantId}/client-services";
-        var createPath = $"{programsPath}/{program.ProgramId}/client-services";
         ServiceRegistrationDocument? service = null;
-        using var missingProgram = await owner.PutAsJsonAsync($"{programsPath}/{Guid.NewGuid()}/client-services" + $"/{Uuid.CreateVersion4()}", new
+        using var missingProgram = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
         {
+            program_id = Guid.NewGuid(),
             name = "Unknown",
             purpose = "Unknown",
             owner_reference = "Operations",
@@ -92,8 +90,9 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(createPath + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
             {
+                program_id = program.ProgramId,
                 name = "Payroll",
                 purpose = "Run payroll",
                 owner_reference = "Operations",
@@ -108,14 +107,11 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(service);
-        var servicePath = $"{path}/{service.ServiceId}";
-        var exactRevisionPath =
-            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/1";
         ServiceDocument? projected = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 projected = await response.Content.ReadFromJsonAsync<ServiceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -126,14 +122,14 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         }
         Assert.Equal("active", projected?.Status);
         Assert.Equal(program.ProgramId, projected?.ProgramId);
-        using var futureServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
-        using var invalidServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=0", Xunit.TestContext.Current.CancellationToken);
-        using var missingServiceRevision = await owner.GetAsync(
-            $"{path}/{Guid.NewGuid()}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var futureServiceRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var invalidServiceRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}?minimum_revision=0", Xunit.TestContext.Current.CancellationToken);
+        using var missingServiceRevision = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/client-services/{Guid.NewGuid()}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, futureServiceRevision.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalidServiceRevision.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missingServiceRevision.StatusCode);
-        using var programList = await owner.GetAsync(createPath, Xunit.TestContext.Current.CancellationToken);
+        using var programList = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/program-client-services?program_id={program.ProgramId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, programList.StatusCode);
         Assert.Contains(service.ServiceId.ToString(), await programList.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             StringComparison.OrdinalIgnoreCase);
@@ -152,27 +148,28 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         {
             _ = await outsiderMcp.When("bdgrz.client-service.get", toolInput, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         }
-        using var denied = await outsider.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
-        using var deniedFresh = await outsider.GetAsync($"{servicePath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
-        using var hidden = await outsider.GetAsync($"{path}/{Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken);
-        using var deniedList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-        using var deniedProgramList = await outsider.GetAsync(createPath, Xunit.TestContext.Current.CancellationToken);
-        using var deniedCreate = await outsider.PutAsJsonAsync(createPath + $"/{Uuid.CreateVersion4()}", new
+        using var denied = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedFresh = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var hidden = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{Guid.NewGuid()}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedList = await outsider.ForTenant(tenant.TenantId).GetAsync("/v1/client-services", Xunit.TestContext.Current.CancellationToken);
+        using var deniedProgramList = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/program-client-services?program_id={program.ProgramId}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedCreate = await outsider.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
         {
+            program_id = program.ProgramId,
             name = "Hidden",
             purpose = "Hidden",
             owner_reference = "Outsider",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var deniedRevise = await outsider.PutAsJsonAsync(servicePath + $"/revisions/{Uuid.CreateVersion4()}", new
+        using var deniedRevise = await outsider.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{service.ServiceId}/revisions/{Uuid.CreateVersion4()}", new
         {
             expected_revision = 1,
             name = "Hidden",
             purpose = "Hidden",
             owner_reference = "Outsider",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var deniedRetire = await outsider.PutAsJsonAsync($"{servicePath}/retirements" + $"/{Uuid.CreateVersion4()}", new { expected_revision = 1, rationale = "Outsider" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var deniedHistory = await outsider.GetAsync($"{servicePath}/revisions", Xunit.TestContext.Current.CancellationToken);
-        using var deniedExactHistory = await outsider.GetAsync(exactRevisionPath, Xunit.TestContext.Current.CancellationToken);
+        using var deniedRetire = await outsider.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{service.ServiceId}/retirements/{Uuid.CreateVersion4()}", new { expected_revision = 1, rationale = "Outsider" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var deniedHistory = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}/revisions", Xunit.TestContext.Current.CancellationToken);
+        using var deniedExactHistory = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/client-service-revision?service_id={service.ServiceId}&revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         Assert.Equal(denied.StatusCode, deniedFresh.StatusCode);
         Assert.Equal(hidden.StatusCode, denied.StatusCode);
@@ -184,7 +181,7 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.NotFound, deniedHistory.StatusCode);
         Assert.Equal(deniedHistory.StatusCode, deniedExactHistory.StatusCode);
 
-        using var changed = await owner.PutAsJsonAsync(servicePath + $"/revisions/{Uuid.CreateVersion4()}", new
+        using var changed = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{service.ServiceId}/revisions/{Uuid.CreateVersion4()}", new
         {
             expected_revision = 1,
             name = "Payroll",
@@ -192,7 +189,7 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
             owner_reference = "Finance",
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-        using var stale = await owner.PutAsJsonAsync(servicePath + $"/revisions/{Uuid.CreateVersion4()}", new
+        using var stale = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{service.ServiceId}/revisions/{Uuid.CreateVersion4()}", new
         {
             expected_revision = 1,
             name = "Payroll",
@@ -203,47 +200,45 @@ public sealed class ClientServiceE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}", Xunit.TestContext.Current.CancellationToken);
             projected = await response.Content.ReadFromJsonAsync<ServiceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (projected?.Revision == 2)
                 break;
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("Monthly payroll", projected?.Purpose);
-        using var currentServiceRevision = await owner.GetAsync($"{servicePath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var currentServiceRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, currentServiceRevision.StatusCode);
-        using var retired = await owner.PutAsJsonAsync($"{servicePath}/retirements" + $"/{Uuid.CreateVersion4()}", new { expected_revision = 2, rationale = "Service ended" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var retired = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/client-services/{service.ServiceId}/retirements/{Uuid.CreateVersion4()}", new { expected_revision = 2, rationale = "Service ended" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, retired.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(servicePath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}", Xunit.TestContext.Current.CancellationToken);
             projected = await response.Content.ReadFromJsonAsync<ServiceDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (projected?.Revision == 3)
                 break;
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.Equal("retired", projected?.Status);
-        using var history = await owner.GetAsync($"{servicePath}/revisions", Xunit.TestContext.Current.CancellationToken);
+        using var history = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-services/{service.ServiceId}/revisions", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, history.StatusCode);
         var revisions = await history.Content.ReadFromJsonAsync<ServiceRevisionPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal([1L, 2L, 3L], revisions?.Items.Select(item => item.Revision));
         Assert.Equal("Service ended", revisions?.Items[2].RetirementRationale);
-        using var exact = await owner.GetAsync(exactRevisionPath, Xunit.TestContext.Current.CancellationToken);
+        using var exact = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-service-revision?service_id={service.ServiceId}&revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, exact.StatusCode);
         var original = await exact.Content.ReadFromJsonAsync<ServiceRevisionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(1, original?.Revision);
         Assert.Null(original?.RetirementRationale);
-        using var anchoredHistory = await owner.GetAsync(
-            $"{servicePath}/revisions?minimum_service_revision=3", Xunit.TestContext.Current.CancellationToken);
-        using var futureHistory = await owner.GetAsync(
-            $"{servicePath}/revisions?minimum_service_revision=4", Xunit.TestContext.Current.CancellationToken);
-        using var invalidHistory = await owner.GetAsync(
-            $"{servicePath}/revisions?minimum_service_revision=0", Xunit.TestContext.Current.CancellationToken);
-        using var futureExact = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/4", Xunit.TestContext.Current.CancellationToken);
-        using var invalidExact = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/client-services/{service.ServiceId}/revisions/0", Xunit.TestContext.Current.CancellationToken);
+        using var anchoredHistory = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/client-services/{service.ServiceId}/revisions?minimum_service_revision=3", Xunit.TestContext.Current.CancellationToken);
+        using var futureHistory = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/client-services/{service.ServiceId}/revisions?minimum_service_revision=4", Xunit.TestContext.Current.CancellationToken);
+        using var invalidHistory = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/client-services/{service.ServiceId}/revisions?minimum_service_revision=0", Xunit.TestContext.Current.CancellationToken);
+        using var futureExact = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-service-revision?service_id={service.ServiceId}&revision=4", Xunit.TestContext.Current.CancellationToken);
+        using var invalidExact = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/client-service-revision?service_id={service.ServiceId}&revision=0", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, anchoredHistory.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, futureHistory.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalidHistory.StatusCode);

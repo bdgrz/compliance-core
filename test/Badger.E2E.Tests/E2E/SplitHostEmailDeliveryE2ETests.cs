@@ -86,25 +86,24 @@ public sealed class SplitHostEmailDeliveryE2ETests(BrokerStackFixture broker)
         using var owner = client;
         var email = $"restart-{Guid.NewGuid():N}@example.com";
         var userId = await TenantInvitationTestSupport.LoginAsync(owner, email);
-        var path = $"/api/v1/users/{userId}/email-addresses/{email}";
-        await WaitForStatusAsync(owner, path, "not_issued");
+        await WaitForStatusAsync(owner, $"/v1/email-challenges?user_id={userId}&email_address={email}", "not_issued");
 
         // Act: the first worker hands the message to the provider, then loses its acknowledgment.
         var challengeId = Guid.NewGuid();
-        using var issued = await owner.PutAsync($"{path}/challenges/{challengeId}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
+        using var issued = await owner.PutAsJsonAsync($"/v1/email-challenges/{challengeId}", new { user_id = userId, email_address = email }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
         var firstDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < firstDeadline && firstDelivery.Attempts.IsEmpty)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         Assert.False(firstDelivery.Attempts.IsEmpty);
         await firstWorker.StopAsync(TestContext.Current.CancellationToken);
-        await WaitForStatusAsync(owner, path, "pending");
+        await WaitForStatusAsync(owner, $"/v1/email-challenges?user_id={userId}&email_address={email}", "pending");
         var retryDelivery = new RecordingDelivery(pauseAfterSend: false);
         using var secondWorker = CreateWorker(applicationName, key, retryDelivery, workerLogs);
         await secondWorker.StartAsync(TestContext.Current.CancellationToken);
         try
         {
-            await WaitForStatusAsync(owner, path, "delivered");
+            await WaitForStatusAsync(owner, $"/v1/email-challenges?user_id={userId}&email_address={email}", "delivered");
 
             // Assert
             var firstAttempt = Assert.Single(firstDelivery.Attempts.Distinct());
@@ -121,16 +120,15 @@ public sealed class SplitHostEmailDeliveryE2ETests(BrokerStackFixture broker)
             await foreach (var fact in secondWorker.Services.GetRequiredService<IEventStore>()
                                .ReadAsync(new EmailAddress(email).Stream, 0, CancellationToken.None))
                 Assert.DoesNotContain("Delivery", fact.Event.GetType().Name, StringComparison.Ordinal);
-            using var denied = await owner.GetAsync(
-                $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/status", Xunit.TestContext.Current.CancellationToken);
+            using var denied = await owner.GetAsync($"/v1/email-challenges?user_id={Guid.NewGuid()}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-            using var status = await owner.GetAsync($"{path}/challenges/status", Xunit.TestContext.Current.CancellationToken);
+            using var status = await owner.GetAsync($"/v1/email-challenges?user_id={userId}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
             var body = await status.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.DoesNotContain(email, body, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(firstAttempt.Token, body, StringComparison.Ordinal);
-            using var completed = await owner.PutAsJsonAsync($"{path}/verifications/{challengeId}",
-                new { token = firstAttempt.Token }, Xunit.TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+            using var completed = await owner.PutAsJsonAsync($"/v1/email-challenges/{challengeId}/verification",
+                new { user_id = userId, email_address = email, token = firstAttempt.Token }, Xunit.TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
             var logText = string.Join('\n', workerLogs.Records.Concat(apiLogs.Records)
                 .SelectMany(record => new[] { record.Message }.Concat(
                     record.State.Select(item => $"{item.Key}={item.Value}"))));
@@ -168,7 +166,7 @@ public sealed class SplitHostEmailDeliveryE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}/challenges/status");
+            using var response = await client.GetAsync(path);
             if (response.StatusCode == HttpStatusCode.OK &&
                 (await response.Content.ReadFromJsonAsync<StatusDocument>())?.DeliveryStatus == expected)
                 return;

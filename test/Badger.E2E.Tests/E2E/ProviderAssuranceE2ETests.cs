@@ -55,18 +55,17 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
         using var owner = client;
         await TenantInvitationTestSupport.LoginAsync(owner, $"assurance-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var providerId = await RecordProviderAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/providers/{providerId}";
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var periodEnd = today.AddDays(-60);
 
         // Act
         var reportId = Guid.NewGuid();
-        using var recorded = await owner.PutAsJsonAsync($"{path}/assurance-reports/{reportId}", new { content = Report(periodEnd, "Example Assurance LLP") }, Xunit.TestContext.Current.CancellationToken);
+        using var recorded = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/providers/{providerId}/assurance-reports/{reportId}", new { content = Report(periodEnd, "Example Assurance LLP") }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
         Assert.Equal(reportId, (await recorded.Content.ReadFromJsonAsync<ReportRegistration>(cancellationToken: Xunit.TestContext.Current.CancellationToken))!.ReportId);
-        using var review = await owner.PutAsJsonAsync($"{path}/reviews/{Guid.NewGuid()}", new
+        using var review = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/providers/{providerId}/reviews/{Guid.NewGuid()}", new
         {
             content = new
             {
@@ -79,12 +78,13 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
             },
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, review.StatusCode);
-        await WaitForListAsync(owner, $"{path}/assurance-reports", 1);
-        await WaitForListAsync(owner, $"{path}/reviews", 1);
+        await WaitForListAsync(owner.ForTenant(tenantId), $"/v1/providers/{providerId}/assurance-reports", 1);
+        await WaitForListAsync(owner.ForTenant(tenantId), $"/v1/providers/{providerId}/reviews", 1);
         if (worker is not null)
             await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-        using var revised = await owner.PutAsJsonAsync($"{path}/assurance-reports/revise-assurance-report/{Guid.NewGuid()}", new
+        using var revised = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/assurance-report-revisions/{Guid.NewGuid()}", new
         {
+            provider_id = providerId,
             report_id = reportId,
             expected_revision = 1,
             content = Report(periodEnd, "Renamed Assurance LLP"),
@@ -92,18 +92,18 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         if (split)
         {
-            using var lagging = await owner.GetAsync($"{path}/assurance-reports", Xunit.TestContext.Current.CancellationToken);
+            using var lagging = await owner.ForTenant(tenantId).GetAsync($"/v1/providers/{providerId}/assurance-reports", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, lagging.StatusCode);
             Assert.Equal("true", lagging.Headers.GetValues("Portia-Transient").Single());
         }
         using var restartedWorker = split ? BuildWorker(applicationName) : null;
         if (restartedWorker is not null)
             await restartedWorker.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
-        var issuer = await WaitForIssuerAsync(owner, $"{path}/assurance-reports", "Renamed Assurance LLP");
+        var issuer = await WaitForIssuerAsync(owner.ForTenant(tenantId), $"/v1/providers/{providerId}/assurance-reports", "Renamed Assurance LLP");
 
         // Assert
         Assert.Equal("Renamed Assurance LLP", issuer);
-        using var coverageResponse = await owner.GetAsync($"{path}/assurance-coverage", Xunit.TestContext.Current.CancellationToken);
+        using var coverageResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/providers/{providerId}/assurance-coverage", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, coverageResponse.StatusCode);
         var coverage = await coverageResponse.Content.ReadFromJsonAsync<CoverageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal("current", coverage!.Status);
@@ -117,11 +117,11 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
         }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         Assert.Equal(1, Assert.IsType<JsonElement>(mcpReviews.StructuredJson).GetProperty("result").GetProperty("items").GetArrayLength());
         var otherTenantId = await CreateTenantAsync(owner);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, otherTenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, otherTenantId);
         var otherProviderId = await RecordProviderAsync(owner, otherTenantId);
-        using var foreignReports = await owner.GetAsync($"/api/v1/tenants/{otherTenantId}/providers/{providerId}/assurance-reports", Xunit.TestContext.Current.CancellationToken);
-        using var foreignCoverage = await owner.GetAsync($"/api/v1/tenants/{otherTenantId}/providers/{providerId}/assurance-coverage", Xunit.TestContext.Current.CancellationToken);
-        using var otherCoverage = await owner.GetAsync($"/api/v1/tenants/{otherTenantId}/providers/{otherProviderId}/assurance-coverage", Xunit.TestContext.Current.CancellationToken);
+        using var foreignReports = await owner.ForTenant(otherTenantId).GetAsync($"/v1/providers/{providerId}/assurance-reports", Xunit.TestContext.Current.CancellationToken);
+        using var foreignCoverage = await owner.ForTenant(otherTenantId).GetAsync($"/v1/providers/{providerId}/assurance-coverage", Xunit.TestContext.Current.CancellationToken);
+        using var otherCoverage = await owner.ForTenant(otherTenantId).GetAsync($"/v1/providers/{otherProviderId}/assurance-coverage", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, foreignReports.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignCoverage.StatusCode);
         Assert.Equal("no_review", (await otherCoverage.Content.ReadFromJsonAsync<CoverageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken))!.Status);
@@ -167,12 +167,12 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient client)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Assurance tenant",
             slug = $"assurance-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<TenantDocument>())!.TenantId;
     }
 
@@ -182,7 +182,7 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
         while (DateTimeOffset.UtcNow < deadline)
         {
             var providerId = Guid.NewGuid();
-            using var response = await client.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/providers/{providerId}", new
+            using var response = await client.ForTenant(tenantId).PutAsJsonAsync($"/v1/providers/{providerId}", new
             {
                 content = new
                 {
@@ -202,7 +202,7 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The explicit organization provider management grant was not projected.");
     }
 
-    static async Task WaitForListAsync(HttpClient client, string path, int count)
+    static async Task WaitForListAsync(TenantHttpClient client, string path, int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -223,7 +223,7 @@ public sealed class ProviderAssuranceE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"{path} was not projected.");
     }
 
-    static async Task<string> WaitForIssuerAsync(HttpClient client, string path, string issuer)
+    static async Task<string> WaitForIssuerAsync(TenantHttpClient client, string path, string issuer)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)

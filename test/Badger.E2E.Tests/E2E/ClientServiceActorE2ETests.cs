@@ -101,12 +101,12 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                 var revisedEmail = $"service-revised-{Guid.NewGuid():N}@example.com";
                 var retiredEmail = $"service-retired-{Guid.NewGuid():N}@example.com";
                 var userId = await TenantInvitationTestSupport.LoginAsync(owner, originalEmail);
-                using var tenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+                using var tenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
                 {
                     name = "Service actor tenant",
                     slug = $"service-actor-{Guid.NewGuid():N}"[..24],
                 }, cancellationToken: TestContext.Current.CancellationToken);
-                Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+                Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
                 var tenantId = (await ReadJsonAsync(tenantResponse)).GetProperty("tenant_id")
                     .GetString()!;
                 var memberId = RbacIds.Member(
@@ -114,14 +114,13 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                     Uuid.Parse(userId, CultureInfo.InvariantCulture)).ToString();
                 var programId = await CreateProgramAsync(owner, tenantId);
                 var serviceId = await CreateServiceAsync(owner, tenantId, programId);
-                var servicePath = $"/api/v1/tenants/{tenantId}/client-services/{serviceId}";
-                var createdView = await WaitForCurrentAsync(owner, servicePath, 1);
+                var createdView = await WaitForCurrentAsync(owner.ForTenant(tenantId), $"/v1/client-services/{serviceId}", 1);
                 AssertActor(createdView.GetProperty("last_changed_by"), memberId, originalEmail);
 
                 // Act: a second developer identity changes the cookie display, while the
                 // platform user and tenant member remain the same.
                 Assert.Equal(userId, await TenantInvitationTestSupport.LoginAsync(owner, revisedEmail));
-                using var revised = await owner.PutAsJsonAsync(servicePath + $"/revisions/{Uuid.CreateVersion4()}", new
+                using var revised = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/client-services/{serviceId}/revisions/{Uuid.CreateVersion4()}", new
                 {
                     expected_revision = 1,
                     name = "Payroll",
@@ -129,20 +128,19 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                     owner_reference = "Finance",
                 }, cancellationToken: TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
-                var revisedView = await WaitForCurrentAsync(owner, servicePath, 2);
+                var revisedView = await WaitForCurrentAsync(owner.ForTenant(tenantId), $"/v1/client-services/{serviceId}", 2);
                 AssertActor(revisedView.GetProperty("last_changed_by"), memberId, revisedEmail);
                 Assert.Equal(userId, await TenantInvitationTestSupport.LoginAsync(owner, retiredEmail));
-                using var retired = await owner.PutAsJsonAsync($"{servicePath}/retirements" + $"/{Uuid.CreateVersion4()}", new { expected_revision = 2, rationale = "Service ended" }, cancellationToken: TestContext.Current.CancellationToken);
+                using var retired = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/client-services/{serviceId}/retirements/{Uuid.CreateVersion4()}", new { expected_revision = 2, rationale = "Service ended" }, cancellationToken: TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, retired.StatusCode);
 
                 // Assert: the latest actor changes, but each immutable revision keeps the
                 // display captured when its event was written.
-                var current = await WaitForCurrentAsync(owner, servicePath, 3);
-                var revisions = await WaitForHistoryAsync(owner, servicePath, 3);
+                var current = await WaitForCurrentAsync(owner.ForTenant(tenantId), $"/v1/client-services/{serviceId}", 3);
+                var revisions = await WaitForHistoryAsync(owner.ForTenant(tenantId), $"/v1/client-services/{serviceId}", 3);
                 Assert.Equal("retired", current.GetProperty("status").GetString());
                 AssertActor(current.GetProperty("last_changed_by"), memberId, retiredEmail);
-                using var currentListResponse = await owner.GetAsync(
-                    $"/api/v1/tenants/{tenantId}/client-services", Xunit.TestContext.Current.CancellationToken);
+                using var currentListResponse = await owner.ForTenant(tenantId).GetAsync("/v1/client-services", Xunit.TestContext.Current.CancellationToken);
                 Assert.Equal(HttpStatusCode.OK, currentListResponse.StatusCode);
                 var currentList = (await ReadJsonAsync(currentListResponse)).GetProperty("items");
                 AssertActor(Assert.Single(currentList.EnumerateArray(),
@@ -155,7 +153,7 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
                 AssertActor(revisions[2].GetProperty("actor"), memberId, retiredEmail);
                 for (var revision = 1; revision <= 3; revision++)
                 {
-                    using var exactResponse = await owner.GetAsync($"{servicePath}/revisions/{revision}", Xunit.TestContext.Current.CancellationToken);
+                    using var exactResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/client-service-revision?service_id={serviceId}&revision={revision}", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, exactResponse.StatusCode);
                     var exact = await ReadJsonAsync(exactResponse);
                     AssertActor(exact.GetProperty("actor"), memberId,
@@ -233,12 +231,11 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
 
     static async Task<string> CreateProgramAsync(HttpClient owner, string tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = $"/api/v1/tenants/{tenantId}/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Service actor program",
                 plan = new
@@ -263,12 +260,12 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
     static async Task<string> CreateServiceAsync(HttpClient owner, string tenantId,
         string programId)
     {
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/client-services";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
             {
+                program_id = programId,
                 name = "Payroll",
                 purpose = "Process payroll",
                 owner_reference = "Operations",
@@ -282,7 +279,7 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Service management did not become available.");
     }
 
-    static async Task<JsonElement> WaitForCurrentAsync(HttpClient owner, string path,
+    static async Task<JsonElement> WaitForCurrentAsync(TenantHttpClient owner, string path,
         long revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -300,7 +297,7 @@ public sealed class ClientServiceActorE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"Service revision {revision} did not project.");
     }
 
-    static async Task<JsonElement[]> WaitForHistoryAsync(HttpClient owner, string path,
+    static async Task<JsonElement[]> WaitForHistoryAsync(TenantHttpClient owner, string path,
         int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

@@ -57,25 +57,24 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             $"access-review-owner-{Guid.NewGuid():N}@example.com");
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"access-review-outsider-{Guid.NewGuid():N}@example.com");
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Access review tenant",
             slug = $"access-{Guid.NewGuid():N}"[..24],
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         var tenantId = (await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!;
-        var root = $"/api/v1/tenants/{tenantId}";
-        var applicationId = await PostWhenAuthorizedAsync(owner,
-            $"{root}/applications/{Guid.NewGuid()}",
-            new { name = "AWS", purpose = "Production cloud" }, "application_id", HttpMethod.Put);
-        using var declared = await owner.PutAsJsonAsync($"{root}/applications/{applicationId}/system-instances/{Guid.NewGuid()}", new { expected_application_revision = 1, name = "Production account", kind = "aws_account" }, cancellationToken: TestContext.Current.CancellationToken);
+        var applicationId = await PutWhenAuthorizedAsync(owner.ForTenant(tenantId),
+            $"/v1/applications/{Guid.NewGuid()}",
+            new { name = "AWS", purpose = "Production cloud" }, "application_id");
+        using var declared = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/system-instances/{Guid.NewGuid()}", new { application_id = applicationId, expected_application_revision = 1, name = "Production account", kind = "aws_account" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, declared.StatusCode);
         var instanceId = (await ReadAsync(declared)).GetProperty("system_instance_id").GetString()!;
         var memberId = RbacIds.Member(Uuid.Parse(tenantId, CultureInfo.InvariantCulture),
             Uuid.Parse(ownerId, CultureInfo.InvariantCulture));
 
         // Act
-        var populationId = await PostWhenAuthorizedAsync(owner, $"{root}/access-populations", new
+        var populationId = await PutWhenAuthorizedAsync(owner.ForTenant(tenantId), $"/v1/access-populations/{Guid.NewGuid()}", new
         {
             application_id = applicationId,
             system_instance_id = instanceId,
@@ -83,18 +82,18 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             observed_at = DateTimeOffset.UtcNow.AddMinutes(-5),
             source = "IAM console export reviewed by the access owner",
         }, "population_id");
-        await RecordFactsAsync(owner, root, populationId, withAdmin: true);
-        var preview = await WaitForAsync(owner, $"{root}/access-populations/{populationId}/preview",
+        await RecordFactsAsync(owner.ForTenant(tenantId), populationId, withAdmin: true);
+        var preview = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/access-populations/{populationId}/preview",
             static _ => true);
-        using var accepted = await owner.PostAsJsonAsync($"{root}/access-populations/{populationId}/acceptance", new { expected_revision = 2, attestation = "Observed population." }, cancellationToken: TestContext.Current.CancellationToken);
-        var population = await WaitForAsync(owner, $"{root}/access-populations/{populationId}",
+        using var accepted = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-populations/{populationId}/acceptance/{Guid.NewGuid()}", new { expected_revision = 2, attestation = "Observed population." }, cancellationToken: TestContext.Current.CancellationToken);
+        var population = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/access-populations/{populationId}",
             static _ => true);
-        var listed = await WaitForAsync(owner, $"{root}/system-instances/{instanceId}/access-populations",
+        var listed = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/access-populations?system_instance_id={instanceId}",
             static body => body.GetProperty("items").EnumerateArray()
                 .Any(item => item.GetProperty("status").GetString() == "accepted"));
-        var coverage = await WaitForAsync(owner,
-            $"{root}/applications/{applicationId}/access-review-coverage", static _ => true);
-        using var launch = await owner.PostAsJsonAsync($"{root}/access-review-campaigns", new
+        var coverage = await WaitForAsync(owner.ForTenant(tenantId),
+            $"/v1/applications/{applicationId}/access-review-coverage", static _ => true);
+        using var launch = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-review-campaigns/{Guid.NewGuid()}", new
         {
             name = "Quarterly AWS review",
             instructions = "Revoke access nobody needs.",
@@ -106,7 +105,7 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             },
         }, cancellationToken: TestContext.Current.CancellationToken);
         var campaignId = (await ReadAsync(launch)).GetProperty("campaign_id").GetString()!;
-        var campaign = await WaitForAsync(owner, $"{root}/access-review-campaigns/{campaignId}",
+        var campaign = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/access-review-campaigns/{campaignId}",
             static _ => true);
         var revision = 1;
         string? adminItem = null;
@@ -116,7 +115,7 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             var itemId = frozen.GetProperty("item_id").GetString()!;
             var revoke = frozen.GetProperty("provider_entitlement_id").GetString() == "admin";
             adminItem = revoke ? itemId : adminItem;
-            using var decided = await owner.PostAsJsonAsync($"{root}/access-review-campaigns/{campaignId}/items/{itemId}/decisions", new
+            using var decided = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-review-campaigns/{campaignId}/items/{itemId}/decisions/{Guid.NewGuid()}", new
             {
                 expected_revision = revision++,
                 decision = revoke ? "revoke" : "keep",
@@ -124,8 +123,8 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
         }
-        using var blocked = await owner.PostAsJsonAsync($"{root}/access-review-campaigns/{campaignId}/completion", new { expected_revision = revision, attestation = "Done." }, cancellationToken: TestContext.Current.CancellationToken);
-        var laterId = await PostWhenAuthorizedAsync(owner, $"{root}/access-populations", new
+        using var blocked = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-review-campaigns/{campaignId}/completion/{Guid.NewGuid()}", new { expected_revision = revision, attestation = "Done." }, cancellationToken: TestContext.Current.CancellationToken);
+        var laterId = await PutWhenAuthorizedAsync(owner.ForTenant(tenantId), $"/v1/access-populations/{Guid.NewGuid()}", new
         {
             application_id = applicationId,
             system_instance_id = instanceId,
@@ -133,21 +132,21 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
             observed_at = DateTimeOffset.UtcNow,
             source = "Follow-up export",
         }, "population_id");
-        await RecordFactsAsync(owner, root, laterId, withAdmin: false);
-        using var laterAccepted = await owner.PostAsJsonAsync($"{root}/access-populations/{laterId}/acceptance", new { expected_revision = 2, attestation = "Observed after remediation." }, cancellationToken: TestContext.Current.CancellationToken);
+        await RecordFactsAsync(owner.ForTenant(tenantId), laterId, withAdmin: false);
+        using var laterAccepted = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-populations/{laterId}/acceptance/{Guid.NewGuid()}", new { expected_revision = 2, attestation = "Observed after remediation." }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(laterAccepted.StatusCode == HttpStatusCode.OK,
             await laterAccepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var verified = await owner.PostAsJsonAsync($"{root}/access-review-campaigns/{campaignId}/items/{adminItem}/remediation-verifications", new { expected_revision = revision++, population_id = laterId }, cancellationToken: TestContext.Current.CancellationToken);
+        using var verified = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-review-campaigns/{campaignId}/items/{adminItem}/remediation-verifications/{Guid.NewGuid()}", new { expected_revision = revision++, population_id = laterId }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(verified.StatusCode == HttpStatusCode.OK,
             await verified.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var completed = await owner.PostAsJsonAsync($"{root}/access-review-campaigns/{campaignId}/completion", new { expected_revision = revision, attestation = "Every decision is recorded and verified." }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.True(completed.StatusCode == HttpStatusCode.OK,
+        using var completed = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/access-review-campaigns/{campaignId}/completion/{Guid.NewGuid()}", new { expected_revision = revision, attestation = "Every decision is recorded and verified." }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(completed.StatusCode == HttpStatusCode.Accepted,
             await completed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var campaigns = await WaitForAsync(owner, $"{root}/access-review-campaigns",
+        var campaigns = await WaitForAsync(owner.ForTenant(tenantId), "/v1/access-review-campaigns",
             static body => body.GetProperty("items").EnumerateArray()
                 .Any(item => item.GetProperty("status").GetString() == "completed"));
-        using var outsiderCampaign = await outsider.GetAsync($"{root}/access-review-campaigns/{campaignId}", Xunit.TestContext.Current.CancellationToken);
-        using var outsiderPopulation = await outsider.GetAsync($"{root}/access-populations/{populationId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderCampaign = await outsider.ForTenant(tenantId).GetAsync($"/v1/access-review-campaigns/{campaignId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderPopulation = await outsider.ForTenant(tenantId).GetAsync($"/v1/access-populations/{populationId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(preview.GetProperty("can_accept").GetBoolean());
@@ -161,7 +160,7 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
         Assert.Equal(HttpStatusCode.OK, laterAccepted.StatusCode);
         Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, completed.StatusCode);
         Assert.Equal(campaignId, campaigns.GetProperty("items")[0].GetProperty("campaign_id").GetString());
         Assert.Equal(HttpStatusCode.NotFound, outsiderCampaign.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, outsiderPopulation.StatusCode);
@@ -173,14 +172,15 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
         }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
     }
 
-    static async Task RecordFactsAsync(HttpClient owner, string root, string populationId,
+    static async Task RecordFactsAsync(TenantHttpClient owner, string populationId,
         bool withAdmin)
     {
         var assignments = new List<object> { new { principal_provider_subject_id = "admins",
             provider_entitlement_id = "admin" }, new { principal_provider_subject_id = "ada",
             provider_entitlement_id = "read" } };
-        using var response = await owner.PutAsJsonAsync($"{root}/access-populations/{populationId}/facts", new
+        using var response = await owner.PutAsJsonAsync($"/v1/access-population-facts/{Guid.NewGuid()}", new
         {
+            population_id = populationId,
             expected_revision = 1,
             principals = new[]
             {
@@ -201,13 +201,13 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
     }
 
     /// <summary>Retries until the tenant bootstrap and permission backfills have landed.</summary>
-    static async Task<string> PostWhenAuthorizedAsync(HttpClient owner, string path, object body,
-        string idProperty, HttpMethod? method = null)
+    static async Task<string> PutWhenAuthorizedAsync(TenantHttpClient owner, string path, object body,
+        string idProperty)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.SendAsync(new HttpRequestMessage(method ?? HttpMethod.Post, path) { Content = JsonContent.Create(body) });
+            using var response = await owner.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadAsync(response)).GetProperty(idProperty).GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or
@@ -218,7 +218,7 @@ public sealed class AccessReviewE2ETests(BrokerStackFixture broker)
     }
 
     /// <summary>Retries transient projection lag until the body satisfies the condition.</summary>
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> condition)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

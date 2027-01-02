@@ -122,7 +122,7 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
         var activationCheckpoint = new CheckpointIdentity("TenantSelfServiceActivationV1",
             EventStreamPattern.ForPattern(heldTenantId.ToString(), "rbac-team-members"));
         var checkpointWhileHeld = await checkpointStore.LoadAsync(activationCheckpoint, Xunit.TestContext.Current.CancellationToken);
-        using var heldView = await heldCreator.GetAsync($"/api/v1/tenants/{heldTenantId}", Xunit.TestContext.Current.CancellationToken);
+        using var heldView = await heldCreator.GetAsync($"/v1/tenants/{heldTenantId}", Xunit.TestContext.Current.CancellationToken);
         var workloadFaults = logs.Records.Count(record =>
             record.ExceptionText?.Contains(nameof(WorkloadFailureException), StringComparison.Ordinal) == true);
         lag.Release();
@@ -176,13 +176,13 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
 
     static async Task<Uuid> RegisterAsync(HttpClient creator, string name)
     {
-        using var registered = await creator.PostAsJsonAsync("/api/v1/tenants", new
+        using var registered = await creator.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"isolated-{Guid.NewGuid():N}"[..24],
             legal_name = $"{name} LLC",
         });
-        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
         var registration = await registered.Content.ReadFromJsonAsync<Registration>();
         Assert.NotNull(registration);
         return Uuid.Parse(registration.TenantId, CultureInfo.InvariantCulture);
@@ -194,7 +194,7 @@ public sealed class TenantActivationIsolationE2ETests(BrokerStackFixture broker)
         string? current = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"/api/v1/tenants/{tenantId}");
+            using var response = await client.GetAsync($"/v1/tenants/{tenantId}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 current = (await response.Content.ReadFromJsonAsync<Tenant>())?.Status;

@@ -141,15 +141,15 @@ public sealed class IdentityRecoveryE2ETests(BrokerStackFixture broker)
 
         // Act: the API writes the challenge; the independent worker delivers it.
         var challengeId = Uuid.CreateVersion4();
-        using var started = await owner.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
+        using var started = await owner.PutAsJsonAsync($"/v1/identity-recovery/challenges/{challengeId}",
             new { email_address = email }, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var challenge = await WaitForRecoveryAsync(delivery);
         Assert.Equal(challengeId, challenge.ChallengeId);
         var providerToken = Token("https://issuer.example/", "compliance-api",
             ProviderSecret, "new-subject");
         using var optionsRequest = new HttpRequestMessage(HttpMethod.Post,
-            "/api/v1/identity-recovery/options")
+            "/v1/identity-recovery/options")
         {
             Content = JsonContent.Create(new
             {
@@ -168,7 +168,7 @@ public sealed class IdentityRecoveryE2ETests(BrokerStackFixture broker)
         Assert.Equal(oldIdentity.Id.ToString(), Assert.Single(optionsBody.Identities.Items).UserIdentityId);
 
         using var completionRequest = new HttpRequestMessage(HttpMethod.Put,
-            $"/api/v1/identity-recovery/challenges/{challenge.ChallengeId}/completion")
+            $"/v1/identity-recovery/challenges/{challenge.ChallengeId}/completion")
         {
             Content = JsonContent.Create(new
             {

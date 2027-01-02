@@ -15,6 +15,7 @@ using Badger.Features.Boundaries.Rules;
 using Badger.Features.Commitments.Rules;
 using Badger.Features.ControlMappings.History;
 using Badger.Features.Controls.Contracts;
+using Badger.Features.Controls.Models;
 using Badger.Features.Controls.Rules;
 using Badger.Features.Evidence.Models;
 using Badger.Features.Incidents.Rules;
@@ -88,12 +89,13 @@ public sealed class ControlEvaluationE2ETests(BrokerStackFixture broker)
         var controlId = ControlDraft.IdFor(tenant, program, "AC-E2E");
         await ControlOperationE2ETests.SeedApprovedControlAsync(factory, tenant, program,
             controlId, ownerMemberId, DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-60));
-        var programPath = $"/api/v1/tenants/{tenantId}/programs/{programId}";
-        var evaluationsPath = $"{programPath}/controls/{controlId}/evaluations";
 
-        // Act
-        using var start = await owner.PostAsJsonAsync(evaluationsPath, new
+        using var defined = await owner.ForTenant(tenantId).PostAsJsonAsync($"/v1/controls/{controlId}/evaluation-plan/versions", new
         {
+            program_id = programId,
+            control_version_id = ControlVersionIds.Initial(controlId),
+            expected_version = 0,
+            objective = "Confirm that leavers lose access.",
             steps = new[]
             {
                 new
@@ -107,13 +109,25 @@ public sealed class ControlEvaluationE2ETests(BrokerStackFixture broker)
                     expected_condition = "Every leaver was removed.",
                 },
             },
+            tester_independence_required = false,
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, defined.StatusCode);
+        var planVersionId = (await ControlOperationE2ETests.ReadAsync(defined))
+            .GetProperty("plan_version_id").GetString();
+
+        // Act
+        using var start = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/control-evaluations/{Guid.NewGuid()}", new
+        {
+            program_id = programId,
+            control_id = controlId,
+            plan_version_id = planVersionId,
         }, cancellationToken: TestContext.Current.CancellationToken);
         var started = await ControlOperationE2ETests.ReadAsync(start);
         var evaluationId = started.GetProperty("evaluation_id").GetString();
         var stepId = started.GetProperty("steps")[0].GetProperty("step_id").GetString();
-        var evaluationPath = $"{evaluationsPath}/{evaluationId}";
-        using var record = await owner.PostAsJsonAsync($"{evaluationPath}/steps/{stepId}/results", new
+        using var record = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/evaluations/{evaluationId}/steps/{stepId}/results/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 1,
             result = "not_met",
             rationale = "Two leavers were still active.",
@@ -124,8 +138,9 @@ public sealed class ControlEvaluationE2ETests(BrokerStackFixture broker)
             deviation_classification = "material",
             deviation_description = "Two leavers kept access.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var submit = await owner.PostAsJsonAsync($"{evaluationPath}/submissions", new
+        using var submit = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/evaluations/{evaluationId}/submissions/{Guid.NewGuid()}", new
         {
+            program_id = programId,
             expected_revision = 2,
             conclusions = new[]
             {
@@ -144,13 +159,13 @@ public sealed class ControlEvaluationE2ETests(BrokerStackFixture broker)
                 },
             },
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var selfReview = await owner.PostAsJsonAsync($"{evaluationPath}/reviews", new { expected_revision = 3, decision = "accepted", rationale = "Mine." }, cancellationToken: TestContext.Current.CancellationToken);
-        var findings = await ControlOperationE2ETests.WaitForAsync(owner,
-            $"{programPath}/findings", page => page.GetProperty("items").GetArrayLength() > 0);
-        var routed = await ControlOperationE2ETests.WaitForAsync(owner, evaluationPath, body =>
+        using var selfReview = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/evaluations/{evaluationId}/reviews/{Guid.NewGuid()}", new { program_id = programId, expected_revision = 3, decision = "accepted", rationale = "Mine." }, cancellationToken: TestContext.Current.CancellationToken);
+        var findings = await ControlOperationE2ETests.WaitForAsync(owner.ForTenant(tenantId),
+            $"/v1/findings?program_id={programId}", page => page.GetProperty("items").GetArrayLength() > 0);
+        var routed = await ControlOperationE2ETests.WaitForAsync(owner.ForTenant(tenantId), $"/v1/control-evaluations/{evaluationId}?program_id={programId}&control_id={controlId}", body =>
             body.GetProperty("deviations")[0].GetProperty("status").GetString() ==
             "routed_to_finding");
-        using var outsiderRead = await outsider.GetAsync(evaluationPath, Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRead = await outsider.ForTenant(tenantId).GetAsync($"/v1/control-evaluations/{evaluationId}?program_id={programId}&control_id={controlId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, start.StatusCode);

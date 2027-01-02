@@ -71,23 +71,26 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
             // The owner is not yet linked to the person, so the first decision is unconflicted.
             using var first = await DecideWhenAuthorizedAsync(owner, scenario, 0, "included",
                 effective);
-            using var correlated = await owner.PutAsJsonAsync($"{scenario.Root}/people/{scenario.PersonId}/membership-correlation", new { expected_revision = 1, user_id = scenario.OwnerUserId }, cancellationToken: TestContext.Current.CancellationToken);
+            using var correlated = await owner.ForTenant(scenario.TenantId).PutAsync(
+                $"/v1/person-member-links/{Guid.NewGuid()}?person_id={scenario.PersonId}&user_id={scenario.OwnerUserId}",
+                null, Xunit.TestContext.Current.CancellationToken);
+            _ = await WaitForAsync(owner.ForTenant(scenario.TenantId),
+                $"/v1/people/{scenario.PersonId}?minimum_revision=2", static _ => true);
             using var conflicted = await DecideAsync(owner, scenario, 1, "excluded",
                 effective.AddDays(1));
-            using var cleared = await owner.PutAsJsonAsync(
-                $"{scenario.Root}/people/{scenario.PersonId}/membership-correlation",
-                new { expected_revision = 2 }, Xunit.TestContext.Current.CancellationToken);
+            using var cleared = await owner.ForTenant(scenario.TenantId).PutAsync(
+                $"/v1/person-member-unlinks/{Guid.NewGuid()}?person_id={scenario.PersonId}&user_id={scenario.OwnerUserId}",
+                null, Xunit.TestContext.Current.CancellationToken);
             using var unlinked = await DecideAsync(owner, scenario, 1, "excluded",
                 effective.AddDays(1));
-            var projected = await WaitForAsync(owner, scenario.ScopesPath,
+            var projected = await WaitForAsync(owner.ForTenant(scenario.TenantId), scenario.ScopesPath,
                 static body => Items(body).Any(item =>
                     item.GetProperty("status").GetString() == "excluded"));
-            var history = await WaitForAsync(owner, scenario.ScopePath, static _ => true);
-            using var outsiderList = await outsider.GetAsync(scenario.ScopesPath, Xunit.TestContext.Current.CancellationToken);
+            var history = await WaitForAsync(owner.ForTenant(scenario.TenantId), scenario.ScopePath, static _ => true);
+            using var outsiderList = await outsider.ForTenant(scenario.TenantId).GetAsync(scenario.ScopesPath, Xunit.TestContext.Current.CancellationToken);
             using var outsiderDecide = await DecideAsync(outsider, scenario, 2, "included",
                 effective.AddDays(2));
-            using var otherTenantList = await outsider.GetAsync(
-                $"/api/v1/tenants/{scenario.OtherTenantId}/applications/{scenario.ApplicationId}/access-review-scopes", Xunit.TestContext.Current.CancellationToken);
+            using var otherTenantList = await outsider.ForTenant(scenario.OtherTenantId).GetAsync($"/v1/access-review-scopes?application_id={scenario.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
             await using var mcp = await McpScenario.ConnectAsync(owner,
                 new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             var mcpList = await mcp.When("bdgrz.application.access_review_scopes.list",
@@ -99,9 +102,9 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
 
             // Assert
             Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-            Assert.Equal(HttpStatusCode.NoContent, correlated.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, correlated.StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, conflicted.StatusCode);
-            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
             Assert.Equal(HttpStatusCode.OK, unlinked.StatusCode);
             var instance = Assert.Single(Items(projected));
             Assert.Equal(scenario.LegacyId.ToString(),
@@ -135,7 +138,7 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         using var owner = CreateClient(factory, true);
         using var outsider = CreateClient(factory, true);
         var scenario = await ArrangeAsync(factory, owner, outsider);
-        _ = await WaitForAsync(owner, scenario.ScopesPath, static body => Items(body).Any());
+        _ = await WaitForAsync(owner.ForTenant(scenario.TenantId), scenario.ScopesPath, static body => Items(body).Any());
         using var first = await DecideWhenAuthorizedAsync(owner, scenario, 0, "included",
             DateTimeOffset.UtcNow.AddDays(-30));
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -143,12 +146,12 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
         // Act
         using var second = await DecideAsync(owner, scenario, 1, "excluded",
             DateTimeOffset.UtcNow.AddDays(-20));
-        using var lagged = await owner.GetAsync(scenario.ScopesPath, Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.ForTenant(scenario.TenantId).GetAsync(scenario.ScopesPath, Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var recovered = await WaitForAsync(owner, scenario.ScopesPath,
+            var recovered = await WaitForAsync(owner.ForTenant(scenario.TenantId), scenario.ScopesPath,
                 static body => Items(body).Any(item =>
                     item.GetProperty("decision_count").GetInt64() == 2));
 
@@ -169,11 +172,9 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
     sealed record Scenario(Guid TenantId, Guid OtherTenantId, Guid ApplicationId, Uuid LegacyId,
         string PersonId, string OwnerUserId)
     {
-        public string Root => $"/api/v1/tenants/{TenantId}";
-        public string ApplicationPath => $"{Root}/applications/{ApplicationId}";
-        public string ScopesPath => $"{ApplicationPath}/access-review-scopes";
+        public string ScopesPath => $"/v1/access-review-scopes?application_id={ApplicationId}";
         public string ScopePath =>
-            $"{ApplicationPath}/system-instances/{LegacyId}/access-review-scope";
+            $"/v1/system-instances/{LegacyId}/access-review-scope?application_id={ApplicationId}";
     }
 
     static async Task<Scenario> ArrangeAsync(WebApplicationFactory<Program> factory,
@@ -185,28 +186,27 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
             $"scope-outsider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner, "Scope owner tenant");
         var otherTenantId = await CreateTenantAsync(outsider, "Other scope tenant");
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var root = $"/api/v1/tenants/{tenantId}";
-        var personId = await RecordWhenAuthorizedAsync(owner, $"{root}/people",
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
+        var personId = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), $"/v1/people/{Guid.NewGuid()}",
             new { display_name = "Ada Lovelace" }, "person_id");
-        _ = await WaitForAsync(owner, $"{root}/people/{personId}?minimum_revision=1",
+        _ = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/people/{personId}?minimum_revision=1",
             static _ => true);
-        var reconciliation = await WaitForAsync(owner,
-            $"{root}/workforce-reconciliation-observations",
+        var reconciliation = await WaitForAsync(owner.ForTenant(tenantId),
+            "/v1/workforce-reconciliation-observations",
             static body => Items(body).Any(item =>
                 item.GetProperty("kind").GetString() == "access_only"));
         var ownerUserId = Items(reconciliation)
             .First(item => item.GetProperty("kind").GetString() == "access_only")
             .GetProperty("user_ids")[0].GetString()!;
-        var applicationId = Guid.Parse(await RecordWhenAuthorizedAsync(owner,
-            $"{root}/applications", new
+        var applicationId = Guid.Parse(await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId),
+            $"/v1/applications/{Guid.NewGuid()}", new
             {
                 name = "Payroll",
                 purpose = "Run payroll",
                 access_owner_person_id = personId,
             }, "application_id"), CultureInfo.InvariantCulture);
-        _ = await WaitForAsync(owner,
-            $"{root}/applications/{applicationId}?minimum_revision=1", static _ => true);
+        _ = await WaitForAsync(owner.ForTenant(tenantId),
+            $"/v1/applications/{applicationId}?minimum_revision=1", static _ => true);
 
         // The pre-cutover binary appended instance declarations to the application stream, so
         // the registrant is a different member from the access owner.
@@ -221,8 +221,8 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
                 legacyId, 2, "Legacy production", "production", null, "legacy-prod",
                 Uuid.CreateVersion4(), "Legacy writer", LegacyDeclaredAt), applicationUuid, 2),
         ]);
-        _ = await WaitForAsync(owner,
-            $"{root}/applications/{applicationId}/system-instances/{legacyId}?minimum_application_revision=2&minimum_instance_revision=1",
+        _ = await WaitForAsync(owner.ForTenant(tenantId),
+            $"/v1/system-instances/{legacyId}?application_id={applicationId}&minimum_application_revision=2&minimum_instance_revision=1",
             static _ => true);
         return new Scenario(tenantId, otherTenantId, applicationId, legacyId, personId,
             ownerUserId);
@@ -230,8 +230,8 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
 
     static Task<HttpResponseMessage> DecideAsync(HttpClient client, Scenario scenario,
         long decisionCount, string decision, DateTimeOffset effectiveFrom) =>
-        client.PostAsJsonAsync(
-            $"{scenario.ApplicationPath}/system-instances/{scenario.LegacyId}/access-review-scope-decisions",
+        client.ForTenant(scenario.TenantId).PostAsJsonAsync(
+            $"/v1/applications/{scenario.ApplicationId}/system-instances/{scenario.LegacyId}/access-review-scope-decisions",
             new
             {
                 expected_system_instance_revision = 1,
@@ -292,22 +292,21 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient client, string name)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        var tenant = await TenantRegistrationRequests.RegisterAsync(client, new
         {
             name,
             slug = $"scope-{Guid.NewGuid():N}"[..24],
         });
-        return Guid.Parse((await ReadAsync(response)).GetProperty("tenant_id").GetString()!,
-            CultureInfo.InvariantCulture);
+        return Guid.Parse(tenant.GetProperty("tenant_id").GetString()!, CultureInfo.InvariantCulture);
     }
 
-    static async Task<string> RecordWhenAuthorizedAsync(HttpClient client, string path,
+    static async Task<string> RecordWhenAuthorizedAsync(TenantHttpClient client, string path,
         object body, string idProperty)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.PostAsJsonAsync(path, body);
+            using var response = await client.PutAsJsonAsync(path, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadAsync(response)).GetProperty(idProperty).GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -318,7 +317,7 @@ public sealed class AccessReviewScopeOwnerE2ETests(BrokerStackFixture broker)
     }
 
     /// <summary>Retries transient projection lag until the body satisfies the condition.</summary>
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> condition)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

@@ -66,12 +66,10 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
                 $"cutover-owner-{Guid.NewGuid():N}@example.com");
             var tenantId = await CreateTenantAsync(owner, "Cutover tenant");
             var otherTenantId = await CreateTenantAsync(owner, "Other cutover tenant");
-            var applicationsPath = $"/api/v1/tenants/{tenantId}/applications";
-            var applicationId = await DeclareApplicationAsync(owner, applicationsPath);
-            _ = await DeclareApplicationAsync(owner,
-                $"/api/v1/tenants/{otherTenantId}/applications");
-            var applicationPath = $"{applicationsPath}/{applicationId}";
-            await WaitForOkAsync(owner, $"{applicationPath}?minimum_revision=1");
+            var applicationId = await DeclareApplicationAsync(owner.ForTenant(tenantId), "/v1/applications");
+            _ = await DeclareApplicationAsync(owner.ForTenant(otherTenantId),
+                "/v1/applications");
+            await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/applications/{applicationId}?minimum_revision=1");
             var legacyId = Uuid.CreateVersion4();
             var legacyActor = Uuid.CreateVersion4();
             var store = factory.Services.GetRequiredService<IEventStore>();
@@ -88,20 +86,19 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
                     legacyActor, "Legacy writer", LegacyDeclaredAt),
                     Uuid.Parse(applicationId.ToString(), CultureInfo.InvariantCulture), 2),
             ], ct: Xunit.TestContext.Current.CancellationToken);
-            var legacyPath = $"{applicationPath}/system-instances/{legacyId}";
-            var legacy = await WaitForOkAsync(owner,
-                $"{legacyPath}?minimum_application_revision=2&minimum_instance_revision=1");
-            var revisionTwo = await WaitForOkAsync(owner, $"{applicationPath}/revisions/2");
-            var revisionOne = await WaitForOkAsync(owner, $"{applicationPath}/revisions/1");
-            var revise = owner.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/applications/revise-application/{Guid.NewGuid()}", new
+            var legacy = await WaitForOkAsync(owner.ForTenant(tenantId),
+                $"/v1/system-instances/{legacyId}?application_id={applicationId}&minimum_application_revision=2&minimum_instance_revision=1");
+            var revisionTwo = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/application-revision?application_id={applicationId}&revision=2");
+            var revisionOne = await WaitForOkAsync(owner.ForTenant(tenantId), $"/v1/application-revision?application_id={applicationId}&revision=1");
+            var revise = owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/applications/{applicationId}/details?command_id={Guid.NewGuid()}", new
             {
-                application_id = applicationId,
                 expected_revision = 2,
                 name = "Payroll",
                 purpose = "Run monthly payroll",
             }, cancellationToken: TestContext.Current.CancellationToken);
-            var declare = owner.PutAsJsonAsync($"{applicationPath}/system-instances/{Guid.NewGuid()}", new
+            var declare = owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/system-instances/{Guid.NewGuid()}", new
             {
+                application_id = applicationId,
                 expected_application_revision = 2,
                 name = "Payroll staging",
                 kind = "staging",
@@ -111,15 +108,15 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
             using var declared = await declare;
             var newId = (await ReadAsync(declared)).GetProperty("system_instance_id")
                 .GetString();
-            await WaitForOkAsync(owner,
-                $"{applicationPath}/system-instances/{newId}?minimum_instance_revision=1");
-            var list = await WaitForOkAsync(owner,
-                $"{applicationPath}/system-instances?minimum_application_revision=3");
-            using var missingApplication = await owner.PutAsJsonAsync(
-                $"{applicationsPath}/{Guid.NewGuid()}/system-instances/{Guid.NewGuid()}", Declaration(), Xunit.TestContext.Current.CancellationToken);
-            using var otherTenantApplication = await owner.PutAsJsonAsync(
-                $"/api/v1/tenants/{otherTenantId}/applications/{applicationId}/system-instances/{Guid.NewGuid()}",
-                Declaration(), Xunit.TestContext.Current.CancellationToken);
+            await WaitForOkAsync(owner.ForTenant(tenantId),
+                $"/v1/system-instances/{newId}?application_id={applicationId}&minimum_instance_revision=1");
+            var list = await WaitForOkAsync(owner.ForTenant(tenantId),
+                $"/v1/system-instances?application_id={applicationId}&minimum_application_revision=3");
+            using var missingApplication = await owner.ForTenant(tenantId).PutAsJsonAsync(
+                $"/v1/system-instances/{Guid.NewGuid()}", Declaration(Guid.NewGuid()), Xunit.TestContext.Current.CancellationToken);
+            using var otherTenantApplication = await owner.ForTenant(otherTenantId).PutAsJsonAsync(
+                $"/v1/system-instances/{Guid.NewGuid()}",
+                Declaration(applicationId), Xunit.TestContext.Current.CancellationToken);
             await using var mcp = await McpScenario.ConnectAsync(owner,
                 new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             var mcpLegacy = await mcp.When("bdgrz.system_instance.get", InstanceArguments(
@@ -162,7 +159,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
                 AssertLegacy(revision.GetProperty("system_instance"), legacyId, legacyActor);
             }
             Assert.Equal("declared", revisionOne.GetProperty("change_kind").GetString());
-            Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
             Assert.Equal(HttpStatusCode.OK, declared.StatusCode);
             var listed = list.GetProperty("items").EnumerateArray()
                 .Select(static item => item.GetProperty("system_instance_id").GetString())
@@ -192,8 +189,9 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
         Assert.Equal(1, instance.GetProperty("revision").GetInt64());
     }
 
-    static object Declaration() => new
+    static object Declaration(Guid applicationId) => new
     {
+        application_id = applicationId,
         expected_application_revision = 1,
         name = "Hidden",
         kind = "production",
@@ -251,7 +249,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient owner, string name)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"cutover-{Guid.NewGuid():N}"[..24],
@@ -260,7 +258,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
             CultureInfo.InvariantCulture);
     }
 
-    static async Task<Guid> DeclareApplicationAsync(HttpClient owner, string path)
+    static async Task<Guid> DeclareApplicationAsync(TenantHttpClient owner, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         HttpStatusCode? lastStatus = null;
@@ -282,7 +280,7 @@ public sealed class SystemInstanceCutoverE2ETests(BrokerStackFixture broker)
         throw new TimeoutException($"Application declaration stayed unauthorized: {lastStatus}.");
     }
 
-    static async Task<JsonElement> WaitForOkAsync(HttpClient owner, string path)
+    static async Task<JsonElement> WaitForOkAsync(TenantHttpClient owner, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         string? last = null;

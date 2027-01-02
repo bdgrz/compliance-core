@@ -36,33 +36,31 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         using var client = factory.CreateClient();
         var email = $"retry-{Guid.NewGuid():N}@example.com";
         var userId = await TenantInvitationTestSupport.LoginAsync(client, email);
-        var path = $"/api/v1/users/{userId}/email-addresses/{email}";
         var reservationDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < reservationDeadline)
         {
-            using var response = await client.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            using var response = await client.GetAsync($"/v1/user-email-addresses?user_id={userId}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
                 break;
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
 
         // Act
-        using var issued = await client.PutAsync($"{path}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
-        await WaitForDeliveryStatusAsync(client, path, "failed");
+        using var issued = await client.PutAsJsonAsync($"/v1/email-challenges/{Guid.NewGuid()}", new { user_id = userId, email_address = email }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        await WaitForDeliveryStatusAsync(client, $"/v1/email-challenges?user_id={userId}&email_address={email}", "failed");
         delivery.AllowSuccess = true;
         using var laterClient = factory.CreateClient();
         var laterEmail = $"later-{Guid.NewGuid():N}@example.com";
         var laterId = await TenantInvitationTestSupport.LoginAsync(laterClient, laterEmail);
-        var laterPath = $"/api/v1/users/{laterId}/email-addresses/{laterEmail}";
-        await WaitForDeliveryStatusAsync(laterClient, laterPath, "not_issued");
-        using var laterIssued = await laterClient.PutAsync($"{laterPath}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, laterIssued.StatusCode);
-        await WaitForDeliveryStatusAsync(laterClient, laterPath, "delivered");
-        await WaitForDeliveryStatusAsync(client, path, "failed");
-        using var reissued = await client.PutAsync($"{path}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, reissued.StatusCode);
-        await WaitForDeliveryStatusAsync(client, path, "delivered");
+        await WaitForDeliveryStatusAsync(laterClient, $"/v1/email-challenges?user_id={laterId}&email_address={laterEmail}", "not_issued");
+        using var laterIssued = await laterClient.PutAsJsonAsync($"/v1/email-challenges/{Guid.NewGuid()}", new { user_id = laterId, email_address = laterEmail }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, laterIssued.StatusCode);
+        await WaitForDeliveryStatusAsync(laterClient, $"/v1/email-challenges?user_id={laterId}&email_address={laterEmail}", "delivered");
+        await WaitForDeliveryStatusAsync(client, $"/v1/email-challenges?user_id={userId}&email_address={email}", "failed");
+        using var reissued = await client.PutAsJsonAsync($"/v1/email-challenges/{Guid.NewGuid()}", new { user_id = userId, email_address = email }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, reissued.StatusCode);
+        await WaitForDeliveryStatusAsync(client, $"/v1/email-challenges?user_id={userId}&email_address={email}", "delivered");
         var attempts = delivery.Attempts.ToArray();
         var ownerAttempts = attempts.Where(attempt => attempt.EmailAddress == email).ToArray();
 
@@ -71,9 +69,9 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         Assert.Equal(2, ownerAttempts.Select(attempt => attempt.ChallengeId).Distinct().Count());
         Assert.Single(attempts, attempt => attempt.EmailAddress == laterEmail);
         using var completed = await client.PutAsJsonAsync(
-            $"{path}/verifications/{ownerAttempts[1].ChallengeId}", new { token = ownerAttempts[1].Token }, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
-        await WaitForDeliveryStatusAsync(client, path, "verified");
+            $"/v1/email-challenges/{ownerAttempts[1].ChallengeId}/verification", new { user_id = userId, email_address = email, token = ownerAttempts[1].Token }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        await WaitForDeliveryStatusAsync(client, $"/v1/email-challenges?user_id={userId}&email_address={email}", "verified");
     }
 
     static async Task WaitForDeliveryStatusAsync(HttpClient client, string path, string expected)
@@ -81,7 +79,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}/challenges/status");
+            using var response = await client.GetAsync(path);
             if (response.StatusCode == HttpStatusCode.OK &&
                 (await response.Content.ReadFromJsonAsync<EmailChallengeStatusDocument>())?
                 .DeliveryStatus == expected)
@@ -134,7 +132,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var ownedEmail = $"owned-{Guid.NewGuid():N}@example.com";
 
         // Act
-        using var firstLogin = await firstClient.PostAsJsonAsync("/api/v1/developer-user-sessions",
+        using var firstLogin = await firstClient.PostAsJsonAsync("/v1/developer-user-sessions",
             new RegistrationDocument(ownedEmail), Xunit.TestContext.Current.CancellationToken);
 
         // Assert
@@ -146,8 +144,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var reserved = false;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await firstClient.GetAsync(
-                $"/api/v1/users/{first.Id}/email-addresses/{ownedEmail}", Xunit.TestContext.Current.CancellationToken);
+            using var response = await firstClient.GetAsync($"/v1/user-email-addresses?user_id={first.Id}&email_address={ownedEmail}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 reserved = true;
@@ -157,7 +154,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         }
         Assert.True(reserved);
 
-        using var secondLogin = await secondClient.PostAsJsonAsync("/api/v1/developer-user-sessions",
+        using var secondLogin = await secondClient.PostAsJsonAsync("/v1/developer-user-sessions",
             new RegistrationDocument($"other-{Guid.NewGuid():N}@example.com"), Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, secondLogin.StatusCode);
         using var secondSession = await secondClient.GetAsync("/auth/session", TestContext.Current.CancellationToken);
@@ -165,7 +162,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         Assert.NotNull(second);
 
         using var conflict = await secondClient.PutAsJsonAsync(
-            $"/api/v1/users/{second.Id}/email-addresses/{ownedEmail}/{Guid.NewGuid()}", new { expected_revision = 0 }, Xunit.TestContext.Current.CancellationToken);
+            $"/v1/users/{second.Id}/email-address-reservations/{Guid.NewGuid()}", new { email_address = ownedEmail, expected_revision = 0 }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
     }
 
@@ -178,7 +175,7 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var email = $"verify-{Guid.NewGuid():N}@example.com";
 
         // Act
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions",
+        using var login = await client.PostAsJsonAsync("/v1/developer-user-sessions",
             new RegistrationDocument(email), Xunit.TestContext.Current.CancellationToken);
 
         // Assert
@@ -187,13 +184,12 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         var identity = await session.Content.ReadFromJsonAsync<SessionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(identity);
 
-        var path = $"/api/v1/users/{identity.Id}/email-addresses/{email}";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         HttpResponseMessage? get = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
             get?.Dispose();
-            get = await client.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            get = await client.GetAsync($"/v1/user-email-addresses?user_id={identity.Id}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
             if (get.StatusCode == HttpStatusCode.OK)
                 break;
             await Task.Delay(250, TestContext.Current.CancellationToken);
@@ -205,18 +201,17 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         Assert.False(reserved.Verified);
         get.Dispose();
 
-        using var forbidden = await client.PutAsync(
-            $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/{Guid.NewGuid()}", null, Xunit.TestContext.Current.CancellationToken);
+        using var forbidden = await client.PutAsJsonAsync(
+            $"/v1/email-challenges/{Guid.NewGuid()}", new { user_id = Guid.NewGuid(), email_address = email }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        using var forbiddenList = await client.GetAsync($"/api/v1/users/{Guid.NewGuid()}/email-addresses", Xunit.TestContext.Current.CancellationToken);
+        using var forbiddenList = await client.GetAsync($"/v1/users/{Guid.NewGuid()}/email-addresses", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenList.StatusCode);
-        using var forbiddenStatus = await client.GetAsync(
-            $"/api/v1/users/{Guid.NewGuid()}/email-addresses/{email}/challenges/status", Xunit.TestContext.Current.CancellationToken);
+        using var forbiddenStatus = await client.GetAsync($"/v1/email-challenges?user_id={Guid.NewGuid()}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenStatus.StatusCode);
 
         var challengeId = Guid.NewGuid();
-        using var issued = await client.PutAsync($"{path}/challenges/{challengeId}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
+        using var issued = await client.PutAsJsonAsync($"/v1/email-challenges/{challengeId}", new { user_id = identity.Id, email_address = email }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
         var delivery = factory.Services.GetRequiredService<MockEmailChallengeDelivery>();
         string? token = null;
         var deliveryDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
@@ -226,19 +221,19 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         Assert.NotNull(token);
 
-        using var status = await client.GetAsync($"{path}/challenges/status", Xunit.TestContext.Current.CancellationToken);
+        using var status = await client.GetAsync($"/v1/email-challenges?user_id={identity.Id}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         var statusBody = await status.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.DoesNotContain(token, statusBody, StringComparison.Ordinal);
         Assert.DoesNotContain(email, statusBody, StringComparison.Ordinal);
 
-        using var completed = await client.PutAsJsonAsync($"{path}/verifications/{challengeId}", new { token }, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        using var completed = await client.PutAsJsonAsync($"/v1/email-challenges/{challengeId}/verification", new { user_id = identity.Id, email_address = email, token }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
 
         EmailDocument? verified = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            using var response = await client.GetAsync($"/v1/user-email-addresses?user_id={identity.Id}&email_address={email}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 verified = await response.Content.ReadFromJsonAsync<EmailDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -253,13 +248,12 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
         Assert.True(sessionState?.EmailAddressVerified);
 
         var secondEmail = $"second-{Guid.NewGuid():N}@example.com";
-        var secondPath = $"/api/v1/users/{identity.Id}/email-addresses/{secondEmail}";
-        using var reservedSecond = await client.PutAsJsonAsync($"{secondPath}/{Guid.NewGuid()}",
-            new { expected_revision = 0 }, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, reservedSecond.StatusCode);
+        using var reservedSecond = await client.PutAsJsonAsync($"/v1/users/{identity.Id}/email-address-reservations/{Guid.NewGuid()}",
+            new { email_address = secondEmail, expected_revision = 0 }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, reservedSecond.StatusCode);
         var secondChallengeId = Guid.NewGuid();
-        using var issuedSecond = await client.PutAsync($"{secondPath}/challenges/{secondChallengeId}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, issuedSecond.StatusCode);
+        using var issuedSecond = await client.PutAsJsonAsync($"/v1/email-challenges/{secondChallengeId}", new { user_id = identity.Id, email_address = secondEmail }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, issuedSecond.StatusCode);
         string? secondToken = null;
         var secondDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < secondDeadline &&
@@ -268,13 +262,13 @@ public sealed class EmailVerificationE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         Assert.NotNull(secondToken);
         using var completedSecond = await client.PutAsJsonAsync(
-            $"{secondPath}/verifications/{secondChallengeId}", new { token = secondToken }, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, completedSecond.StatusCode);
+            $"/v1/email-challenges/{secondChallengeId}/verification", new { user_id = identity.Id, email_address = secondEmail, token = secondToken }, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, completedSecond.StatusCode);
 
         EmailListDocument? addresses = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"/api/v1/users/{identity.Id}/email-addresses", Xunit.TestContext.Current.CancellationToken);
+            using var response = await client.GetAsync($"/v1/users/{identity.Id}/email-addresses", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 addresses = await response.Content.ReadFromJsonAsync<EmailListDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);

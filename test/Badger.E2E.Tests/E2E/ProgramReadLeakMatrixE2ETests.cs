@@ -85,9 +85,6 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             var tenantACursors = new Dictionary<string, CursorPair>();
             foreach (var scope in new[] { scopeA, scopeB })
             {
-                var tenantPath = TenantPath(scope.TenantId);
-                var programPath = tenantPath + "/programs/" + scope.ProgramIds[0];
-                var servicePath = tenantPath + "/client-services/" + scope.ServiceIds[0];
                 var programInput = new Dictionary<string, object?>
                 {
                     ["tenant_id"] = scope.TenantId.ToString(),
@@ -108,14 +105,14 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     ["minimum_service_revision"] = 2,
                 };
 
-                var httpPrograms = await ReadHttpPagesAsync(owner, tenantPath + "/programs");
+                var httpPrograms = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId), "/v1/programs");
                 var mcpPrograms = await ReadMcpPagesAsync(mcp, "bdgrz.program.list",
                     programInput);
                 AssertCurrentRows(scope, httpPrograms.Entries, "program_id", scope.ProgramIds);
                 AssertCurrentRows(scope, mcpPrograms.Entries, "program_id", scope.ProgramIds);
 
-                var httpProgramHistory = await ReadHttpPagesAsync(owner,
-                    programPath + "/revisions", "minimum_program_revision=2");
+                var httpProgramHistory = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/revisions?program_id={scope.ProgramIds[0]}", "minimum_program_revision=2");
                 var mcpProgramHistory = await ReadMcpPagesAsync(mcp,
                     "bdgrz.program.revisions.list", programHistoryInput);
                 AssertHistory(httpProgramHistory.Entries, "program_id", scope.ProgramIds[0],
@@ -123,22 +120,27 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 AssertHistory(mcpProgramHistory.Entries, "program_id", scope.ProgramIds[0],
                     scope.Marker);
 
-                var httpSetup = await ReadSetupHttpPagesAsync(owner,
-                    programPath + "/setup-work");
-                var mcpSetup = await ReadSetupMcpPagesAsync(mcp,
-                    scope.TenantId, scope.ProgramIds[0]);
-                AssertSetup(scope, httpSetup.Entries);
-                AssertSetup(scope, mcpSetup.Entries);
+                // Each program owns one boundary, so its setup work is one page for that boundary.
+                for (var index = 0; index < scope.ProgramIds.Count; index++)
+                {
+                    AssertSetup(scope, index, await WaitForSetupHttpAsync(owner.ForTenant(scope.TenantId),
+                        $"/v1/setup-work?program_id={scope.ProgramIds[index]}&boundary_limit=1"));
+                    AssertSetup(scope, index, await WaitForSetupMcpAsync(mcp, new Dictionary<string, object?>(programInput)
+                    {
+                        ["program_id"] = scope.ProgramIds[index],
+                        ["boundary_limit"] = 1,
+                    }));
+                }
 
-                var httpServices = await ReadHttpPagesAsync(owner,
-                    tenantPath + "/client-services");
+                var httpServices = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    "/v1/client-services");
                 var mcpServices = await ReadMcpPagesAsync(mcp,
                     "bdgrz.client-service.list", serviceInput);
                 AssertCurrentRows(scope, httpServices.Entries, "service_id", scope.ServiceIds);
                 AssertCurrentRows(scope, mcpServices.Entries, "service_id", scope.ServiceIds);
 
-                var httpProgramServices = await ReadHttpPagesAsync(owner,
-                    programPath + "/client-services");
+                var httpProgramServices = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/program-client-services?program_id={scope.ProgramIds[0]}");
                 var mcpProgramServices = await ReadMcpPagesAsync(mcp,
                     "bdgrz.client-service.program.list", programServicesInput);
                 AssertCurrentRows(scope, httpProgramServices.Entries, "service_id",
@@ -146,8 +148,8 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 AssertCurrentRows(scope, mcpProgramServices.Entries, "service_id",
                     scope.ServiceIds, "program_id", scope.ProgramIds[0]);
 
-                var httpServiceHistory = await ReadHttpPagesAsync(owner,
-                    servicePath + "/revisions", "minimum_service_revision=2");
+                var httpServiceHistory = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/client-services/{scope.ServiceIds[0]}/revisions", "minimum_service_revision=2");
                 var mcpServiceHistory = await ReadMcpPagesAsync(mcp,
                     "bdgrz.client-service.revisions.list", serviceHistoryInput);
                 AssertHistory(httpServiceHistory.Entries, "service_id", scope.ServiceIds[0],
@@ -163,8 +165,6 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         mcpPrograms.FirstCursor));
                     tenantACursors.Add("program_history", new CursorPair(httpProgramHistory.FirstCursor,
                         mcpProgramHistory.FirstCursor));
-                    tenantACursors.Add("setup", new CursorPair(httpSetup.FirstCursor,
-                        mcpSetup.FirstCursor));
                     tenantACursors.Add("services", new CursorPair(httpServices.FirstCursor,
                         mcpServices.FirstCursor));
                     tenantACursors.Add("program_services", new CursorPair(
@@ -175,35 +175,34 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             }
 
             // A cursor issued in tenant A is invalid in tenant B (ADR 0009).
-            var tenantBPath = TenantPath(tenantB);
             var cursorProbes = new[]
             {
-                new CursorProbe("programs", tenantBPath + "/programs?limit=1",
+                new CursorProbe("programs", "/v1/programs?limit=1",
                     "bdgrz.program.list", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantB.ToString(), ["limit"] = 1,
                     }),
-                new CursorProbe("program_history", tenantBPath + "/programs/" +
-                    scopeB.ProgramIds[0] + "/revisions?limit=1&minimum_program_revision=2",
+                new CursorProbe("program_history",
+                    $"/v1/revisions?program_id={scopeB.ProgramIds[0]}&limit=1&minimum_program_revision=2",
                     "bdgrz.program.revisions.list", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantB.ToString(), ["program_id"] = scopeB.ProgramIds[0],
                         ["limit"] = 1, ["minimum_program_revision"] = 2,
                     }),
-                new CursorProbe("services", tenantBPath + "/client-services?limit=1",
+                new CursorProbe("services", "/v1/client-services?limit=1",
                     "bdgrz.client-service.list", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantB.ToString(), ["limit"] = 1,
                     }),
-                new CursorProbe("program_services", tenantBPath + "/programs/" +
-                    scopeB.ProgramIds[0] + "/client-services?limit=1",
+                new CursorProbe("program_services",
+                    $"/v1/program-client-services?program_id={scopeB.ProgramIds[0]}&limit=1",
                     "bdgrz.client-service.program.list", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantB.ToString(), ["program_id"] = scopeB.ProgramIds[0],
                         ["limit"] = 1,
                     }),
-                new CursorProbe("service_history", tenantBPath + "/client-services/" +
-                    scopeB.ServiceIds[0] + "/revisions?limit=1&minimum_service_revision=2",
+                new CursorProbe("service_history",
+                    $"/v1/client-services/{scopeB.ServiceIds[0]}/revisions?limit=1&minimum_service_revision=2",
                     "bdgrz.client-service.revisions.list", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = tenantB.ToString(), ["service_id"] = scopeB.ServiceIds[0],
@@ -213,23 +212,24 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             foreach (var probe in cursorProbes)
             {
                 var cursors = tenantACursors[probe.Name];
-                await AssertTransplantedHttpCursorAsync(owner, probe.HttpPath, cursors.Http);
+                await AssertTransplantedHttpCursorAsync(owner.ForTenant(tenantB), probe.HttpPath, cursors.Http);
                 await AssertTransplantedMcpCursorAsync(mcp, probe.McpTool, probe.McpInput,
                     cursors.Mcp);
             }
+            // One boundary never fills a second page, so the setup probe transplants a program cursor.
             await AssertTransplantedSetupCursorAsync(owner, mcp, scopeB,
-                tenantACursors["setup"]);
+                tenantACursors["programs"]);
 
             // Assert: a member of both tenants cannot use one tenant's record IDs in the other.
             foreach (var path in new[]
                      {
-                         tenantBPath + "/programs/" + scopeA.ProgramIds[0] + "/revisions",
-                         tenantBPath + "/programs/" + scopeA.ProgramIds[0] + "/setup-work",
-                         tenantBPath + "/programs/" + scopeA.ProgramIds[0] + "/client-services",
-                         tenantBPath + "/client-services/" + scopeA.ServiceIds[0] + "/revisions",
+                         $"/v1/revisions?program_id={scopeA.ProgramIds[0]}",
+                         $"/v1/setup-work?program_id={scopeA.ProgramIds[0]}",
+                         $"/v1/program-client-services?program_id={scopeA.ProgramIds[0]}",
+                         $"/v1/client-services/{scopeA.ServiceIds[0]}/revisions",
                      })
             {
-                using var foreign = await owner.GetAsync(path);
+                using var foreign = await owner.ForTenant(tenantB).GetAsync(path);
                 Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
             }
             foreach (var (tool, idKey, id) in new[]
@@ -248,18 +248,17 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             }
 
             // An unrelated authenticated user cannot discover any of these read families.
-            var tenantAPath = TenantPath(tenantA);
             foreach (var path in new[]
                      {
-                         tenantAPath + "/programs",
-                         tenantAPath + "/programs/" + scopeA.ProgramIds[0] + "/revisions",
-                         tenantAPath + "/programs/" + scopeA.ProgramIds[0] + "/setup-work",
-                         tenantAPath + "/client-services",
-                         tenantAPath + "/programs/" + scopeA.ProgramIds[0] + "/client-services",
-                         tenantAPath + "/client-services/" + scopeA.ServiceIds[0] + "/revisions",
+                         "/v1/programs",
+                         $"/v1/revisions?program_id={scopeA.ProgramIds[0]}",
+                         $"/v1/setup-work?program_id={scopeA.ProgramIds[0]}",
+                         "/v1/client-services",
+                         $"/v1/program-client-services?program_id={scopeA.ProgramIds[0]}",
+                         $"/v1/client-services/{scopeA.ServiceIds[0]}/revisions",
                      })
             {
-                using var denied = await outsider.GetAsync(path);
+                using var denied = await outsider.ForTenant(tenantA).GetAsync(path);
                 Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
             }
             await using var outsiderMcp = await McpScenario.ConnectAsync(outsider,
@@ -317,15 +316,15 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 var pending = new[] { scopeA, scopeB };
                 foreach (var scope in pending)
                 {
-                    var tenantPath = TenantPath(scope.TenantId);
-                    using var programRevision = await owner.PutAsJsonAsync(tenantPath + "/programs/" + scope.ProgramIds[0] + $"/revisions/{Uuid.CreateVersion4()}", new
+                    using var programRevision = await owner.ForTenant(scope.TenantId).PutAsJsonAsync($"/v1/revisions/{Uuid.CreateVersion4()}", new
                     {
+                        program_id = scope.ProgramIds[0],
                         expected_revision = 2,
                         name = scope.Marker + " Program 1 after worker restart",
                         plan = Plan(),
                     }, cancellationToken: TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, programRevision.StatusCode);
-                    using var serviceRevision = await owner.PutAsJsonAsync(tenantPath + "/client-services/" + scope.ServiceIds[0] + $"/revisions/{Uuid.CreateVersion4()}", new
+                    using var serviceRevision = await owner.ForTenant(scope.TenantId).PutAsJsonAsync($"/v1/client-services/{scope.ServiceIds[0]}/revisions/{Uuid.CreateVersion4()}", new
                     {
                         expected_revision = 2,
                         name = scope.Marker + " Service 1 after worker restart",
@@ -334,10 +333,8 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     }, cancellationToken: TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.OK, serviceRevision.StatusCode);
 
-                    using var staleProgram = await owner.GetAsync(tenantPath + "/programs/" +
-                        scope.ProgramIds[0] + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
-                    using var staleService = await owner.GetAsync(tenantPath +
-                        "/client-services/" + scope.ServiceIds[0] + "?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
+                    using var staleProgram = await owner.ForTenant(scope.TenantId).GetAsync($"/v1/programs/{scope.ProgramIds[0]}?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
+                    using var staleService = await owner.ForTenant(scope.TenantId).GetAsync($"/v1/client-services/{scope.ServiceIds[0]}?minimum_revision=3", Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.Conflict, staleProgram.StatusCode);
                     Assert.Equal(HttpStatusCode.Conflict, staleService.StatusCode);
                 }
@@ -352,14 +349,11 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 foreach (var scope in pending)
                 {
-                    var tenantPath = TenantPath(scope.TenantId);
-                    var programPath = tenantPath + "/programs/" + scope.ProgramIds[0];
-                    var servicePath = tenantPath + "/client-services/" + scope.ServiceIds[0];
-                    var program = await WaitForReadAsync(owner,
-                        programPath + "?minimum_revision=3", "name",
+                    var program = await WaitForReadAsync(owner.ForTenant(scope.TenantId),
+                        $"/v1/programs/{scope.ProgramIds[0]}?minimum_revision=3", "name",
                         scope.Marker + " Program 1 after worker restart");
-                    var service = await WaitForReadAsync(owner,
-                        servicePath + "?minimum_revision=3", "name",
+                    var service = await WaitForReadAsync(owner.ForTenant(scope.TenantId),
+                        $"/v1/client-services/{scope.ServiceIds[0]}?minimum_revision=3", "name",
                         scope.Marker + " Service 1 after worker restart");
                     Assert.Equal(scope.TenantId.ToString(),
                         program.GetProperty("tenant_id").GetString());
@@ -386,12 +380,10 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                         programRead.GetProperty("tenant_id").GetString());
                     Assert.Equal(scope.TenantId.ToString(),
                         serviceRead.GetProperty("tenant_id").GetString());
-                    var programHistoryPath = programPath + "/revisions?minimum_program_revision=3";
-                    var serviceHistoryPath = servicePath + "/revisions?minimum_service_revision=3";
-                    await WaitForPageCountAsync(owner, programHistoryPath, 3);
-                    await WaitForPageCountAsync(owner, serviceHistoryPath, 3);
-                    var programHistory = Items(await ReadHttpAsync(owner, programHistoryPath));
-                    var serviceHistory = Items(await ReadHttpAsync(owner, serviceHistoryPath));
+                    await WaitForPageCountAsync(owner.ForTenant(scope.TenantId), $"/v1/revisions?program_id={scope.ProgramIds[0]}&minimum_program_revision=3", 3);
+                    await WaitForPageCountAsync(owner.ForTenant(scope.TenantId), $"/v1/client-services/{scope.ServiceIds[0]}/revisions?minimum_service_revision=3", 3);
+                    var programHistory = Items(await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/revisions?program_id={scope.ProgramIds[0]}&minimum_program_revision=3"));
+                    var serviceHistory = Items(await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/client-services/{scope.ServiceIds[0]}/revisions?minimum_service_revision=3"));
                     AssertReplayedHistory(programHistory, scope, isProgram: true);
                     AssertReplayedHistory(serviceHistory, scope, isProgram: false);
 
@@ -476,30 +468,27 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<TenantScope> SeedAsync(HttpClient owner, Uuid tenantId, string marker)
     {
-        var programsPath = TenantPath(tenantId) + "/programs";
-        var firstProgram = await CreateProgramAsync(owner, programsPath, marker + " Program 1");
-        var secondProgram = await CreateProgramAsync(owner, programsPath, marker + " Program 2");
-        await WaitForPageCountAsync(owner, programsPath, 2);
-        using var revisedProgram = await owner.PutAsJsonAsync(programsPath + "/" + firstProgram + $"/revisions/{Uuid.CreateVersion4()}",
+        var firstProgram = await CreateProgramAsync(owner, tenantId, marker + " Program 1");
+        var secondProgram = await CreateProgramAsync(owner, tenantId, marker + " Program 2");
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), "/v1/programs", 2);
+        using var revisedProgram = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/revisions/{Uuid.CreateVersion4()}",
             new
             {
+                program_id = firstProgram,
                 expected_revision = 1,
                 name = marker + " Program 1 revised",
                 plan = Plan(),
             });
         Assert.Equal(HttpStatusCode.OK, revisedProgram.StatusCode);
-        await WaitForPageCountAsync(owner, programsPath + "/" + firstProgram +
-            "/revisions?minimum_program_revision=2", 2);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/revisions?program_id={firstProgram}&minimum_program_revision=2", 2);
 
-        var servicesPath = TenantPath(tenantId) + "/client-services";
-        var createServicesPath = programsPath + "/" + firstProgram + "/client-services";
-        var firstService = await CreateServiceAsync(owner, createServicesPath,
+        var firstService = await CreateServiceAsync(owner.ForTenant(tenantId), firstProgram,
             marker + " Service 1");
-        var secondService = await CreateServiceAsync(owner, createServicesPath,
+        var secondService = await CreateServiceAsync(owner.ForTenant(tenantId), firstProgram,
             marker + " Service 2");
-        await WaitForPageCountAsync(owner, servicesPath, 2);
-        await WaitForPageCountAsync(owner, createServicesPath, 2);
-        using (var revised = await owner.PutAsJsonAsync(servicesPath + "/" + firstService + $"/revisions/{Uuid.CreateVersion4()}",
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), "/v1/client-services", 2);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/program-client-services?program_id={firstProgram}", 2);
+        using (var revised = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/client-services/{firstService}/revisions/{Uuid.CreateVersion4()}",
                    new
                    {
                        expected_revision = 1,
@@ -508,38 +497,38 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                        owner_reference = "Operations",
                    }))
             Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
-        await WaitForPageCountAsync(owner, servicesPath + "/" + firstService +
-            "/revisions?minimum_service_revision=2", 2);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/client-services/{firstService}/revisions?minimum_service_revision=2", 2);
 
-        var boundariesPath = programsPath + "/" + firstProgram + "/boundaries";
-        var firstBoundary = await CreateBoundaryAsync(owner, boundariesPath,
+        var firstBoundary = await CreateBoundaryAsync(owner.ForTenant(tenantId), firstProgram,
             marker + " boundary 1");
-        var secondBoundary = await CreateBoundaryAsync(owner, boundariesPath,
+        var secondBoundary = await CreateBoundaryAsync(owner.ForTenant(tenantId), secondProgram,
             marker + " boundary 2");
-        await WaitForPageCountAsync(owner, boundariesPath, 2);
+        foreach (var programId in new[] { firstProgram, secondProgram })
+            await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/boundaries?program_id={programId}", 1);
         return new TenantScope(marker, tenantId, [firstProgram, secondProgram],
             [firstService, secondService], [firstBoundary, secondBoundary]);
     }
 
     static async Task<Uuid> CreateTenantAsync(HttpClient owner, string name)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"program-matrix-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return Uuid.Parse((await ReadJsonAsync(response)).GetProperty("tenant_id").GetString()!,
             CultureInfo.InvariantCulture);
     }
 
-    static async Task<string> CreateProgramAsync(HttpClient owner, string path, string name)
+    static async Task<string> CreateProgramAsync(HttpClient owner, Uuid tenantId, string name)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantForProgramPathAsync(owner, path);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new { name, plan = Plan() });
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}",
+                new { name, plan = Plan() });
             if (response.StatusCode == HttpStatusCode.OK)
                 return (await ReadJsonAsync(response)).GetProperty("program_id").GetString()!;
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -549,10 +538,11 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Program creation remained unauthorized after tenant bootstrap.");
     }
 
-    static async Task<string> CreateServiceAsync(HttpClient owner, string path, string name)
+    static async Task<string> CreateServiceAsync(TenantHttpClient owner, string programId, string name)
     {
-        using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+        using var response = await owner.PutAsJsonAsync($"/v1/client-services/{Uuid.CreateVersion4()}", new
         {
+            program_id = programId,
             name,
             purpose = "Tenant read matrix",
             owner_reference = "Operations",
@@ -561,9 +551,10 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         return (await ReadJsonAsync(response)).GetProperty("service_id").GetString()!;
     }
 
-    static async Task<string> CreateBoundaryAsync(HttpClient owner, string path, string statement)
+    static async Task<string> CreateBoundaryAsync(TenantHttpClient owner, string programId,
+        string statement)
     {
-        using var response = await owner.PostAsJsonAsync(path, new
+        using var response = await owner.PutAsJsonAsync($"/v1/programs/{programId}/boundary", new
         {
             content = new
             {
@@ -590,7 +581,6 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
     static async Task AssertExactReadsAsync(HttpClient owner, McpScenario mcp,
         TenantScope scope)
     {
-        var tenantPath = TenantPath(scope.TenantId);
         for (var index = 0; index < 2; index++)
         {
             var revision = index == 0 ? 2L : 1L;
@@ -601,8 +591,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 ["program_id"] = programId,
                 ["minimum_revision"] = revision,
             };
-            var programPath = $"{tenantPath}/programs/{programId}?minimum_revision={revision}";
-            AssertProgram(await ReadHttpAsync(owner, programPath), scope, index);
+            AssertProgram(await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/programs/{programId}?minimum_revision={revision}"), scope, index);
             AssertProgram(await ReadMcpAsync(mcp, "bdgrz.program.get", programInput),
                 scope, index);
 
@@ -613,9 +602,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 ["service_id"] = serviceId,
                 ["minimum_revision"] = revision,
             };
-            var servicePath = $"{tenantPath}/client-services/{serviceId}" +
-                $"?minimum_revision={revision}";
-            AssertService(await ReadHttpAsync(owner, servicePath), scope, index);
+            AssertService(await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/client-services/{serviceId}?minimum_revision={revision}"), scope, index);
             AssertService(await ReadMcpAsync(mcp, "bdgrz.client-service.get", serviceInput),
                 scope, index);
         }
@@ -623,26 +610,24 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         foreach (var revision in new[] { 1L, 2L })
         {
             var programId = scope.ProgramIds[0];
-            var programPath = $"{tenantPath}/programs/{programId}/revisions/{revision}";
             var programInput = new Dictionary<string, object?>
             {
                 ["tenant_id"] = scope.TenantId.ToString(),
                 ["program_id"] = programId,
                 ["revision"] = revision,
             };
-            AssertProgramRevision(await ReadHttpAsync(owner, programPath), scope, revision);
+            AssertProgramRevision(await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/program-revision?program_id={programId}&revision={revision}"), scope, revision);
             AssertProgramRevision(await ReadMcpAsync(mcp, "bdgrz.program.revision.get",
                 programInput), scope, revision);
 
             var serviceId = scope.ServiceIds[0];
-            var servicePath = $"{tenantPath}/client-services/{serviceId}/revisions/{revision}";
             var serviceInput = new Dictionary<string, object?>
             {
                 ["tenant_id"] = scope.TenantId.ToString(),
                 ["service_id"] = serviceId,
                 ["revision"] = revision,
             };
-            AssertServiceRevision(await ReadHttpAsync(owner, servicePath), scope, revision);
+            AssertServiceRevision(await ReadHttpAsync(owner.ForTenant(scope.TenantId), $"/v1/client-service-revision?service_id={serviceId}&revision={revision}"), scope, revision);
             AssertServiceRevision(await ReadMcpAsync(mcp, "bdgrz.client-service.revision.get",
                 serviceInput), scope, revision);
         }
@@ -697,13 +682,13 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         {
             ("programs", "bdgrz.program.get", "program_id", first.ProgramIds[0], null),
             ("programs", "bdgrz.program.get", "program_id", first.ProgramIds[1], null),
-            ("programs", "bdgrz.program.revision.get", "program_id", first.ProgramIds[0], 1),
-            ("programs", "bdgrz.program.revision.get", "program_id", first.ProgramIds[0], 2),
+            ("program-revision", "bdgrz.program.revision.get", "program_id", first.ProgramIds[0], 1),
+            ("program-revision", "bdgrz.program.revision.get", "program_id", first.ProgramIds[0], 2),
             ("client-services", "bdgrz.client-service.get", "service_id", first.ServiceIds[0], null),
             ("client-services", "bdgrz.client-service.get", "service_id", first.ServiceIds[1], null),
-            ("client-services", "bdgrz.client-service.revision.get", "service_id",
+            ("client-service-revision", "bdgrz.client-service.revision.get", "service_id",
                 first.ServiceIds[0], 1),
-            ("client-services", "bdgrz.client-service.revision.get", "service_id",
+            ("client-service-revision", "bdgrz.client-service.revision.get", "service_id",
                 first.ServiceIds[0], 2),
         };
         foreach (var read in cases)
@@ -714,9 +699,10 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                          (first.TenantId, outsider, outsiderMcp),
                      })
             {
-                var path = $"{TenantPath(tenantId)}/{read.Area}/{read.Id}" +
-                    (read.Revision is { } revision ? $"/revisions/{revision}" : string.Empty);
-                using var response = await client.GetAsync(path);
+                var path = read.Revision is { } revision
+                    ? $"/v1/{read.Area}?{read.IdKey}={read.Id}&revision={revision}"
+                    : $"/v1/{read.Area}/{read.Id}";
+                using var response = await client.ForTenant(tenantId).GetAsync(path);
                 Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                 var input = new Dictionary<string, object?>
                 {
@@ -730,7 +716,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         }
     }
 
-    static async Task WaitForPageCountAsync(HttpClient client, string path, int count)
+    static async Task WaitForPageCountAsync(TenantHttpClient client, string path, int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -744,7 +730,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The projection did not reach the expected page size: " + path);
     }
 
-    static async Task<JsonElement> WaitForReadAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForReadAsync(TenantHttpClient client, string path,
         string property, string expectedValue)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -787,12 +773,12 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 revision.GetProperty("purpose").GetString());
     }
 
-    static async Task<PageWalk> ReadHttpPagesAsync(HttpClient client, string path,
+    static async Task<PageWalk> ReadHttpPagesAsync(TenantHttpClient client, string path,
         string? query = null)
     {
-        var firstPath = path + "?limit=1" + (query is null ? "" : "&" + query);
+        var firstPath = path + (path.Contains('?') ? "&" : "?") + "limit=1" + (query is null ? "" : "&" + query);
         var first = await ReadHttpAsync(client, firstPath);
-        var firstCursor = first.GetProperty("next_cursor").GetString();
+        var firstCursor = first.NextCursor();
         Assert.NotNull(firstCursor);
         var entries = new List<JsonElement> { Assert.Single(Items(first)) };
         var cursor = firstCursor;
@@ -801,7 +787,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             var page = await ReadHttpAsync(client,
                 firstPath + "&cursor=" + Uri.EscapeDataString(cursor));
             entries.AddRange(Items(page));
-            var nextCursor = page.GetProperty("next_cursor").GetString();
+            var nextCursor = page.NextCursor();
             if (nextCursor is null)
             {
                 Assert.Equal(2, entries.Count);
@@ -817,7 +803,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
     {
         var arguments = new Dictionary<string, object?>(input) { ["limit"] = 1 };
         var first = await ReadMcpAsync(mcp, tool, arguments);
-        var firstCursor = first.GetProperty("next_cursor").GetString();
+        var firstCursor = first.NextCursor();
         Assert.NotNull(firstCursor);
         var entries = new List<JsonElement> { Assert.Single(Items(first)) };
         var cursor = firstCursor;
@@ -826,7 +812,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             arguments["cursor"] = cursor;
             var page = await ReadMcpAsync(mcp, tool, arguments);
             entries.AddRange(Items(page));
-            var nextCursor = page.GetProperty("next_cursor").GetString();
+            var nextCursor = page.NextCursor();
             if (nextCursor is null)
             {
                 Assert.Equal(2, entries.Count);
@@ -837,57 +823,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new Xunit.Sdk.XunitException("The MCP cursor did not terminate.");
     }
 
-    static async Task<PageWalk> ReadSetupHttpPagesAsync(HttpClient client, string path)
-    {
-        var first = await WaitForSetupHttpAsync(client, path + "?boundary_limit=1",
-            requireNextCursor: true);
-        var firstCursor = first.GetProperty("next_boundary_cursor").GetString();
-        Assert.NotNull(firstCursor);
-        var pages = new List<JsonElement> { first };
-        var cursor = firstCursor;
-        for (var pageIndex = 0; pageIndex < 3; pageIndex++)
-        {
-            var page = await WaitForSetupHttpAsync(client,
-                path + "?boundary_limit=1&boundary_cursor=" +
-                Uri.EscapeDataString(cursor));
-            pages.Add(page);
-            var nextCursor = page.GetProperty("next_boundary_cursor").GetString();
-            if (nextCursor is null)
-                return new PageWalk(pages.ToArray(), firstCursor);
-            cursor = nextCursor;
-        }
-        throw new Xunit.Sdk.XunitException("The HTTP setup cursor did not terminate.");
-    }
-
-    static async Task<PageWalk> ReadSetupMcpPagesAsync(McpScenario mcp,
-        Uuid tenantId, string programId)
-    {
-        var input = new Dictionary<string, object?>
-        {
-            ["tenant_id"] = tenantId.ToString(),
-            ["program_id"] = programId,
-            ["boundary_limit"] = 1,
-        };
-        var first = await WaitForSetupMcpAsync(mcp, input, requireNextCursor: true);
-        var firstCursor = first.GetProperty("next_boundary_cursor").GetString();
-        Assert.NotNull(firstCursor);
-        var pages = new List<JsonElement> { first };
-        var cursor = firstCursor;
-        for (var pageIndex = 0; pageIndex < 3; pageIndex++)
-        {
-            input["boundary_cursor"] = cursor;
-            var page = await WaitForSetupMcpAsync(mcp, input);
-            pages.Add(page);
-            var nextCursor = page.GetProperty("next_boundary_cursor").GetString();
-            if (nextCursor is null)
-                return new PageWalk(pages.ToArray(), firstCursor);
-            cursor = nextCursor;
-        }
-        throw new Xunit.Sdk.XunitException("The MCP setup cursor did not terminate.");
-    }
-
-    static async Task<JsonElement> WaitForSetupHttpAsync(HttpClient client, string path,
-        bool requireNextCursor = false)
+    static async Task<JsonElement> WaitForSetupHttpAsync(TenantHttpClient client, string path)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -896,7 +832,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var page = await ReadJsonAsync(response);
-                if (!requireNextCursor || page.GetProperty("next_boundary_cursor").GetString() is not null)
+                if (Items(page).Any(static item => item.GetProperty("source_type").GetString() == "boundary"))
                     return page;
                 await Task.Delay(250);
                 continue;
@@ -909,17 +845,17 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
     }
 
     static async Task<JsonElement> WaitForSetupMcpAsync(McpScenario mcp,
-        Dictionary<string, object?> input, bool requireNextCursor = false)
+        Dictionary<string, object?> input)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
             var call = await mcp.When("bdgrz.program.setup-work.get", input);
-            var structured = Assert.IsType<JsonElement>(call.StructuredJson);
+            var structured = Assert.IsType<JsonElement>(call.IsError ? call.Error : call.StructuredJson);
             if (!call.IsError)
             {
                 var page = structured.GetProperty("result");
-                if (!requireNextCursor || page.GetProperty("next_boundary_cursor").GetString() is not null)
+                if (Items(page).Any(static item => item.GetProperty("source_type").GetString() == "boundary"))
                     return page;
                 await Task.Delay(250);
                 continue;
@@ -931,7 +867,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The MCP setup-work projection did not catch up.");
     }
 
-    static async Task AssertTransplantedHttpCursorAsync(HttpClient client, string path,
+    static async Task AssertTransplantedHttpCursorAsync(TenantHttpClient client, string path,
         string cursor)
     {
         using var response = await client.GetAsync(path + "&cursor=" +
@@ -952,9 +888,7 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
     static async Task AssertTransplantedSetupCursorAsync(HttpClient client, McpScenario mcp,
         TenantScope scope, CursorPair cursors)
     {
-        var path = TenantPath(scope.TenantId) + "/programs/" + scope.ProgramIds[0] +
-            "/setup-work?boundary_limit=1&boundary_cursor=";
-        using var response = await client.GetAsync(path + Uri.EscapeDataString(cursors.Http));
+        using var response = await client.ForTenant(scope.TenantId).GetAsync($"/v1/setup-work?program_id={scope.ProgramIds[0]}&boundary_limit=1&boundary_cursor={Uri.EscapeDataString(cursors.Http)}");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         _ = await mcp.When("bdgrz.program.setup-work.get",
             new Dictionary<string, object?>
@@ -1019,32 +953,25 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
         });
     }
 
-    static void AssertSetup(TenantScope scope, JsonElement[] pages)
+    static void AssertSetup(TenantScope scope, int index, JsonElement page)
     {
-        Assert.Equal(2, pages.Count(page => Items(page).Length != 0));
-        Assert.All(pages, page =>
-        {
-            Assert.Equal(scope.TenantId.ToString(), page.GetProperty("tenant_id").GetString());
-            Assert.Equal(scope.ProgramIds[0], page.GetProperty("program_id").GetString());
-            Assert.Equal(2, page.GetProperty("program_revision").GetInt64());
-        });
-        var items = pages.SelectMany(Items).ToArray();
+        Assert.Equal(scope.TenantId.ToString(), page.GetProperty("tenant_id").GetString());
+        Assert.Equal(scope.ProgramIds[index], page.GetProperty("program_id").GetString());
+        Assert.Equal(index == 0 ? 2 : 1, page.GetProperty("program_revision").GetInt64());
+        Assert.Null(page.GetProperty("next_boundary_cursor").GetString());
+        var items = Items(page);
         Assert.NotEmpty(items);
         Assert.All(items, item =>
         {
             Assert.Equal("boundary", item.GetProperty("source_type").GetString());
-            Assert.Contains(item.GetProperty("source_id").GetString(), scope.BoundaryIds);
+            Assert.Equal(scope.BoundaryIds[index], item.GetProperty("source_id").GetString());
         });
-        var boundaryIds = items
-            .Select(item => item.GetProperty("source_id").GetString()!)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
-        Assert.Equal(scope.BoundaryIds.Order(StringComparer.Ordinal), boundaryIds);
     }
 
     static JsonElement[] Items(JsonElement page) =>
         page.GetProperty("items").EnumerateArray().ToArray();
 
-    static async Task<JsonElement> ReadHttpAsync(HttpClient client, string path)
+    static async Task<JsonElement> ReadHttpAsync(TenantHttpClient client, string path)
     {
         using var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -1064,8 +991,6 @@ public sealed class ProgramReadLeakMatrixE2ETests(BrokerStackFixture broker)
             await response.Content.ReadAsStreamAsync());
         return document.RootElement.Clone();
     }
-
-    static string TenantPath(Uuid tenantId) => "/api/v1/tenants/" + tenantId;
 
     sealed record TenantScope(string Marker, Uuid TenantId, IReadOnlyList<string> ProgramIds,
         IReadOnlyList<string> ServiceIds, IReadOnlyList<string> BoundaryIds);

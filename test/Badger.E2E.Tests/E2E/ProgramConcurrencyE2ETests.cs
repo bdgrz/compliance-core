@@ -82,14 +82,15 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             var email = $"program-concurrency-{Guid.NewGuid():N}@example.com";
             await TenantInvitationTestSupport.LoginAsync(client, email);
             var (tenantId, programId, path) = await CreateProgramAsync(client);
-            await WaitForRevisionAsync(client, path, 1);
+            await WaitForRevisionAsync(client.ForTenant(tenantId), path, 1);
             await using var blockingClient = await CreateFitzClientAsync(broker.WebSocketEndpoint);
             await using var blocker = await blockingClient.Stream.BeginAsync(
                 new EventStreamAddress(tenantId, "programs", programId).ToString(),
                 ct: Xunit.TestContext.Current.CancellationToken);
 
             // Act
-            using var conflict = await client.PutAsJsonAsync(path + $"/revisions/{Uuid.CreateVersion4()}", RevisionRequest("Held-session revision"), Xunit.TestContext.Current.CancellationToken);
+            var revisionPath = $"/v1/revisions/{Uuid.CreateVersion4()}";
+            using var conflict = await client.ForTenant(tenantId).PutAsJsonAsync(revisionPath, RevisionRequest(programId, "Held-session revision"), Xunit.TestContext.Current.CancellationToken);
             var conflictBody = await conflict.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             using var problem = JsonDocument.Parse(conflictBody);
             var detail = Assert.IsType<string>(problem.RootElement.GetProperty("detail").GetString());
@@ -101,16 +102,16 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
             Assert.Equal("true", conflict.Headers.GetValues("Portia-Transient").Single());
             Assert.Equal("The request conflicted with a concurrent update.", detail);
-            Assert.Equal(path, problem.RootElement.GetProperty("instance").GetString());
+            Assert.Equal(revisionPath, problem.RootElement.GetProperty("instance").GetString());
             Assert.DoesNotContain("Fitz", detail, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("stream", detail, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(tenantId, detail, StringComparison.Ordinal);
             Assert.DoesNotContain(programId, detail, StringComparison.Ordinal);
 
             await blocker.RollbackAsync(Xunit.TestContext.Current.CancellationToken);
-            using var accepted = await client.PutAsJsonAsync(path + $"/revisions/{Uuid.CreateVersion4()}", RevisionRequest("Released-session revision"), Xunit.TestContext.Current.CancellationToken);
+            using var accepted = await client.ForTenant(tenantId).PutAsJsonAsync($"/v1/revisions/{Uuid.CreateVersion4()}", RevisionRequest(programId, "Released-session revision"), Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-            await WaitForRevisionAsync(client, path, 2);
+            await WaitForRevisionAsync(client.ForTenant(tenantId), path, 2);
             var revisedEvents = await ReadRevisionsAsync(factory, tenantId, programId);
             var revised = Assert.Single(revisedEvents);
             Assert.Equal(2, revised.Revision);
@@ -150,7 +151,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             var email = $"program-concurrency-mcp-{Guid.NewGuid():N}@example.com";
             await TenantInvitationTestSupport.LoginAsync(client, email);
             var (tenantId, programId, path) = await CreateProgramAsync(client);
-            await WaitForRevisionAsync(client, path, 1);
+            await WaitForRevisionAsync(client.ForTenant(tenantId), path, 1);
             await using var mcp = await McpScenario.ConnectAsync(client,
                 new Uri(client.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
             await using var blockingClient = await CreateFitzClientAsync(broker.WebSocketEndpoint);
@@ -182,7 +183,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             var accepted = await InvokeRevisionAsync(mcp, tenantId, programId,
                 "Released-session MCP revision");
             Assert.False(accepted.IsError);
-            await WaitForRevisionAsync(client, path, 2);
+            await WaitForRevisionAsync(client.ForTenant(tenantId), path, 2);
             var revisedEvents = await ReadRevisionsAsync(factory, tenantId, programId);
             var revised = Assert.Single(revisedEvents);
             Assert.Equal(2, revised.Revision);
@@ -246,20 +247,19 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
     static async Task<(string TenantId, string ProgramId, string Path)> CreateProgramAsync(
         HttpClient client)
     {
-        using var tenantResponse = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenantResponse = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Concurrent revision tenant",
             slug = $"concurrent-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
         var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantRegistrationDocument>();
         Assert.NotNull(tenant);
-        var programs = $"/api/v1/tenants/{tenant.TenantId}/programs";
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(client, tenant.TenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(client, tenant.TenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.PutAsJsonAsync(programs + $"/{Uuid.CreateVersion4()}", new
+            using var response = await client.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Concurrent revision program",
                 plan = Plan(),
@@ -268,7 +268,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             {
                 var program = await response.Content.ReadFromJsonAsync<ProgramRegistrationDocument>();
                 Assert.NotNull(program);
-                return (tenant.TenantId, program.ProgramId, $"{programs}/{program.ProgramId}");
+                return (tenant.TenantId, program.ProgramId, $"/v1/programs/{program.ProgramId}");
             }
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
                 await response.Content.ReadAsStringAsync());
@@ -277,7 +277,7 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("The program was not created before the authorization projection caught up.");
     }
 
-    static async Task WaitForRevisionAsync(HttpClient client, string path, long revision)
+    static async Task WaitForRevisionAsync(TenantHttpClient client, string path, long revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -336,8 +336,9 @@ public sealed class ProgramConcurrencyE2ETests(BrokerStackFixture broker)
             ["plan"] = Plan(),
         });
 
-    static object RevisionRequest(string name) => new
+    static object RevisionRequest(string programId, string name) => new
     {
+        program_id = programId,
         expected_revision = 1,
         name,
         plan = Plan(),

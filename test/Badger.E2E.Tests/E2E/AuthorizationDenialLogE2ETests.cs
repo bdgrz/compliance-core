@@ -116,16 +116,15 @@ public sealed class AuthorizationDenialLogE2ETests(BrokerStackFixture broker)
         var outsiderEmail = $"denial-outsider-{label}-{Guid.NewGuid():N}@example.com";
         var outsiderId = await TenantInvitationTestSupport.LoginAsync(outsider, outsiderEmail);
         var slug = $"denial-{Guid.NewGuid():N}"[..24];
-        using var registered = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var registered = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Denial Log",
             slug,
         });
-        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
         var tenant = await registered.Content.ReadFromJsonAsync<TenantRegistrationDocument>();
         Assert.NotNull(tenant);
-        var path = $"/api/v1/tenants/{tenant.TenantId}/programs";
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenant.TenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenant.TenantId);
 
         // Wait until the owner's membership is projected so the outsider's denial is not a
         // projection-lag artifact.
@@ -133,14 +132,14 @@ public sealed class AuthorizationDenialLogE2ETests(BrokerStackFixture broker)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (!ownerReady && DateTimeOffset.UtcNow < deadline)
         {
-            using var ready = await owner.GetAsync(path);
+            using var ready = await owner.ForTenant(tenant.TenantId).GetAsync("/v1/programs");
             ownerReady = ready.StatusCode == HttpStatusCode.OK;
             if (!ownerReady)
                 await Task.Delay(250);
         }
         Assert.True(ownerReady);
 
-        using var denied = await outsider.GetAsync(path);
+        using var denied = await outsider.ForTenant(tenant.TenantId).GetAsync("/v1/programs");
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
 
         var records = logs.Records
@@ -158,7 +157,7 @@ public sealed class AuthorizationDenialLogE2ETests(BrokerStackFixture broker)
         Assert.Equal("not_found", record.Value("outcome"));
         Assert.Equal("http", record.Value("transport"));
         Assert.Equal("GET", record.Value("method"));
-        Assert.Equal("/api/v1/tenants/{tenant_id}/programs", record.Value("route"));
+        Assert.Equal("/v1/programs", record.Value("route"));
         Assert.Equal(attempt.TenantId, record.Value("tenant_id"));
         Assert.False(string.IsNullOrEmpty(record.Value("component") as string));
         Assert.False(string.IsNullOrEmpty(record.Value("stage") as string));

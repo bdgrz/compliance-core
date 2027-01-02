@@ -69,13 +69,13 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
     [InlineData(false)]
     [InlineData(true)]
     public Task ShouldScopeBoundaryAndSnapshotReadsGivenTwoTenants(bool splitHosts) =>
-        RunWithHostsAsync(splitHosts, async (owner, reviewer, outsider, reviewerEmail, delivery) =>
+        RunWithHostsAsync(splitHosts, async (owner, reviewer, outsider, reviewerEmail, services) =>
         {
             // Arrange: one owner belongs to both tenants; the reviewer is a distinct human.
             var tenantA = await CreateTenantAsync(owner, "Boundary matrix A");
             var tenantB = await CreateTenantAsync(owner, "Boundary matrix B");
-            var scopeA = await SeedAsync(owner, reviewer, reviewerEmail, delivery, tenantA, "A");
-            var scopeB = await SeedAsync(owner, reviewer, reviewerEmail, delivery, tenantB, "B");
+            var scopeA = await SeedAsync(services, owner, reviewer, reviewerEmail, tenantA, "A");
+            var scopeB = await SeedAsync(services, owner, reviewer, reviewerEmail, tenantB, "B");
 
             // Act: read every current boundary and snapshot family over both transports.
             await using var mcp = await McpScenario.ConnectAsync(owner,
@@ -83,25 +83,26 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
             var tenantACursors = new Dictionary<string, CursorPair>();
             foreach (var scope in new[] { scopeA, scopeB })
             {
-                var tenantPath = TenantPath(scope.TenantId);
-                var programPath = tenantPath + "/programs/" + scope.ProgramId;
-                var boundaryPath = tenantPath + "/boundaries/" + scope.BoundaryIds[0];
-                var draftPath = tenantPath + "/boundaries/" + scope.BoundaryIds[1] +
-                    "/drafts/" + scope.DraftVersionId;
+                foreach (var (programId, boundaryId) in new[]
+                         {
+                             (scope.ProgramId, scope.BoundaryIds[0]),
+                             (scope.DraftProgramId, scope.BoundaryIds[1]),
+                         })
+                {
+                    var httpBoundaries = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                        $"/v1/boundaries?program_id={programId}", 1);
+                    var mcpBoundaries = await ReadMcpPagesAsync(mcp,
+                        "bdgrz.boundary.program.list", new Dictionary<string, object?>
+                        {
+                            ["tenant_id"] = scope.TenantId.ToString(),
+                            ["program_id"] = programId,
+                        }, 1);
+                    AssertRows(scope, httpBoundaries.Rows, "boundary_id", [boundaryId], programId);
+                    AssertRows(scope, mcpBoundaries.Rows, "boundary_id", [boundaryId], programId);
+                }
 
-                var httpBoundaries = await ReadHttpPagesAsync(owner,
-                    programPath + "/boundaries", 2);
-                var mcpBoundaries = await ReadMcpPagesAsync(mcp,
-                    "bdgrz.boundary.program.list", new Dictionary<string, object?>
-                    {
-                        ["tenant_id"] = scope.TenantId.ToString(),
-                        ["program_id"] = scope.ProgramId,
-                    }, 2);
-                AssertRows(scope, httpBoundaries.Rows, "boundary_id", scope.BoundaryIds);
-                AssertRows(scope, mcpBoundaries.Rows, "boundary_id", scope.BoundaryIds);
-
-                var httpVersions = await ReadHttpPagesAsync(owner,
-                    boundaryPath + "/versions", 1);
+                var httpVersions = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/boundary-versions?boundary_id={scope.BoundaryIds[0]}", 1);
                 var mcpVersions = await ReadMcpPagesAsync(mcp,
                     "bdgrz.boundary.versions.list", new Dictionary<string, object?>
                     {
@@ -115,8 +116,8 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                 Assert.All(mcpVersions.Rows, row =>
                     Assert.Equal("approved", row.GetProperty("status").GetString()));
 
-                var httpDecisions = await ReadHttpPagesAsync(owner,
-                    boundaryPath + "/decisions", 2);
+                var httpDecisions = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/boundary-decisions?boundary_id={scope.BoundaryIds[0]}", 2);
                 var mcpDecisions = await ReadMcpPagesAsync(mcp,
                     "bdgrz.boundary.decisions.list", new Dictionary<string, object?>
                     {
@@ -128,8 +129,8 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                 Assert.All(httpDecisions.Rows, AssertDecisionActor);
                 Assert.All(mcpDecisions.Rows, AssertDecisionActor);
 
-                var httpSnapshots = await ReadHttpPagesAsync(owner,
-                    programPath + "/scope-snapshots", 2);
+                var httpSnapshots = await ReadHttpPagesAsync(owner.ForTenant(scope.TenantId),
+                    $"/v1/scope-snapshots?program_id={scope.ProgramId}", 2);
                 var mcpSnapshots = await ReadMcpPagesAsync(mcp,
                     "bdgrz.snapshot.program.list", new Dictionary<string, object?>
                     {
@@ -143,15 +144,17 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
 
                 if (scope.TenantId == tenantA)
                 {
+                    // A program lists its one boundary on one page, so the boundary list has no cursor of
+                    // its own. It must still reject a cursor that tenant A received.
                     tenantACursors.Add("boundaries", new CursorPair(
-                        httpBoundaries.FirstCursor!, mcpBoundaries.FirstCursor!));
+                        httpDecisions.FirstCursor!, mcpDecisions.FirstCursor!));
                     tenantACursors.Add("decisions", new CursorPair(
                         httpDecisions.FirstCursor!, mcpDecisions.FirstCursor!));
                     tenantACursors.Add("snapshots", new CursorPair(
                         httpSnapshots.FirstCursor!, mcpSnapshots.FirstCursor!));
                 }
 
-                await AssertReadPairAsync(owner, mcp, boundaryPath, "bdgrz.boundary.get",
+                await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/boundaries/{scope.BoundaryIds[0]}", "bdgrz.boundary.get",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = scope.TenantId.ToString(),
@@ -163,15 +166,13 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                         Assert.Equal(scope.ApprovedVersionId, result.GetProperty("latest_approved_version")
                             .GetProperty("version_id").GetString());
                     });
-                await AssertReadPairAsync(owner, mcp, tenantPath + "/boundaries/" +
-                    scope.BoundaryIds[1], "bdgrz.boundary.get", new Dictionary<string, object?>
-                    {
-                        ["tenant_id"] = scope.TenantId.ToString(),
-                        ["boundary_id"] = scope.BoundaryIds[1],
-                    }, result => Assert.Equal(scope.DraftVersionId,
-                        result.GetProperty("draft").GetProperty("version_id").GetString()));
-                await AssertReadPairAsync(owner, mcp, boundaryPath + "/versions/" +
-                    scope.ApprovedVersionId, "bdgrz.boundary.version.get",
+                await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/boundaries/{scope.BoundaryIds[1]}", "bdgrz.boundary.get", new Dictionary<string, object?>
+                {
+                    ["tenant_id"] = scope.TenantId.ToString(),
+                    ["boundary_id"] = scope.BoundaryIds[1],
+                }, result => Assert.Equal(scope.DraftVersionId,
+                    result.GetProperty("draft").GetProperty("version_id").GetString()));
+                await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/boundary-versions/{scope.ApprovedVersionId}?boundary_id={scope.BoundaryIds[0]}", "bdgrz.boundary.version.get",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = scope.TenantId.ToString(),
@@ -179,8 +180,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                         ["version_id"] = scope.ApprovedVersionId,
                     }, result => Assert.Equal(scope.ApprovedVersionId,
                         result.GetProperty("version_id").GetString()));
-                await AssertReadPairAsync(owner, mcp, boundaryPath +
-                    "/effective-version?effective_on=2027-01-15",
+                await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/boundaries/{scope.BoundaryIds[0]}/effective-version?effective_on=2027-01-15",
                     "bdgrz.boundary.version.effective.get", new Dictionary<string, object?>
                     {
                         ["tenant_id"] = scope.TenantId.ToString(),
@@ -189,8 +189,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                     }, result => Assert.Equal(scope.ApprovedVersionId,
                         result.GetProperty("version_id").GetString()));
                 foreach (var decisionId in scope.DecisionIds)
-                    await AssertReadPairAsync(owner, mcp, boundaryPath + "/decisions/" +
-                        decisionId, "bdgrz.boundary.decision.get",
+                    await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/boundary-decisions/{decisionId}?boundary_id={scope.BoundaryIds[0]}", "bdgrz.boundary.decision.get",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = scope.TenantId.ToString(),
@@ -201,8 +200,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                             Assert.Equal(decisionId, result.GetProperty("decision_id").GetString());
                             AssertDecisionActor(result);
                         });
-                await AssertReadPairAsync(owner, mcp, draftPath +
-                    "/impact-preview?expected_revision=1", "bdgrz.boundary.impact.preview",
+                await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/boundary-versions/{scope.DraftVersionId}/impact?boundary_id={scope.BoundaryIds[1]}&expected_revision=1", "bdgrz.boundary.impact.preview",
                     new Dictionary<string, object?>
                     {
                         ["tenant_id"] = scope.TenantId.ToString(),
@@ -221,14 +219,12 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                     });
                 foreach (var snapshotId in scope.SnapshotIds)
                 {
-                    await AssertReadPairAsync(owner, mcp, tenantPath + "/scope-snapshots/" +
-                        snapshotId, "bdgrz.snapshot.get", new Dictionary<string, object?>
-                        {
-                            ["tenant_id"] = scope.TenantId.ToString(),
-                            ["snapshot_id"] = snapshotId,
-                        }, result => AssertSnapshot(result, scope));
-                    await AssertReadPairAsync(owner, mcp, tenantPath + "/scope-snapshots/" +
-                        snapshotId + "/verification", "bdgrz.snapshot.program_scope.verify",
+                    await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/scope-snapshots/{snapshotId}", "bdgrz.snapshot.get", new Dictionary<string, object?>
+                    {
+                        ["tenant_id"] = scope.TenantId.ToString(),
+                        ["snapshot_id"] = snapshotId,
+                    }, result => AssertSnapshot(result, scope));
+                    await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/scope-snapshots/{snapshotId}/verification", "bdgrz.snapshot.program_scope.verify",
                         new Dictionary<string, object?>
                         {
                             ["tenant_id"] = scope.TenantId.ToString(),
@@ -238,8 +234,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                             Assert.Equal(snapshotId, result.GetProperty("snapshot_id").GetString());
                             Assert.True(result.GetProperty("verified").GetBoolean());
                         });
-                    await AssertReadPairAsync(owner, mcp, tenantPath + "/scope-snapshots/" +
-                        snapshotId + "/manifest-regeneration",
+                    await AssertReadPairAsync(owner.ForTenant(scope.TenantId), mcp, $"/v1/scope-snapshots/{snapshotId}/manifest-regeneration",
                         "bdgrz.snapshot.program_scope.manifest_regenerate",
                         new Dictionary<string, object?>
                         {
@@ -271,7 +266,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         });
 
     async Task RunWithHostsAsync(bool splitHosts,
-        Func<HttpClient, HttpClient, HttpClient, string, MockTenantInvitationDelivery, Task> exercise)
+        Func<HttpClient, HttpClient, HttpClient, string, IServiceProvider, Task> exercise)
     {
         var applicationName = $"compliance-boundary-snapshot-matrix-{Guid.NewGuid():N}";
         IHost? worker = null;
@@ -320,10 +315,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
                 await TenantInvitationTestSupport.VerifyEmailAsync(factory, reviewer,
                     reviewerId, reviewerEmail,
                     splitHosts ? worker!.Services.GetRequiredService<MockEmailChallengeDelivery>() : null);
-                var delivery = splitHosts
-                    ? worker!.Services.GetRequiredService<MockTenantInvitationDelivery>()
-                    : factory.Services.GetRequiredService<MockTenantInvitationDelivery>();
-                await exercise(owner, reviewer, outsider, reviewerEmail, delivery);
+                await exercise(owner, reviewer, outsider, reviewerEmail, worker?.Services ?? factory.Services);
             }
         }
         finally
@@ -336,103 +328,95 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         }
     }
 
-    static async Task<TenantScope> SeedAsync(HttpClient owner, HttpClient reviewer,
-        string reviewerEmail, MockTenantInvitationDelivery delivery, Uuid tenantId, string marker)
+    static async Task<TenantScope> SeedAsync(IServiceProvider services, HttpClient owner,
+        HttpClient reviewer, string reviewerEmail, Uuid tenantId, string marker)
     {
         var programId = await CreateProgramAsync(owner, tenantId, marker + " program");
-        await GrantReviewerAsync(owner, reviewer, reviewerEmail, delivery, tenantId);
-        var programPath = TenantPath(tenantId) + "/programs/" + programId;
-        var first = await CreateBoundaryAsync(owner, tenantId, programPath,
-            marker + " approved boundary");
-        var firstPath = TenantPath(tenantId) + "/boundaries/" + first.BoundaryId;
-        var preview = await WaitForAsync(owner, firstPath + "/drafts/" + first.VersionId +
-            "/impact-preview?expected_revision=1", static result =>
+        await GrantReviewerAsync(services, owner, reviewer, reviewerEmail, tenantId);
+        var first = await CreateBoundaryAsync(owner.ForTenant(tenantId), programId, marker + " approved boundary");
+        var preview = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/boundary-versions/{first.VersionId}/impact?boundary_id={first.BoundaryId}&expected_revision=1", static result =>
                 result.GetProperty("complete").GetBoolean());
         Assert.NotEmpty(preview.GetProperty("changes").EnumerateArray());
-        var reviewId = await ReviewAsync(owner, reviewer, firstPath, first.VersionId);
-        using (var approved = await reviewer.PostAsJsonAsync(firstPath + "/drafts/" +
-                   first.VersionId + "/approvals", new
-                   {
-                       expected_revision = 1,
-                       accepted_review_decision_id = reviewId,
-                       effective_from = "2027-01-01",
-                       rationale = "Approved for the tenant isolation proof.",
-                       impact_digest = preview.GetProperty("digest").GetString(),
-                   }))
-            Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
-        var approvedView = await WaitForAsync(owner, firstPath, static result =>
+        var reviewId = await ReviewAsync(owner.ForTenant(tenantId), reviewer.ForTenant(tenantId), $"/v1/boundaries/{first.BoundaryId}",
+            first.VersionId);
+        using (var approved = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/boundaries/{first.BoundaryId}/drafts/{first.VersionId}/approvals/{Guid.NewGuid()}", new
+        {
+            expected_revision = 1,
+            accepted_review_decision_id = reviewId,
+            effective_from = "2027-01-01",
+            rationale = "Approved for the tenant isolation proof.",
+            impact_digest = preview.GetProperty("digest").GetString(),
+        }))
+            Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        var approvedView = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/boundaries/{first.BoundaryId}", static result =>
             result.GetProperty("latest_approved_version").ValueKind == JsonValueKind.Object);
         var approvalId = approvedView.GetProperty("latest_decision")
             .GetProperty("decision_id").GetString()!;
-        await WaitForPageCountAsync(owner, firstPath + "/decisions", 2);
-        await WaitForPageCountAsync(owner, firstPath + "/versions", 1);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/boundary-decisions?boundary_id={first.BoundaryId}", 2);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/boundary-versions?boundary_id={first.BoundaryId}", 1);
 
         var snapshots = new List<string>();
         for (var index = 0; index < 2; index++)
         {
-            using var frozen = await owner.PostAsJsonAsync(TenantPath(tenantId) +
-                "/scope-snapshots", new
-                {
-                    program_id = programId,
-                    expected_program_revision = 1,
-                    boundary_id = first.BoundaryId,
-                    approved_boundary_version_id = first.VersionId,
-                });
+            using var frozen = await owner.ForTenant(tenantId).PostAsJsonAsync("/v1/scope-snapshots", new
+            {
+                program_id = programId,
+                expected_program_revision = 1,
+                boundary_id = first.BoundaryId,
+                approved_boundary_version_id = first.VersionId,
+            });
             Assert.Equal(HttpStatusCode.OK, frozen.StatusCode);
             snapshots.Add((await ReadAsync(frozen)).GetProperty("snapshot_id").GetString()!);
         }
-        await WaitForPageCountAsync(owner, programPath + "/scope-snapshots", 2);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/scope-snapshots?program_id={programId}", 2);
         foreach (var snapshotId in snapshots)
-            _ = await WaitForAsync(owner, TenantPath(tenantId) + "/scope-snapshots/" +
-                snapshotId + "/verification", static result =>
+            _ = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/scope-snapshots/{snapshotId}/verification", static result =>
                     result.GetProperty("verified").GetBoolean());
 
-        var second = await CreateBoundaryAsync(owner, tenantId, programPath,
-            marker + " open draft");
-        _ = await WaitForAsync(owner, TenantPath(tenantId) + "/boundaries/" +
-            second.BoundaryId + "/drafts/" + second.VersionId +
-            "/impact-preview?expected_revision=1", static result =>
+        // A program has one boundary, so the open draft belongs to a second program.
+        var draftProgramId = await CreateProgramAsync(owner, tenantId, marker + " draft program");
+        var second = await CreateBoundaryAsync(owner.ForTenant(tenantId), draftProgramId, marker + " open draft");
+        _ = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/boundary-versions/{second.VersionId}/impact?boundary_id={second.BoundaryId}&expected_revision=1", static result =>
                 result.GetProperty("changes").GetArrayLength() > 0);
-        await WaitForPageCountAsync(owner, programPath + "/boundaries", 2);
-        return new TenantScope(tenantId, programId, [first.BoundaryId, second.BoundaryId],
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/boundaries?program_id={programId}", 1);
+        await WaitForPageCountAsync(owner.ForTenant(tenantId), $"/v1/boundaries?program_id={draftProgramId}", 1);
+        return new TenantScope(tenantId, programId, draftProgramId, [first.BoundaryId, second.BoundaryId],
             first.VersionId, second.VersionId, [reviewId, approvalId], snapshots);
     }
 
-    static async Task GrantReviewerAsync(HttpClient owner, HttpClient reviewer,
-        string reviewerEmail, MockTenantInvitationDelivery delivery, Uuid tenantId)
+    static async Task GrantReviewerAsync(IServiceProvider services, HttpClient owner, HttpClient reviewer,
+        string reviewerEmail, Uuid tenantId)
     {
-        var tenantPath = TenantPath(tenantId);
+        var delivery = services.GetRequiredService<MockTenantInvitationDelivery>();
         var invitationId = Uuid.CreateVersion4();
-        using var invitation = await owner.PutAsJsonAsync(tenantPath + $"/invitations/{invitationId}",
+        using var invitation = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}",
             new { email_address = reviewerEmail, affiliation = "client_personnel", administrator = false });
-        Assert.Equal(HttpStatusCode.NoContent, invitation.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, invitation.StatusCode);
         string? token = null;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline &&
                !delivery.TryGetLatest(tenantId, reviewerEmail, out token))
             await Task.Delay(250);
         Assert.NotNull(token);
-        var delivered = await WaitForAsync(owner, tenantPath +
-            "/member-invitations?email_address=" + Uri.EscapeDataString(reviewerEmail),
+        var delivered = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/member-invitations?email_address={Uri.EscapeDataString(reviewerEmail)}",
             static page => page.GetProperty("items").EnumerateArray().Any(item =>
                 item.GetProperty("delivery_status").GetString() == "delivered"));
         Assert.Equal(reviewerEmail, Assert.Single(delivered.GetProperty("items")
             .EnumerateArray()).GetProperty("email_address").GetString());
-        using var accepted = await reviewer.PutAsJsonAsync(tenantPath +
-            $"/invitations/{invitationId}/acceptance", new { email_address = reviewerEmail, token });
-        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        using var accepted = await reviewer.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance", new { email_address = reviewerEmail, token });
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         using var session = await reviewer.GetAsync("/auth/session");
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         var reviewerId = Uuid.Parse((await ReadAsync(session)).GetProperty("id").GetString()!,
             CultureInfo.InvariantCulture);
         var memberId = RbacIds.Member(tenantId, reviewerId);
-        using var assigned = await owner.PostAsync(tenantPath + "/teams/" +
-            BuiltInRbac.PowerUsersTeamId(tenantId) + "/members/" + memberId, null);
-        Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
-        await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(owner, tenantId);
+        using var assigned = await MembershipRequests.AssignTeamMemberAsync(services, owner, tenantId,
+            BuiltInRbac.PowerUsersTeamId(tenantId), memberId);
+        Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+        await TeamAuthorityE2ESupport.WaitForPowerUsersTeamRoleAsync(owner, tenantId);
     }
 
-    static async Task<string> ReviewAsync(HttpClient owner, HttpClient reviewer,
+    static async Task<string> ReviewAsync(TenantHttpClient owner, TenantHttpClient reviewer,
         string boundaryPath, string versionId)
     {
         var draftPath = boundaryPath + "/drafts/" + versionId;
@@ -441,13 +425,13 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         string? lastResponse = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await reviewer.PostAsJsonAsync(draftPath + "/reviews", new
+            using var response = await reviewer.PutAsJsonAsync($"{draftPath}/reviews/{Uuid.CreateVersion4()}", new
             {
                 expected_revision = 1,
                 outcome = "accept",
                 rationale = "A separate tenant member reviewed this boundary.",
             });
-            if (response.StatusCode == HttpStatusCode.NoContent)
+            if (response.StatusCode == HttpStatusCode.OK)
             {
                 reviewedCommand = true;
                 break;
@@ -468,24 +452,23 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
 
     static async Task<Uuid> CreateTenantAsync(HttpClient owner, string name)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"boundary-matrix-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return Uuid.Parse((await ReadAsync(response)).GetProperty("tenant_id").GetString()!,
             CultureInfo.InvariantCulture);
     }
 
     static async Task<string> CreateProgramAsync(HttpClient owner, Uuid tenantId, string name)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = TenantPath(tenantId) + "/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name,
                 plan = new
@@ -501,7 +484,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var programId = (await ReadAsync(response)).GetProperty("program_id").GetString()!;
-                _ = await WaitForAsync(owner, path + "/" + programId, result =>
+                _ = await WaitForAsync(owner.ForTenant(tenantId), $"/v1/programs/{programId}", result =>
                     result.GetProperty("revision").GetInt64() == 1);
                 return programId;
             }
@@ -512,10 +495,10 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         throw new TimeoutException("Program creation remained unavailable after tenant bootstrap.");
     }
 
-    static async Task<BoundarySeed> CreateBoundaryAsync(HttpClient owner, Uuid tenantId,
-        string programPath, string statement)
+    static async Task<BoundarySeed> CreateBoundaryAsync(TenantHttpClient owner, string programId,
+        string statement)
     {
-        using var response = await owner.PostAsJsonAsync(programPath + "/boundaries", new
+        using var response = await owner.PutAsJsonAsync($"/v1/programs/{programId}/boundary", new
         {
             content = new
             {
@@ -529,18 +512,18 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         var registration = await ReadAsync(response);
         var boundaryId = registration.GetProperty("boundary_id").GetString()!;
         var versionId = registration.GetProperty("draft_version_id").GetString()!;
-        _ = await WaitForAsync(owner, TenantPath(tenantId) + "/boundaries/" + boundaryId,
+        _ = await WaitForAsync(owner, $"/v1/boundaries/{boundaryId}",
             result => result.GetProperty("draft").ValueKind == JsonValueKind.Object);
         return new BoundarySeed(boundaryId, versionId);
     }
 
-    static async Task WaitForPageCountAsync(HttpClient client, string path, int count)
+    static async Task WaitForPageCountAsync(TenantHttpClient client, string path, int count)
     {
         _ = await WaitForAsync(client, path, page =>
             page.GetProperty("items").GetArrayLength() == count);
     }
 
-    static async Task<JsonElement> WaitForAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForAsync(TenantHttpClient client, string path,
         Func<JsonElement, bool> ready)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -568,7 +551,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         return document.RootElement.Clone();
     }
 
-    static async Task<JsonElement> ReadHttpAsync(HttpClient client, string path)
+    static async Task<JsonElement> ReadHttpAsync(TenantHttpClient client, string path)
     {
         using var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -582,13 +565,13 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         return Assert.IsType<JsonElement>(call.StructuredJson).GetProperty("result");
     }
 
-    static async Task<PageWalk> ReadHttpPagesAsync(HttpClient client, string path,
+    static async Task<PageWalk> ReadHttpPagesAsync(TenantHttpClient client, string path,
         int expectedCount)
     {
-        var firstPath = path + "?limit=1";
+        var firstPath = path + (path.Contains('?') ? "&" : "?") + "limit=1";
         var first = await ReadHttpAsync(client, firstPath);
         var rows = new List<JsonElement>(Items(first));
-        var firstCursor = first.GetProperty("next_cursor").GetString();
+        var firstCursor = first.NextCursor();
         if (expectedCount > 1)
             Assert.NotNull(firstCursor);
         var cursor = firstCursor;
@@ -597,7 +580,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
             var page = await ReadHttpAsync(client,
                 firstPath + "&cursor=" + Uri.EscapeDataString(cursor));
             rows.AddRange(Items(page));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         }
         Assert.Null(cursor);
         Assert.Equal(expectedCount, rows.Count);
@@ -610,7 +593,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         var arguments = new Dictionary<string, object?>(input) { ["limit"] = 1 };
         var first = await ReadMcpAsync(mcp, tool, arguments);
         var rows = new List<JsonElement>(Items(first));
-        var firstCursor = first.GetProperty("next_cursor").GetString();
+        var firstCursor = first.NextCursor();
         if (expectedCount > 1)
             Assert.NotNull(firstCursor);
         var cursor = firstCursor;
@@ -619,7 +602,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
             arguments["cursor"] = cursor;
             var page = await ReadMcpAsync(mcp, tool, arguments);
             rows.AddRange(Items(page));
-            cursor = page.GetProperty("next_cursor").GetString();
+            cursor = page.NextCursor();
         }
         Assert.Null(cursor);
         Assert.Equal(expectedCount, rows.Count);
@@ -627,7 +610,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
     }
 
     static void AssertRows(TenantScope scope, JsonElement[] rows, string idKey,
-        IReadOnlyList<string> expectedIds)
+        IReadOnlyList<string> expectedIds, string? expectedProgramId = null)
     {
         Assert.Equal(expectedIds.Order(StringComparer.Ordinal),
             rows.Select(row => row.GetProperty(idKey).GetString()!).Order(StringComparer.Ordinal));
@@ -635,7 +618,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         {
             Assert.Equal(scope.TenantId.ToString(), row.GetProperty("tenant_id").GetString());
             if (row.TryGetProperty("program_id", out var programId))
-                Assert.Equal(scope.ProgramId, programId.GetString());
+                Assert.Equal(expectedProgramId ?? scope.ProgramId, programId.GetString());
             if (row.TryGetProperty("boundary_id", out var boundaryId))
                 Assert.Contains(boundaryId.GetString()!, scope.BoundaryIds);
         });
@@ -664,7 +647,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
             actor.GetProperty("display").GetString());
     }
 
-    static async Task AssertReadPairAsync(HttpClient owner, McpScenario mcp,
+    static async Task AssertReadPairAsync(TenantHttpClient owner, McpScenario mcp,
         string path, string tool, Dictionary<string, object?> input,
         Action<JsonElement> assertResult)
     {
@@ -679,59 +662,53 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
     static JsonElement[] Items(JsonElement page) =>
         page.GetProperty("items").EnumerateArray().ToArray();
 
-    static string TenantPath(Uuid tenantId) => "/api/v1/tenants/" + tenantId;
-
     static IReadOnlyList<ReadCase> ReadCases(TenantScope source, Uuid requestedTenant)
     {
-        var tenantPath = TenantPath(requestedTenant);
-        var programPath = tenantPath + "/programs/" + source.ProgramId;
-        var boundaryPath = tenantPath + "/boundaries/" + source.BoundaryIds[0];
-        var draftPath = tenantPath + "/boundaries/" + source.BoundaryIds[1] +
-            "/drafts/" + source.DraftVersionId;
-        var snapshotPath = tenantPath + "/scope-snapshots/" + source.SnapshotIds[0];
+        var boundaryId = source.BoundaryIds[0];
+        var snapshotPath = "/v1/scope-snapshots/" + source.SnapshotIds[0];
         Dictionary<string, object?> Args() => new() { ["tenant_id"] = requestedTenant.ToString() };
         return
         [
-            new(programPath + "/boundaries", "bdgrz.boundary.program.list",
+            new(requestedTenant, $"/v1/boundaries?program_id={source.ProgramId}", "bdgrz.boundary.program.list",
                 new Dictionary<string, object?>(Args()) { ["program_id"] = source.ProgramId }),
-            new(boundaryPath, "bdgrz.boundary.get",
-                new Dictionary<string, object?>(Args()) { ["boundary_id"] = source.BoundaryIds[0] }),
-            new(boundaryPath + "/versions", "bdgrz.boundary.versions.list",
-                new Dictionary<string, object?>(Args()) { ["boundary_id"] = source.BoundaryIds[0] }),
-            new(boundaryPath + "/versions/" + source.ApprovedVersionId,
+            new(requestedTenant, $"/v1/boundaries/{boundaryId}", "bdgrz.boundary.get",
+                new Dictionary<string, object?>(Args()) { ["boundary_id"] = boundaryId }),
+            new(requestedTenant, $"/v1/boundary-versions?boundary_id={boundaryId}", "bdgrz.boundary.versions.list",
+                new Dictionary<string, object?>(Args()) { ["boundary_id"] = boundaryId }),
+            new(requestedTenant, $"/v1/boundary-versions/{source.ApprovedVersionId}?boundary_id={boundaryId}",
                 "bdgrz.boundary.version.get", new Dictionary<string, object?>(Args())
                 {
-                    ["boundary_id"] = source.BoundaryIds[0],
+                    ["boundary_id"] = boundaryId,
                     ["version_id"] = source.ApprovedVersionId,
                 }),
-            new(boundaryPath + "/effective-version?effective_on=2027-01-15",
+            new(requestedTenant, $"/v1/boundaries/{boundaryId}/effective-version?effective_on=2027-01-15",
                 "bdgrz.boundary.version.effective.get", new Dictionary<string, object?>(Args())
                 {
-                    ["boundary_id"] = source.BoundaryIds[0],
+                    ["boundary_id"] = boundaryId,
                     ["effective_on"] = "2027-01-15",
                 }),
-            new(boundaryPath + "/decisions", "bdgrz.boundary.decisions.list",
-                new Dictionary<string, object?>(Args()) { ["boundary_id"] = source.BoundaryIds[0] }),
-            new(boundaryPath + "/decisions/" + source.DecisionIds[0],
+            new(requestedTenant, $"/v1/boundary-decisions?boundary_id={boundaryId}", "bdgrz.boundary.decisions.list",
+                new Dictionary<string, object?>(Args()) { ["boundary_id"] = boundaryId }),
+            new(requestedTenant, $"/v1/boundary-decisions/{source.DecisionIds[0]}?boundary_id={boundaryId}",
                 "bdgrz.boundary.decision.get", new Dictionary<string, object?>(Args())
                 {
-                    ["boundary_id"] = source.BoundaryIds[0],
+                    ["boundary_id"] = boundaryId,
                     ["decision_id"] = source.DecisionIds[0],
                 }),
-            new(draftPath + "/impact-preview?expected_revision=1",
+            new(requestedTenant, $"/v1/boundary-versions/{source.DraftVersionId}/impact?boundary_id={source.BoundaryIds[1]}&expected_revision=1",
                 "bdgrz.boundary.impact.preview", new Dictionary<string, object?>(Args())
                 {
                     ["boundary_id"] = source.BoundaryIds[1],
                     ["draft_version_id"] = source.DraftVersionId,
                     ["expected_revision"] = 1,
                 }),
-            new(programPath + "/scope-snapshots", "bdgrz.snapshot.program.list",
+            new(requestedTenant, $"/v1/scope-snapshots?program_id={source.ProgramId}", "bdgrz.snapshot.program.list",
                 new Dictionary<string, object?>(Args()) { ["program_id"] = source.ProgramId }),
-            new(snapshotPath, "bdgrz.snapshot.get",
+            new(requestedTenant, snapshotPath, "bdgrz.snapshot.get",
                 new Dictionary<string, object?>(Args()) { ["snapshot_id"] = source.SnapshotIds[0] }),
-            new(snapshotPath + "/verification", "bdgrz.snapshot.program_scope.verify",
+            new(requestedTenant, snapshotPath + "/verification", "bdgrz.snapshot.program_scope.verify",
                 new Dictionary<string, object?>(Args()) { ["snapshot_id"] = source.SnapshotIds[0] }),
-            new(snapshotPath + "/manifest-regeneration",
+            new(requestedTenant, snapshotPath + "/manifest-regeneration",
                 "bdgrz.snapshot.program_scope.manifest_regenerate",
                 new Dictionary<string, object?>(Args()) { ["snapshot_id"] = source.SnapshotIds[0] }),
         ];
@@ -742,7 +719,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
     {
         foreach (var read in cases)
         {
-            using var response = await client.GetAsync(read.HttpPath);
+            using var response = await client.ForTenant(read.TenantId).GetAsync(read.HttpPath);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
             _ = await mcp.When(read.McpTool, read.McpInput).ExpectFailure("NotFound");
         }
@@ -751,27 +728,23 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
     static async Task AssertTransplantedCursorsAsync(HttpClient owner, McpScenario mcp,
         TenantScope scope, IReadOnlyDictionary<string, CursorPair> sourceCursors)
     {
-        var tenantPath = TenantPath(scope.TenantId);
         var probes = new[]
         {
-            new CursorProbe("boundaries", tenantPath + "/programs/" + scope.ProgramId +
-                "/boundaries?limit=1", "bdgrz.boundary.program.list",
+            new CursorProbe("boundaries", $"/v1/boundaries?program_id={scope.ProgramId}&limit=1", "bdgrz.boundary.program.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = scope.TenantId.ToString(),
                     ["program_id"] = scope.ProgramId,
                     ["limit"] = 1,
                 }),
-            new CursorProbe("decisions", tenantPath + "/boundaries/" + scope.BoundaryIds[0] +
-                "/decisions?limit=1", "bdgrz.boundary.decisions.list",
+            new CursorProbe("decisions", $"/v1/boundary-decisions?boundary_id={scope.BoundaryIds[0]}&limit=1", "bdgrz.boundary.decisions.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = scope.TenantId.ToString(),
                     ["boundary_id"] = scope.BoundaryIds[0],
                     ["limit"] = 1,
                 }),
-            new CursorProbe("snapshots", tenantPath + "/programs/" + scope.ProgramId +
-                "/scope-snapshots?limit=1", "bdgrz.snapshot.program.list",
+            new CursorProbe("snapshots", $"/v1/scope-snapshots?program_id={scope.ProgramId}&limit=1", "bdgrz.snapshot.program.list",
                 new Dictionary<string, object?>
                 {
                     ["tenant_id"] = scope.TenantId.ToString(),
@@ -782,12 +755,12 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         foreach (var probe in probes)
         {
             var cursors = sourceCursors[probe.Name];
-            await AssertTransplantedHttpAsync(owner, probe, cursors.Http);
+            await AssertTransplantedHttpAsync(owner.ForTenant(scope.TenantId), probe, cursors.Http);
             await AssertTransplantedMcpAsync(mcp, probe, cursors.Mcp);
         }
     }
 
-    static async Task AssertTransplantedHttpAsync(HttpClient client, CursorProbe probe,
+    static async Task AssertTransplantedHttpAsync(TenantHttpClient client, CursorProbe probe,
         string cursor)
     {
         using var response = await client.GetAsync(probe.HttpPath + "&cursor=" +
@@ -805,7 +778,7 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
         _ = await mcp.When(probe.McpTool, arguments).ExpectFailure("Validation");
     }
 
-    sealed record TenantScope(Uuid TenantId, string ProgramId, IReadOnlyList<string> BoundaryIds,
+    sealed record TenantScope(Uuid TenantId, string ProgramId, string DraftProgramId, IReadOnlyList<string> BoundaryIds,
         string ApprovedVersionId, string DraftVersionId, IReadOnlyList<string> DecisionIds,
         IReadOnlyList<string> SnapshotIds);
 
@@ -818,6 +791,6 @@ public sealed class BoundarySnapshotReadLeakMatrixE2ETests(BrokerStackFixture br
     sealed record CursorProbe(string Name, string HttpPath, string McpTool,
         Dictionary<string, object?> McpInput);
 
-    sealed record ReadCase(string HttpPath, string McpTool,
+    sealed record ReadCase(Uuid TenantId, string HttpPath, string McpTool,
         Dictionary<string, object?> McpInput);
 }

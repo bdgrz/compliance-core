@@ -103,15 +103,15 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 var tenantB = await CreateTenantAsync(owner, "Criteria matrix B");
                 var programA = await CreateProgramAsync(owner, tenantA);
                 var programB = await CreateProgramAsync(owner, tenantB);
-                var editions = await ReadJsonAsync(await owner.GetAsync(
-                    TenantPath(tenantA) + "/criteria-editions", Xunit.TestContext.Current.CancellationToken));
+                var editions = await ReadJsonAsync(await owner.ForTenant(tenantA).GetAsync(
+                    "/v1/criteria-catalog-editions", Xunit.TestContext.Current.CancellationToken));
                 var editionId = Assert.Single(editions.EnumerateArray())
                     .GetProperty("edition_id").GetString()!;
-                using (var selected = await owner.PutAsJsonAsync($"{TenantPath(tenantA)}/programs/{programA}/criteria-edition" + $"/selections/{Uuid.CreateVersion4()}", new { expected_revision = 1, edition_id = editionId }, cancellationToken: TestContext.Current.CancellationToken))
-                    Assert.Equal(HttpStatusCode.NoContent, selected.StatusCode);
-                var firstPage = await ReadJsonAsync(await owner.GetAsync(
-                    $"{TenantPath(tenantA)}/criteria-editions/{editionId}/entries?limit=5", Xunit.TestContext.Current.CancellationToken));
-                var tenantACursor = firstPage.GetProperty("next_cursor").GetString()!;
+                using (var selected = await owner.ForTenant(tenantA).PutAsJsonAsync($"/v1/criteria-edition/selections/{Uuid.CreateVersion4()}", new { program_id = programA, expected_revision = 1, edition_id = editionId }, cancellationToken: TestContext.Current.CancellationToken))
+                    Assert.Equal(HttpStatusCode.OK, selected.StatusCode);
+                var firstPage = await ReadJsonAsync(await owner.ForTenant(tenantA).GetAsync(
+                    $"/v1/criteria-catalog-editions/{editionId}/entries?limit=5", Xunit.TestContext.Current.CancellationToken));
+                var tenantACursor = firstPage.NextCursor()!;
                 await using var ownerMcp = await McpScenario.ConnectAsync(owner,
                     new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken);
                 await using var outsiderMcp = await McpScenario.ConnectAsync(outsider,
@@ -119,33 +119,31 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
                 // Act: an unrelated user cannot discover tenant A's catalog reads,
                 // its program, or select an edition for it.
-                var tenantAPath = TenantPath(tenantA);
                 foreach (var path in new[]
                          {
-                             tenantAPath + "/criteria-editions",
-                             $"{tenantAPath}/criteria-editions/{editionId}",
-                             $"{tenantAPath}/criteria-editions/{editionId}/entries",
-                             $"{tenantAPath}/criteria-editions/{editionId}/entries/CC6.1",
-                             $"{tenantAPath}/programs/{programA}",
+                             "/v1/criteria-catalog-editions",
+                             $"/v1/criteria-catalog-editions/{editionId}",
+                             $"/v1/criteria-catalog-editions/{editionId}/entries",
+                             $"/v1/criteria-catalog-entries?edition_id={editionId}&identifier=CC6.1",
+                             $"/v1/programs/{programA}",
                          })
                 {
-                    using var denied = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+                    using var denied = await outsider.ForTenant(tenantA).GetAsync(path, Xunit.TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
                 }
                 foreach (var (tool, input) in CatalogProbes(tenantA, editionId))
                     _ = await outsiderMcp.When(tool, input, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
-                using (var outsiderSelect = await outsider.PutAsJsonAsync($"{tenantAPath}/programs/{programA}/criteria-edition" + $"/selections/{Uuid.CreateVersion4()}", new { expected_revision = 2, edition_id = editionId }, cancellationToken: TestContext.Current.CancellationToken))
+                using (var outsiderSelect = await outsider.ForTenant(tenantA).PutAsJsonAsync($"/v1/criteria-edition/selections/{Uuid.CreateVersion4()}", new { program_id = programA, expected_revision = 2, edition_id = editionId }, cancellationToken: TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.NotFound, outsiderSelect.StatusCode);
                 _ = await outsiderMcp.When("bdgrz.program.criteria.select",
                     SelectInput(tenantA, programA, editionId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
 
                 // A member of both tenants cannot select through a swapped tenant or program.
-                var tenantBPath = TenantPath(tenantB);
-                using (var swapped = await owner.PutAsJsonAsync($"{tenantBPath}/programs/{programA}/criteria-edition" + $"/selections/{Uuid.CreateVersion4()}", new { expected_revision = 1, edition_id = editionId }, cancellationToken: TestContext.Current.CancellationToken))
+                using (var swapped = await owner.ForTenant(tenantB).PutAsJsonAsync($"/v1/criteria-edition/selections/{Uuid.CreateVersion4()}", new { program_id = programA, expected_revision = 1, edition_id = editionId }, cancellationToken: TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.NotFound, swapped.StatusCode);
                 _ = await ownerMcp.When("bdgrz.program.criteria.select",
                     SelectInput(tenantB, programA, editionId), Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
-                using (var swappedRead = await owner.GetAsync($"{tenantBPath}/programs/{programA}", Xunit.TestContext.Current.CancellationToken))
+                using (var swappedRead = await owner.ForTenant(tenantB).GetAsync($"/v1/programs/{programA}", Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.NotFound, swappedRead.StatusCode);
                 _ = await ownerMcp.When("bdgrz.program.get", new Dictionary<string, object?>
                 {
@@ -154,9 +152,8 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 }, Xunit.TestContext.Current.CancellationToken).ExpectFailure("NotFound");
 
                 // A catalog cursor issued in tenant A is invalid in tenant B.
-                using (var transplanted = await owner.GetAsync(
-                           $"{tenantBPath}/criteria-editions/{editionId}/entries?limit=5&cursor=" +
-                           Uri.EscapeDataString(tenantACursor), Xunit.TestContext.Current.CancellationToken))
+                using (var transplanted = await owner.ForTenant(tenantB).GetAsync(
+                           $"/v1/criteria-catalog-editions/{editionId}/entries?limit=5&cursor={Uri.EscapeDataString(tenantACursor)}", Xunit.TestContext.Current.CancellationToken))
                     Assert.Equal(HttpStatusCode.BadRequest, transplanted.StatusCode);
                 _ = await ownerMcp.When("bdgrz.criteria.entries.list",
                     new Dictionary<string, object?>
@@ -172,8 +169,8 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
                 Assert.Equal(1, await CountSelectionsAsync(store, tenantA, programA));
                 Assert.Equal(0, await CountSelectionsAsync(store, tenantB, programA));
                 Assert.Equal(0, await CountSelectionsAsync(store, tenantB, programB));
-                var programBView = await ReadJsonAsync(await owner.GetAsync(
-                    $"{tenantBPath}/programs/{programB}", Xunit.TestContext.Current.CancellationToken));
+                var programBView = await ReadJsonAsync(await owner.ForTenant(tenantB).GetAsync(
+                    $"/v1/programs/{programB}", Xunit.TestContext.Current.CancellationToken));
                 Assert.Equal(JsonValueKind.Null,
                     programBView.GetProperty("criteria_edition_id").ValueKind);
             }
@@ -229,23 +226,22 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
 
     static async Task<Uuid> CreateTenantAsync(HttpClient owner, string name)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        var tenant = await TenantRegistrationRequests.RegisterAsync(owner, new
         {
             name,
             slug = $"criteria-matrix-{Guid.NewGuid():N}"[..24],
         });
-        return Uuid.Parse((await ReadJsonAsync(response)).GetProperty("tenant_id").GetString()!,
+        return Uuid.Parse(tenant.GetProperty("tenant_id").GetString()!,
             CultureInfo.InvariantCulture);
     }
 
     static async Task<string> CreateProgramAsync(HttpClient owner, Uuid tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenantId);
-        var path = TenantPath(tenantId) + "/programs";
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Criteria matrix program",
                 plan = new
@@ -264,7 +260,7 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
                     .GetString()!;
                 while (DateTimeOffset.UtcNow < deadline)
                 {
-                    using var read = await owner.GetAsync($"{path}/{programId}?minimum_revision=1");
+                    using var read = await owner.ForTenant(tenantId).GetAsync($"/v1/programs/{programId}?minimum_revision=1");
                     if (read.StatusCode == HttpStatusCode.OK)
                         return programId;
                     await Task.Delay(250);
@@ -286,6 +282,4 @@ public sealed class CriteriaReadLeakMatrixE2ETests(BrokerStackFixture broker)
             return document.RootElement.Clone();
         }
     }
-
-    static string TenantPath(Uuid tenantId) => "/api/v1/tenants/" + tenantId;
 }

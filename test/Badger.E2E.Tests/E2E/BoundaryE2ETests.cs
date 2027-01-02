@@ -118,27 +118,25 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"boundary-outsider-{Guid.NewGuid():N}@example.com");
 
-
         // Act
-        using var tenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Boundary E2E",
             slug = $"boundary-{Guid.NewGuid():N}"[..24],
         }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenantResponse.StatusCode);
         var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(tenant);
-        var programsPath = $"/api/v1/tenants/{tenant.TenantId}/programs";
         await WaitForFounderAdministrationAsync(owner, tenant.TenantId, ownerId);
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(owner, tenant.TenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(owner, tenant.TenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         ProgramDocument? program = null;
         string? lastBootstrapResponse = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync(programsPath + $"/{Uuid.CreateVersion4()}", new
+            using var response = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Readiness program",
                 plan = new
@@ -165,7 +163,6 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.True(program is not null,
             $"Program creation remained unavailable after tenant bootstrap; last response: {lastBootstrapResponse}");
         Assert.NotNull(program);
-        var path = $"{programsPath}/{program.ProgramId}/boundaries";
         var entryId = Uuid.CreateVersion4();
         var content = new
         {
@@ -191,7 +188,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PostAsJsonAsync(path, new { content }, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{program.ProgramId}/boundary", new { content }, Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 registration = await response.Content.ReadFromJsonAsync<BoundaryRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -202,12 +199,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(registration);
-        var boundaryPath = $"/api/v1/tenants/{tenant.TenantId}/boundaries/{registration.BoundaryId}";
         BoundaryDocument? projected = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 projected = await response.Content.ReadFromJsonAsync<BoundaryDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -219,12 +215,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.Equal(registration.DraftVersionId, projected?.Draft?.VersionId);
         Assert.Equal(1, projected?.Revision);
         Assert.Equal("Service A handles customer work.", projected?.Draft?.Content.Statement);
-        using var currentRevision = await owner.GetAsync($"{boundaryPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
-        using var futureRevision = await owner.GetAsync($"{boundaryPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
-        using var invalidRevision = await owner.GetAsync($"{boundaryPath}?minimum_revision=0", Xunit.TestContext.Current.CancellationToken);
-        using var missingRevision = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/boundaries/{Uuid.CreateVersion4()}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
-        using var deniedRevision = await outsider.GetAsync($"{boundaryPath}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var currentRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var futureRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var invalidRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}?minimum_revision=0", Xunit.TestContext.Current.CancellationToken);
+        using var missingRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{Uuid.CreateVersion4()}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var deniedRevision = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, currentRevision.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, futureRevision.StatusCode);
         Assert.Contains("source has not reached revision 2",
@@ -232,15 +227,32 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.Equal(HttpStatusCode.BadRequest, invalidRevision.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missingRevision.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedRevision.StatusCode);
-        using var programBoundaries = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var programBoundaries = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries?program_id={program.ProgramId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, programBoundaries.StatusCode);
         var boundaryList = await programBoundaries.Content
             .ReadFromJsonAsync<BoundaryPageDocument>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(registration.BoundaryId,
             Assert.Single(boundaryList?.Items ?? []).BoundaryId);
-        using var deniedList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var deniedList = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries?program_id={program.ProgramId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedList.StatusCode);
-        using var unsupportedGovernedLink = await owner.PostAsJsonAsync(path, new
+        // A program has one boundary, so the unsupported link is tried on a program that has none.
+        using var secondProgramResponse = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
+        {
+            name = "Program without a boundary",
+            plan = new
+            {
+                target_readiness_date = "2027-01-31",
+                target_type_i_as_of_date = "2027-03-31",
+                target_type_ii_start_date = "2027-04-01",
+                target_type_ii_end_date = "2028-03-31",
+                readiness_advisor = "Advisor",
+                audit_firm = (string?)null,
+            },
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, secondProgramResponse.StatusCode);
+        var secondProgram = await secondProgramResponse.Content.ReadFromJsonAsync<ProgramDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
+        Assert.NotNull(secondProgram);
+        var unsupportedRequest = new
         {
             content = new
             {
@@ -262,31 +274,40 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                     },
                 },
             },
-        }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Conflict, unsupportedGovernedLink.StatusCode);
-        var draftPath = $"{boundaryPath}/drafts/{registration.DraftVersionId}";
-        using var initialPreviewResponse = await owner.GetAsync(
-            $"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
+        };
+        HttpStatusCode unsupportedGovernedLink;
+        deadline = DateTimeOffset.UtcNow.AddSeconds(120);
+        do
+        {
+            using var response = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{secondProgram.ProgramId}/boundary", unsupportedRequest, Xunit.TestContext.Current.CancellationToken);
+            unsupportedGovernedLink = response.StatusCode;
+            if (unsupportedGovernedLink == HttpStatusCode.NotFound)
+                await Task.Delay(250, TestContext.Current.CancellationToken);
+        } while (unsupportedGovernedLink == HttpStatusCode.NotFound && DateTimeOffset.UtcNow < deadline);
+        Assert.Equal(HttpStatusCode.Conflict, unsupportedGovernedLink);
+        using var initialPreviewResponse = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions/{registration.DraftVersionId}/impact?boundary_id={registration.BoundaryId}&expected_revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, initialPreviewResponse.StatusCode);
         var initialPreview = await initialPreviewResponse.Content
             .ReadFromJsonAsync<BoundaryImpactPreviewDocument>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(initialPreview?.Complete);
         Assert.Contains(initialPreview?.Changes ?? [], change =>
             change.Field == "scope_entry" && change.ChangeType == "added");
-        using var deniedPreview = await outsider.GetAsync(
-            $"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var deniedPreview = await outsider.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions/{registration.DraftVersionId}/impact?boundary_id={registration.BoundaryId}&expected_revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedPreview.StatusCode);
 
-        using var deniedRead = await outsider.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
-        using var missingRead = await outsider.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/boundaries/{Uuid.CreateVersion4()}", Xunit.TestContext.Current.CancellationToken);
-        using var deniedCreate = await outsider.PostAsJsonAsync(path, new { content }, Xunit.TestContext.Current.CancellationToken);
+        using var deniedRead = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
+        using var missingRead = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{Uuid.CreateVersion4()}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedCreate = await outsider.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/programs/{program.ProgramId}/boundary", new { content }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedRead.StatusCode);
         Assert.Equal(missingRead.StatusCode, deniedRead.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedCreate.StatusCode);
 
-        using var revised = await owner.PutAsJsonAsync(draftPath, new
+        using var revised = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundary-versions/{registration.DraftVersionId}/content", new
         {
+            command_id = Guid.NewGuid(),
+            boundary_id = registration.BoundaryId,
             expected_revision = 1,
             content = new
             {
@@ -296,9 +317,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                 content.entries,
             },
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
-        using var stale = await owner.PutAsJsonAsync(draftPath, new
+        Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
+        using var stale = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundary-versions/{registration.DraftVersionId}/content", new
         {
+            command_id = Guid.NewGuid(),
+            boundary_id = registration.BoundaryId,
             expected_revision = 1,
             content,
         }, cancellationToken: TestContext.Current.CancellationToken);
@@ -314,6 +337,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                 {
                     ["tenant_id"] = tenant.TenantId,
                     ["boundary_id"] = registration.BoundaryId,
+                    ["command_id"] = Uuid.CreateVersion4().ToString(),
                     ["draft_version_id"] = registration.DraftVersionId,
                     ["expected_revision"] = 1,
                     ["content"] = content,
@@ -322,8 +346,10 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                 staleMcp.Error).GetProperty("message").GetString(),
                 StringComparison.Ordinal);
         }
-        using var deniedRevise = await outsider.PutAsJsonAsync(draftPath, new
+        using var deniedRevise = await outsider.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundary-versions/{registration.DraftVersionId}/content", new
         {
+            command_id = Guid.NewGuid(),
+            boundary_id = registration.BoundaryId,
             expected_revision = 2,
             content,
         }, cancellationToken: TestContext.Current.CancellationToken);
@@ -331,7 +357,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
             projected = await response.Content.ReadFromJsonAsync<BoundaryDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (projected?.Draft?.Revision == 2)
                 break;
@@ -339,20 +365,20 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         }
         Assert.Equal(2, projected?.Draft?.Revision);
         Assert.Equal(2, projected?.Revision);
-        using var revisedRevision = await owner.GetAsync($"{boundaryPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var revisedRevision = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, revisedRevision.StatusCode);
         Assert.Equal("Service A and its provider are in scope.", projected?.Draft?.Content.Statement);
-        using var stalePreview = await owner.GetAsync(
-            $"{draftPath}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var stalePreview = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions/{registration.DraftVersionId}/impact?boundary_id={registration.BoundaryId}&expected_revision=1", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, stalePreview.StatusCode);
-        using var reviewedPreviewResponse = await owner.GetAsync(
-            $"{draftPath}/impact-preview?expected_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var reviewedPreviewResponse = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions/{registration.DraftVersionId}/impact?boundary_id={registration.BoundaryId}&expected_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, reviewedPreviewResponse.StatusCode);
         var reviewedPreview = await reviewedPreviewResponse.Content
             .ReadFromJsonAsync<BoundaryImpactPreviewDocument>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(reviewedPreview);
 
-        using var selfReview = await owner.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var selfReview = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/reviews/{Guid.NewGuid()}", new
         {
             expected_revision = 2,
             outcome = "accept",
@@ -363,8 +389,8 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         var reviewerEmail = $"boundary-reviewer-{Guid.NewGuid():N}@example.com";
         var invitationId = Uuid.CreateVersion4();
-        using var invitation = await owner.PutAsJsonAsync($"/api/v1/tenants/{tenant.TenantId}/invitations/{invitationId}", new { email_address = reviewerEmail, affiliation = "client_personnel", administrator = false }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, invitation.StatusCode);
+        using var invitation = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}", new { email_address = reviewerEmail, affiliation = "client_personnel", administrator = false }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, invitation.StatusCode);
         var delivery = splitHosts
             ? worker!.Services.GetRequiredService<MockTenantInvitationDelivery>()
             : factory.Services.GetRequiredService<MockTenantInvitationDelivery>();
@@ -378,24 +404,21 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         var reviewerId = await TenantInvitationTestSupport.LoginAsync(reviewer, reviewerEmail);
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, reviewer, reviewerId, reviewerEmail,
             splitHosts ? worker!.Services.GetRequiredService<MockEmailChallengeDelivery>() : null);
-        using var accepted = await reviewer.PutAsJsonAsync($"/api/v1/tenants/{tenant.TenantId}/invitations/{invitationId}/acceptance", new { email_address = reviewerEmail, token }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        using var accepted = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance", new { email_address = reviewerEmail, token }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
 
         var tenantId = Uuid.Parse(tenant.TenantId, CultureInfo.InvariantCulture);
         var reviewerMemberId = RbacIds.Member(tenantId,
             Uuid.Parse(reviewerId, CultureInfo.InvariantCulture));
-        using var assigned = await owner.PostAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/teams/" +
-            $"{BuiltInRbac.PowerUsersTeamId(tenantId)}/members/{reviewerMemberId}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
-        using var assignedAdmin = await owner.PostAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/teams/" +
-            $"{BuiltInRbac.AdministratorsTeamId(tenantId)}/members/{reviewerMemberId}", null, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, assignedAdmin.StatusCode);
-        await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(owner, tenantId);
+        using var assigned = await MembershipRequests.AssignTeamMemberAsync(
+            worker?.Services ?? factory.Services, owner, tenantId, BuiltInRbac.PowerUsersTeamId(tenantId), reviewerMemberId);
+        Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+        using var assignedAdmin = await MembershipRequests.AssignTeamMemberAsync(
+            worker?.Services ?? factory.Services, owner, tenantId, BuiltInRbac.AdministratorsTeamId(tenantId), reviewerMemberId);
+        Assert.Equal(HttpStatusCode.OK, assignedAdmin.StatusCode);
+        await TeamAuthorityE2ESupport.WaitForPowerUsersTeamRoleAsync(owner, tenantId);
 
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
-        var waiverPath = $"/api/v1/tenants/{tenant.TenantId}/separation-of-duties-waivers";
         var waiverRequest = new
         {
             scope = new
@@ -410,22 +433,20 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             rationale = "No other qualified reviewer is available this week.",
             expires_at = DateTimeOffset.UtcNow.AddDays(1),
         };
-        using var deniedWaiverRequest = await outsider.PostAsJsonAsync(waiverPath, waiverRequest, Xunit.TestContext.Current.CancellationToken);
+        using var deniedWaiverRequest = await outsider.ForTenant(tenant.TenantId).PostAsJsonAsync("/v1/separation-of-duties-waivers", waiverRequest, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedWaiverRequest.StatusCode);
-        using var waiverResponse = await owner.PostAsJsonAsync(waiverPath, waiverRequest, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, waiverResponse.StatusCode);
+        using var waiverResponse = await owner.ForTenant(tenant.TenantId).PostAsJsonAsync("/v1/separation-of-duties-waivers", waiverRequest, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, waiverResponse.StatusCode);
         var waiver = await waiverResponse.Content.ReadFromJsonAsync<WaiverDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(waiver);
-        using var requesterApprovalAttempt = await owner.PostAsJsonAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/separation-of-duties-waivers/" +
-            $"{waiver.WaiverId}/approvals", new { }, Xunit.TestContext.Current.CancellationToken);
+        using var requesterApprovalAttempt = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync(
+            $"/v1/separation-of-duties-waivers/{waiver.WaiverId}/approval", new { }, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, requesterApprovalAttempt.StatusCode);
         HttpResponseMessage? approvedWaiver = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            approvedWaiver = await reviewer.PostAsJsonAsync(
-                $"/api/v1/tenants/{tenant.TenantId}/separation-of-duties-waivers/" +
-                $"{waiver.WaiverId}/approvals", new { }, Xunit.TestContext.Current.CancellationToken);
+            approvedWaiver = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync(
+                $"/v1/separation-of-duties-waivers/{waiver.WaiverId}/approval", new { }, Xunit.TestContext.Current.CancellationToken);
             if (approvedWaiver.StatusCode == HttpStatusCode.OK)
                 break;
             var failure = $"{(int)approvedWaiver.StatusCode} " +
@@ -444,14 +465,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             approvedWaiverView = await approvedWaiver.Content.ReadFromJsonAsync<WaiverDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         }
         Assert.Equal("active", approvedWaiverView?.Status);
-        using var waiverRead = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/separation-of-duties-waivers/{waiver.WaiverId}", Xunit.TestContext.Current.CancellationToken);
-        using var deniedWaiverRead = await outsider.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/separation-of-duties-waivers/{waiver.WaiverId}", Xunit.TestContext.Current.CancellationToken);
+        using var waiverRead = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/separation-of-duties-waivers/{waiver.WaiverId}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedWaiverRead = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/separation-of-duties-waivers/{waiver.WaiverId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, waiverRead.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, deniedWaiverRead.StatusCode);
 
-        var responsibilitiesPath = $"/api/v1/tenants/{tenant.TenantId}/responsibilities";
         var assignmentRequest = new
         {
             member_user_id = ownerId,
@@ -462,7 +480,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             effective_from = DateTimeOffset.UtcNow.AddMinutes(-1),
             effective_until = (DateTimeOffset?)null,
         };
-        using var ownerWorkAssignment = await owner.PostAsJsonAsync(responsibilitiesPath, new
+        using var ownerWorkAssignment = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
         {
             assignmentRequest.member_user_id,
             type = "control_owner",
@@ -474,15 +492,12 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             assignmentRequest.effective_until,
             separation_of_duties_waiver_ids = Array.Empty<string>(),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, ownerWorkAssignment.StatusCode);
-        var responsibilityListPath = responsibilitiesPath +
-            $"?record_type=boundary&record_id={registration.BoundaryId}" +
-            $"&version_id={registration.DraftVersionId}&scope_revision=2";
+        Assert.Equal(HttpStatusCode.OK, ownerWorkAssignment.StatusCode);
         ResponsibilitySetDocument? responsibilitySet = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -493,9 +508,9 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         }
         Assert.Equal(1, responsibilitySet?.Revision);
         Assert.Single(responsibilitySet?.Assignments ?? []);
-        using var deniedResponsibilityList = await outsider.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+        using var deniedResponsibilityList = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedResponsibilityList.StatusCode);
-        using var reviewerWorkAssignment = await owner.PostAsJsonAsync(responsibilitiesPath, new
+        using var reviewerWorkAssignment = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
         {
             member_user_id = reviewerId,
             type = "control_owner",
@@ -507,11 +522,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             assignmentRequest.effective_until,
             separation_of_duties_waiver_ids = Array.Empty<string>(),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, reviewerWorkAssignment.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, reviewerWorkAssignment.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (responsibilitySet?.Revision >= 2)
                 break;
@@ -520,16 +535,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.Equal(2, responsibilitySet?.Revision);
         var reviewerWorkAssignmentView = Assert.Single(responsibilitySet?.Assignments ?? [],
             item => item.MemberId == reviewerMemberId.ToString());
-        var previewPath = $"{responsibilitiesPath}/conflict-preview?member_user_id={reviewerId}" +
-            "&type=assigned_reviewer&record_type=boundary" +
-            $"&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}" +
-            "&scope_revision=2" +
-            $"&effective_from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture))}";
-        using var previewResponse = await owner.GetAsync(previewPath, Xunit.TestContext.Current.CancellationToken);
+        using var previewResponse = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities/conflict-preview?member_user_id={reviewerId}&type=assigned_reviewer&record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2&effective_from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture))}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
         var preview = await previewResponse.Content.ReadFromJsonAsync<ResponsibilityConflictPreviewDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal("self_review", Assert.Single(preview?.Conflicts ?? []).Kind);
-        using var deniedResponsibilityPreview = await outsider.GetAsync(previewPath, Xunit.TestContext.Current.CancellationToken);
+        using var deniedResponsibilityPreview = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities/conflict-preview?member_user_id={reviewerId}&type=assigned_reviewer&record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2&effective_from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture))}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedResponsibilityPreview.StatusCode);
         await using (var mcp = await McpScenario.ConnectAsync(owner,
                          new Uri(owner.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
@@ -547,14 +557,14 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                     ["effective_from"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
-        using var deniedReviewerSelfReview = await reviewer.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var deniedReviewerSelfReview = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/reviews/{Guid.NewGuid()}", new
         {
             expected_revision = 2,
             outcome = "accept",
             rationale = "A reviewer with a work responsibility must be blocked.",
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedReviewerSelfReview.StatusCode);
-        using var revokeReviewerWork = await owner.PostAsJsonAsync($"{responsibilitiesPath}/{reviewerWorkAssignmentView.AssignmentId}/revocation", new
+        using var revokeReviewerWork = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{reviewerWorkAssignmentView.AssignmentId}/revocations/{Guid.NewGuid()}", new
         {
             record_type = "boundary",
             record_id = registration.BoundaryId,
@@ -562,11 +572,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             scope_revision = 2,
             reason = "The temporary work responsibility is complete.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, revokeReviewerWork.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, revokeReviewerWork.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (responsibilitySet?.Revision >= 3)
                 break;
@@ -574,18 +584,18 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         }
         Assert.Equal(3, responsibilitySet?.Revision);
 
-        using var waivedSelfReview = await owner.PostAsJsonAsync($"{draftPath}/reviews", new
+        using var waivedSelfReview = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/reviews/{Guid.NewGuid()}", new
         {
             expected_revision = 2,
             outcome = "accept",
             rationale = "The exact revision was self-reviewed under the approved waiver.",
             separation_of_duties_waiver_id = waiver.WaiverId,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, waivedSelfReview.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, waivedSelfReview.StatusCode);
         BoundaryDecisionDocument? waivedDecision = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
             var view = await response.Content.ReadFromJsonAsync<BoundaryDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             waivedDecision = view?.LatestDecision;
             if (waivedDecision?.SeparationOfDutiesWaived == true)
@@ -595,7 +605,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.NotNull(waivedDecision);
         Assert.Equal(waiver.WaiverId, waivedDecision.SeparationOfDutiesWaiverId);
 
-        using var ownerReviewAssignment = await owner.PostAsJsonAsync(responsibilitiesPath, new
+        using var ownerReviewAssignment = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
         {
             assignmentRequest.member_user_id,
             type = "assigned_reviewer",
@@ -607,11 +617,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             assignmentRequest.effective_until,
             separation_of_duties_waiver_ids = new[] { waiver.WaiverId },
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, ownerReviewAssignment.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ownerReviewAssignment.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (responsibilitySet?.Revision >= 4)
                 break;
@@ -621,7 +631,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         var assignedReviewer = Assert.Single(responsibilitySet?.Assignments ?? [],
             item => item.Type == "assigned_reviewer");
         Assert.Equal(waiver.WaiverId, Assert.Single(assignedReviewer.SeparationOfDutiesWaiverIds));
-        using var revokeResponsibility = await owner.PostAsJsonAsync($"{responsibilitiesPath}/{assignedReviewer.AssignmentId}/revocation", new
+        using var revokeResponsibility = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{assignedReviewer.AssignmentId}/revocations/{Guid.NewGuid()}", new
         {
             record_type = "boundary",
             record_id = registration.BoundaryId,
@@ -629,11 +639,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             scope_revision = 2,
             reason = "Review is complete.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, revokeResponsibility.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, revokeResponsibility.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (responsibilitySet?.Revision >= 5)
                 break;
@@ -644,7 +654,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             item => item.AssignmentId == assignedReviewer.AssignmentId).RevocationReason);
 
         var competingWrites = await Task.WhenAll(
-            owner.PostAsJsonAsync(responsibilitiesPath, new
+            owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
             {
                 member_user_id = reviewerId,
                 type = "control_owner",
@@ -656,7 +666,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                 effective_until = (DateTimeOffset?)null,
                 separation_of_duties_waiver_ids = Array.Empty<string>(),
             }, Xunit.TestContext.Current.CancellationToken),
-            owner.PostAsJsonAsync(responsibilitiesPath, new
+            owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
             {
                 member_user_id = reviewerId,
                 type = "assigned_reviewer",
@@ -668,14 +678,14 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                 effective_until = (DateTimeOffset?)null,
                 separation_of_duties_waiver_ids = Array.Empty<string>(),
             }, Xunit.TestContext.Current.CancellationToken));
-        Assert.Single(competingWrites, response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(competingWrites, response => response.StatusCode == HttpStatusCode.OK);
         Assert.Single(competingWrites, response => response.StatusCode == HttpStatusCode.Conflict);
         foreach (var response in competingWrites)
             response.Dispose();
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (responsibilitySet?.Revision >= 6)
                 break;
@@ -685,7 +695,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.Equal(4, responsibilitySet?.Assignments.Count);
         var concurrentReviewerAssignment = Assert.Single(responsibilitySet?.Assignments ?? [],
             item => item.MemberId == reviewerMemberId.ToString() && item.RevocationReason is null);
-        using var revokeConcurrentAssignment = await owner.PostAsJsonAsync($"{responsibilitiesPath}/{concurrentReviewerAssignment.AssignmentId}/revocation", new
+        using var revokeConcurrentAssignment = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/responsibilities/{concurrentReviewerAssignment.AssignmentId}/revocations/{Guid.NewGuid()}", new
         {
             record_type = "boundary",
             record_id = registration.BoundaryId,
@@ -693,11 +703,11 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             scope_revision = 2,
             reason = "The concurrent responsibility decision is complete.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, revokeConcurrentAssignment.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, revokeConcurrentAssignment.StatusCode);
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(responsibilityListPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/responsibilities?record_type=boundary&record_id={registration.BoundaryId}&version_id={registration.DraftVersionId}&scope_revision=2", Xunit.TestContext.Current.CancellationToken);
             responsibilitySet = await response.Content.ReadFromJsonAsync<ResponsibilitySetDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (responsibilitySet?.Revision >= 7)
                 break;
@@ -709,13 +719,13 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            reviewed = await reviewer.PostAsJsonAsync($"{draftPath}/reviews", new
+            reviewed = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/reviews/{Guid.NewGuid()}", new
             {
                 expected_revision = 2,
                 outcome = "accept",
                 rationale = "The scope statement identifies the service and owner.",
             }, cancellationToken: TestContext.Current.CancellationToken);
-            if (reviewed.StatusCode == HttpStatusCode.NoContent)
+            if (reviewed.StatusCode == HttpStatusCode.OK)
                 break;
             var failure = $"{(int)reviewed.StatusCode} {await reviewed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}";
             Assert.True(reviewed.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound, failure);
@@ -724,14 +734,14 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         }
         Assert.NotNull(reviewed);
         using (reviewed)
-            Assert.True(reviewed.StatusCode == HttpStatusCode.NoContent,
+            Assert.True(reviewed.StatusCode == HttpStatusCode.OK,
                 $"Expected review to succeed after the concurrent responsibility was revoked; " +
                 $"received {(int)reviewed.StatusCode} {await reviewed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
 
         BoundaryDecisionDocument? decision = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
             var view = await response.Content.ReadFromJsonAsync<BoundaryDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             decision = view?.LatestDecision;
             if (decision?.Outcome == "accept" && decision.DecisionId != waivedDecision.DecisionId)
@@ -739,7 +749,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(decision);
-        using var selfApproval = await owner.PostAsJsonAsync($"{draftPath}/approvals", new
+        using var selfApproval = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/approvals/{Guid.NewGuid()}", new
         {
             expected_revision = 2,
             accepted_review_decision_id = decision.DecisionId,
@@ -748,7 +758,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             impact_digest = reviewedPreview.Digest,
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, selfApproval.StatusCode);
-        using var staleImpact = await reviewer.PostAsJsonAsync($"{draftPath}/approvals", new
+        using var staleImpact = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/approvals/{Guid.NewGuid()}", new
         {
             expected_revision = 2,
             accepted_review_decision_id = decision.DecisionId,
@@ -757,7 +767,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             impact_digest = "stale",
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, staleImpact.StatusCode);
-        using var approved = await reviewer.PostAsJsonAsync($"{draftPath}/approvals", new
+        using var approved = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{registration.DraftVersionId}/approvals/{Guid.NewGuid()}", new
         {
             expected_revision = 2,
             accepted_review_decision_id = decision.DecisionId,
@@ -765,10 +775,10 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             rationale = "Approved for readiness.",
             impact_digest = reviewedPreview.Digest,
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
             projected = await response.Content.ReadFromJsonAsync<BoundaryDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             if (projected?.LatestApprovedVersion?.Status == "approved")
                 break;
@@ -777,49 +787,45 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.Null(projected?.Draft);
         Assert.Equal(registration.DraftVersionId, projected?.LatestApprovedVersion?.VersionId);
         var approvedBoundaryRevision = projected!.Revision;
-        using var versionResponse = await owner.GetAsync(
-            $"{boundaryPath}/versions/{registration.DraftVersionId}?minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+        using var versionResponse = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions/{registration.DraftVersionId}?boundary_id={registration.BoundaryId}&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, versionResponse.StatusCode);
         var version = await versionResponse.Content.ReadFromJsonAsync<BoundaryVersionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal("approved", version?.Status);
         Assert.Equal("2027-01-01", version?.EffectiveFrom);
         Assert.Equal("Service A and its provider are in scope.", version?.Content.Statement);
-        using var versionsResponse = await owner.GetAsync(
-            $"{boundaryPath}/versions?minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+        using var versionsResponse = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions?boundary_id={registration.BoundaryId}&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, versionsResponse.StatusCode);
         var versions = await versionsResponse.Content.ReadFromJsonAsync<BoundaryVersionPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(registration.DraftVersionId, Assert.Single(versions?.Items ?? []).VersionId);
-        using var effective = await owner.GetAsync(
-            $"{boundaryPath}/effective-version?effective_on=2027-01-01&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+        using var effective = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundaries/{registration.BoundaryId}/effective-version?effective_on=2027-01-01&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
         Assert.True(effective.StatusCode == HttpStatusCode.OK,
             await effective.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var effectiveVersion = await effective.Content.ReadFromJsonAsync<BoundaryVersionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(registration.DraftVersionId, effectiveVersion?.VersionId);
         foreach (var route in new[]
                  {
-                     $"{boundaryPath}/versions/{registration.DraftVersionId}",
-                     $"{boundaryPath}/versions",
-                     $"{boundaryPath}/effective-version?effective_on=2027-01-01",
+                     $"/v1/boundary-versions/{registration.DraftVersionId}?boundary_id={registration.BoundaryId}",
+                     $"/v1/boundary-versions?boundary_id={registration.BoundaryId}",
+                     $"/v1/boundaries/{registration.BoundaryId}/effective-version?effective_on=2027-01-01",
                  })
         {
-            using var future = await owner.GetAsync(route +
-                (route.Contains('?') ? "&" : "?") +
-                $"minimum_boundary_revision={approvedBoundaryRevision + 1}", Xunit.TestContext.Current.CancellationToken);
-            using var invalid = await owner.GetAsync(route +
-                (route.Contains('?') ? "&" : "?") +
-                "minimum_boundary_revision=0", Xunit.TestContext.Current.CancellationToken);
-            using var denied = await outsider.GetAsync(route +
-                (route.Contains('?') ? "&" : "?") +
-                $"minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+            using var future = await owner.ForTenant(tenant.TenantId).GetAsync(route +
+                $"&minimum_boundary_revision={approvedBoundaryRevision + 1}", Xunit.TestContext.Current.CancellationToken);
+            using var invalid = await owner.ForTenant(tenant.TenantId).GetAsync(route +
+                "&minimum_boundary_revision=0", Xunit.TestContext.Current.CancellationToken);
+            using var denied = await outsider.ForTenant(tenant.TenantId).GetAsync(route +
+                $"&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Conflict, future.StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         }
-        using var absentVersion = await owner.GetAsync(
-            $"{boundaryPath}/versions/{Uuid.CreateVersion4()}?minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
-        using var absentBoundary = await owner.GetAsync(
-            $"/api/v1/tenants/{tenant.TenantId}/boundaries/{Uuid.CreateVersion4()}/versions" +
-            $"?minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+        using var absentVersion = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-versions/{Uuid.CreateVersion4()}?boundary_id={registration.BoundaryId}&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+        using var absentBoundary = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundary-versions?boundary_id={Uuid.CreateVersion4()}" +
+            $"&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, absentVersion.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, absentBoundary.StatusCode);
         await using (var mcp = await McpScenario.ConnectAsync(owner,
@@ -853,13 +859,13 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
                     ["version_id"] = registration.DraftVersionId,
                     ["minimum_boundary_revision"] = approvedBoundaryRevision,
                 }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
-        using var beforeEffective = await owner.GetAsync(
-            $"{boundaryPath}/effective-version?effective_on=2026-12-31", Xunit.TestContext.Current.CancellationToken);
+        using var beforeEffective = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundaries/{registration.BoundaryId}/effective-version?effective_on=2026-12-31", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, beforeEffective.StatusCode);
-        using var deniedEffective = await outsider.GetAsync(
-            $"{boundaryPath}/effective-version?effective_on=2027-01-01", Xunit.TestContext.Current.CancellationToken);
+        using var deniedEffective = await outsider.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundaries/{registration.BoundaryId}/effective-version?effective_on=2027-01-01", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedEffective.StatusCode);
-        using var decisionsResponse = await owner.GetAsync($"{boundaryPath}/decisions", Xunit.TestContext.Current.CancellationToken);
+        using var decisionsResponse = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundary-decisions?boundary_id={registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, decisionsResponse.StatusCode);
         var decisions = await decisionsResponse.Content.ReadFromJsonAsync<BoundaryDecisionPageDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(["accept", "accept", "approve"], decisions?.Items.Select(item => item.Outcome));
@@ -868,18 +874,18 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         Assert.Equal(waiver.WaiverId, projectedWaivedDecision.SeparationOfDutiesWaiverId);
         Assert.Equal(decision.DecisionId, decisions?.Items[2].ReliesOnDecisionId);
         Assert.Equal(reviewedPreview.Digest, decisions?.Items[2].ImpactDigest);
-        using var acceptedReview = await owner.GetAsync(
-            $"{boundaryPath}/decisions/{decision.DecisionId}", Xunit.TestContext.Current.CancellationToken);
+        using var acceptedReview = await owner.ForTenant(tenant.TenantId).GetAsync(
+            $"/v1/boundary-decisions/{decision.DecisionId}?boundary_id={registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, acceptedReview.StatusCode);
-        using var deniedDecisions = await outsider.GetAsync($"{boundaryPath}/decisions", Xunit.TestContext.Current.CancellationToken);
+        using var deniedDecisions = await outsider.ForTenant(tenant.TenantId).GetAsync($"/v1/boundary-decisions?boundary_id={registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, deniedDecisions.StatusCode);
 
-        using var secondTenantResponse = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var secondTenantResponse = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Other boundary tenant",
             slug = $"other-boundary-{Guid.NewGuid():N}"[..24],
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, secondTenantResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, secondTenantResponse.StatusCode);
         var secondTenant = await secondTenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(secondTenant);
         var secondTenantId = Uuid.Parse(secondTenant.TenantId, CultureInfo.InvariantCulture);
@@ -889,8 +895,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(
-                $"/api/v1/tenants/{secondTenant.TenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(secondTenant.TenantId).GetAsync($"/v1/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 secondTenantReady = true;
@@ -904,25 +909,20 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         }
         Assert.True(secondTenantReady,
             $"The second tenant's administration was not readable: {lastReadinessResponse}");
-        using var crossTenantBoundary = await owner.GetAsync(
-            $"/api/v1/tenants/{secondTenant.TenantId}/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
-        using var crossTenantList = await owner.GetAsync(
-            $"/api/v1/tenants/{secondTenant.TenantId}/programs/{program.ProgramId}/boundaries", Xunit.TestContext.Current.CancellationToken);
-        using var crossTenantVersion = await owner.GetAsync(
-            $"/api/v1/tenants/{secondTenant.TenantId}/boundaries/{registration.BoundaryId}/versions/{registration.DraftVersionId}?minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantBoundary = await owner.ForTenant(secondTenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantList = await owner.ForTenant(secondTenant.TenantId).GetAsync($"/v1/boundaries?program_id={program.ProgramId}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantVersion = await owner.ForTenant(secondTenant.TenantId).GetAsync($"/v1/boundary-versions/{registration.DraftVersionId}?boundary_id={registration.BoundaryId}&minimum_boundary_revision={approvedBoundaryRevision}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, crossTenantBoundary.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, crossTenantList.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, crossTenantVersion.StatusCode);
 
-        var applicationsPath = $"/api/v1/tenants/{tenant.TenantId}/applications";
-        var peoplePath = $"/api/v1/tenants/{tenant.TenantId}/people";
-        var systemOwnerId = await RecordPersonAsync(owner, peoplePath, "Payroll system owner");
-        var accessOwnerId = await RecordPersonAsync(owner, peoplePath, "Payroll access owner");
+        var systemOwnerId = await RecordPersonAsync(owner.ForTenant(tenant.TenantId), "/v1/people", "Payroll system owner");
+        var accessOwnerId = await RecordPersonAsync(owner.ForTenant(tenant.TenantId), "/v1/people", "Payroll access owner");
         ApplicationRegistrationDocument? application = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.PutAsJsonAsync($"{applicationsPath}/{Guid.NewGuid()}", new
+            using var response = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/applications/{Guid.NewGuid()}", new
             {
                 name = "Payroll",
                 purpose = "Run payroll for the boundary impact preview.",
@@ -943,11 +943,10 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(application);
-        var applicationPath = $"{applicationsPath}/{application.ApplicationId}";
         var applicationProjected = false;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(applicationPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/applications/{application.ApplicationId}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 applicationProjected = true;
@@ -956,11 +955,10 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(applicationProjected);
-        var controlsPath = $"/api/v1/tenants/{tenant.TenantId}/programs/{program.ProgramId}/controls";
         var controlEntryId = Uuid.CreateVersion4();
-        using var controlResponse = await owner.PostAsJsonAsync(controlsPath, new
+        using var controlResponse = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync("/v1/controls/AC-BOUNDARY-IMPACT", new
         {
-            identifier = "AC-BOUNDARY-IMPACT",
+            program_id = program.ProgramId,
             content = new
             {
                 title = "Review payroll access",
@@ -986,8 +984,9 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         var control = await controlResponse.Content.ReadFromJsonAsync<ControlRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(control);
         var applicationScopeEntryId = Uuid.CreateVersion4();
-        using var discardedSuccessorResponse = await owner.PostAsJsonAsync($"{boundaryPath}/successors", new
+        using var discardedSuccessorResponse = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/successors/{Guid.NewGuid()}", new
         {
+            expected_revision = approvedBoundaryRevision,
             expected_approved_version_id = registration.DraftVersionId,
             content,
         }, cancellationToken: TestContext.Current.CancellationToken);
@@ -995,15 +994,16 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         var discardedSuccessor = await discardedSuccessorResponse.Content
             .ReadFromJsonAsync<BoundaryRegistrationDocument>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(discardedSuccessor);
-        using var discarded = await owner.PostAsJsonAsync($"{boundaryPath}/drafts/{discardedSuccessor.DraftVersionId}/discards", new
+        using var discarded = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{discardedSuccessor.DraftVersionId}/discards/{Guid.NewGuid()}", new
         {
             expected_revision = 1,
             rationale = "This draft was opened by mistake.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, discarded.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
 
-        using var successorResponse = await owner.PostAsJsonAsync($"{boundaryPath}/successors", new
+        using var successorResponse = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/successors/{Guid.NewGuid()}", new
         {
+            expected_revision = approvedBoundaryRevision + 2,
             expected_approved_version_id = registration.DraftVersionId,
             content = new
             {
@@ -1041,13 +1041,12 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         var successor = await successorResponse.Content
             .ReadFromJsonAsync<BoundaryRegistrationDocument>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(successor);
-        var successorDraft = $"{boundaryPath}/drafts/{successor.DraftVersionId}";
         BoundaryImpactPreviewDocument? successorPreview = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(
-                $"{successorDraft}/impact-preview?expected_revision=1", Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync(
+                $"/v1/boundary-versions/{successor.DraftVersionId}/impact?boundary_id={registration.BoundaryId}&expected_revision=1", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 successorPreview = await response.Content
@@ -1068,18 +1067,18 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             record.RecordType == "control_draft" && record.RecordId == control.ControlId);
         Assert.Contains(successorPreview.Contributions.SelectMany(item => item.Records),
             record => record.RecordType == "program" && record.RecordId == program.ProgramId);
-        using var successorReview = await reviewer.PostAsJsonAsync($"{successorDraft}/reviews", new
+        using var successorReview = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{successor.DraftVersionId}/reviews/{Guid.NewGuid()}", new
         {
             expected_revision = 1,
             outcome = "accept",
             rationale = "The added provider is described.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, successorReview.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, successorReview.StatusCode);
         BoundaryDecisionDocument? successorDecision = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(boundaryPath, Xunit.TestContext.Current.CancellationToken);
+            using var response = await owner.ForTenant(tenant.TenantId).GetAsync($"/v1/boundaries/{registration.BoundaryId}", Xunit.TestContext.Current.CancellationToken);
             var view = await response.Content.ReadFromJsonAsync<BoundaryDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
             successorDecision = view?.LatestDecision;
             if (successorDecision?.Outcome == "accept" &&
@@ -1088,13 +1087,13 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.NotNull(successorDecision);
-        using var reviewedDiscard = await owner.PostAsJsonAsync($"{successorDraft}/discards", new
+        using var reviewedDiscard = await owner.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{successor.DraftVersionId}/discards/{Guid.NewGuid()}", new
         {
             expected_revision = 1,
             rationale = "A reviewed version must remain in history.",
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, reviewedDiscard.StatusCode);
-        using var incompleteApproval = await reviewer.PostAsJsonAsync($"{successorDraft}/approvals", new
+        using var incompleteApproval = await reviewer.ForTenant(tenant.TenantId).PutAsJsonAsync($"/v1/boundaries/{registration.BoundaryId}/drafts/{successor.DraftVersionId}/approvals/{Guid.NewGuid()}", new
         {
             expected_revision = 1,
             accepted_review_decision_id = successorDecision.DecisionId,
@@ -1195,8 +1194,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
         string? lastObservation = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await owner.GetAsync(
-                $"/api/v1/tenants/{tenantId}/members/{ownerId}/access");
+            using var response = await owner.ForTenant(tenantId).GetAsync($"/v1/members/{ownerId}/access");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -1214,7 +1212,7 @@ public sealed class BoundaryE2ETests(BrokerStackFixture broker)
             $"{RbacPermissions.TenantRbacManage}; last access response: {lastObservation}");
     }
 
-    static async Task<Guid> RecordPersonAsync(HttpClient owner, string peoplePath,
+    static async Task<Guid> RecordPersonAsync(TenantHttpClient owner, string peoplePath,
         string displayName)
     {
         var personId = Guid.NewGuid();

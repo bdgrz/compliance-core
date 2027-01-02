@@ -125,31 +125,29 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             await TenantInvitationTestSupport.VerifyEmailAsync(factory, administrator, administratorId, administratorEmail);
             var registration = await RegisterJourneyTenantAsync(administrator, "Delivered invitation");
             var tenantId = Uuid.Parse(registration.TenantId, CultureInfo.InvariantCulture);
-            await WaitForMemberAccessReadyAsync(factory, administrator, tenantId, administratorId,
+            await WaitForMemberAccessReadyAsync(factory, administrator.ForTenant(tenantId), tenantId, administratorId,
                 BuiltInRbac.AdministratorsTeamId(tenantId), RbacPermissions.TenantRbacManage,
-                $"/api/v1/tenants/{tenantId}/members/{administratorId}");
+                $"/v1/members/{administratorId}");
             var programId = await CreateJourneyProgramAsync(administrator, tenantId);
             var originalContent = JourneyControlContent("Review access quarterly");
             var changedContent = JourneyControlContent("Review access monthly");
-            using var created = await administrator.PostAsJsonAsync($"/api/v1/tenants/{tenantId}/programs/{programId}/controls", new { identifier = "INVITE-01", content = JourneyContentRequest(originalContent) }, cancellationToken: TestContext.Current.CancellationToken);
+            using var created = await administrator.ForTenant(tenantId).PutAsJsonAsync("/v1/controls/INVITE-01", new { program_id = programId, content = JourneyContentRequest(originalContent) }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
             var controlId = (await created.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: Xunit.TestContext.Current.CancellationToken))
                 .GetProperty("control_id").GetString();
             Assert.NotNull(controlId);
-            var draftPath = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}/draft";
-            var originalDraft = await WaitForJourneyDraftAsync(administrator, draftPath, 1);
+            var originalDraft = await WaitForJourneyDraftAsync(administrator.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
             var sourceBeforeInvitation = await ReadJourneyEventsAsync(factory, tenantId, "controls");
-            var grantsBeforeInvitation = await ReadJourneyEventsAsync(factory, tenantId, "access-grants");
             Assert.Single(sourceBeforeInvitation);
-            Assert.Single(grantsBeforeInvitation);
+            Assert.Single(await ReadJourneyEventsAsync(factory, tenantId, "rbac-team-members"));
             var otherRegistration = await RegisterJourneyTenantAsync(administrator, "Other invitation organization");
             var otherTenantId = Uuid.Parse(otherRegistration.TenantId, CultureInfo.InvariantCulture);
             var recipientEmail = $"delivered-lead-{Guid.NewGuid():N}@example.com";
 
             // Act
             var invitationId = Uuid.CreateVersion4();
-            using var invited = await administrator.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/member-invitations/{invitationId}", new { email_address = recipientEmail, built_in_role = BuiltInRbac.ComplianceManagementRole }, cancellationToken: TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, invited.StatusCode);
+            using var invited = await administrator.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{invitationId}", new { email_address = recipientEmail, built_in_role = BuiltInRbac.ComplianceManagementRole }, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, invited.StatusCode);
             await inbox.Completion;
             var message = Assert.Single(inbox.CompletedMessages);
             Assert.Equal(1, inbox.StartTlsRequests);
@@ -165,8 +163,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             var wrongEmail = $"delivered-wrong-{Guid.NewGuid():N}@example.com";
             var wrongUserId = await TenantInvitationTestSupport.LoginAsync(wrongIdentity, wrongEmail);
             await TenantInvitationTestSupport.VerifyEmailAsync(factory, wrongIdentity, wrongUserId, wrongEmail);
-            var acceptancePath = $"/api/v1/tenants/{deliveredTenantId}/invitations/{invitationId}/acceptance";
-            using var wrongIdentityAcceptance = await wrongIdentity.PutAsJsonAsync(acceptancePath, new { email_address = recipientEmail, token = deliveredCode }, cancellationToken: TestContext.Current.CancellationToken);
+            using var wrongIdentityAcceptance = await wrongIdentity.ForTenant(deliveredTenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance", new { email_address = recipientEmail, token = deliveredCode }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, wrongIdentityAcceptance.StatusCode);
             _ = await WaitForJourneyInvitationAsync(administrator, tenantId, recipientEmail, "pending");
             await AssertJourneyNonmemberAsync(factory, tenantId, wrongUserId);
@@ -174,42 +171,52 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             using var recipient = factory.CreateClient();
             var recipientUserId = await TenantInvitationTestSupport.LoginAsync(recipient, recipientEmail);
             await TenantInvitationTestSupport.VerifyEmailAsync(factory, recipient, recipientUserId, recipientEmail);
-            using var wrongOrganizationAcceptance = await recipient.PutAsJsonAsync($"/api/v1/tenants/{otherTenantId}/invitations/{invitationId}/acceptance", new { email_address = recipientEmail, token = deliveredCode }, cancellationToken: TestContext.Current.CancellationToken);
+            using var wrongOrganizationAcceptance = await recipient.ForTenant(otherTenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance", new { email_address = recipientEmail, token = deliveredCode }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.BadRequest, wrongOrganizationAcceptance.StatusCode);
             await AssertJourneyNonmemberAsync(factory, otherTenantId, recipientUserId);
             await AssertTenantDiscoveryAsync(recipient, otherTenantId, otherRegistration.Slug, false);
-            using var accepted = await recipient.PutAsJsonAsync(acceptancePath, new { email_address = recipientEmail, token = deliveredCode }, cancellationToken: TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+            using var accepted = await recipient.ForTenant(deliveredTenantId).PutAsJsonAsync($"/v1/invitations/{invitationId}/acceptance", new { email_address = recipientEmail, token = deliveredCode }, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
             var teamId = BuiltInRbac.PowerUsersTeamId(tenantId);
-            await WaitForMemberAccessReadyAsync(factory, recipient, tenantId, recipientUserId, teamId,
-                RbacPermissions.TenantAccess, $"/api/v1/tenants/{tenantId}/teams/{teamId}");
+            await WaitForMemberAccessReadyAsync(factory, recipient.ForTenant(tenantId), tenantId, recipientUserId, teamId,
+                RbacPermissions.TenantAccess, $"/v1/teams/{teamId}");
             _ = await WaitForAcceptedInvitationReadyAsync(factory, administrator, tenantId,
                 recipientEmail, recipientUserId);
             await AssertTenantDiscoveryAsync(recipient, tenantId, registration.Slug, true);
 
-            using var deniedRead = await recipient.GetAsync(draftPath, Xunit.TestContext.Current.CancellationToken);
-            using var deniedWrite = await recipient.PutAsJsonAsync(draftPath, new { command_id = Uuid.CreateVersion4(), expected_revision = 1, content = JourneyContentRequest(changedContent) }, cancellationToken: TestContext.Current.CancellationToken);
+            // Permissions come only from teams, so a member on no team reaches no control.
+            var memberId = RbacIds.Member(tenantId, Uuid.Parse(recipientUserId, CultureInfo.InvariantCulture));
+            using var removed = await MembershipRequests.RemoveTeamMemberAsync(factory.Services, administrator, tenantId,
+                teamId, memberId);
+            Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+            var assignmentsBeforeDenial = await ReadJourneyEventsAsync(factory, tenantId, "rbac-team-members");
+            Assert.Equal(3, assignmentsBeforeDenial.Count);
+            using var deniedRead = await recipient.ForTenant(tenantId).GetAsync($"/v1/controls/{controlId}/draft?program_id={programId}", Xunit.TestContext.Current.CancellationToken);
+            using var deniedWrite = await recipient.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new { program_id = programId, command_id = Uuid.CreateVersion4(), expected_revision = 1, content = JourneyContentRequest(changedContent) }, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedRead.StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, deniedWrite.StatusCode);
-            var afterDeniedWrite = await WaitForJourneyDraftAsync(administrator, draftPath, 1);
+            var afterDeniedWrite = await WaitForJourneyDraftAsync(administrator.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
             Assert.Equal(originalDraft.GetProperty("content").GetRawText(),
                 afterDeniedWrite.GetProperty("content").GetRawText());
             Assert.Equal(sourceBeforeInvitation.Select(ev => ev.Metadata.EventId),
                 (await ReadJourneyEventsAsync(factory, tenantId, "controls")).Select(ev => ev.Metadata.EventId));
-            Assert.Equal(grantsBeforeInvitation.Select(ev => ev.Metadata.EventId),
-                (await ReadJourneyEventsAsync(factory, tenantId, "access-grants")).Select(ev => ev.Metadata.EventId));
+            Assert.Equal(assignmentsBeforeDenial.Select(ev => ev.Metadata.EventId),
+                (await ReadJourneyEventsAsync(factory, tenantId, "rbac-team-members")).Select(ev => ev.Metadata.EventId));
 
-            await AccessGrantE2ESupport.IssuePowerUserTeamOrganizationGrantAsync(administrator, tenantId);
-            await WaitForMemberAccessReadyAsync(factory, recipient, tenantId, recipientUserId, teamId,
-                RbacPermissions.ProgramManage, draftPath);
-            var grantedRead = await WaitForJourneyDraftAsync(recipient, draftPath, 1);
+            await TeamAuthorityE2ESupport.WaitForPowerUsersTeamRoleAsync(administrator, tenantId);
+            using var assigned = await MembershipRequests.AssignTeamMemberAsync(factory.Services, administrator, tenantId,
+                teamId, memberId);
+            Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+            await WaitForMemberAccessReadyAsync(factory, recipient.ForTenant(tenantId), tenantId, recipientUserId, teamId,
+                RbacPermissions.ProgramManage, $"/v1/controls/{controlId}/draft?program_id={programId}");
+            var grantedRead = await WaitForJourneyDraftAsync(recipient.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 1);
             Assert.Equal(originalDraft.GetProperty("content").GetRawText(),
                 grantedRead.GetProperty("content").GetRawText());
-            using var revised = await recipient.PutAsJsonAsync(draftPath, new { command_id = Uuid.CreateVersion4(), expected_revision = 1, content = JourneyContentRequest(changedContent) }, cancellationToken: TestContext.Current.CancellationToken);
+            using var revised = await recipient.ForTenant(tenantId).PutAsJsonAsync($"/v1/controls/{controlId}/draft", new { program_id = programId, command_id = Uuid.CreateVersion4(), expected_revision = 1, content = JourneyContentRequest(changedContent) }, cancellationToken: TestContext.Current.CancellationToken);
 
             // Assert
-            Assert.Equal(HttpStatusCode.NoContent, revised.StatusCode);
-            var revisedDraft = await WaitForJourneyDraftAsync(recipient, draftPath, 2);
+            Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
+            var revisedDraft = await WaitForJourneyDraftAsync(recipient.ForTenant(tenantId), $"/v1/controls/{controlId}/draft?program_id={programId}", 2);
             Assert.Equal(2, revisedDraft.GetProperty("revision").GetInt32());
             AssertJourneyContent(changedContent, revisedDraft.GetProperty("content"));
             var controlEvents = await ReadJourneyEventsAsync(factory, tenantId, "controls");
@@ -224,13 +231,12 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             var frozenContent = await ControlFactContent.ReadDraftAsync(
                 contentScope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), revision, CancellationToken.None);
             Assert.Equivalent(changedContent, frozenContent, strict: true);
-            var memberId = RbacIds.Member(tenantId, Uuid.Parse(recipientUserId, CultureInfo.InvariantCulture));
             Assert.Equal(memberId, revision.ActorMemberId);
             Assert.Equal("member", revision.Actor.Kind);
             Assert.Equal(memberId.ToString(), revision.Actor.Id);
             Assert.NotEmpty(revision.Actor.Display);
             Assert.Equal(recipientUserId, revision.Metadata.Actor?.Subject);
-            Assert.Equal(2, (await ReadJourneyEventsAsync(factory, tenantId, "access-grants")).Count);
+            Assert.Equal(4, (await ReadJourneyEventsAsync(factory, tenantId, "rbac-team-members")).Count);
             await AssertJourneyNonmemberAsync(factory, otherTenantId, recipientUserId);
         }
         finally
@@ -252,37 +258,36 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         var administratorEmail = $"administrator-{Guid.NewGuid():N}@example.com";
         var administratorId = await TenantInvitationTestSupport.LoginAsync(administratorClient, administratorEmail);
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, administratorClient, administratorId, administratorEmail);
-        using var registrationResponse = await administratorClient.PostAsJsonAsync("/api/v1/tenants", new
+        using var registrationResponse = await administratorClient.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Member lifecycle E2E",
             slug = $"member-life-{Guid.NewGuid():N}"[..24],
             legal_name = "Member Lifecycle LLC",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, registrationResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, registrationResponse.StatusCode);
         var registration = await registrationResponse.Content.ReadFromJsonAsync<TenantRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(registration);
         var tenantId = Uuid.Parse(registration.TenantId, CultureInfo.InvariantCulture);
-        await WaitForMemberAccessReadyAsync(factory, administratorClient, tenantId,
+        await WaitForMemberAccessReadyAsync(factory, administratorClient.ForTenant(tenantId), tenantId,
             administratorId, BuiltInRbac.AdministratorsTeamId(tenantId),
             RbacPermissions.TenantRbacManage,
-            $"/api/v1/tenants/{tenantId}/members/{administratorId}");
+            $"/v1/members/{administratorId}");
 
         var memberEmail = $"member-{Guid.NewGuid():N}@example.com";
         var memberInvitationId = Uuid.CreateVersion4();
-        using var invitedMember = await administratorClient.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/member-invitations/{memberInvitationId}", new { email_address = memberEmail, built_in_role = BuiltInRbac.ComplianceParticipationRole }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, invitedMember.StatusCode);
+        using var invitedMember = await administratorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/member-invitations/{memberInvitationId}", new { email_address = memberEmail, built_in_role = BuiltInRbac.ComplianceParticipationRole }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, invitedMember.StatusCode);
         var memberToken = await WaitForInvitationDeliveryReadyAsync(factory, tenantId, memberEmail);
 
         using var memberClient = factory.CreateClient();
         var memberUserId = await TenantInvitationTestSupport.LoginAsync(memberClient, memberEmail);
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, memberClient, memberUserId, memberEmail);
-        using var acceptedMember = await memberClient.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/invitations/{memberInvitationId}/acceptance", new { email_address = memberEmail, token = memberToken }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, acceptedMember.StatusCode);
+        using var acceptedMember = await memberClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{memberInvitationId}/acceptance", new { email_address = memberEmail, token = memberToken }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, acceptedMember.StatusCode);
 
         var standardUsersTeamId = BuiltInRbac.StandardUsersTeamId(tenantId);
-        var memberTeamPath = $"/api/v1/tenants/{tenantId}/teams/{standardUsersTeamId}";
-        await WaitForMemberAccessReadyAsync(factory, memberClient, tenantId,
-            memberUserId, standardUsersTeamId, RbacPermissions.TenantAccess, memberTeamPath);
+        await WaitForMemberAccessReadyAsync(factory, memberClient.ForTenant(tenantId), tenantId,
+            memberUserId, standardUsersTeamId, RbacPermissions.TenantAccess, $"/v1/teams/{standardUsersTeamId}");
         var acceptedInvitationPath = await WaitForAcceptedInvitationReadyAsync(factory,
             administratorClient, tenantId, memberEmail, memberUserId);
         await AssertTenantDiscoveryAsync(memberClient, tenantId, registration.Slug, true);
@@ -304,7 +309,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             DateTimeOffset.UtcNow).IsSuccess);
         using (var scope = factory.Services.CreateScope())
             await BoundarySeeds.AppendAsync(scope.ServiceProvider.GetRequiredService<IAggregateReader>(), scope.ServiceProvider.GetRequiredService<IAggregateWriter>(), scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), boundary, TestContext.Current.CancellationToken);
-        using var assignedResponsibility = await administratorClient.PostAsJsonAsync($"/api/v1/tenants/{tenantId}/responsibilities", new
+        using var assignedResponsibility = await administratorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/responsibilities/{Guid.NewGuid()}", new
         {
             member_user_id = memberUserId,
             type = "control_owner",
@@ -316,30 +321,27 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             effective_until = (DateTimeOffset?)null,
             separation_of_duties_waiver_ids = Array.Empty<string>(),
         }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, assignedResponsibility.StatusCode);
-        var orphanedWorkPath = $"/api/v1/tenants/{tenantId}/members/{memberUserId}/responsibilities";
+        Assert.Equal(HttpStatusCode.OK, assignedResponsibility.StatusCode);
         var openAssignments = await MemberResponsibilityReadiness.WaitForAsync(
-            factory.Services, administratorClient, tenantId, boundaryId, boundaryVersionId,
+            factory.Services, administratorClient.ForTenant(tenantId), tenantId, boundaryId, boundaryVersionId,
             RbacIds.Member(tenantId, Uuid.Parse(memberUserId, CultureInfo.InvariantCulture)),
-            orphanedWorkPath);
+            $"/v1/members/{memberUserId}/responsibilities");
         var assignmentId = openAssignments[0].GetProperty("assignment_id").GetString();
         Assert.NotNull(assignmentId);
 
         // Act
-        using var selfSuspension = await administratorClient.PostAsJsonAsync(
-            $"/api/v1/tenants/{tenantId}/members/{administratorId}/suspensions",
-            new { reason = "Self suspension must be rejected." }, Xunit.TestContext.Current.CancellationToken);
+        using var selfSuspension = await MembershipRequests.SuspendAsync(factory.Services, administratorClient, tenantId,
+            Uuid.Parse(administratorId, CultureInfo.InvariantCulture), "Self suspension must be rejected.");
         Assert.Equal(HttpStatusCode.Conflict, selfSuspension.StatusCode);
-        using var suspended = await administratorClient.PostAsJsonAsync(
-            $"/api/v1/tenants/{tenantId}/members/{memberUserId}/suspensions",
-            new { reason = "Access review is overdue." }, Xunit.TestContext.Current.CancellationToken);
+        using var suspended = await MembershipRequests.SuspendAsync(factory.Services, administratorClient, tenantId,
+            Uuid.Parse(memberUserId, CultureInfo.InvariantCulture), "Access review is overdue.");
 
         // Assert
-        Assert.Equal(HttpStatusCode.NoContent, suspended.StatusCode);
-        var membership = await WaitForMemberLifecycleReadyAsync(factory, administratorClient,
-            memberClient, tenantId, memberUserId, memberTeamPath, true,
+        Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+        var membership = await WaitForMemberLifecycleReadyAsync(factory, administratorClient.ForTenant(tenantId),
+            memberClient, tenantId, memberUserId, $"/v1/teams/{standardUsersTeamId}", true,
             "Access review is overdue.");
-        using (var invitationStatus = await administratorClient.GetAsync(acceptedInvitationPath, Xunit.TestContext.Current.CancellationToken))
+        using (var invitationStatus = await administratorClient.ForTenant(tenantId).GetAsync(acceptedInvitationPath, Xunit.TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, invitationStatus.StatusCode);
             var page = await invitationStatus.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -351,7 +353,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         Assert.Equal(RbacIds.Member(tenantId, Uuid.Parse(administratorId, CultureInfo.InvariantCulture)),
             membership.SuspendedByMemberId);
         _ = await memberMcp.When("bdgrz.rbac.team.get", teamArguments, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
-        using var orphanedWork = await administratorClient.GetAsync(orphanedWorkPath, Xunit.TestContext.Current.CancellationToken);
+        using var orphanedWork = await administratorClient.ForTenant(tenantId).GetAsync($"/v1/members/{memberUserId}/responsibilities", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, orphanedWork.StatusCode);
         var orphanedAssignments = await orphanedWork.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(assignmentId, Assert.Single(orphanedAssignments.EnumerateArray())
@@ -367,11 +369,11 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
                 }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
 
-        using var reinstated = await administratorClient.DeleteAsync(
-            $"/api/v1/tenants/{tenantId}/members/{memberUserId}/suspensions", Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, reinstated.StatusCode);
+        using var reinstated = await MembershipRequests.ReinstateAsync(factory.Services, administratorClient, tenantId,
+            Uuid.Parse(memberUserId, CultureInfo.InvariantCulture));
+        Assert.Equal(HttpStatusCode.OK, reinstated.StatusCode);
         var reinstatedMembership = await WaitForMemberLifecycleReadyAsync(factory,
-            administratorClient, memberClient, tenantId, memberUserId, memberTeamPath, false);
+            administratorClient.ForTenant(tenantId), memberClient, tenantId, memberUserId, $"/v1/teams/{standardUsersTeamId}", false);
         await AssertTenantDiscoveryAsync(memberClient, tenantId, registration.Slug, true);
         _ = await memberMcp.When("bdgrz.rbac.team.get", teamArguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         Assert.NotNull(reinstatedMembership.ReinstatedAt);
@@ -387,18 +389,30 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             ["tenant_id"] = tenantId.ToString(),
             ["user_id"] = memberUserId,
         };
+        var memberId = RbacIds.Member(tenantId, Uuid.Parse(memberUserId, CultureInfo.InvariantCulture));
+        var activeMember = await MembershipRequests.ReadAsync(factory.Services, tenantId, memberId);
         _ = await administratorMcp.When("bdgrz.tenant.member.suspend",
             new Dictionary<string, object?>(memberArguments)
             {
+                ["command_id"] = Uuid.CreateVersion4(),
+                ["member_episode_id"] = activeMember.EpisodeId,
+                ["expected_member_revision"] = activeMember.Revision,
                 ["reason"] = "MCP access review is overdue.",
             }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        _ = await WaitForMemberLifecycleReadyAsync(factory, administratorClient, memberClient,
-            tenantId, memberUserId, memberTeamPath, true, "MCP access review is overdue.");
+        _ = await WaitForMemberLifecycleReadyAsync(factory, administratorClient.ForTenant(tenantId), memberClient,
+            tenantId, memberUserId, $"/v1/teams/{standardUsersTeamId}", true, "MCP access review is overdue.");
         _ = await memberMcp.When("bdgrz.rbac.team.get", teamArguments, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
         _ = await administratorMcp.When("bdgrz.tenant.member.get", memberArguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        _ = await administratorMcp.When("bdgrz.tenant.member.reinstate", memberArguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
-        _ = await WaitForMemberLifecycleReadyAsync(factory, administratorClient, memberClient,
-            tenantId, memberUserId, memberTeamPath, false);
+        var suspendedMember = await MembershipRequests.ReadAsync(factory.Services, tenantId, memberId);
+        _ = await administratorMcp.When("bdgrz.tenant.member.reinstate",
+            new Dictionary<string, object?>(memberArguments)
+            {
+                ["command_id"] = Uuid.CreateVersion4(),
+                ["member_episode_id"] = suspendedMember.EpisodeId,
+                ["expected_member_revision"] = suspendedMember.Revision,
+            }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
+        _ = await WaitForMemberLifecycleReadyAsync(factory, administratorClient.ForTenant(tenantId), memberClient,
+            tenantId, memberUserId, $"/v1/teams/{standardUsersTeamId}", false);
         _ = await memberMcp.When("bdgrz.rbac.team.get", teamArguments, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
 
         // The current member view shows the latest transition; the event stream retains
@@ -448,7 +462,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(operatorClient, operatorEmail);
 
         // Act
-        using var registered = await operatorClient.PostAsJsonAsync("/api/v1/tenants", new
+        using var registered = await operatorClient.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Invitation E2E",
             slug = $"invite-{Guid.NewGuid():N}"[..24],
@@ -457,13 +471,12 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
         var registration = await registered.Content.ReadFromJsonAsync<TenantRegistrationDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.NotNull(registration);
         var tenantId = Uuid.Parse(registration.TenantId, CultureInfo.InvariantCulture);
         var administratorsTeamId = BuiltInRbac.AdministratorsTeamId(tenantId);
-        using var operatorDenied = await operatorClient.GetAsync(
-            $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
+        using var operatorDenied = await operatorClient.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, operatorDenied.StatusCode);
 
         var invitationDelivery = factory.Services.GetRequiredService<MockTenantInvitationDelivery>();
@@ -477,20 +490,18 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         var administratorId = await TenantInvitationTestSupport.LoginAsync(administratorClient, administratorEmail);
         activationLag.TargetUser(administratorId);
         var administratorInvitationId = TenantInvitationIds.FirstAdministratorOf(tenantId);
-        var acceptance = $"/api/v1/tenants/{tenantId}/invitations/{administratorInvitationId}/acceptance";
-        using var unverified = await administratorClient.PutAsJsonAsync(acceptance, new { email_address = administratorEmail, token = invitationToken }, cancellationToken: TestContext.Current.CancellationToken);
+        using var unverified = await administratorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{administratorInvitationId}/acceptance", new { email_address = administratorEmail, token = invitationToken }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, unverified.StatusCode);
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, administratorClient, administratorId, administratorEmail);
 
-        using var invalid = await administratorClient.PutAsJsonAsync(acceptance, new { email_address = administratorEmail, token = "wrong-token" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var invalid = await administratorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{administratorInvitationId}/acceptance", new { email_address = administratorEmail, token = "wrong-token" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        using var accepted = await administratorClient.PutAsJsonAsync(acceptance, new { email_address = administratorEmail, token = invitationToken }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        using var accepted = await administratorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{administratorInvitationId}/acceptance", new { email_address = administratorEmail, token = invitationToken }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
 
         using var activationDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await activationLag.WaitForFirstFailureAsync(activationDeadline.Token);
-        using (var deniedDuringLag = await administratorClient.GetAsync(
-                   $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken))
+        using (var deniedDuringLag = await administratorClient.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken))
             Assert.Equal(HttpStatusCode.Forbidden, deniedDuringLag.StatusCode);
         Assert.True(activationLag.FailureCount >= 1);
         activationLag.Release();
@@ -499,8 +510,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         var access = HttpStatusCode.Forbidden;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administratorClient.GetAsync(
-                $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
+            using var response = await administratorClient.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
             access = response.StatusCode;
             if (access == HttpStatusCode.OK)
                 break;
@@ -508,12 +518,12 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         }
         Assert.Equal(HttpStatusCode.OK, access);
 
-        using var administratorTenant = await administratorClient.GetAsync($"/api/v1/tenants/{tenantId}", Xunit.TestContext.Current.CancellationToken);
+        using var administratorTenant = await administratorClient.GetAsync($"/v1/tenants/{tenantId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, administratorTenant.StatusCode);
-        using var otherTenant = await administratorClient.GetAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}", Xunit.TestContext.Current.CancellationToken);
+        using var otherTenant = await administratorClient.GetAsync($"/v1/tenants/{Uuid.CreateVersion4()}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, otherTenant.StatusCode);
 
-        using var tenantResponse = await operatorClient.GetAsync($"/api/v1/tenants/{tenantId}", Xunit.TestContext.Current.CancellationToken);
+        using var tenantResponse = await operatorClient.GetAsync($"/v1/tenants/{tenantId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, tenantResponse.StatusCode);
         var tenant = await tenantResponse.Content.ReadFromJsonAsync<TenantDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         Assert.Equal("Invitation E2E Legal LLC", tenant?.LegalName);
@@ -521,8 +531,8 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
 
         var staffEmail = $"staff-{Guid.NewGuid():N}@example.com";
         var staffInvitationId = Uuid.CreateVersion4();
-        using var invitedStaff = await operatorClient.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/invitations/{staffInvitationId}", new { email_address = staffEmail, affiliation = "firm_staff", administrator = false }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, invitedStaff.StatusCode);
+        using var invitedStaff = await operatorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{staffInvitationId}", new { email_address = staffEmail, affiliation = "firm_staff", administrator = false }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, invitedStaff.StatusCode);
         string? staffToken = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline &&
@@ -533,14 +543,14 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         using var staffClient = factory.CreateClient();
         var staffId = await TenantInvitationTestSupport.LoginAsync(staffClient, staffEmail);
         await TenantInvitationTestSupport.VerifyEmailAsync(factory, staffClient, staffId, staffEmail);
-        using var acceptedStaff = await staffClient.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/invitations/{staffInvitationId}/acceptance", new { email_address = staffEmail, token = staffToken }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, acceptedStaff.StatusCode);
+        using var acceptedStaff = await staffClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/invitations/{staffInvitationId}/acceptance", new { email_address = staffEmail, token = staffToken }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, acceptedStaff.StatusCode);
 
         TenantMemberListDocument? members = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await operatorClient.GetAsync($"/api/v1/tenants/{tenantId}/members", Xunit.TestContext.Current.CancellationToken);
+            using var response = await operatorClient.ForTenant(tenantId).GetAsync("/v1/members", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 members = await response.Content.ReadFromJsonAsync<TenantMemberListDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -554,8 +564,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         Assert.Contains(members.Items, item => item.UserId == staffId && item.Affiliation == "firm_staff");
         Assert.Contains(members.Items, item => item.UserId == administratorId &&
             item.Affiliation == "client_personnel");
-        using var staffDenied = await staffClient.GetAsync(
-            $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
+        using var staffDenied = await staffClient.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, staffDenied.StatusCode);
 
         // A historical or accidental team grant must not become standing client access.
@@ -565,7 +574,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         await using (var episodeScope = factory.Services.CreateAsyncScope())
             staffEpisodeId = (await episodeScope.ServiceProvider.GetRequiredService<IAggregateReader>()
                 .HydrateAsync(Member.ForVerification(tenantId, staffMemberId), TestContext.Current.CancellationToken)).MembershipEpisodeId;
-        using var assignedStaff = await administratorClient.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}/members/{staffMemberId}/{Uuid.CreateVersion4()}", new
+        using var assignedStaff = await administratorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/teams/{administratorsTeamId}/members/{staffMemberId}", new
         {
             member_episode_id = staffEpisodeId,
             expected_assignment_revision = 0,
@@ -576,8 +585,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administratorClient.GetAsync(
-                $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}/members", Xunit.TestContext.Current.CancellationToken);
+            using var response = await administratorClient.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}/members", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var membersDocument = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken), cancellationToken: TestContext.Current.CancellationToken);
@@ -590,16 +598,13 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
         Assert.True(projectedAssignment);
-        using var staffAccessResponse = await administratorClient.GetAsync(
-            $"/api/v1/tenants/{tenantId}/members/{staffId}/access", Xunit.TestContext.Current.CancellationToken);
+        using var staffAccessResponse = await administratorClient.ForTenant(tenantId).GetAsync($"/v1/members/{staffId}/access", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, staffAccessResponse.StatusCode);
         using var accessDocument = await JsonDocument.ParseAsync(await staffAccessResponse.Content.ReadAsStreamAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(accessDocument.RootElement.GetProperty("effective_permissions").EnumerateArray());
-        using var staffStillDenied = await staffClient.GetAsync(
-            $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
+        using var staffStillDenied = await staffClient.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, staffStillDenied.StatusCode);
-        using var staffProgramDenied = await staffClient.GetAsync(
-            $"/api/v1/tenants/{tenantId}/programs", Xunit.TestContext.Current.CancellationToken);
+        using var staffProgramDenied = await staffClient.ForTenant(tenantId).GetAsync("/v1/programs", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, staffProgramDenied.StatusCode);
         await using (var mcp = await McpScenario.ConnectAsync(staffClient,
                          new Uri(staffClient.BaseAddress!, "/mcp"), Xunit.TestContext.Current.CancellationToken))
@@ -609,18 +614,17 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             }, Xunit.TestContext.Current.CancellationToken).ExpectFailure();
 
         var newSlug = $"renamed-{Guid.NewGuid():N}"[..24];
-        using var current = await operatorClient.GetAsync($"/api/v1/tenants/{tenantId}", Xunit.TestContext.Current.CancellationToken);
+        using var current = await operatorClient.GetAsync($"/v1/tenants/{tenantId}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, current.StatusCode);
         var revision = (await current.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken: Xunit.TestContext.Current.CancellationToken))
             .GetProperty("revision").GetInt64();
-        using var changed = await operatorClient.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/slug-changes/{Guid.NewGuid()}", new { slug = newSlug, expected_revision = revision }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        using var changed = await operatorClient.ForTenant(tenantId).PutAsJsonAsync($"/v1/slug-changes/{Guid.NewGuid()}", new { slug = newSlug, expected_revision = revision }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         TenantSlugResolutionDocument? oldLink = null;
         deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administratorClient.GetAsync(
-                $"/api/v1/tenant-slugs/{registration.Slug}/mine", Xunit.TestContext.Current.CancellationToken);
+            using var response = await administratorClient.GetAsync($"/v1/my/tenant?slug={registration.Slug}", Xunit.TestContext.Current.CancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 oldLink = await response.Content.ReadFromJsonAsync<TenantSlugResolutionDocument>(cancellationToken: Xunit.TestContext.Current.CancellationToken);
@@ -632,22 +636,20 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         Assert.NotNull(oldLink);
         Assert.Equal(newSlug, oldLink?.CurrentSlug);
         Assert.True(oldLink?.Redirect);
-        using var unknown = await administratorClient.GetAsync(
-            "/api/v1/tenant-slugs/unknown-client/mine", Xunit.TestContext.Current.CancellationToken);
-        using var forbiddenSlug = await operatorClient.GetAsync(
-            $"/api/v1/tenant-slugs/{registration.Slug}/mine", Xunit.TestContext.Current.CancellationToken);
+        using var unknown = await administratorClient.GetAsync("/v1/my/tenant?slug=unknown-client", Xunit.TestContext.Current.CancellationToken);
+        using var forbiddenSlug = await operatorClient.GetAsync($"/v1/my/tenant?slug={registration.Slug}", Xunit.TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, forbiddenSlug.StatusCode);
-        using var reuse = await operatorClient.PostAsJsonAsync("/api/v1/tenants", new { name = "Reuse", slug = registration.Slug }, cancellationToken: TestContext.Current.CancellationToken);
+        using var reuse = await operatorClient.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new { name = "Reuse", slug = registration.Slug }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, reuse.StatusCode);
     }
 
     static async Task<TenantRegistrationDocument> RegisterJourneyTenantAsync(HttpClient administrator,
         string name)
     {
-        using var response = await administrator.PostAsJsonAsync("/api/v1/tenants",
+        using var response = await administrator.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}",
             new { name, slug = $"delivered-{Guid.NewGuid():N}"[..24] });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var registration = await response.Content.ReadFromJsonAsync<TenantRegistrationDocument>();
         Assert.NotNull(registration);
         return registration;
@@ -655,11 +657,11 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
 
     static async Task<Uuid> CreateJourneyProgramAsync(HttpClient administrator, Uuid tenantId)
     {
-        await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(administrator, tenantId);
+        await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(administrator, tenantId);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administrator.PutAsJsonAsync($"/api/v1/tenants/{tenantId}/programs" + $"/{Uuid.CreateVersion4()}", new
+            using var response = await administrator.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "SOC 2",
                 plan = new
@@ -705,12 +707,12 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
             .EnumerateArray().Select(value => value.GetString()));
     }
 
-    static async Task<JsonElement> WaitForJourneyDraftAsync(HttpClient client, string path, int revision)
+    static async Task<JsonElement> WaitForJourneyDraftAsync(TenantHttpClient client, string path, int revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}?minimum_revision={revision}");
+            using var response = await client.GetAsync($"{path}{(path.Contains('?') ? '&' : '?')}minimum_revision={revision}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var draft = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -735,11 +737,10 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
     static async Task<JsonElement> WaitForJourneyInvitationAsync(HttpClient administrator, Uuid tenantId,
         string emailAddress, string status)
     {
-        var path = $"/api/v1/tenants/{tenantId}/member-invitations?email_address=" + Uri.EscapeDataString(emailAddress);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administrator.GetAsync(path);
+            using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/member-invitations?email_address={Uri.EscapeDataString(emailAddress)}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var page = await response.Content.ReadFromJsonAsync<JsonElement>();
             var items = page.GetProperty("items").EnumerateArray().ToArray();
@@ -783,8 +784,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         string emailAddress, string memberUserId)
     {
         var userId = Uuid.Parse(memberUserId, CultureInfo.InvariantCulture);
-        var path = $"/api/v1/tenants/{tenantId}/member-invitations?email_address=" +
-                   Uri.EscapeDataString(emailAddress);
+        var path = $"/v1/member-invitations?email_address={Uri.EscapeDataString(emailAddress)}";
         var checkpoint = new CheckpointIdentity("TenantInvitationDirectory",
             EventStreamPattern.ForPattern(tenantId.ToString(), "tenant-invitations"));
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
@@ -807,7 +807,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
                     .GetRequiredService<ITenantInvitationDirectoryProjection>()
                     .LoadCheckpointAsync(checkpoint) != ProjectionCheckpoint.Start;
             }
-            using var response = await administrator.GetAsync(path);
+            using var response = await administrator.ForTenant(tenantId).GetAsync(path);
             lastHttpStatus = response.StatusCode;
             invitationStatus = null;
             if (lastHttpStatus == HttpStatusCode.OK)
@@ -831,12 +831,10 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
     /// <summary>Reads the id of a mailbox's current invitation from the administrative list.</summary>
     internal static async Task<Uuid> InvitationIdAsync(HttpClient administrator, Uuid tenantId, string emailAddress)
     {
-        var path = $"/api/v1/tenants/{tenantId}/member-invitations?email_address=" +
-                   Uri.EscapeDataString(emailAddress);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await administrator.GetAsync(path);
+            using var response = await administrator.ForTenant(tenantId).GetAsync($"/v1/member-invitations?email_address={Uri.EscapeDataString(emailAddress)}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var page = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -893,7 +891,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
     static async Task AssertTenantDiscoveryAsync(HttpClient memberClient, Uuid tenantId,
         string slug, bool shouldBeVisible)
     {
-        using var list = await memberClient.GetAsync("/api/v1/tenants/mine");
+        using var list = await memberClient.GetAsync("/v1/tenants/mine");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var page = await list.Content.ReadFromJsonAsync<JsonElement>();
         var tenantIds = page.GetProperty("items").EnumerateArray()
@@ -903,7 +901,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
         else
             Assert.DoesNotContain(tenantId.ToString(), tenantIds);
 
-        using var resolved = await memberClient.GetAsync($"/api/v1/tenant-slugs/{slug}/mine");
+        using var resolved = await memberClient.GetAsync($"/v1/my/tenant?slug={slug}");
         Assert.Equal(shouldBeVisible ? HttpStatusCode.OK : HttpStatusCode.NotFound,
             resolved.StatusCode);
         if (shouldBeVisible)
@@ -914,7 +912,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
     }
 
     static async Task<MemberLifecycleDocument> WaitForMemberLifecycleReadyAsync(
-        WebApplicationFactory<Program> factory, HttpClient administratorClient,
+        WebApplicationFactory<Program> factory, TenantHttpClient administratorClient,
         HttpClient memberClient, Uuid tenantId, string memberUserId, string businessRoute,
         bool suspended, string? suspensionReason = null)
     {
@@ -953,8 +951,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
                 permissionAllowed = await services.GetRequiredService<IPermissionAuthorizer>()
                     .IsAllowedAsync(tenantId, userId, memberId, RbacPermissions.TenantAccess);
             }
-            using (var response = await administratorClient.GetAsync(
-                       $"/api/v1/tenants/{tenantId}/members/{memberUserId}"))
+            using (var response = await administratorClient.GetAsync($"/v1/members/{memberUserId}"))
             {
                 adminStatus = response.StatusCode;
                 if (adminStatus == HttpStatusCode.OK)
@@ -981,7 +978,7 @@ public sealed class TenantInvitationE2ETests(BrokerStackFixture broker)
     }
 
     internal static async Task WaitForMemberAccessReadyAsync(WebApplicationFactory<Program> factory,
-        HttpClient client, Uuid tenantId, string userId, Uuid teamId, string permission,
+        TenantHttpClient client, Uuid tenantId, string userId, Uuid teamId, string permission,
         string businessRoute)
     {
         var parsedUserId = Uuid.Parse(userId, CultureInfo.InvariantCulture);

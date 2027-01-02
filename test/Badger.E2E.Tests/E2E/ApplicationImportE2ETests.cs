@@ -63,7 +63,6 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(outsider,
             $"import-outsider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/application-imports";
         var submissionId = Guid.NewGuid();
         var rows = Enumerable.Range(1, 200).Select(number => new
         {
@@ -82,9 +81,9 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         };
 
         // Act
-        var first = await StageWhenAuthorizedAsync(owner, path, body);
-        using var replayResponse = await PutStageAsync(owner, path, body);
-        using var bodyTenantResponse = await PutStageAsync(owner, path, new
+        var first = await StageWhenAuthorizedAsync(owner.ForTenant(tenantId), body);
+        using var replayResponse = await PutStageAsync(owner.ForTenant(tenantId), body);
+        using var bodyTenantResponse = await PutStageAsync(owner.ForTenant(tenantId), new
         {
             tenant_id = Guid.NewGuid(),
             body.submission_id,
@@ -93,7 +92,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
             body.coverage,
             body.rows,
         });
-        using var changedResponse = await PutStageAsync(owner, path, new
+        using var changedResponse = await PutStageAsync(owner.ForTenant(tenantId), new
         {
             body.submission_id,
             body.source_key,
@@ -103,25 +102,23 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
                 purpose = "Changed", owner_reference = (string?)null } },
         });
         var replay = await ReadAsync(replayResponse);
-        var batchPath = $"{path}/{first.GetProperty("batch_id").GetString()}";
-        var projected = await WaitForBatchAsync(owner, batchPath);
-        using var futureRevision = await owner.GetAsync($"{batchPath}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
-        using var rowsResponse = await owner.GetAsync($"{batchPath}/rows?limit=137", Xunit.TestContext.Current.CancellationToken);
+        var projected = await WaitForBatchAsync(owner.ForTenant(tenantId), $"/v1/application-imports/{first.GetProperty("batch_id").GetString()}");
+        using var futureRevision = await owner.ForTenant(tenantId).GetAsync($"/v1/application-imports/{first.GetProperty("batch_id").GetString()}?minimum_revision=2", Xunit.TestContext.Current.CancellationToken);
+        using var rowsResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&limit=137", Xunit.TestContext.Current.CancellationToken);
         var firstPage = await ReadAsync(rowsResponse);
-        var cursor = firstPage.GetProperty("next_cursor").GetString();
-        using var nextResponse = await owner.GetAsync(
-            $"{batchPath}/rows?limit=137&cursor={Uri.EscapeDataString(cursor!)}", Xunit.TestContext.Current.CancellationToken);
+        var cursor = firstPage.NextCursor();
+        using var nextResponse = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&limit=137&cursor={Uri.EscapeDataString(cursor!)}", Xunit.TestContext.Current.CancellationToken);
         var nextPage = await ReadAsync(nextResponse);
-        using var invalidCursor = await owner.GetAsync($"{batchPath}/rows?cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
-        using var invalidLimit = await owner.GetAsync($"{batchPath}/preview?limit=201", Xunit.TestContext.Current.CancellationToken);
-        using var secondStageResponse = await PutStageAsync(owner, path, Body(Guid.NewGuid()));
+        using var invalidCursor = await owner.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&cursor=not-a-cursor", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&state=preview&limit=201", Xunit.TestContext.Current.CancellationToken);
+        using var secondStageResponse = await PutStageAsync(owner.ForTenant(tenantId), Body(Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.OK, secondStageResponse.StatusCode);
         var secondStage = await ReadAsync(secondStageResponse);
-        var secondBatchPath = $"{path}/{secondStage.GetProperty("batch_id").GetString()}";
-        _ = await WaitForBatchAsync(owner, secondBatchPath);
-        using var crossBatchCursor = await owner.GetAsync(
-            $"{secondBatchPath}/rows?cursor={Uri.EscapeDataString(cursor!)}", Xunit.TestContext.Current.CancellationToken);
-        using var oversized = await PutStageAsync(owner, path, new
+        _ = await WaitForBatchAsync(owner.ForTenant(tenantId), $"/v1/application-imports/{secondStage.GetProperty("batch_id").GetString()}");
+        using var crossBatchCursor = await owner.ForTenant(tenantId).GetAsync(
+            $"/v1/application-import-rows?batch_id={secondStage.GetProperty("batch_id").GetString()}&cursor={Uri.EscapeDataString(cursor!)}", Xunit.TestContext.Current.CancellationToken);
+        using var oversized = await PutStageAsync(owner.ForTenant(tenantId), new
         {
             submission_id = Guid.NewGuid(),
             source_key = "tenant_list",
@@ -135,40 +132,39 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
                 owner_reference = (string?)null,
             }).ToArray(),
         });
-        using var previewResponse = await owner.GetAsync($"{batchPath}/preview?limit=3", Xunit.TestContext.Current.CancellationToken);
+        using var previewResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&state=preview&limit=3", Xunit.TestContext.Current.CancellationToken);
         var preview = await ReadAsync(previewResponse);
-        using var deniedBatch = await outsider.GetAsync(batchPath, Xunit.TestContext.Current.CancellationToken);
-        using var deniedRows = await outsider.GetAsync($"{batchPath}/rows", Xunit.TestContext.Current.CancellationToken);
-        using var deniedPreview = await outsider.GetAsync($"{batchPath}/preview", Xunit.TestContext.Current.CancellationToken);
-        using var deniedStage = await PutStageAsync(outsider, path, Body(Guid.NewGuid()));
-        using var alienBatch = await owner.GetAsync(
-            $"/api/v1/tenants/{Guid.NewGuid()}/application-imports/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedBatch = await outsider.ForTenant(tenantId).GetAsync($"/v1/application-imports/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedRows = await outsider.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
+        using var deniedPreview = await outsider.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&state=preview", Xunit.TestContext.Current.CancellationToken);
+        using var deniedStage = await PutStageAsync(outsider.ForTenant(tenantId), Body(Guid.NewGuid()));
+        using var alienBatch = await owner.ForTenant(Guid.NewGuid()).GetAsync(
+            $"/v1/application-imports/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
         var secondTenantId = await CreateTenantAsync(owner);
-        var secondTenantPath = $"/api/v1/tenants/{secondTenantId}/application-imports";
-        _ = await StageWhenAuthorizedAsync(owner, secondTenantPath, Body(Guid.NewGuid()));
-        using var crossTenantBatch = await owner.GetAsync(
-            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
-        using var crossTenantRows = await owner.GetAsync(
-            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}/rows", Xunit.TestContext.Current.CancellationToken);
-        using var crossTenantPreview = await owner.GetAsync(
-            $"{secondTenantPath}/{first.GetProperty("batch_id").GetString()}/preview", Xunit.TestContext.Current.CancellationToken);
-        using var cancellation = await owner.PutAsJsonAsync($"{batchPath}/cancellations/{Guid.NewGuid()}", new
+        _ = await StageWhenAuthorizedAsync(owner.ForTenant(secondTenantId), Body(Guid.NewGuid()));
+        using var crossTenantBatch = await owner.ForTenant(secondTenantId).GetAsync(
+            $"/v1/application-imports/{first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantRows = await owner.ForTenant(secondTenantId).GetAsync(
+            $"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}", Xunit.TestContext.Current.CancellationToken);
+        using var crossTenantPreview = await owner.ForTenant(secondTenantId).GetAsync(
+            $"/v1/application-import-rows?batch_id={first.GetProperty("batch_id").GetString()}&state=preview", Xunit.TestContext.Current.CancellationToken);
+        using var cancellation = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/application-imports/{first.GetProperty("batch_id").GetString()}/cancellations/{Guid.NewGuid()}", new
         {
             expected_revision = 1,
             reason = "The source was superseded before acceptance.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var canceled = await WaitForBatchRevisionAsync(owner, batchPath, 3);
-        using var futureCancellation = await owner.PutAsJsonAsync($"{batchPath}/cancellations/{Guid.NewGuid()}", new
+        var canceled = await WaitForBatchRevisionAsync(owner.ForTenant(tenantId), $"/v1/application-imports/{first.GetProperty("batch_id").GetString()}", 3);
+        using var futureCancellation = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/application-imports/{first.GetProperty("batch_id").GetString()}/cancellations/{Guid.NewGuid()}", new
         {
             expected_revision = 4,
             reason = "A stale cancellation must not win.",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var deniedCancellation = await outsider.PutAsJsonAsync($"{batchPath}/cancellations/{Guid.NewGuid()}", new
+        using var deniedCancellation = await outsider.ForTenant(tenantId).PutAsJsonAsync($"/v1/application-imports/{first.GetProperty("batch_id").GetString()}/cancellations/{Guid.NewGuid()}", new
         {
             expected_revision = 3,
             reason = "Unauthorized",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var applications = await owner.GetAsync($"/api/v1/tenants/{tenantId}/applications", Xunit.TestContext.Current.CancellationToken);
+        using var applications = await owner.ForTenant(tenantId).GetAsync("/v1/applications", Xunit.TestContext.Current.CancellationToken);
         var applicationsBody = await ReadAsync(applications);
         var applicationEvents = new List<DomainEvent>();
         var store = factory.Services.GetRequiredService<IEventStore>();
@@ -312,24 +308,22 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"split-import-owner-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/application-imports";
-        var first = await StageWhenAuthorizedAsync(owner, path, Body(Guid.NewGuid()));
-        _ = await WaitForBatchAsync(owner,
-            $"{path}/{first.GetProperty("batch_id").GetString()}");
+        var first = await StageWhenAuthorizedAsync(owner.ForTenant(tenantId), Body(Guid.NewGuid()));
+        _ = await WaitForBatchAsync(owner.ForTenant(tenantId),
+            $"/v1/application-imports/{first.GetProperty("batch_id").GetString()}");
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var stageResponse = await PutStageAsync(owner, path, Body(Guid.NewGuid()));
+        using var stageResponse = await PutStageAsync(owner.ForTenant(tenantId), Body(Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.OK, stageResponse.StatusCode);
         var staged = await ReadAsync(stageResponse);
-        var batchPath = $"{path}/{staged.GetProperty("batch_id").GetString()}";
-        using var lagged = await owner.GetAsync($"{batchPath}/preview?minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
+        using var lagged = await owner.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={staged.GetProperty("batch_id").GetString()}&state=preview&minimum_revision=1", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var projected = await WaitForBatchAsync(owner, batchPath);
-            using var previewResponse = await owner.GetAsync($"{batchPath}/preview", Xunit.TestContext.Current.CancellationToken);
+            var projected = await WaitForBatchAsync(owner.ForTenant(tenantId), $"/v1/application-imports/{staged.GetProperty("batch_id").GetString()}");
+            using var previewResponse = await owner.ForTenant(tenantId).GetAsync($"/v1/application-import-rows?batch_id={staged.GetProperty("batch_id").GetString()}&state=preview", Xunit.TestContext.Current.CancellationToken);
             var preview = await ReadAsync(previewResponse);
 
             // Assert
@@ -378,30 +372,29 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient owner)
     {
-        using var response = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Application import tenant",
             slug = $"import-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return Guid.Parse((await ReadAsync(response)).GetProperty("tenant_id").GetString()!);
     }
 
     /// <summary>Stages through the idempotent PUT route; the submission id of the body is the route identity.</summary>
-    static async Task<HttpResponseMessage> PutStageAsync(HttpClient client, string path, object body)
+    static async Task<HttpResponseMessage> PutStageAsync(TenantHttpClient client, object body)
     {
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(body));
         var submission = document.RootElement.GetProperty("submission_id").GetGuid();
-        return await client.PutAsJsonAsync($"{path}/{submission}", body);
+        return await client.PutAsJsonAsync($"/v1/application-imports/{submission}", body);
     }
 
-    static async Task<JsonElement> StageWhenAuthorizedAsync(HttpClient owner,
-        string path, object body)
+    static async Task<JsonElement> StageWhenAuthorizedAsync(TenantHttpClient owner, object body)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await PutStageAsync(owner, path, body);
+            using var response = await PutStageAsync(owner, body);
             if (response.StatusCode == HttpStatusCode.OK)
                 return await ReadAsync(response);
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -411,7 +404,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Import staging never became authorized after tenant bootstrap.");
     }
 
-    static async Task<JsonElement> WaitForBatchAsync(HttpClient owner, string batchPath)
+    static async Task<JsonElement> WaitForBatchAsync(TenantHttpClient owner, string batchPath)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
@@ -425,7 +418,7 @@ public sealed class ApplicationImportE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Import projection did not catch up with the staged source.");
     }
 
-    static async Task<JsonElement> WaitForBatchRevisionAsync(HttpClient owner, string batchPath,
+    static async Task<JsonElement> WaitForBatchRevisionAsync(TenantHttpClient owner, string batchPath,
         long revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);

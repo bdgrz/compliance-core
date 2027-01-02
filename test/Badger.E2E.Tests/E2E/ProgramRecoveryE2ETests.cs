@@ -130,12 +130,12 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
             await TenantInvitationTestSupport.LoginAsync(sourceClient, email);
             var tenantId = await CreateTenantAsync(sourceClient, "Recovery source tenant");
             var secondTenantId = await CreateTenantAsync(sourceClient, "Recovery other tenant");
-            var (programId, programPath) = await CreateProgramAsync(sourceClient, tenantId, sourceFactory.Services);
-            await ReviseProgramAsync(sourceClient, programPath);
-            var sourceCurrent = await WaitForProgramAsync(sourceClient, programPath, 2);
-            var sourceHistory = await WaitForHistoryAsync(sourceClient, programPath, 2);
-            var sourceBoundary = await CreateBoundaryAsync(sourceClient, programPath);
-            var sourceSetup = await WaitForSetupWorkAsync(sourceClient, programPath,
+            var programId = await CreateProgramAsync(sourceClient, tenantId, sourceFactory.Services);
+            await ReviseProgramAsync(sourceClient.ForTenant(tenantId), programId);
+            var sourceCurrent = await WaitForProgramAsync(sourceClient.ForTenant(tenantId), programId, 2);
+            var sourceHistory = await WaitForHistoryAsync(sourceClient.ForTenant(tenantId), programId, 2);
+            var sourceBoundary = await CreateBoundaryAsync(sourceClient.ForTenant(tenantId), programId);
+            var sourceSetup = await WaitForSetupWorkAsync(sourceClient.ForTenant(tenantId), programId,
                 sourceBoundary.BoundaryId);
             var sourceSnapshot = Snapshot(sourceCurrent, sourceHistory);
             var sourceEvents = await ReadProgramEventsAsync(sourceFactory, tenantId, programId);
@@ -167,9 +167,9 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
             await TenantInvitationTestSupport.LoginAsync(restoredClient, email);
 
             // Assert
-            var restoredCurrent = await WaitForProgramAsync(restoredClient, programPath, 2);
-            var restoredHistory = await WaitForHistoryAsync(restoredClient, programPath, 2);
-            var restoredSetup = await WaitForSetupWorkAsync(restoredClient, programPath,
+            var restoredCurrent = await WaitForProgramAsync(restoredClient.ForTenant(tenantId), programId, 2);
+            var restoredHistory = await WaitForHistoryAsync(restoredClient.ForTenant(tenantId), programId, 2);
+            var restoredSetup = await WaitForSetupWorkAsync(restoredClient.ForTenant(tenantId), programId,
                 sourceBoundary.BoundaryId);
             Assert.Equal(sourceCurrent.ToJsonString(), restoredCurrent.ToJsonString());
             Assert.Equal(sourceHistory.ToJsonString(), restoredHistory.ToJsonString());
@@ -186,8 +186,7 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
                 static record => Assert.IsType<BoundaryDraftCreated>(record.Event));
 
             await WaitForTenantAdministrationAsync(restoredClient, secondTenantId);
-            using var undisclosed = await restoredClient.GetAsync(
-                $"/api/v1/tenants/{secondTenantId}/programs/{programId}");
+            using var undisclosed = await restoredClient.ForTenant(secondTenantId).GetAsync($"/v1/programs/{programId}");
             Assert.Equal(HttpStatusCode.NotFound, undisclosed.StatusCode);
 
             await AssertReplayedProjectionAsync(restoredFactory.Services, tenantId, programId,
@@ -221,22 +220,22 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
 
     static async Task<string> CreateTenantAsync(HttpClient client, string name)
     {
-        using var response = await client.PostAsJsonAsync("/api/v1/tenants", new
+        using var response = await client.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name,
             slug = $"recovery-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await ReadObjectAsync(response);
         return Assert.IsType<string>(body["tenant_id"]?.GetValue<string>());
     }
 
-    static async Task<(string ProgramId, string Path)> CreateProgramAsync(HttpClient client,
+    static async Task<string> CreateProgramAsync(HttpClient client,
         string tenantId, IServiceProvider services)
     {
         try
         {
-            await AccessGrantE2ESupport.IssueFounderOrganizationGrantAsync(client, tenantId);
+            await TeamAuthorityE2ESupport.WaitForFounderAdministrationAsync(client, tenantId);
         }
         catch (Xunit.Sdk.XunitException failure)
         {
@@ -264,11 +263,10 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
                 $"Projected paths={string.Join(';', access.Select(edge => $"{edge.TeamId}:{edge.RoleId}:{string.Join(',', edge.Permissions)}"))}\n" +
                 $"Tenant source={string.Join(',', source)}");
         }
-        var path = $"/api/v1/tenants/{tenantId}/programs";
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.PutAsJsonAsync(path + $"/{Uuid.CreateVersion4()}", new
+            using var response = await client.ForTenant(tenantId).PutAsJsonAsync($"/v1/programs/{Uuid.CreateVersion4()}", new
             {
                 name = "Recovery program",
                 plan = Plan("Recovery source advisor"),
@@ -277,7 +275,7 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
             {
                 var body = await ReadObjectAsync(response);
                 var programId = Assert.IsType<string>(body["program_id"]?.GetValue<string>());
-                return (programId, $"{path}/{programId}");
+                return programId;
             }
 
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -288,21 +286,23 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
         throw new TimeoutException("The program was not created before authorization projected.");
     }
 
-    static async Task ReviseProgramAsync(HttpClient client, string path)
+    static async Task ReviseProgramAsync(TenantHttpClient client, string programId)
     {
-        using var response = await client.PutAsJsonAsync(path, new
-        {
-            expected_revision = 1,
-            name = "Recovered program",
-            plan = Plan("Recovery restored advisor"),
-        });
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var response = await client.PutAsJsonAsync(
+            $"/v1/revisions/{Uuid.CreateVersion4()}", new
+            {
+                program_id = programId,
+                expected_revision = 1,
+                name = "Recovered program",
+                plan = Plan("Recovery restored advisor"),
+            });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    static async Task<BoundaryRegistrationSnapshot> CreateBoundaryAsync(HttpClient client,
-        string programPath)
+    static async Task<BoundaryRegistrationSnapshot> CreateBoundaryAsync(TenantHttpClient client,
+        string programId)
     {
-        using var response = await client.PostAsJsonAsync($"{programPath}/boundaries", new
+        using var response = await client.PutAsJsonAsync($"/v1/programs/{programId}/boundary", new
         {
             content = new
             {
@@ -319,12 +319,12 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
             Assert.IsType<string>(body["draft_version_id"]?.GetValue<string>()));
     }
 
-    static async Task<JsonObject> WaitForProgramAsync(HttpClient client, string path, long revision)
+    static async Task<JsonObject> WaitForProgramAsync(TenantHttpClient client, string programId, long revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync(path);
+            using var response = await client.GetAsync($"/v1/programs/{programId}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var body = await ReadObjectAsync(response);
@@ -338,12 +338,12 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
         throw new TimeoutException($"The program projection did not reach revision {revision}.");
     }
 
-    static async Task<JsonObject> WaitForHistoryAsync(HttpClient client, string path, int count)
+    static async Task<JsonObject> WaitForHistoryAsync(TenantHttpClient client, string programId, int count)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}/revisions");
+            using var response = await client.GetAsync($"/v1/revisions?program_id={programId}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var body = await ReadObjectAsync(response);
@@ -357,13 +357,13 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
         throw new TimeoutException($"The program history did not reach {count} revisions.");
     }
 
-    static async Task<JsonObject> WaitForSetupWorkAsync(HttpClient client, string programPath,
+    static async Task<JsonObject> WaitForSetupWorkAsync(TenantHttpClient client, string programId,
         string boundaryId)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{programPath}/setup-work");
+            using var response = await client.GetAsync($"/v1/setup-work?program_id={programId}");
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var body = await ReadObjectAsync(response);
@@ -387,8 +387,7 @@ public sealed class ProgramRecoveryE2ETests(RestartableBrokerStackFixture broker
         string? lastResponse = null;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync(
-                $"/api/v1/tenants/{tenantId}/teams/{administratorsTeamId}");
+            using var response = await client.ForTenant(tenantId).GetAsync($"/v1/teams/{administratorsTeamId}");
             if (response.StatusCode == HttpStatusCode.OK)
                 return;
 

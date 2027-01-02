@@ -51,10 +51,9 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
             $"person-outsider-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
         var otherTenantId = await CreateTenantAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/people";
 
         // Act
-        var personId = await RecordWhenAuthorizedAsync(owner, path, new
+        var personId = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), "/v1/people", new
         {
             display_name = "Ada Lovelace",
             work_email = "ada@example.com",
@@ -64,34 +63,32 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
                 personal_phone = "+1 202 555 0147",
             },
         });
-        var personPath = $"{path}/{personId}";
-        var original = await WaitForRevisionAsync(owner, personPath, 1);
-        using var revised = await owner.PutAsJsonAsync($"{personPath}/revisions/{Guid.NewGuid():D}", new
+        var original = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/people/{personId}", 1);
+        using var revised = await owner.ForTenant(tenantId).PostAsJsonAsync($"/v1/people/{personId}/detail-changes/{Guid.NewGuid():D}", new
         {
             expected_revision = 1,
             display_name = "Ada King",
             work_email = "ada@example.com",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var stale = await owner.PutAsJsonAsync($"{personPath}/revisions/{Guid.NewGuid():D}", new
+        using var stale = await owner.ForTenant(tenantId).PostAsJsonAsync($"/v1/people/{personId}/detail-changes/{Guid.NewGuid():D}", new
         {
             expected_revision = 1,
             display_name = "Stale",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        using var invalid = await owner.PutAsJsonAsync($"{path}/{Guid.NewGuid():D}", new
+        using var invalid = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/people/{Guid.NewGuid():D}", new
         {
             display_name = "Nobody",
             work_email = "not-an-email",
         }, cancellationToken: TestContext.Current.CancellationToken);
-        var current = await WaitForRevisionAsync(owner, personPath, 2);
-        using var listed = await owner.GetAsync($"{path}?limit=1", Xunit.TestContext.Current.CancellationToken);
-        using var invalidLimit = await owner.GetAsync($"{path}?limit=201", Xunit.TestContext.Current.CancellationToken);
-        using var invalidCursor = await owner.GetAsync($"{path}?cursor=invalid", Xunit.TestContext.Current.CancellationToken);
-        using var outsiderRead = await outsider.GetAsync(personPath, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderList = await outsider.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
-        using var outsiderWrite = await outsider.PutAsJsonAsync($"{path}/{Guid.NewGuid():D}",
+        var current = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/people/{personId}", 2);
+        using var listed = await owner.ForTenant(tenantId).GetAsync("/v1/people?limit=1", Xunit.TestContext.Current.CancellationToken);
+        using var invalidLimit = await owner.ForTenant(tenantId).GetAsync("/v1/people?limit=201", Xunit.TestContext.Current.CancellationToken);
+        using var invalidCursor = await owner.ForTenant(tenantId).GetAsync("/v1/people?cursor=invalid", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderRead = await outsider.ForTenant(tenantId).GetAsync($"/v1/people/{personId}", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderList = await outsider.ForTenant(tenantId).GetAsync("/v1/people", Xunit.TestContext.Current.CancellationToken);
+        using var outsiderWrite = await outsider.ForTenant(tenantId).PutAsJsonAsync($"/v1/people/{Guid.NewGuid():D}",
             new { display_name = "Intruder" }, Xunit.TestContext.Current.CancellationToken);
-        using var otherTenantRead = await owner.GetAsync(
-            $"/api/v1/tenants/{otherTenantId}/people/{personId}", Xunit.TestContext.Current.CancellationToken);
+        using var otherTenantRead = await owner.ForTenant(otherTenantId).GetAsync($"/v1/people/{personId}", Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("Ada Lovelace", original.GetProperty("display_name").GetString());
@@ -140,7 +137,7 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
                 ["display_name"] = "Augusta Ada King",
             }, Xunit.TestContext.Current.CancellationToken).ExpectSuccess();
         }
-        var third = await WaitForRevisionAsync(owner, personPath, 3);
+        var third = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/people/{personId}", 3);
         Assert.Equal("Augusta Ada King", third.GetProperty("display_name").GetString());
         Assert.Equal(JsonValueKind.Null, third.GetProperty("work_email").ValueKind);
         await using (var mcp = await McpScenario.ConnectAsync(outsider,
@@ -181,30 +178,29 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
         await TenantInvitationTestSupport.LoginAsync(owner,
             $"person-split-owner-{Guid.NewGuid():N}@example.com");
         var tenantId = await CreateTenantAsync(owner);
-        var path = $"/api/v1/tenants/{tenantId}/people";
-        var firstId = await RecordWhenAuthorizedAsync(owner, path,
+        var firstId = await RecordWhenAuthorizedAsync(owner.ForTenant(tenantId), "/v1/people",
             new
             {
                 display_name = "Ada Lovelace",
                 personal_contact = new { personal_email = "ada.personal@example.com" },
             });
-        var first = await WaitForRevisionAsync(owner, $"{path}/{firstId}", 1);
+        var first = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/people/{firstId}", 1);
         Assert.Equal("ada.personal@example.com", first.GetProperty("personal_contact")
             .GetProperty("personal_email").GetString());
         await worker.StopAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
 
         // Act
-        using var created = await owner.PutAsJsonAsync($"{path}/{Guid.NewGuid():D}",
+        using var created = await owner.ForTenant(tenantId).PutAsJsonAsync($"/v1/people/{Guid.NewGuid():D}",
             new { display_name = "Grace Hopper" }, Xunit.TestContext.Current.CancellationToken);
         var personId = (await ReadAsync(created)).GetProperty("person_id").GetString();
-        using var laggedGet = await owner.GetAsync($"{path}/{personId}", Xunit.TestContext.Current.CancellationToken);
-        using var laggedList = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+        using var laggedGet = await owner.ForTenant(tenantId).GetAsync($"/v1/people/{personId}", Xunit.TestContext.Current.CancellationToken);
+        using var laggedList = await owner.ForTenant(tenantId).GetAsync("/v1/people", Xunit.TestContext.Current.CancellationToken);
         using var restarted = BuildWorker(applicationName);
         await restarted.StartAsync(cancellationToken: Xunit.TestContext.Current.CancellationToken);
         try
         {
-            var projected = await WaitForRevisionAsync(owner, $"{path}/{personId}", 1);
-            using var listed = await owner.GetAsync(path, Xunit.TestContext.Current.CancellationToken);
+            var projected = await WaitForRevisionAsync(owner.ForTenant(tenantId), $"/v1/people/{personId}", 1);
+            using var listed = await owner.ForTenant(tenantId).GetAsync("/v1/people", Xunit.TestContext.Current.CancellationToken);
 
             // Assert
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -224,17 +220,17 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
 
     static async Task<Guid> CreateTenantAsync(HttpClient owner)
     {
-        using var tenant = await owner.PostAsJsonAsync("/api/v1/tenants", new
+        using var tenant = await owner.PutAsJsonAsync($"/v1/tenants/{Guid.NewGuid()}", new
         {
             name = "Workforce tenant",
             slug = $"people-{Guid.NewGuid():N}"[..24],
         });
-        Assert.Equal(HttpStatusCode.OK, tenant.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, tenant.StatusCode);
         return Guid.Parse((await ReadAsync(tenant)).GetProperty("tenant_id").GetString()!);
     }
 
     /// <summary>Retries until the tenant bootstrap and workforce grant backfill have landed.</summary>
-    static async Task<string> RecordWhenAuthorizedAsync(HttpClient owner, string path,
+    static async Task<string> RecordWhenAuthorizedAsync(TenantHttpClient owner, string path,
         object body)
     {
         var personId = Guid.NewGuid();
@@ -251,13 +247,13 @@ public sealed class PersonE2ETests(BrokerStackFixture broker)
         throw new TimeoutException("Recording a person never became authorized after tenant bootstrap.");
     }
 
-    static async Task<JsonElement> WaitForRevisionAsync(HttpClient client, string path,
+    static async Task<JsonElement> WaitForRevisionAsync(TenantHttpClient client, string path,
         int revision)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"{path}?minimum_revision={revision}");
+            using var response = await client.GetAsync($"{path}{(path.Contains('?') ? '&' : '?')}minimum_revision={revision}");
             if (response.StatusCode == HttpStatusCode.OK)
                 return await ReadAsync(response);
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
