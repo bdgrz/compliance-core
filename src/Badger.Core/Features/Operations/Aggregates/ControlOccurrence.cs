@@ -217,9 +217,10 @@ public sealed class ControlOccurrence : Aggregate
         var prepared = PrepareProof((long)expected, false);
         if (!prepared.IsSuccess)
             return prepared;
-        if (_latest is not ControlOccurrenceAttested)
+        if (_latest is not ControlOccurrenceAttested &&
+            (_latest is not ControlOccurrenceReviewed || _reviewOutcome != "deferred"))
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "A review needs an attestation awaiting its first review."));
+                "A review needs an attestation that is awaiting review or whose review was deferred."));
         if (outcome is not ("accepted" or "approved" or "returned" or "action_requested" or "deferred"))
             return Result.Failure(new RequestError(RequestErrorKind.Validation, "The review outcome is invalid."));
         RaiseEvent(new ControlOccurrenceReviewed(_tenantId, _programId, _controlId, Id, _revision + 1, review,

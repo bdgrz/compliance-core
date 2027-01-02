@@ -74,6 +74,8 @@ using Badger.Tests.Features.Tenants.Tests;
 using Badger.Tests.Features.UserIdentities.Tests;
 using Badger.Tests.Features.Work.Tests;
 using Badger.Tests.Features.Workforce.Tests;
+using Badger.Features.Controls.Aggregates;
+using Badger.Features.Controls.Models;
 using Badger.Features.Evaluations.Aggregates;
 using Badger.Features.Evaluations.Commands;
 using Badger.Features.Evaluations.Events;
@@ -298,6 +300,46 @@ public sealed class ControlEvaluationPlanHandlerTests
 
         // Assert
         Assert.Equal(fixture.LeadMemberId, startedByManager.EvaluatorMemberId);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseEvaluatorGivenSecondMemberLinkedToControlOwnerPerson()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var controlId = ControlDraft.IdFor(fixture.TenantId, fixture.ProgramId, "AC-PERSON");
+        var reviewId = Uuid.CreateVersion4();
+        var admin = Uuid.CreateVersion4();
+        var now = DateTimeOffset.UtcNow;
+        await ProgramManagementServices.SeedAsync(fixture.Provider, new ControlRules(fixture.TenantId, controlId), control =>
+        {
+            Assert.True(control.Create(fixture.ProgramId, Uuid.CreateVersion4(), "AC-PERSON",
+                new ControlDraftContent("Access review", "Review access", "Management reviews user access",
+                    "Monthly review.", ["Signed review record"]), admin, "Admin", now).IsSuccess);
+            Assert.Null(control.DesignatePersonOwner(fixture.ProgramId, 1, Uuid.CreateVersion4(), fixture.PersonId, [],
+                "Accountable owner.", admin, ActorReference.ForMember(admin, "Admin"), now));
+            Assert.Null(control.Review(fixture.ProgramId, 1, reviewId, "accept", "Ok", Uuid.CreateVersion4(), "Reviewer", now));
+            Assert.Null(control.Approve(fixture.ProgramId, 1, Uuid.CreateVersion4(), reviewId,
+                DateOnly.FromDateTime(now.UtcDateTime), "Ready", new HashSet<Uuid>(), Uuid.CreateVersion4(), "Approver", now,
+                verifiedPersonOwner: new ControlPersonOwner(fixture.PersonId, [])));
+            return Result.Success;
+        });
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, Uuid.CreateVersion4(),
+            TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, fixture.LeadUserId,
+            TestContext.Current.CancellationToken);
+        var plan = (await fixture.AsAsync(fixture.LeadUserId, new DefineControlEvaluationPlan(fixture.TenantId,
+            fixture.ProgramId, controlId, ControlVersionIds.Initial(controlId), 0, "Independent test.", Steps, true))).Value;
+        var evaluationId = Uuid.CreateVersion4();
+
+        // Act
+        await fixture.Scenario(fixture.LeadUserId)
+            .When(new StartControlEvaluation(evaluationId, fixture.TenantId, fixture.ProgramId, controlId,
+                plan.PlanVersionId), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Forbidden);
+
+        // Assert
+        Assert.Null((await ProgramManagementServices.HydrateAsync(fixture.Provider,
+            new ControlEvaluation(fixture.TenantId, evaluationId))).Started);
     }
 
     [Fact]

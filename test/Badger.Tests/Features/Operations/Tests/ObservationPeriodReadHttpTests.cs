@@ -99,7 +99,7 @@ public sealed class ObservationPeriodReadHttpTests
 
         // Act
         using var response = await fixture.GetAsync($"/{periodId}?observation_period_id={Uuid.CreateVersion4()}&" +
-            $"tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}");
+            $"period_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -173,17 +173,14 @@ public sealed class ObservationPeriodReadHttpTests
 
         // Assert
         var paths = document.RootElement.GetProperty("paths");
-        var route = paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/observation-periods/{period_id}");
+        var route = paths.GetProperty("/v1/observation-periods/{period_id}");
         var get = route.GetProperty("get");
-        Assert.False(paths.TryGetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/observation-periods/{observation_period_id}", out _));
+        Assert.False(paths.TryGetProperty("/v1/observation-periods/{observation_period_id}", out _));
         var parameters = get.GetProperty("parameters").EnumerateArray().ToArray();
-        Assert.Equal(["period_id", "program_id", "tenant_id"],
-            parameters.Select(value => value.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
-        Assert.All(parameters, value =>
-        {
-            Assert.Equal("path", value.GetProperty("in").GetString());
-            Assert.True(value.GetProperty("required").GetBoolean());
-        });
+        Assert.Equal([("Tenant-Id", "header"), ("period_id", "path"), ("program_id", "query")],
+            parameters.Select(value => (value.GetProperty("name").GetString()!, value.GetProperty("in").GetString()!))
+                .OrderBy(value => value.Item1, StringComparer.Ordinal));
+        Assert.All(parameters, value => Assert.True(value.GetProperty("required").GetBoolean()));
     }
 
     [Fact]
@@ -301,7 +298,7 @@ public sealed class ObservationPeriodReadHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"period-reader@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
             await using var scope = _factory.Services.CreateAsyncScope();
@@ -376,16 +373,16 @@ public sealed class ObservationPeriodReadHttpTests
         public Task<string> OpenApiAsync() => _client.GetStringAsync("/openapi/v1.json");
 
         public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null) =>
-            _client.GetAsync($"/api/v1/tenants/{Tenant}/programs/{program ?? Program}/observation-periods{suffix}");
+            _client.ForTenant(Tenant).GetAsync(
+                $"/v1/observation-periods{suffix}{(suffix.Contains('?', StringComparison.Ordinal) ? '&' : '?')}program_id={program ?? Program}");
 
         public async Task<HttpResponseMessage> GenerateAsync(Uuid period, string key)
         {
-            using var body = new StringContent("{\"through_date\":\"2026-10-01\"}", Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/observation-periods/{period}/occurrence-generations/{key}", body);
+            using var body = new StringContent($$"""{"program_id":"{{Program}}","through_date":"2026-10-01"}""", Encoding.UTF8, "application/json");
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/observation-periods/{period}/occurrence-generations/{key}", body);
         }
 
-        public Task<HttpResponseMessage> GetCloseAsync(Uuid closeId) => _client.GetAsync(
-            $"/api/v1/tenants/{Tenant}/programs/{Program}/observation-period-closes/{closeId}");
+        public Task<HttpResponseMessage> GetCloseAsync(Uuid closeId) => _client.ForTenant(Tenant).GetAsync($"/v1/observation-period-closes/{closeId}?program_id={Program}");
 
         public async ValueTask DisposeAsync()
         {

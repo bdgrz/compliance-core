@@ -147,6 +147,38 @@ public sealed class ControlOperatingPlanTests
     }
 
     [Fact]
+    public async Task ShouldReplacePendingPlanGivenControlVersionChangedWhilePlanWasPending()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var stuck = await fixture.ProposeAsync(0);
+        await fixture.SucceedControlAsync(fixture.Today.AddDays(-10));
+        await PersonalOperatingPlanApprovalTransportTests.HttpAsync(fixture.Provider, fixture.ApproverUserId,
+            new ApproveControlOperatingPlan(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
+                fixture.ControlId, stuck.Revision, stuck.PlanVersionId, "Too late."), RequestErrorKind.Conflict);
+        var request = fixture.Propose(1, cadence: new ControlCadence("recurring", "monthly", fixture.Today, 5),
+            effectiveFrom: fixture.Today);
+        var unnamed = request with { ControlVersionId = fixture.SuccessorControlVersionId };
+        await fixture.Scenario(fixture.LeadUserId).When(unnamed, TestContext.Current.CancellationToken)
+            .ExpectFailure(RequestErrorKind.Conflict);
+
+        // Act
+        var replacement = await fixture.AsAsync(fixture.LeadUserId,
+            unnamed with { ReplacesPlanVersionId = stuck.PlanVersionId });
+        await fixture.AsAsync(fixture.ApproverUserId, new ApproveControlOperatingPlan(Uuid.CreateVersion4(),
+            fixture.TenantId, fixture.ProgramId, fixture.ControlId, replacement.Revision, replacement.PlanVersionId,
+            "Independent approval."));
+
+        // Assert
+        var plans = await fixture.GetPlansAsync();
+        Assert.Equal(3, plans.Revision);
+        Assert.Null(plans.Pending);
+        Assert.Equal(replacement.PlanVersionId, plans.Current!.PlanVersionId);
+        Assert.Equal(["replaced", "approved"], plans.History.Select(static plan => plan.Status));
+        Assert.Null(plans.History[0].EffectiveUntil);
+    }
+
+    [Fact]
     public async Task ShouldRejectProposalGivenInactiveHolderOrInvalidCadence()
     {
         // Arrange

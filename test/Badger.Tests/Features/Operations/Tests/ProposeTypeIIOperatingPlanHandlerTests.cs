@@ -562,8 +562,8 @@ public sealed class ProposeTypeIIOperatingPlanHandlerTests
         public Cntryl.Portia.RequestContext<T> Context<T>(T request,
             ClaimsPrincipal? principal = null) where T : IRequestBase =>
             new(request, new RequestDispatchContext(principal ?? actor, new HttpInvocation("POST",
-                "/api/v1/tenants/tenant/programs/program/examinations/exam/type-ii-plans/plan/proposals",
-                "/api/v1/type-ii-plans/proposals", "propose-type-ii-plan-test")));
+                "/v1/examinations/exam/type-ii-plans/plan/proposals",
+                "/v1/type-ii-plans/proposals", "propose-type-ii-plan-test")));
 
         public async Task<TypeIIPlanContent> SeedTypeISourceChainAsync()
         {

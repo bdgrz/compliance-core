@@ -209,7 +209,6 @@ public sealed class ControlOccurrenceAggregateTests
     [InlineData("approved")]
     [InlineData("accepted")]
     [InlineData("action_requested")]
-    [InlineData("deferred")]
     public void ShouldRefuseAnotherProofGivenOccurrenceReviewIsTerminal(string outcome)
     {
         // Arrange
@@ -231,6 +230,31 @@ public sealed class ControlOccurrenceAggregateTests
         Assert.Equal(RequestErrorKind.Conflict, review.Error?.Kind);
         Assert.Equal(before, Pending(owner).Length);
         Assert.Equal(3, owner.Revision);
+    }
+
+    [Fact]
+    public void ShouldRecordFinalReviewButNoCorrectionGivenReviewWasDeferred()
+    {
+        // Arrange
+        var owner = Opened();
+        Assert.True(owner.Attest(Root(owner, "AttestControlOccurrence", 1), NativeFacts.Ref(), NativeFacts.Ref(),
+            NativeFacts.Ref(), null).IsSuccess);
+        Assert.True(owner.Review(Root(owner, "ReviewControlOccurrence", 2), NativeFacts.Ref(), NativeFacts.Ref(),
+            NativeFacts.Ref(), "deferred").IsSuccess);
+
+        // Act
+        var correction = owner.Attest(Root(owner, "CorrectControlAttestation", 3), NativeFacts.Ref(),
+            NativeFacts.Ref(), NativeFacts.Ref(), null);
+        var final = owner.Review(Root(owner, "ReviewControlOccurrence", 3), NativeFacts.Ref(), NativeFacts.Ref(),
+            NativeFacts.Ref());
+        var another = owner.Review(Root(owner, "ReviewControlOccurrence", 4), NativeFacts.Ref(), NativeFacts.Ref(),
+            NativeFacts.Ref());
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, correction.Error?.Kind);
+        Assert.True(final.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, another.Error?.Kind);
+        Assert.Equal(4, owner.Revision);
     }
 
     [Fact]

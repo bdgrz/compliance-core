@@ -92,6 +92,10 @@ static class ControlEvaluationFold
                 if (reviewed.Decision == ControlEvaluationStates.Accepted)
                     current.AcceptingFact = (reviewed.Metadata!.EventId, reviewed.Metadata.AggregateVersion);
                 return current;
+            case ControlEvaluationCancelled cancelled:
+                current = Require(state);
+                current.Cancel(cancelled.Revision, cancelled.Rationale);
+                return current;
             default:
                 throw new ArgumentException("The fact is not a control evaluation fact.", nameof(fact));
         }

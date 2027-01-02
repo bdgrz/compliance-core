@@ -78,8 +78,7 @@ public sealed class ApproveControlHandler(ControlOperations operations, IAggrega
                     var person = await reader.HydrateAsync(new Person(request.TenantId, designated.PersonId), token).ConfigureAwait(false);
                     if (person.IsCreated)
                         verifiedPerson = new ControlPersonOwner(designated.PersonId,
-                            person.CorrelatedUserId is { } correlated ? RbacIds.Member(request.TenantId, correlated) : null,
-                            designated.DesignationId);
+                            person.LinkedMemberIds, designated.DesignationId);
                 }
                 var proof = await operations.ResolveWaiverAsync(request.TenantId, request.SeparationOfDutiesWaiverId,
                     actor.MemberId, request.ControlId, snapshot.DraftVersionId, request.ExpectedRevision,

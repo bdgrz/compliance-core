@@ -413,7 +413,7 @@ public sealed class StartTypeIIObservationPeriodHandlerTests
 
         public Cntryl.Portia.RequestContext<T> Context<T>(T request) where T : IRequestBase => new(request,
             new RequestDispatchContext(actor, new HttpInvocation("PUT",
-                "/api/v1/tenants/tenant/programs/program/type-ii-periods", "/type-ii-periods",
+                "/v1/type-ii-periods", "/type-ii-periods",
                 "start-type-ii-period-test")));
 
         public ExaminationContentReference ToReference(TypeIBaselineSourceReference source) =>

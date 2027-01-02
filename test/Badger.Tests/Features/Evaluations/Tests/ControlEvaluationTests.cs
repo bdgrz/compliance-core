@@ -76,7 +76,10 @@ public sealed class ControlEvaluationTests
         Uuid? userId = null, Uuid? retestOf = null, Uuid? planVersionId = null)
     {
         var plan = await fixture.GetOrDefineEvaluationPlanAsync();
-        return await fixture.AsAsync(userId ?? fixture.OwnerUserId, new StartControlEvaluation(Uuid.CreateVersion4(),
+        var evaluationId = retestOf is { } predecessor
+            ? ControlEvaluation.RetestIdFor(predecessor, 1)
+            : Uuid.CreateVersion4();
+        return await fixture.AsAsync(userId ?? fixture.OwnerUserId, new StartControlEvaluation(evaluationId,
             fixture.TenantId, fixture.ProgramId, fixture.ControlId,
             planVersionId ?? plan.PlanVersionId, retestOf));
     }

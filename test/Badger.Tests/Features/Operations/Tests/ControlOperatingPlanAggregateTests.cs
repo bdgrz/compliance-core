@@ -53,6 +53,51 @@ public sealed class ControlOperatingPlanAggregateTests
     }
 
     [Fact]
+    public void ShouldReplacePendingPlanGivenProposalThatNamesIt()
+    {
+        // Arrange
+        var seed = Fresh();
+        var stuck = Uuid.CreateVersion4();
+        Assert.True(Propose(seed, stuck, 0).IsSuccess);
+        var owner = NativeFacts.Replay(Fresh(), NativeFacts.Raised(seed));
+        var replacement = Uuid.CreateVersion4();
+
+        // Act
+        var replaced = Propose(owner, replacement, 1, stuck);
+        var late = Approve(owner, stuck, 2);
+        var approved = Approve(owner, replacement, 2);
+
+        // Assert
+        Assert.True(replaced.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, late.Error?.Kind);
+        Assert.True(approved.IsSuccess);
+        Assert.Collection(Pending(owner),
+            fact => Assert.Equal(stuck, Assert.IsType<ControlOperatingPlanProposed>(fact).ReplacedPlanVersionId),
+            fact => Assert.Equal(replacement, Assert.IsType<ControlOperatingPlanApproved>(fact).PlanVersionId));
+    }
+
+    [Fact]
+    public void ShouldAppendNothingGivenReplacementOfPlanThatIsNotPending()
+    {
+        // Arrange
+        var empty = Fresh();
+        var owner = Fresh();
+        var pending = Uuid.CreateVersion4();
+        Assert.True(Propose(owner, pending, 0).IsSuccess);
+
+        // Act
+        var none = Propose(empty, Uuid.CreateVersion4(), 0, Uuid.CreateVersion4());
+        var other = Propose(owner, Uuid.CreateVersion4(), 1, Uuid.CreateVersion4());
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, none.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Conflict, other.Error?.Kind);
+        Assert.Empty(Pending(empty));
+        Assert.Single(Pending(owner));
+        Assert.Equal(pending, owner.PendingPlanVersionId);
+    }
+
+    [Fact]
     public void ShouldAppendNothingGivenStaleExpectedRevisionOnProposal()
     {
         // Arrange
@@ -255,9 +300,10 @@ public sealed class ControlOperatingPlanAggregateTests
     static OperationProvenance Root(Aggregate owner, Uuid logicalId, string commandKind, long? expectedRevision) =>
         NativeFacts.Root(owner, logicalId, commandKind, expectedRevision);
 
-    static Result Propose(ControlOperatingPlan owner, Uuid planVersionId, long expectedRevision) =>
+    static Result Propose(ControlOperatingPlan owner, Uuid planVersionId, long expectedRevision,
+        Uuid? replacesPlanVersionId = null) =>
         owner.Propose(Root(owner, planVersionId, "ProposeControlOperatingPlan", expectedRevision),
-            NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref());
+            NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref(), replacesPlanVersionId);
 
     static Result Approve(ControlOperatingPlan owner, Uuid planVersionId, long expectedRevision) =>
         owner.Approve(Root(owner, Uuid.CreateVersion4(), "ApproveControlOperatingPlan", expectedRevision),

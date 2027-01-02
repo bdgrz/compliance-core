@@ -15,6 +15,7 @@ public static class ControlOperationStates
     public const string PendingApproval = "pending_approval";
     public const string Approved = "approved";
     public const string Superseded = "superseded";
+    public const string Replaced = "replaced";
     public const string Expected = "expected";
     public const string Missed = "missed";
     public const string Open = "open";

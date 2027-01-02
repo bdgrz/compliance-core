@@ -112,6 +112,15 @@ public sealed class ControlEvaluationProtocolTests
         return await fixture.AsAsync(fixture.ApproverUserId, ControlEvaluationTests.Review(fixture, submitted, "accepted"));
     }
 
+    static async Task<Result<ControlEvaluationView>> StartRawAsync(OperationsFixture fixture, Uuid userId,
+        StartControlEvaluation request)
+    {
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,
+            new RequestDispatchContext(ProgramManagementServices.Actor(userId), new DirectInvocation()),
+            TestContext.Current.CancellationToken);
+    }
+
     static async Task<List<DomainEventRecord>> StreamAsync(OperationsFixture fixture, Uuid evaluationId)
     {
         var records = new List<DomainEventRecord>();
@@ -255,7 +264,7 @@ public sealed class ControlEvaluationProtocolTests
 
         // Act
         var retest = await fixture.AsAsync(fixture.OwnerUserId,
-            StartRequest(fixture, plan, accepted.EvaluationId));
+            StartRequest(fixture, plan, accepted.EvaluationId, ControlEvaluation.RetestIdFor(accepted.EvaluationId, 1)));
         var predecessorAfter = await StreamAsync(fixture, accepted.EvaluationId);
         var read = await fixture.AsAsync(fixture.OutsiderUserId, new GetControlEvaluation(fixture.TenantId,
             fixture.ProgramId, fixture.ControlId, accepted.EvaluationId));
@@ -274,6 +283,106 @@ public sealed class ControlEvaluationProtocolTests
             acceptingReview.Metadata.EventId, acceptingReview.Metadata.AggregateVersion), started.RetestPredecessor);
         Assert.Equal([Assert.Single(accepted.Deviations).DeviationId], retest.RetestOfDeviationIds);
         Assert.Equal(1, retest.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldStartOneRetestGivenTwoMembersStartConcurrently()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var accepted = await AcceptedWithMaterialDeviationAsync(fixture);
+        var plan = await fixture.GetOrDefineEvaluationPlanAsync();
+        var read = await fixture.AsAsync(fixture.OutsiderUserId, new GetControlEvaluation(fixture.TenantId,
+            fixture.ProgramId, fixture.ControlId, accepted.EvaluationId));
+        var request = StartRequest(fixture, plan, accepted.EvaluationId, read.NextRetestEvaluationId);
+
+        // Act
+        var results = await Task.WhenAll(StartRawAsync(fixture, fixture.OwnerUserId, request),
+            StartRawAsync(fixture, fixture.LeadUserId, request));
+
+        // Assert
+        Assert.Single(results, static result => result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, results.Single(static result => !result.IsSuccess).Error!.Kind);
+        Assert.Single(await StreamAsync(fixture, request.EvaluationId));
+        var after = await fixture.AsAsync(fixture.OutsiderUserId, new GetControlEvaluation(fixture.TenantId,
+            fixture.ProgramId, fixture.ControlId, accepted.EvaluationId));
+        Assert.Equal([request.EvaluationId], after.RetestEvaluationIds);
+        Assert.Null(after.NextRetestEvaluationId);
+    }
+
+    [Fact]
+    public async Task ShouldAppendNothingGivenRetestUnderAnotherIdOrWhileOneIsOpen()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var accepted = await AcceptedWithMaterialDeviationAsync(fixture);
+        var plan = await fixture.GetOrDefineEvaluationPlanAsync();
+        var otherId = StartRequest(fixture, plan, accepted.EvaluationId);
+        var second = StartRequest(fixture, plan, accepted.EvaluationId,
+            ControlEvaluation.RetestIdFor(accepted.EvaluationId, 2));
+
+        // Act
+        var chosen = await StartRawAsync(fixture, fixture.OwnerUserId, otherId);
+        await ControlEvaluationTests.StartAsync(fixture, retestOf: accepted.EvaluationId);
+        var whileOpen = await StartRawAsync(fixture, fixture.OwnerUserId, second);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, chosen.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Conflict, whileOpen.Error?.Kind);
+        Assert.Empty(await StreamAsync(fixture, otherId.EvaluationId));
+        Assert.Empty(await StreamAsync(fixture, second.EvaluationId));
+    }
+
+    [Fact]
+    public async Task ShouldAllowNextRetestGivenManagerCancelledAbandonedRetest()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var accepted = await AcceptedWithMaterialDeviationAsync(fixture);
+        var plan = await fixture.GetOrDefineEvaluationPlanAsync();
+        var abandoned = await ControlEvaluationTests.StartAsync(fixture, retestOf: accepted.EvaluationId);
+        var cancel = new CancelControlEvaluation(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
+            fixture.ControlId, abandoned.EvaluationId, abandoned.Revision, "The evaluator left.");
+
+        // Act
+        var cancelled = await fixture.AsAsync(fixture.LeadUserId, cancel);
+        var retried = await fixture.AsAsync(fixture.LeadUserId, cancel);
+        var released = await fixture.AsAsync(fixture.OutsiderUserId, new GetControlEvaluation(fixture.TenantId,
+            fixture.ProgramId, fixture.ControlId, accepted.EvaluationId));
+        var next = await fixture.AsAsync(fixture.OwnerUserId, StartRequest(fixture, plan, accepted.EvaluationId,
+            released.NextRetestEvaluationId));
+
+        // Assert
+        Assert.Equal("cancelled", cancelled.State);
+        Assert.Equal("The evaluator left.", cancelled.CancellationRationale);
+        Assert.Equal(cancelled.Revision, retried.Revision);
+        Assert.Equal(2, (await StreamAsync(fixture, abandoned.EvaluationId)).Count);
+        Assert.Equal("required", released.RetestStatus);
+        Assert.Equal([abandoned.EvaluationId], released.RetestEvaluationIds);
+        Assert.Equal(ControlEvaluation.RetestIdFor(accepted.EvaluationId, 2), next.EvaluationId);
+    }
+
+    [Fact]
+    public async Task ShouldAppendNothingGivenCancellationByOutsiderOrOfAcceptedEvaluation()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var open = await ControlEvaluationTests.StartAsync(fixture);
+        var accepted = await AcceptedWithMaterialDeviationAsync(fixture);
+        var outsider = new CancelControlEvaluation(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
+            fixture.ControlId, open.EvaluationId, open.Revision, "Not mine.");
+        var final = new CancelControlEvaluation(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
+            fixture.ControlId, accepted.EvaluationId, accepted.Revision, "Too late.");
+
+        // Act
+        await fixture.Scenario(fixture.OutsiderUserId).When(outsider, TestContext.Current.CancellationToken)
+            .ExpectFailure(RequestErrorKind.Forbidden);
+        await fixture.Scenario(fixture.LeadUserId).When(final, TestContext.Current.CancellationToken)
+            .ExpectFailure(RequestErrorKind.Conflict);
+
+        // Assert
+        Assert.Single(await StreamAsync(fixture, open.EvaluationId));
+        Assert.Equal(accepted.Revision, (await StreamAsync(fixture, accepted.EvaluationId)).Count);
     }
 
     [Fact]
@@ -306,7 +415,7 @@ public sealed class ControlEvaluationProtocolTests
         var plan = await fixture.GetOrDefineEvaluationPlanAsync();
         var predecessorStream = new ControlEvaluation(fixture.TenantId, accepted.EvaluationId).Stream;
         var wrongFact = (await StreamAsync(fixture, accepted.EvaluationId))[0].Event;
-        var forged = Uuid.CreateVersion4();
+        var forged = ControlEvaluation.RetestIdFor(accepted.EvaluationId, 1);
         await EvaluationSeeds.StartAsync(fixture.Provider, fixture.TenantId, fixture.ProgramId, fixture.ControlId,
             forged, fixture.ControlVersionId, plan.PlanVersionId, plan.Version, plan.Steps, fixture.OwnerMemberId,
             "Owner", DateTimeOffset.UtcNow, accepted.EvaluationId,

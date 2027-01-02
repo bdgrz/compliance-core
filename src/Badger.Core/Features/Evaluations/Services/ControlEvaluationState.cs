@@ -82,6 +82,13 @@ sealed class ControlEvaluationState(Uuid tenantId, Uuid programId, Uuid controlI
     /// <summary>The event id and aggregate version of the fact that accepted the evaluation, once it is accepted.</summary>
     public (Uuid EventId, ulong AggregateVersion)? AcceptingFact { get; set; }
 
+    /// <summary>Why the evaluation was ended without an accepted review, once it is cancelled.</summary>
+    public string? CancellationRationale { get; set; }
+
+    /// <summary>Whether the evaluation was accepted with a conclusion that passes a retest.</summary>
+    public bool Passed => AcceptedSubmission?.Overall is ControlEvaluationStates.Effective or
+        ControlEvaluationStates.EffectiveWithExceptions;
+
     /// <summary>The accepted round's submission, once the evaluation is accepted.</summary>
     public EvaluationSubmissionView? AcceptedSubmission =>
         State == ControlEvaluationStates.Accepted ? Submissions[^1] : null;
@@ -140,6 +147,14 @@ sealed class ControlEvaluationState(Uuid tenantId, Uuid programId, Uuid controlI
         }
     }
 
+    /// <summary>The end of an evaluation that was never accepted, at the next revision.</summary>
+    public void Cancel(long revision, string rationale)
+    {
+        Revision = revision;
+        State = ControlEvaluationStates.Cancelled;
+        CancellationRationale = rationale;
+    }
+
     /// <summary>An independent copy, used to shape the view an operation will return before it is appended.</summary>
     public ControlEvaluationState Clone()
     {
@@ -150,6 +165,7 @@ sealed class ControlEvaluationState(Uuid tenantId, Uuid programId, Uuid controlI
             State = State,
             Round = Round,
             AcceptingFact = AcceptingFact,
+            CancellationRationale = CancellationRationale,
         };
         foreach (var (stepId, result) in Results)
             copy.Results[stepId] = result;
@@ -192,7 +208,7 @@ sealed class ControlEvaluationState(Uuid tenantId, Uuid programId, Uuid controlI
         if (accepted is null || !accepted.Deviations.Any(static deviation =>
                 deviation.Classification == ControlEvaluationStates.Material))
             retestStatus = ControlEvaluationStates.NotRequired;
-        else if (ordered.Length == 0)
+        else if (ordered.All(static retest => retest.State == ControlEvaluationStates.Cancelled))
             retestStatus = ControlEvaluationStates.Required;
         else
             retestStatus = ordered.Where(static retest => retest.State == ControlEvaluationStates.Accepted)
@@ -213,6 +229,7 @@ sealed class ControlEvaluationState(Uuid tenantId, Uuid programId, Uuid controlI
         {
             PlanVersionId = PlanVersionId,
             PlanVersion = PlanVersion,
+            CancellationRationale = CancellationRationale,
         };
     }
 }

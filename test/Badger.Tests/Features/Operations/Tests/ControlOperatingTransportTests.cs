@@ -99,7 +99,7 @@ namespace Badger.Tests.Features.Operations.Tests;
 [Trait("Category", "WebIntegration")]
 public sealed class ControlOperatingTransportTests
 {
-    const string Base = "/api/v1/tenants/{tenant_id}/programs/{program_id}/controls/{control_id}";
+    const string Base = "/v1/controls/{control_id}";
 
     [Fact]
     public async Task ShouldDescribePlanAndOccurrenceRoutesAsIdentifiedPutOperationsGivenOpenApi()
@@ -109,7 +109,7 @@ public sealed class ControlOperatingTransportTests
         using var client = factory.CreateClient();
         var routes = new[]
         {
-            Base + "/operating-plan/proposals/{plan_version_id}",
+            "/v1/control-operating-plan-versions/{plan_version_id}",
             Base + "/operating-plan/proposals/{plan_version_id}/approvals/{command_id}",
             Base + "/occurrences/{command_id}",
             Base + "/occurrences/{occurrence_id}/attestations/{command_id}",
@@ -132,7 +132,11 @@ public sealed class ControlOperatingTransportTests
             Assert.False(operation.GetProperty("responses").TryGetProperty("202", out _), route);
         }
 
-        foreach (var retired in new[] { Base + "/occurrences", Base + "/operating-plan/proposals" })
+        foreach (var retired in new[]
+                 {
+                     Base + "/occurrences", Base + "/operating-plan/proposals", "/v1/control-occurrences",
+                     "/v1/control-operating-plan-versions",
+                 })
             Assert.False(paths.TryGetProperty(retired, out var item) && item.TryGetProperty("post", out _), retired);
     }
 
@@ -145,22 +149,22 @@ public sealed class ControlOperatingTransportTests
         using var approver = factory.CreateClient();
         var fixture = await ArrangeAsync(factory, owner, approver);
         var plan = Guid.NewGuid();
-        var proposalPath = $"{fixture.ControlPath}/operating-plan/proposals/{plan}";
+        var proposalPath = $"/v1/control-operating-plan-versions/{plan}";
 
         // Act
-        using var proposed = await owner.PutAsync(proposalPath, Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposed = await owner.ForTenant(fixture.TenantId).PutAsync(proposalPath, Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
         var proposedText = await proposed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var proposedAgain = await owner.PutAsync(proposalPath, Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedProposal = await owner.PutAsync(proposalPath, Json(fixture.Proposal(0, "A changed rationale.")), cancellationToken: TestContext.Current.CancellationToken);
-        var approvalPath = $"{proposalPath}/approvals/{Guid.NewGuid()}";
-        using var approved = await approver.PutAsync(approvalPath,
-            Json("""{"expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposedAgain = await owner.ForTenant(fixture.TenantId).PutAsync(proposalPath, Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedProposal = await owner.ForTenant(fixture.TenantId).PutAsync(proposalPath, Json(fixture.Proposal(0, "A changed rationale.")), cancellationToken: TestContext.Current.CancellationToken);
+        var approvalPath = $"{fixture.ControlPath}/operating-plan/proposals/{plan}/approvals/{Guid.NewGuid()}";
+        using var approved = await approver.ForTenant(fixture.TenantId).PutAsync(approvalPath,
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
         var approvedText = await approved.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var approvedAgain = await approver.PutAsync(approvalPath,
-            Json("""{"expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedApproval = await approver.PutAsync(approvalPath,
-            Json("""{"expected_revision":1,"rationale":"A changed rationale."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var proposedAfterApproval = await owner.PutAsync(proposalPath, Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
+        using var approvedAgain = await approver.ForTenant(fixture.TenantId).PutAsync(approvalPath,
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedApproval = await approver.ForTenant(fixture.TenantId).PutAsync(approvalPath,
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"rationale":"A changed rationale."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposedAfterApproval = await owner.ForTenant(fixture.TenantId).PutAsync(proposalPath, Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, proposed.StatusCode);
@@ -188,40 +192,40 @@ public sealed class ControlOperatingTransportTests
         using var reviewer = factory.CreateClient();
         var fixture = await ArrangeAsync(factory, owner, reviewer);
         var plan = Guid.NewGuid();
-        using var proposed = await owner.PutAsync($"{fixture.ControlPath}/operating-plan/proposals/{plan}",
+        using var proposed = await owner.ForTenant(fixture.TenantId).PutAsync($"/v1/control-operating-plan-versions/{plan}",
             Json(fixture.Proposal(0, "Owner runs it monthly.")), cancellationToken: TestContext.Current.CancellationToken);
-        using var approved = await reviewer.PutAsync(
+        using var approved = await reviewer.ForTenant(fixture.TenantId).PutAsync(
             $"{fixture.ControlPath}/operating-plan/proposals/{plan}/approvals/{Guid.NewGuid()}",
-            Json("""{"expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
-        using var missed = await owner.GetAsync($"{fixture.ControlPath}/occurrences?state=missed", cancellationToken: TestContext.Current.CancellationToken);
+        using var missed = await owner.ForTenant(fixture.TenantId).GetAsync($"{fixture.OccurrencesPath}&state=missed", cancellationToken: TestContext.Current.CancellationToken);
         var occurrence = JsonElement.Parse(await missed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .GetProperty("items")[0].GetProperty("occurrence_id").GetString()!;
         var occurrencePath = $"{fixture.ControlPath}/occurrences/{occurrence}";
         var attestPath = $"{occurrencePath}/attestations/{Guid.NewGuid()}";
-        const string attestation = """{"expected_revision":0,"result":"failed","performed_at":"2026-01-01T00:00:00Z","notes":"Started.","rationale":"The export tool was unavailable.","evidence":[]}""";
+        var attestation = $$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":0,"result":"failed","performed_at":"2026-01-01T00:00:00Z","notes":"Started.","rationale":"The export tool was unavailable.","evidence":[]}""";
 
         // Act
-        using var attested = await owner.PutAsync(attestPath, Json(attestation), cancellationToken: TestContext.Current.CancellationToken);
+        using var attested = await owner.ForTenant(fixture.TenantId).PutAsync(attestPath, Json(attestation), cancellationToken: TestContext.Current.CancellationToken);
         var attestedText = await attested.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var attestedAgain = await owner.PutAsync(attestPath, Json(attestation), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedAttestation = await owner.PutAsync(attestPath,
+        using var attestedAgain = await owner.ForTenant(fixture.TenantId).PutAsync(attestPath, Json(attestation), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedAttestation = await owner.ForTenant(fixture.TenantId).PutAsync(attestPath,
             Json(attestation.Replace("Started.", "Restarted.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var attestationId = JsonElement.Parse(attestedText).GetProperty("attestations")[0]
             .GetProperty("attestation_id").GetString();
         var reviewPath = $"{occurrencePath}/reviews/{Guid.NewGuid()}";
-        var review = $$"""{"expected_revision":2,"attestation_id":"{{attestationId}}","outcome":"returned","rationale":"Add support."}""";
-        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        var review = $$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":2,"attestation_id":"{{attestationId}}","outcome":"returned","rationale":"Add support."}""";
+        using var reviewed = await reviewer.ForTenant(fixture.TenantId).PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
         var reviewedText = await reviewed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedReview = await reviewer.PutAsync(reviewPath,
+        using var reviewedAgain = await reviewer.ForTenant(fixture.TenantId).PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedReview = await reviewer.ForTenant(fixture.TenantId).PutAsync(reviewPath,
             Json(review.Replace("Add support.", "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var correctPath = $"{occurrencePath}/corrections/{Guid.NewGuid()}";
-        const string correction = """{"expected_revision":3,"result":"complete","performed_at":"2026-01-01T00:00:00Z","notes":"Done.","evidence":[{"expected_evidence_index":0,"kind":"external","reference":"https://tickets.example/REV-1","description":"Signed review"}],"correction_reason":"Support attached."}""";
-        using var corrected = await owner.PutAsync(correctPath, Json(correction), cancellationToken: TestContext.Current.CancellationToken);
+        var correction = $$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":3,"result":"complete","performed_at":"2026-01-01T00:00:00Z","notes":"Done.","evidence":[{"expected_evidence_index":0,"kind":"external","reference":"https://tickets.example/REV-1","description":"Signed review"}],"correction_reason":"Support attached."}""";
+        using var corrected = await owner.ForTenant(fixture.TenantId).PutAsync(correctPath, Json(correction), cancellationToken: TestContext.Current.CancellationToken);
         var correctedText = await corrected.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var correctedAgain = await owner.PutAsync(correctPath, Json(correction), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedCorrection = await owner.PutAsync(correctPath,
+        using var correctedAgain = await owner.ForTenant(fixture.TenantId).PutAsync(correctPath, Json(correction), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedCorrection = await owner.ForTenant(fixture.TenantId).PutAsync(correctPath,
             Json(correction.Replace("Support attached.", "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -251,15 +255,16 @@ public sealed class ControlOperatingTransportTests
         using var approver = factory.CreateClient();
         var fixture = await ArrangeAsync(factory, owner, approver);
         var plan = Guid.NewGuid();
-        using var proposed = await owner.PutAsync($"{fixture.ControlPath}/operating-plan/proposals/{plan}",
+        using var proposed = await owner.ForTenant(fixture.TenantId).PutAsync($"/v1/control-operating-plan-versions/{plan}",
             Json(fixture.Proposal(0, "Owner opens work when triggered.", adHoc: true)), cancellationToken: TestContext.Current.CancellationToken);
-        using var approved = await approver.PutAsync(
+        using var approved = await approver.ForTenant(fixture.TenantId).PutAsync(
             $"{fixture.ControlPath}/operating-plan/proposals/{plan}/approvals/{Guid.NewGuid()}",
-            Json("""{"expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"rationale":"Independent approval."}"""), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var open = JsonSerializer.Serialize(new
         {
+            program_id = fixture.ProgramId.ToString(),
             trigger = "Release 4.2",
             occurred_on = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             expected_revision = 0,
@@ -268,11 +273,11 @@ public sealed class ControlOperatingTransportTests
         var path = $"{fixture.ControlPath}/occurrences/{Guid.NewGuid()}";
 
         // Act
-        using var first = await owner.PutAsync(path, Json(open), cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await owner.ForTenant(fixture.TenantId).PutAsync(path, Json(open), cancellationToken: TestContext.Current.CancellationToken);
         var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var retried = await owner.PutAsync(path, Json(open), cancellationToken: TestContext.Current.CancellationToken);
-        using var secondCommand = await owner.PutAsync($"{fixture.ControlPath}/occurrences/{Guid.NewGuid()}", Json(open), cancellationToken: TestContext.Current.CancellationToken);
-        using var list = await owner.GetAsync($"{fixture.ControlPath}/occurrences", cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await owner.ForTenant(fixture.TenantId).PutAsync(path, Json(open), cancellationToken: TestContext.Current.CancellationToken);
+        using var secondCommand = await owner.ForTenant(fixture.TenantId).PutAsync($"{fixture.ControlPath}/occurrences/{Guid.NewGuid()}", Json(open), cancellationToken: TestContext.Current.CancellationToken);
+        using var list = await owner.ForTenant(fixture.TenantId).GetAsync(fixture.OccurrencesPath, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -293,17 +298,17 @@ public sealed class ControlOperatingTransportTests
         using var owner = factory.CreateClient();
         using var approver = factory.CreateClient();
         var fixture = await ArrangeAsync(factory, owner, approver);
-        var route = $"{fixture.ControlPath}/operating-plan/proposals/{Uuid.CreateVersion4()}";
+        var route = $"/v1/control-operating-plan-versions/{Uuid.CreateVersion4()}";
         var json = fixture.Proposal(0, "Original scoped proposal.");
-        using var first = await owner.PutAsync(route, Json(json), cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await owner.ForTenant(fixture.TenantId).PutAsync(route, Json(json), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         await AssertFrozenResponseAsync(factory, fixture, nameof(ProposeControlOperatingPlan), first);
         permissions.Allowed = false;
 
         // Act
-        using var denied = await owner.PutAsync(route, Json(json), cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await owner.ForTenant(fixture.TenantId).PutAsync(route, Json(json), cancellationToken: TestContext.Current.CancellationToken);
         using var anonymous = factory.CreateClient();
-        using var unauthorized = await anonymous.PutAsync(route, Json(json), cancellationToken: TestContext.Current.CancellationToken);
+        using var unauthorized = await anonymous.ForTenant(fixture.TenantId).PutAsync(route, Json(json), cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var retained = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
             new ControlOperatingPlan(fixture.TenantId, fixture.ProgramId, fixture.ControlId), TestContext.Current.CancellationToken);
@@ -359,7 +364,7 @@ public sealed class ControlOperatingTransportTests
         await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, otherUser), member => member.Register());
         await ControlOperationTestSupport.SeedApprovedControlAsync(factory, tenant, program, controlId, ownerMember,
             effectiveFrom);
-        return new Arranged($"/api/v1/tenants/{tenant}/programs/{program}/controls/{controlId}", tenant, program, controlId,
+        return new Arranged($"/v1/controls/{controlId}", tenant, program, controlId,
             ownerMember, otherMember, effectiveFrom);
     }
 
@@ -397,6 +402,8 @@ public sealed class ControlOperatingTransportTests
     sealed record Arranged(string ControlPath, Uuid TenantId, Uuid ProgramId, Uuid ControlId, Uuid OwnerMember, Uuid ReviewerMember,
         DateOnly EffectiveFrom)
     {
+        public string OccurrencesPath => $"/v1/control-occurrences?program_id={ProgramId}&control_id={ControlId}";
+
         public string Proposal(long expectedRevision, string rationale, bool adHoc = false)
         {
             object cadence = adHoc
@@ -410,6 +417,8 @@ public sealed class ControlOperatingTransportTests
                 };
             return JsonSerializer.Serialize(new
             {
+                program_id = ProgramId.ToString(),
+                control_id = ControlId.ToString(),
                 expected_revision = expectedRevision,
                 control_version_id = ControlVersionIds.Initial(ControlId).ToString(),
                 owner = new { kind = "member", id = OwnerMember.ToString() },

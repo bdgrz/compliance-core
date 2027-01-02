@@ -51,13 +51,15 @@ using Badger.Features.Evaluations.Readers;
 using Badger.Features.Examinations.Aggregates;
 using Badger.Features.Proofs.Models;
 using Badger.Features.Providers.Projections;
+using Badger.Features.Workforce.Aggregates;
 namespace Badger.Features.Evaluations.Handlers;
 
 /// <summary>
 ///     Starts an evaluation of the control version effective today as a stream of its own. The control owner may
 ///     evaluate their own control (M0-D13); otherwise a program manager evaluates. A retest requires the exact
-///     accepting review of its predecessor, which is only read: the predecessor is never written. The evaluation id is
-///     the logical operation identity, so an exact retry returns the original view.
+///     accepting review of its predecessor, which is only read: the predecessor is never written. The id of a retest
+///     derives from its predecessor and attempt, so competing starts append to one stream and only one commits. The
+///     evaluation id is the logical operation identity, so an exact retry returns the original view.
 /// </summary>
 public sealed class StartControlEvaluationHandler(NativeOperationExecutor operations,
     ControlEvaluationReader evaluations, IAggregateReader reader, IDomainEventReader events, ControlReader controlSources, OperatingAuthority authority,
@@ -124,7 +126,10 @@ public sealed class StartControlEvaluationHandler(NativeOperationExecutor operat
                 if (request.RetestOfEvaluationId is null && planned.Version != plan.Count)
                     return PrepareFailure(RequestErrorKind.Conflict,
                         "A new evaluation must use the current control evaluation plan version.");
-                if (planned.TesterIndependenceRequired && version.OwnerMemberId == actor.MemberId)
+                if (planned.TesterIndependenceRequired && (version.OwnerMemberId == actor.MemberId ||
+                        version.OwnerPersonId is { } ownerPersonId && (await reader.HydrateAsync(
+                            new Person(request.TenantId, ownerPersonId), token).ConfigureAwait(false))
+                        .LinkedMemberIds.Contains(actor.MemberId)))
                     return PrepareFailure(RequestErrorKind.Forbidden,
                         "This evaluation plan requires an evaluator independent of the control owner.");
                 if (planned.Version < 1)
@@ -141,11 +146,9 @@ public sealed class StartControlEvaluationHandler(NativeOperationExecutor operat
                         : ControlEvaluationRules.CheckRetest(predecessor, request.ControlId, planned.Version);
                     if (failure is not null)
                         return Result<FirstResponseDescriptor>.Failure(failure.ToRequestError());
-                    var original = await evaluations.ReadViewAsync(request.TenantId, request.ProgramId, request.ControlId,
-                        predecessorId, token).ConfigureAwait(false);
-                    if (original?.RetestStatus == ControlEvaluationStates.Passed)
-                        return PrepareFailure(RequestErrorKind.Conflict,
-                            "The material deviations of this evaluation already passed a retest.");
+                    var (earlier, next) = await evaluations.ReadRetestsAsync(predecessor!, token).ConfigureAwait(false);
+                    if (ControlEvaluationRules.CheckRetestIdentity(earlier, next, request.EvaluationId) is { } competing)
+                        return Result<FirstResponseDescriptor>.Failure(competing.ToRequestError());
                     var accepted = predecessor!.AcceptedSubmission!;
                     retested = accepted.Deviations.Where(static deviation =>
                         deviation.Classification == ControlEvaluationStates.Material)

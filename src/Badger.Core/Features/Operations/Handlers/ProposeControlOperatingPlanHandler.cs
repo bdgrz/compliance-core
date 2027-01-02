@@ -42,7 +42,8 @@ namespace Badger.Features.Operations.Handlers;
 /// <summary>
 ///     Proposes a plan for the control's exact current approved version after verifying every holder against source
 ///     records and checking reviewer independence. The immutable plan version id is the logical operation identity,
-///     so an exact retry returns the original frozen view even after later changes to the line.
+///     so an exact retry returns the original frozen view even after later changes to the line. A proposal may replace the
+///     plan that is still pending, for example after the control version it targets was succeeded.
 /// </summary>
 public sealed class ProposeControlOperatingPlanHandler(NativeOperationExecutor operations,
     ControlOperationsReader operatingReader, IAggregateReader reader, ControlReader controlSources, OperatingAuthority authority,
@@ -93,7 +94,8 @@ public sealed class ProposeControlOperatingPlanHandler(NativeOperationExecutor o
                             .ConfigureAwait(false);
                     var failure = ControlOperationRules.CheckProposal(line, request.TenantId, request.ExpectedRevision,
                         version, request.Owner, request.BackupOwner, request.ReviewerMemberId, reviewerHoldsWork,
-                        request.Cadence, request.EffectiveFrom, request.Rationale, now, waiver);
+                        request.Cadence, request.EffectiveFrom, request.Rationale, now, waiver,
+                        request.ReplacesPlanVersionId);
                     if (failure is not null)
                         return Result<FirstResponseDescriptor>.Failure(failure.ToRequestError());
                     var clean = ControlCadenceSchedule.Clean(request.Cadence);
@@ -117,7 +119,7 @@ public sealed class ProposeControlOperatingPlanHandler(NativeOperationExecutor o
                 }
             },
             (ControlOperatingPlan plan, ImmutableContentRef frozen) =>
-                plan.Propose(provenance, planContent!, frozen, result!)), context, ct).ConfigureAwait(false);
+                plan.Propose(provenance, planContent!, frozen, result!, request.ReplacesPlanVersionId)), context, ct).ConfigureAwait(false);
         return await ControlOperatingContent.ResponseAsync<ControlOperatingPlanView>(content, request.TenantId,
             outcome, ct).ConfigureAwait(false);
     }

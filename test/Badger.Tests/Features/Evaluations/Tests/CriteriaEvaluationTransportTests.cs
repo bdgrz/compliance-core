@@ -110,7 +110,6 @@ namespace Badger.Tests.Features.Evaluations.Tests;
 [Trait("Category", "WebIntegration")]
 public sealed class CriteriaEvaluationTransportTests
 {
-    const string ProgramBase = "/api/v1/tenants/{tenant_id}/programs/{program_id}";
     static readonly Guid EditionId = CriteriaCatalog.Platform.Edition.EditionId.ToGuid();
 
     [Fact]
@@ -121,18 +120,18 @@ public sealed class CriteriaEvaluationTransportTests
         using var client = factory.CreateClient();
         var routes = new[]
         {
-            "/api/v1/tenants/{tenant_id}/criteria-editions/{edition_id}/overlays/set-criteria-text-overlay/{command_id}",
-            ProgramBase + "/control-mappings/{mapping_id}",
-            ProgramBase + "/control-mappings/{mapping_id}/reviews/{command_id}",
-            ProgramBase + "/control-mappings/{mapping_id}/retirements/{command_id}",
-            ProgramBase + "/criterion-applicability/{decision_id}",
-            ProgramBase + "/criterion-applicability/{decision_id}/reviews/{command_id}",
-            ProgramBase + "/criterion-applicability/{decision_id}/withdrawals/{command_id}",
-            ProgramBase + "/controls/{control_id}/evaluations/{evaluation_id}",
-            ProgramBase + "/controls/{control_id}/evaluations/{evaluation_id}/steps/{step_id}/results/{command_id}",
-            ProgramBase + "/controls/{control_id}/evaluations/{evaluation_id}/deviations/{deviation_id}/dispositions/{command_id}",
-            ProgramBase + "/controls/{control_id}/evaluations/{evaluation_id}/submissions/{command_id}",
-            ProgramBase + "/controls/{control_id}/evaluations/{evaluation_id}/reviews/{command_id}",
+            "/v1/criteria-text-overlays/{command_id}",
+            "/v1/control-mappings/{mapping_id}",
+            "/v1/control-mappings/{mapping_id}/reviews/{command_id}",
+            "/v1/control-mappings/{mapping_id}/retirements/{command_id}",
+            "/v1/criterion-applicability/{decision_id}",
+            "/v1/criterion-applicability/{decision_id}/reviews/{command_id}",
+            "/v1/criterion-applicability/{decision_id}/withdrawals/{command_id}",
+            "/v1/control-evaluations/{evaluation_id}",
+            "/v1/controls/{control_id}/evaluations/{evaluation_id}/steps/{step_id}/results/{command_id}",
+            "/v1/controls/{control_id}/evaluations/{evaluation_id}/deviations/{deviation_id}/dispositions/{command_id}",
+            "/v1/controls/{control_id}/evaluations/{evaluation_id}/submissions/{command_id}",
+            "/v1/controls/{control_id}/evaluations/{evaluation_id}/reviews/{command_id}",
         };
 
         // Act
@@ -153,10 +152,10 @@ public sealed class CriteriaEvaluationTransportTests
 
         foreach (var retired in new[]
                  {
-                     ProgramBase + "/control-mappings", ProgramBase + "/criterion-applicability",
-                     ProgramBase + "/controls/{control_id}/evaluations",
-                     ProgramBase + "/control-mappings/{mapping_id}/reviews",
-                     ProgramBase + "/criterion-applicability/{decision_id}/reviews",
+                     "/v1/control-mappings", "/v1/criterion-applicability",
+                     "/v1/controls/{control_id}/evaluations", "/v1/control-evaluations",
+                     "/v1/control-mappings/{mapping_id}/reviews",
+                     "/v1/criterion-applicability/{decision_id}/reviews",
                  })
             Assert.False(paths.TryGetProperty(retired, out var item) && item.TryGetProperty("post", out _), retired);
     }
@@ -170,18 +169,19 @@ public sealed class CriteriaEvaluationTransportTests
         var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(editor,
             $"overlay-editor-{Guid.NewGuid():N}@example.com"), CultureInfo.InvariantCulture);
         Assert.NotEqual(Uuid.Empty, user);
-        var tenant = Guid.NewGuid();
-        var path = $"/api/v1/tenants/{tenant}/criteria-editions/{EditionId}/overlays/set-criteria-text-overlay/{Guid.NewGuid()}";
-        const string body = """{"identifier":"CC6.1","expected_revision":0,"content":{"text":"Supplied wording.","supplier":"Supplier","license_reference":"License 1","usage_flags":{"display":true,"export":false}}}""";
+        var tenant = Uuid.CreateVersion4();
+        var path = $"/v1/criteria-text-overlays/{Guid.NewGuid()}";
+        var scoped = editor.ForTenant(tenant);
+        var body = $$"""{"edition_id":"{{EditionId}}","identifier":"CC6.1","expected_revision":0,"content":{"text":"Supplied wording.","supplier":"Supplier","license_reference":"License 1","usage_flags":{"display":true,"export":false} } }""";
 
         // Act
-        using var first = await editor.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await scoped.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
         var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var again = await editor.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await editor.PutAsync(path, Json(body.Replace("Supplied wording.", "Other wording.",
+        using var again = await scoped.PutAsync(path, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await scoped.PutAsync(path, Json(body.Replace("Supplied wording.", "Other wording.",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var stale = await editor.PutAsync(
-            $"/api/v1/tenants/{tenant}/criteria-editions/{EditionId}/overlays/set-criteria-text-overlay/{Guid.NewGuid()}",
+        using var stale = await scoped.PutAsync(
+            $"/v1/criteria-text-overlays/{Guid.NewGuid()}",
             Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -202,37 +202,38 @@ public sealed class CriteriaEvaluationTransportTests
         using var author = factory.CreateClient();
         using var reviewer = factory.CreateClient();
         var arranged = await ArrangeAsync(factory, author, reviewer, selectEdition: true);
+        var (authorClient, reviewerClient) = (author.ForTenant(arranged.Tenant), reviewer.ForTenant(arranged.Tenant));
         var mappingId = Guid.NewGuid();
-        var mappingPath = $"{arranged.ProgramPath}/control-mappings/{mappingId}";
-        var mapping = $$"""{"control_id":"{{arranged.ControlId}}","control_version_id":"{{ControlVersionIds.Initial(arranged.ControlId)}}","edition_id":"{{EditionId}}","criterion_identifier":"CC6.1","expected_revision":0,"rationale":"Access reviews restrict access.","applicability_explanation":"All production systems."}""";
+        var mappingPath = $"/v1/control-mappings/{mappingId}";
+        var mapping = $$"""{"program_id":"{{arranged.Program}}","control_id":"{{arranged.ControlId}}","control_version_id":"{{ControlVersionIds.Initial(arranged.ControlId)}}","edition_id":"{{EditionId}}","criterion_identifier":"CC6.1","expected_revision":0,"rationale":"Access reviews restrict access.","applicability_explanation":"All production systems."}""";
         var decisionId = Guid.NewGuid();
-        var decisionPath = $"{arranged.ProgramPath}/criterion-applicability/{decisionId}";
-        var decision = $$"""{"edition_id":"{{EditionId}}","criterion_identifier":"CC6.2","expected_revision":0,"rationale":"No accounts are approved."}""";
+        var decisionPath = $"/v1/criterion-applicability/{decisionId}";
+        var decision = $$"""{"program_id":"{{arranged.Program}}","edition_id":"{{EditionId}}","criterion_identifier":"CC6.2","expected_revision":0,"rationale":"No accounts are approved."}""";
 
         // Act
-        using var proposed = await author.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposed = await authorClient.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
         var proposedText = await proposed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var proposedAgain = await author.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedProposal = await author.PutAsync(mappingPath, Json(mapping.Replace("restrict access.",
+        using var proposedAgain = await authorClient.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedProposal = await authorClient.PutAsync(mappingPath, Json(mapping.Replace("restrict access.",
             "restrict everything.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var reviewPath = $"{mappingPath}/reviews/{Guid.NewGuid()}";
-        const string review = """{"expected_revision":1,"outcome":"accept","rationale":"The rationale matches the criterion."}""";
-        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
-        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedReview = await reviewer.PutAsync(reviewPath, Json(review.Replace("matches", "differs",
+        var review = $$"""{"program_id":"{{arranged.Program}}","expected_revision":1,"outcome":"accept","rationale":"The rationale matches the criterion."}""";
+        using var reviewed = await reviewerClient.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        using var reviewedAgain = await reviewerClient.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedReview = await reviewerClient.PutAsync(reviewPath, Json(review.Replace("matches", "differs",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var proposedAfterReview = await author.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
-        using var decided = await author.PutAsync(decisionPath, Json(decision), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposedAfterReview = await authorClient.PutAsync(mappingPath, Json(mapping), cancellationToken: TestContext.Current.CancellationToken);
+        using var decided = await authorClient.PutAsync(decisionPath, Json(decision), cancellationToken: TestContext.Current.CancellationToken);
         var decidedText = await decided.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var decidedAgain = await author.PutAsync(decisionPath, Json(decision), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedDecision = await author.PutAsync(decisionPath, Json(decision.Replace("approved",
+        using var decidedAgain = await authorClient.PutAsync(decisionPath, Json(decision), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedDecision = await authorClient.PutAsync(decisionPath, Json(decision.Replace("approved",
             "allowed", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var decisionReviewPath = $"{decisionPath}/reviews/{Guid.NewGuid()}";
-        using var decisionReviewed = await reviewer.PutAsync(decisionReviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
-        using var withdrawn = await author.PutAsync($"{decisionPath}/withdrawals/{Guid.NewGuid()}",
-            Json("""{"expected_revision":2,"rationale":"The service now approves accounts."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var retired = await reviewer.PutAsync($"{mappingPath}/retirements/{Guid.NewGuid()}",
-            Json("""{"expected_revision":2,"rationale":"The control no longer addresses access."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var decisionReviewed = await reviewerClient.PutAsync(decisionReviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        using var withdrawn = await authorClient.PutAsync($"{decisionPath}/withdrawals/{Guid.NewGuid()}",
+            Json($$"""{"program_id":"{{arranged.Program}}","expected_revision":2,"rationale":"The service now approves accounts."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var retired = await reviewerClient.PutAsync($"{mappingPath}/retirements/{Guid.NewGuid()}",
+            Json($$"""{"program_id":"{{arranged.Program}}","expected_revision":2,"rationale":"The control no longer addresses access."}"""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, proposed.StatusCode);
@@ -261,56 +262,59 @@ public sealed class CriteriaEvaluationTransportTests
         using var owner = factory.CreateClient();
         using var reviewer = factory.CreateClient();
         var arranged = await ArrangeAsync(factory, owner, reviewer, selectEdition: false);
+        var (ownerClient, reviewerClient) = (owner.ForTenant(arranged.Tenant), reviewer.ForTenant(arranged.Tenant));
+        var scope = $"\"program_id\":\"{arranged.Program}\",\"control_id\":\"{arranged.ControlId}\"";
         var steps = """[{"assertion":"design","method":"inspection","inspected_items":[{"kind":"policy","reference":"policy/access-review","version":"v3"}],"expected_condition":"Policy requires a review."},{"assertion":"implementation","method":"reperformance","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}],"expected_condition":"Every leaver was removed."},{"assertion":"evidence_sufficiency","method":"inspection","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}],"expected_condition":"The export is complete."}]""";
-        using var plan = await owner.PostAsync($"{arranged.ControlPath}/evaluation-plan/versions", Json(
-            $$"""{"control_version_id":"{{ControlVersionIds.Initial(arranged.ControlId)}}","expected_version":0,"objective":"Evaluate the control.","steps":{{steps}},"tester_independence_required":false}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var plan = await ownerClient.PostAsync($"/v1/controls/{arranged.ControlId}/evaluation-plan/versions", Json(
+            $$"""{"program_id":"{{arranged.Program}}","control_version_id":"{{ControlVersionIds.Initial(arranged.ControlId)}}","expected_version":0,"objective":"Evaluate the control.","steps":{{steps}},"tester_independence_required":false}"""), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, plan.StatusCode);
         var planVersion = JsonElement.Parse(await plan.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .GetProperty("plan_version_id").GetString();
         var evaluationId = Guid.NewGuid();
-        var evaluationPath = $"{arranged.ControlPath}/evaluations/{evaluationId}";
-        var start = $$"""{"plan_version_id":"{{planVersion}}"}""";
+        var startPath = $"/v1/control-evaluations/{evaluationId}";
+        var evaluationPath = $"/v1/controls/{arranged.ControlId}/evaluations/{evaluationId}";
+        var start = $$"""{{{scope}},"plan_version_id":"{{planVersion}}"}""";
 
         // Act
-        using var started = await owner.PutAsync(evaluationPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
+        using var started = await ownerClient.PutAsync(startPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
         var startedText = await started.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var startedAgain = await owner.PutAsync(evaluationPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedStart = await owner.PutAsync(evaluationPath,
-            Json($$"""{"plan_version_id":"{{planVersion}}","retest_of_evaluation_id":"{{Guid.NewGuid()}}"}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var startedAgain = await ownerClient.PutAsync(startPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedStart = await ownerClient.PutAsync(startPath,
+            Json($$"""{{{scope}},"plan_version_id":"{{planVersion}}","retest_of_evaluation_id":"{{Guid.NewGuid()}}"}"""), cancellationToken: TestContext.Current.CancellationToken);
         var stepIds = JsonElement.Parse(startedText).GetProperty("steps").EnumerateArray()
             .Select(static step => step.GetProperty("step_id").GetString()!).ToArray();
         var texts = new List<string>();
-        var first = $$"""{"expected_revision":1,"result":"met","rationale":"Inspected the exact items.","inspected_items":[{"kind":"policy","reference":"policy/access-review","version":"v3"}]}""";
+        var first = $$"""{"program_id":"{{arranged.Program}}","expected_revision":1,"result":"met","rationale":"Inspected the exact items.","inspected_items":[{"kind":"policy","reference":"policy/access-review","version":"v3"}]}""";
         var firstStepPath = $"{evaluationPath}/steps/{stepIds[0]}/results/{Guid.NewGuid()}";
-        using var recorded = await owner.PutAsync(firstStepPath, Json(first), cancellationToken: TestContext.Current.CancellationToken);
+        using var recorded = await ownerClient.PutAsync(firstStepPath, Json(first), cancellationToken: TestContext.Current.CancellationToken);
         texts.Add(await recorded.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var recordedAgain = await owner.PutAsync(firstStepPath, Json(first), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedStep = await owner.PutAsync(firstStepPath, Json(first.Replace("exact", "other",
+        using var recordedAgain = await ownerClient.PutAsync(firstStepPath, Json(first), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedStep = await ownerClient.PutAsync(firstStepPath, Json(first.Replace("exact", "other",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var revision = 2;
         foreach (var index in new[] { 1, 2 })
         {
-            using var step = await owner.PutAsync($"{evaluationPath}/steps/{stepIds[index]}/results/{Guid.NewGuid()}",
-                Json($$"""{"expected_revision":{{revision}},"result":"met","rationale":"Inspected.","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}]}"""), cancellationToken: TestContext.Current.CancellationToken);
+            using var step = await ownerClient.PutAsync($"{evaluationPath}/steps/{stepIds[index]}/results/{Guid.NewGuid()}",
+                Json($$"""{"program_id":"{{arranged.Program}}","expected_revision":{{revision}},"result":"met","rationale":"Inspected.","inspected_items":[{"kind":"artifact","reference":"exports/q3.csv","version":"sha256:ab12"}]}"""), cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, step.StatusCode);
             revision++;
         }
 
         var submitPath = $"{evaluationPath}/submissions/{Guid.NewGuid()}";
-        var submit = $$"""{"expected_revision":{{revision}},"conclusions":[{"assertion":"design","conclusion":"effective","rationale":"Design."},{"assertion":"implementation","conclusion":"effective","rationale":"Implementation."},{"assertion":"evidence_sufficiency","conclusion":"effective","rationale":"Evidence."}]}""";
-        using var submitted = await owner.PutAsync(submitPath, Json(submit), cancellationToken: TestContext.Current.CancellationToken);
+        var submit = $$"""{"program_id":"{{arranged.Program}}","expected_revision":{{revision}},"conclusions":[{"assertion":"design","conclusion":"effective","rationale":"Design."},{"assertion":"implementation","conclusion":"effective","rationale":"Implementation."},{"assertion":"evidence_sufficiency","conclusion":"effective","rationale":"Evidence."}]}""";
+        using var submitted = await ownerClient.PutAsync(submitPath, Json(submit), cancellationToken: TestContext.Current.CancellationToken);
         var submittedText = await submitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var submittedAgain = await owner.PutAsync(submitPath, Json(submit), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedSubmit = await owner.PutAsync(submitPath, Json(submit.Replace("Design.", "Other.",
+        using var submittedAgain = await ownerClient.PutAsync(submitPath, Json(submit), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedSubmit = await ownerClient.PutAsync(submitPath, Json(submit.Replace("Design.", "Other.",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
         var reviewPath = $"{evaluationPath}/reviews/{Guid.NewGuid()}";
-        var review = $$"""{"expected_revision":{{revision + 1}},"decision":"accepted","rationale":"Independent review."}""";
-        using var reviewed = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        var review = $$"""{"program_id":"{{arranged.Program}}","expected_revision":{{revision + 1}},"decision":"accepted","rationale":"Independent review."}""";
+        using var reviewed = await reviewerClient.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
         var reviewedText = await reviewed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var reviewedAgain = await reviewer.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedReview = await reviewer.PutAsync(reviewPath, Json(review.Replace("Independent",
+        using var reviewedAgain = await reviewerClient.PutAsync(reviewPath, Json(review), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedReview = await reviewerClient.PutAsync(reviewPath, Json(review.Replace("Independent",
             "Hasty", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var startedLast = await owner.PutAsync(evaluationPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
+        using var startedLast = await ownerClient.PutAsync(startPath, Json(start), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
@@ -355,8 +359,7 @@ public sealed class CriteriaEvaluationTransportTests
                 Command(item.SelectCriteriaEdition(1, CriteriaCatalog.Platform.Edition.EditionId, admin, "Admin", now)));
         }
 
-        var programPath = $"/api/v1/tenants/{tenant}/programs/{program}";
-        return new Arranged(programPath, $"{programPath}/controls/{controlId}", controlId);
+        return new Arranged(tenant, program, controlId);
     }
 
     static Result Command(Badger.Features.Versioning.Models.CommandFailure? failure) => failure is null
@@ -394,5 +397,5 @@ public sealed class CriteriaEvaluationTransportTests
             });
         });
 
-    sealed record Arranged(string ProgramPath, string ControlPath, Uuid ControlId);
+    sealed record Arranged(Uuid Tenant, Uuid Program, Uuid ControlId);
 }

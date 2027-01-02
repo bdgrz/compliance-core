@@ -100,6 +100,13 @@ public static class ControlEvaluationHistory
                     lifecycle = review.Decision == ControlEvaluationStates.Accepted
                         ? ControlEvaluationStates.Accepted : ControlEvaluationStates.InProgress;
                     break;
+                case ControlEvaluationCancelled cancellation:
+                    valid = Scope(cancellation.TenantId, cancellation.ProgramId, cancellation.ControlId,
+                        cancellation.EvaluationId, cancellation.Revision) &&
+                        lifecycle is ControlEvaluationStates.InProgress or ControlEvaluationStates.Submitted &&
+                        NativeOwnerHistory.IsOwnRoot(owner, native.Operation, nameof(CancelControlEvaluation), (ulong)revision);
+                    lifecycle = ControlEvaluationStates.Cancelled;
+                    break;
                 default:
                     valid = false;
                     break;

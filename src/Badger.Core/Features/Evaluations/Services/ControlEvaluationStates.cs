@@ -19,6 +19,7 @@ public static class ControlEvaluationStates
     public const string InProgress = "in_progress";
     public const string Submitted = "submitted";
     public const string Accepted = "accepted";
+    public const string Cancelled = "cancelled";
     public const string Rejected = "rejected";
     public const string ChangesRequested = "changes_requested";
     public const string Met = "met";

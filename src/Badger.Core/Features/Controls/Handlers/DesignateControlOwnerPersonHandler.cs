@@ -41,7 +41,7 @@ public sealed class DesignateControlOwnerPersonHandler(ControlOperations operati
     public ValueTask<Result> HandleAsync(IRequestContext<DesignateControlOwnerPerson> context, CancellationToken ct)
     {
         var request = context.Request;
-        Uuid? correlatedMemberId = null;
+        IReadOnlyList<Uuid> linkedMemberIds = [];
         return operations.ExecuteUnitAsync(context, request.TenantId, request.ProgramId, request.ControlId,
             request.CommandId, nameof(DesignateControlOwnerPerson), request.ExpectedRevision,
             async (snapshot, actor, at, token) =>
@@ -54,14 +54,14 @@ public sealed class DesignateControlOwnerPersonHandler(ControlOperations operati
                 if (!person.IsCreated)
                     return Result.Failure(new RequestError(RequestErrorKind.Validation,
                         "The control owner must be a recorded workforce person in this organization."));
-                correlatedMemberId = person.CorrelatedUserId is { } user ? RbacIds.Member(request.TenantId, user) : null;
+                linkedMemberIds = person.LinkedMemberIds;
                 return Result.Success;
             },
             (rules, actor, at) => ControlOperations.Outcome(rules.DesignatePersonOwner(request.ProgramId,
-                request.ExpectedRevision, request.CommandId, request.PersonId, correlatedMemberId, request.Rationale,
+                request.ExpectedRevision, request.CommandId, request.PersonId, linkedMemberIds, request.Rationale,
                 actor.MemberId, actor.Snapshot, at)),
             (rules, actor, at) => new ControlOwnerPersonDesignatedContent(request.TenantId, request.ProgramId,
                 request.ControlId, rules.DraftVersionId, rules.Revision, request.CommandId, request.PersonId,
-                correlatedMemberId, request.Rationale.Trim(), actor.MemberId, actor.Snapshot, at), null, ct);
+                linkedMemberIds, request.Rationale.Trim(), actor.MemberId, actor.Snapshot, at), null, ct);
     }
 }

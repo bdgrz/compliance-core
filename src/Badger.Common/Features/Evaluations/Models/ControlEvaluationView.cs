@@ -4,7 +4,7 @@ namespace Badger.Features.Evaluations.Models;
 
 /// <summary>
 ///     A control design and implementation evaluation against one exact control version. State is
-///     in_progress, submitted, or accepted. Retest status is not_required, required, in_progress,
+///     in_progress, submitted, accepted, or cancelled. Retest status is not_required, required, in_progress,
 ///     passed, or failed. Every submission and review stays in history.
 /// </summary>
 public sealed record ControlEvaluationView(Uuid TenantId, Uuid ProgramId, Uuid ControlId,
@@ -19,4 +19,10 @@ public sealed record ControlEvaluationView(Uuid TenantId, Uuid ProgramId, Uuid C
 {
     public Uuid? PlanVersionId { get; init; }
     public long? PlanVersion { get; init; }
+
+    /// <summary>Why the evaluation was ended without an accepted review.</summary>
+    public string? CancellationRationale { get; init; }
+
+    /// <summary>The only evaluation id a new retest of this evaluation can use, or null while none can start.</summary>
+    public Uuid? NextRetestEvaluationId { get; init; }
 }

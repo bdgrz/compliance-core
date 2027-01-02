@@ -111,7 +111,7 @@ public sealed class ControlOwnerPersonReadTests
             control =>
             {
                 Assert.Null(control.DesignatePersonOwner(programId, 1, designationId, personId,
-                    null, "  Recorded rationale.  ", actorId, actor, Now.AddMinutes(1)));
+                    [], "  Recorded rationale.  ", actorId, actor, Now.AddMinutes(1)));
                 return Result.Success;
             });
         var before = await ProgramManagementServices.HydrateAsync(provider,
@@ -133,7 +133,7 @@ public sealed class ControlOwnerPersonReadTests
             "Recorded rationale.", actor, Now.AddMinutes(1)), view.Designation);
         var person = await ProgramManagementServices.HydrateAsync(provider, new Person(tenantId, personId));
         Assert.True(person.IsCreated);
-        Assert.Null(person.CorrelatedUserId);
+        Assert.Empty(person.MemberLinks);
         var after = await ProgramManagementServices.HydrateAsync(provider,
             new ControlRules(tenantId, controlId));
         Assert.Equal(before.SourcePhysicalPosition, after.SourcePhysicalPosition);
@@ -345,7 +345,7 @@ public sealed class ControlOwnerPersonReadTests
             new ControlRules(fixture.TenantId, fixture.ControlId));
         Assert.Equal(current.Designation!.PersonId, source.CurrentPersonOwner!.PersonId);
         Assert.Equal(current.Designation.DesignationId, source.CurrentPersonOwner.DesignationId);
-        Assert.Equal(fixture.MemberId, source.CurrentPersonOwner.CorrelatedMemberId);
+        Assert.Equal([fixture.MemberId], source.CurrentPersonOwner.LinkedMemberIds);
         Assert.All(fixture.Permissions.Permissions,
             permission => Assert.Equal(RbacPermissions.ProgramManage, permission));
     }
@@ -403,7 +403,7 @@ public sealed class ControlOwnerPersonReadTests
 
         public ControlOwnerPersonDesignatedContent Designated(Uuid? personId, Uuid? versionId = null,
             long revision = 1) => new(TenantId, ProgramId, ControlId, versionId ?? InitialVersionId,
-            revision, Uuid.CreateVersion4(), personId, personId is null ? null : MemberId,
+            revision, Uuid.CreateVersion4(), personId, personId is null ? [] : [MemberId],
             "Saved rationale.", MemberId, Actor, Now);
 
         public ControlDraftRevisedContent Revised(long revision) => new(TenantId, ProgramId, ControlId,
@@ -438,7 +438,7 @@ public sealed class ControlOwnerPersonReadTests
                         break;
                     case ControlOwnerPersonDesignatedContent designated:
                         Assert.Null(rules.DesignatePersonOwner(ProgramId, designated.Revision, designated.DesignationId,
-                            designated.PersonId, designated.CorrelatedMemberId, designated.Rationale,
+                            designated.PersonId, designated.LinkedMemberIds, designated.Rationale,
                             designated.ActorMemberId, designated.Actor, designated.DesignatedAt));
                         break;
                     case ControlApprovedContent approved:

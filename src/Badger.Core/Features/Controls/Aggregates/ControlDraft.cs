@@ -454,7 +454,7 @@ public sealed class ControlDraft : Aggregate, ISourceUseOwner
                 break;
             case ControlOwnerPersonDesignated designated:
                 Require(before.HasOpenDraft && designated.VersionId == before.DraftVersionId && designated.Revision == before.Revision &&
-                    designated.PersonId != Uuid.Empty && (designated.PersonId is not null || designated.CorrelatedMemberId is null) &&
+                    designated.PersonId != Uuid.Empty && (designated.PersonId is not null || designated.LinkedMemberIds.Count == 0) &&
                     Rationale(designated.Rationale), "Person designation requires the exact open draft revision and original intent.");
                 expected = before;
                 break;
@@ -589,7 +589,7 @@ public sealed class ControlDraft : Aggregate, ISourceUseOwner
         }
         if (fact.ChangeCount == 0 && value is ControlOwnerPersonDesignated designated)
             return supplied.Count == 0 && before!.PersonOwnerBinding?.PersonId == designated.PersonId &&
-                before.PersonOwnerBinding?.CorrelatedMemberId == designated.CorrelatedMemberId;
+                (before.PersonOwnerBinding?.LinkedMemberIds ?? []).SequenceEqual(designated.LinkedMemberIds);
         return supplied.Count == 0;
     }
 
@@ -621,7 +621,7 @@ public sealed class ControlDraft : Aggregate, ISourceUseOwner
                     ? new ControlPersonOwnerDesignationView(person, designated.DesignationId, designated.Rationale,
                         designated.Actor, designated.DesignatedAt) : null,
                 PersonOwnerBinding = designated.PersonId is { } binding
-                    ? new ControlPersonOwner(binding, designated.CorrelatedMemberId, designated.DesignationId) : null
+                    ? new ControlPersonOwner(binding, designated.LinkedMemberIds, designated.DesignationId) : null
             };
         if (value is ResponsibilityAssigned assigned)
         {
@@ -651,7 +651,7 @@ public sealed class ControlDraft : Aggregate, ISourceUseOwner
             return false;
         if (ResponsibilityDecisionGuard.ValidateAuthorized(Set(before), scope, actor, role, at, author, waiver) is not null)
             return false;
-        return waiver is not null || !author && before.PersonOwnerBinding?.CorrelatedMemberId != actor;
+        return waiver is not null || !author && before.PersonOwnerBinding?.LinkedMemberIds.Contains(actor) != true;
     }
 
     ResponsibilitySet Set(ControlAuthorityContent authority)

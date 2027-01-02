@@ -210,7 +210,6 @@ sealed class OperationsFixture
                 .AddRequestHandler<ChangeCorrectiveActionHandler>()
                 .AddRequestHandler<RecordCorrectiveActionOutcomeHandler>()
                 .AddRequestHandler<LinkFindingAcceptanceHandler>()
-                .AddRequestHandler<CloseFindingHandler>()
                 .AddRequestHandler<ReopenFindingHandler>()
                 .AddRequestHandler<GetFindingHandler>()
                 .AddRequestHandler<ListFindingsHandler>()
@@ -244,6 +243,7 @@ sealed class OperationsFixture
                 .AddRequestHandler<DisposeControlEvaluationDeviationHandler>()
                 .AddRequestHandler<SubmitControlEvaluationHandler>()
                 .AddRequestHandler<ReviewControlEvaluationHandler>()
+                .AddRequestHandler<CancelControlEvaluationHandler>()
                 .AddRequestHandler<GetControlEvaluationHandler>()
                 .AddRequestHandler<ListControlEvaluationsHandler>()
                 .AddRequestHandler<RaiseEvaluationDeviationFindingHandler>()
@@ -356,6 +356,30 @@ sealed class OperationsFixture
                 return Command(control.Approve(ProgramId, 1, Uuid.CreateVersion4(), reviewId,
                     ControlEffectiveFrom, "Ready", new HashSet<Uuid> { OwnerMemberId },
                     Uuid.CreateVersion4(), "Approver", now));
+            });
+    }
+
+    public Uuid SuccessorControlVersionId => ControlVersionIds.Sequence(ControlId, 2);
+
+    /// <summary>Approves a successor of the initial control version, so the initial version is no longer current.</summary>
+    public Task SucceedControlAsync(DateOnly effectiveFrom)
+    {
+        var reviewId = Uuid.CreateVersion4();
+        var admin = Uuid.CreateVersion4();
+        var now = DateTimeOffset.UtcNow;
+        return ProgramManagementServices.SeedAsync(Provider, new ControlRules(TenantId, ControlId),
+            control =>
+            {
+                Assert.Null(control.ProposeSuccessor(ProgramId, ControlVersionId,
+                    control.CurrentContent! with { ImplementationNarrative = "Weekly review." }, admin, "Author", now));
+                Assert.Null(control.AssignResponsibility(new ResponsibilityScope("control", ControlId,
+                        SuccessorControlVersionId, control.Revision), Uuid.CreateVersion4(), OwnerMemberId,
+                    ResponsibilityType.ControlOwner, admin, "Author", now, now.AddMinutes(-1), null, []));
+                Assert.Null(control.Review(ProgramId, control.Revision, reviewId, "accept", "Ok",
+                    Uuid.CreateVersion4(), "Reviewer", now));
+                return Command(control.Approve(ProgramId, control.Revision, Uuid.CreateVersion4(), reviewId,
+                    effectiveFrom, "Ready", new HashSet<Uuid> { OwnerMemberId }, Uuid.CreateVersion4(), "Approver",
+                    now, null, "digest"));
             });
     }
 
@@ -602,12 +626,6 @@ sealed class OperationsFixture
     public CompleteCorrectiveAction Complete(FindingView finding, Uuid actionId, string notes,
         IReadOnlyList<EvidenceReference> evidence) => new(Uuid.CreateVersion4(), TenantId, ProgramId, finding.FindingId,
         finding.CorrectiveActions.Single(item => item.ActionId == actionId).Revision, actionId, notes, evidence);
-
-    public CloseFinding Close(FindingView finding, Uuid? waiverId = null, long? expectedRevision = null,
-        Uuid? commandId = null) => new(commandId ?? Uuid.CreateVersion4(), TenantId, ProgramId, finding.FindingId,
-        expectedRevision ?? finding.Revision, "Verified the removal tickets.",
-        [new EvidenceReference(0, "external", "verification-1", "Verification export", "unresolved")],
-        "Remediation verified.", waiverId);
 
     /// <summary>Accepts a closure as a reviewer over personal HTTP, runs its process, and returns the finding view.</summary>
     public async Task<FindingView> CloseAsync(Uuid userId, FindingView finding, Uuid? waiverId = null)

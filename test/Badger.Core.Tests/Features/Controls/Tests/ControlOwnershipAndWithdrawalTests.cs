@@ -56,13 +56,13 @@ public sealed class ControlOwnershipAndWithdrawalTests
         // Arrange
         var control = Draft("PO-01");
         Assert.Null(control.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), PersonId,
-            null, "Operations manager owns the review.", AuthorId, Author, Now));
+            [], "Operations manager owns the review.", AuthorId, Author, Now));
         var reviewId = Review(control);
 
         // Act
         var approved = control.Approve(ProgramId, 1, Uuid.CreateVersion4(), reviewId,
             EffectiveFrom, "Ready.", new HashSet<Uuid>(), ApproverId, "Approver",
-            Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(PersonId, null));
+            Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(PersonId, []));
 
         // Assert
         Assert.Null(approved);
@@ -79,7 +79,7 @@ public sealed class ControlOwnershipAndWithdrawalTests
         // Arrange
         var control = Draft("PO-02");
         Assert.Null(control.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), PersonId,
-            null, "Owner.", AuthorId, Author, Now));
+            [], "Owner.", AuthorId, Author, Now));
         var reviewId = Review(control);
 
         // Act
@@ -89,7 +89,7 @@ public sealed class ControlOwnershipAndWithdrawalTests
         var otherPerson = control.Approve(ProgramId, 1, Uuid.CreateVersion4(), reviewId,
             EffectiveFrom, "Ready.", new HashSet<Uuid>(), ApproverId, "Approver",
             Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(
-                Uuid.CreateVersion4(), null));
+                Uuid.CreateVersion4(), []));
 
         // Assert
         Assert.Equal(CommandFailureCode.StateConflict, unverified!.Code);
@@ -103,7 +103,7 @@ public sealed class ControlOwnershipAndWithdrawalTests
         // Arrange
         var control = Draft("PO-03");
         Assert.Null(control.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), PersonId,
-            ReviewerId, "Reviewer also owns the control.", AuthorId, Author, Now));
+            [Uuid.CreateVersion4(), ReviewerId], "Reviewer also owns the control.", AuthorId, Author, Now));
 
         // Act
         var review = control.Review(ProgramId, 1, Uuid.CreateVersion4(), "accept", "Mine",
@@ -113,7 +113,7 @@ public sealed class ControlOwnershipAndWithdrawalTests
             OwnerId, "Other", Now.AddMinutes(2)));
         var approval = control.Approve(ProgramId, 1, Uuid.CreateVersion4(), reviewId,
             EffectiveFrom, "Ready.", new HashSet<Uuid>(), ApproverId, "Approver",
-            Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(PersonId, ApproverId));
+            Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(PersonId, [Uuid.CreateVersion4(), ApproverId]));
 
         // Assert
         Assert.Equal(CommandFailureCode.ActorProhibited, review!.Code);
@@ -127,13 +127,13 @@ public sealed class ControlOwnershipAndWithdrawalTests
         // Arrange
         var control = Draft("PO-04");
         Assert.Null(control.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), PersonId,
-            null, "Owner.", AuthorId, Author, Now));
+            [], "Owner.", AuthorId, Author, Now));
 
         // Act
         Assert.Null(control.Revise(ProgramId, 1, Content() with { Title = "Revised" },
             AuthorId, "Author", Now.AddMinutes(1)));
         var stale = control.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), PersonId,
-            null, "Owner.", AuthorId, Author, Now.AddMinutes(2));
+            [], "Owner.", AuthorId, Author, Now.AddMinutes(2));
 
         // Assert
         Assert.Null(control.CurrentPersonOwner);
@@ -211,11 +211,11 @@ public sealed class ControlOwnershipAndWithdrawalTests
         // Arrange
         var source = Draft("WD-03");
         Assert.Null(source.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), PersonId,
-            null, "Owner.", AuthorId, Author, Now));
+            [], "Owner.", AuthorId, Author, Now));
         var reviewId = Review(source);
         Assert.Null(source.Approve(ProgramId, 1, Uuid.CreateVersion4(), reviewId,
             EffectiveFrom, "Ready.", new HashSet<Uuid>(), ApproverId, "Approver",
-            Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(PersonId, null)));
+            Now.AddMinutes(5), verifiedPersonOwner: new ControlPersonOwner(PersonId, [])));
         Assert.Null(source.ProposeSuccessor(ProgramId, source.ApprovedVersion!.VersionId,
             Content() with { Title = "v2" }, AuthorId, "Author", Now.AddHours(1)));
         Assert.Null(source.Withdraw(ProgramId, source.Revision, Uuid.CreateVersion4(),

@@ -75,11 +75,12 @@ public sealed class EvaluationScopeNativeHttpTests
             "Approved", new HashSet<Uuid> { ownerMember }, Uuid.CreateVersion4(), "Approver", source.Clock.Now));
         await source.SeedAsync(rules);
         var version = Assert.Single(rules.ReadVersions()).VersionId;
-        var route = $"/api/v1/tenants/{tenant}/programs/{program}/controls/{control}/evaluation-plan/versions";
+        var route = $"/v1/controls/{control}/evaluation-plan/versions";
         var steps = new[] { new EvaluationProcedureStep("design", "inspection",
             [new EvaluationInspectedItem("control", control.ToString(), version.ToString())], "The exact approved control is implemented.") };
         var body = new Dictionary<string, object>
         {
+            ["program_id"] = program,
             ["control_version_id"] = version,
             ["expected_version"] = 0,
             ["objective"] = "Review exact original sources",
@@ -88,10 +89,10 @@ public sealed class EvaluationScopeNativeHttpTests
         };
 
         // Act
-        using var first = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenant).PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var firstDescriptorReads = tracked.DescriptorReads;
-        using var retry = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await client.ForTenant(tenant).PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         var owner = await source.Reader.HydrateAsync(new ControlEvaluationPlan(tenant, program, control), TestContext.Current.CancellationToken);
         var fact = Assert.IsType<ControlEvaluationPlanVersionDefined>(owner.Latest);
         var descriptor = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!, TestContext.Current.CancellationToken);
@@ -105,7 +106,7 @@ public sealed class EvaluationScopeNativeHttpTests
         Assert.Equal(expected.ToArray(), await retry.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(1, owner.Revision);
         using var anonymous = factory.CreateClient();
-        using var denied = await anonymous.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await anonymous.ForTenant(tenant).PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 
@@ -128,7 +129,7 @@ public sealed class EvaluationScopeNativeHttpTests
         await source.Executor.ExecuteAsync(new DeclaredSystemInstance(tenant, instance), current =>
             AggregateOutcome.Commit(current.Declare(application, "Production", "production", null, null,
                 registrant, "Registrant", source.Clock.Now)), new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
-        var route = $"/api/v1/tenants/{tenant}/applications/{application}/system-instances/{instance}/access-review-scope-decisions";
+        var route = $"/v1/applications/{application}/system-instances/{instance}/access-review-scope-decisions";
         var body = new Dictionary<string, object>
         {
             ["expected_system_instance_revision"] = 1,
@@ -139,10 +140,10 @@ public sealed class EvaluationScopeNativeHttpTests
         };
 
         // Act
-        using var first = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenant).PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var firstDescriptorReads = tracked.DescriptorReads;
-        using var retry = await client.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await client.ForTenant(tenant).PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         var owner = await source.Reader.HydrateAsync(new SystemInstanceAccessReviewScope(tenant, instance), TestContext.Current.CancellationToken);
         var fact = Assert.IsType<AccessReviewScopeDecided>(owner.Latest);
         var descriptor = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!, TestContext.Current.CancellationToken);
@@ -157,7 +158,7 @@ public sealed class EvaluationScopeNativeHttpTests
         Assert.Equal(RbacIds.Member(tenant, user).ToString(), fact.Operation.Actor.Id);
         Assert.Equal(1, owner.Revision);
         using var anonymous = factory.CreateClient();
-        using var denied = await anonymous.PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await anonymous.ForTenant(tenant).PostAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 

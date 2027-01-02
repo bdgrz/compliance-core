@@ -101,6 +101,8 @@ static class OccurrenceProofs
         var stream = new ControlOccurrence(tenantId, programId, controlId, request.OccurrenceId).Stream;
         var provenance = ControlOperationsSource.Provenance(request.CommandId, nameof(ReviewControlOccurrence), stream,
             actor, request.ExpectedRevision, intentDigest, now);
+        // The vocabulary has one name for this decision; consumers of the occurrence state know only "approved".
+        var decided = request.Outcome == "accepted" ? ControlOperationStates.Approved : request.Outcome;
         ImmutableContentRef? review = null;
         ImmutableContentRef? result = null;
         var outcome = await operations.ExecuteAsync(new NativeOperation<ControlOccurrence>(AcceptedOperationBinding.Of(provenance),
@@ -129,7 +131,7 @@ static class OccurrenceProofs
                         return Result<FirstResponseDescriptor>.Failure(gate.Error!);
                     var attestation = current.Attestations[^1];
                     var view = new ControlOccurrenceReviewView(request.CommandId, request.AttestationId, attestation.Version,
-                        request.Outcome, request.Rationale.Trim(), actions.Select(static item => item.Trim()).ToArray(),
+                        decided, request.Rationale.Trim(), actions.Select(static item => item.Trim()).ToArray(),
                         actor.MemberId, ActorReference.ForMember(actor.MemberId, actor.Display), now, waiver?.Id,
                         request.FindingDecision ?? (actions.Count > 0 ? "raise" : null), request.FindingRationale?.Trim());
                     review = await ControlOperatingContent.WriteAsync(content, tenantId,
@@ -144,7 +146,7 @@ static class OccurrenceProofs
                     return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Conflict,
                         "The exact occurrence review source cannot be verified.", failure is ImmutableContentUnavailableException));
                 }
-            }, (owner, frozen) => owner.Review(provenance, review!, frozen, result!, request.Outcome)), context, ct).ConfigureAwait(false);
+            }, (owner, frozen) => owner.Review(provenance, review!, frozen, result!, decided)), context, ct).ConfigureAwait(false);
         return await ControlOperatingContent.ResponseAsync<ControlOccurrenceView>(content, tenantId, outcome, ct).ConfigureAwait(false);
     }
 

@@ -210,12 +210,12 @@ public sealed class ControlNativeContentTests
         var unchanged = new ReviseControlDraft(Uuid.CreateVersion4(), tenant, program, id, 2, Content("Second"));
         Assert.True((await revisions.HandleAsync(ControlSourceFixture.Context(unchanged, author), CancellationToken.None)).IsSuccess);
         var review = new ReviewControl(Uuid.CreateVersion4(), tenant, program, id, 2, "accept", "Reviewed exact content");
-        Assert.True((await new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(true))
+        Assert.True((await new ReviewControlHandler(source.Operations(), source.Reader, new ControlActivationReleaseGate(true))
             .HandleAsync(ControlSourceFixture.Context(review, reviewer, http: true), CancellationToken.None)).IsSuccess);
         var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
 
         // Act
-        var replay = await new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(false))
+        var replay = await new ReviewControlHandler(source.Operations(), source.Reader, new ControlActivationReleaseGate(false))
             .HandleAsync(ControlSourceFixture.Context(review, reviewer, http: true), CancellationToken.None);
         var facts = await source.FactsAsync(tenant, id);
         var after = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
@@ -293,7 +293,7 @@ public sealed class ControlNativeContentTests
         Assert.True((await new CreateControlDraftHandler(source.Operations(), source.Reader, new ValidApplicability())
             .HandleAsync(ControlSourceFixture.Context(new CreateControlDraft(tenant, program, "NATIVE-WAIVER",
                 Content("Exact waiver")), author), CancellationToken.None)).IsSuccess);
-        var denied = await new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(true))
+        var denied = await new ReviewControlHandler(source.Operations(), source.Reader, new ControlActivationReleaseGate(true))
             .HandleAsync(ControlSourceFixture.Context(new ReviewControl(Uuid.CreateVersion4(), tenant, program, id,
                 1, "accept", "Self review without waiver"), author, http: true), CancellationToken.None);
         Assert.Equal(RequestErrorKind.Forbidden, denied.Error?.Kind);
@@ -306,7 +306,7 @@ public sealed class ControlNativeContentTests
         await source.Writer.SaveAsync(waiver, new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken);
         var request = new ReviewControl(Uuid.CreateVersion4(), tenant, program, id, 1, "accept",
             "Self review under exact independently approved exception", waiver.Id);
-        var handler = new ReviewControlHandler(source.Operations(), new ControlActivationReleaseGate(true));
+        var handler = new ReviewControlHandler(source.Operations(), source.Reader, new ControlActivationReleaseGate(true));
         Assert.True((await handler.HandleAsync(ControlSourceFixture.Context(request, author, http: true), CancellationToken.None)).IsSuccess);
         var before = await source.Reader.HydrateAsync(new ControlDraft(tenant, id), TestContext.Current.CancellationToken);
         source.Clock.Now = source.Clock.Now.AddDays(1);

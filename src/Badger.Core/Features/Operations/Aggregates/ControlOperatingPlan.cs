@@ -104,20 +104,26 @@ public sealed class ControlOperatingPlan : Aggregate
     /// <summary>The latest exact native fact at this command cut.</summary>
     public DomainEvent? Latest => _latest;
 
-    /// <summary>Checks the proposal guards without raising anything.</summary>
-    public Result PrepareProposal(long expectedRevision)
+    /// <summary>
+    ///     Checks the proposal guards without raising anything. A pending plan is ended only by a proposal that names
+    ///     it, so the line always has at most one plan that can be approved and never stays locked by one that cannot.
+    /// </summary>
+    public Result PrepareProposal(long expectedRevision, Uuid? replacesPlanVersionId = null)
     {
         if (expectedRevision != _revision)
             return Stale();
-        return _pending is null
-            ? Result.Success
-            : Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "An operating plan is already pending approval for this control."));
+        if (replacesPlanVersionId == _pending)
+            return Result.Success;
+        return Result.Failure(new RequestError(RequestErrorKind.Conflict, _pending is null
+            ? "The operating plan to replace is not pending approval."
+            : "An operating plan is already pending approval for this control."));
     }
 
-    /// <summary>Proposes a plan version as the root native fact of its operation.</summary>
+    /// <summary>
+    ///     Proposes a plan version as the root native fact of its operation, ending the pending plan it names.
+    /// </summary>
     public Result Propose(OperationProvenance operation, ImmutableContentRef planContent,
-        ImmutableContentRef firstResponse, ImmutableContentRef operationResult)
+        ImmutableContentRef firstResponse, ImmutableContentRef operationResult, Uuid? replacesPlanVersionId = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(planContent);
@@ -130,11 +136,11 @@ public sealed class ControlOperatingPlan : Aggregate
         if (AlreadyAccepted(operation))
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "This operation was already accepted on this control's plan line."));
-        var prepared = PrepareProposal((long)expected);
+        var prepared = PrepareProposal((long)expected, replacesPlanVersionId);
         if (!prepared.IsSuccess)
             return prepared;
         RaiseEvent(new ControlOperatingPlanProposed(_tenantId, _programId, _controlId, _revision + 1, planContent,
-            operation, firstResponse, operationResult));
+            operation, firstResponse, operationResult, replacesPlanVersionId));
         return Result.Success;
     }
 

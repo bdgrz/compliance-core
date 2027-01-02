@@ -94,7 +94,7 @@ public sealed class TypeIIRangeTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        const string start = "/api/v1/tenants/{tenant_id}/programs/{program_id}/type-ii-periods/{period_id}";
+        const string start = "/v1/type-ii-periods/{period_id}";
         const string amend = start + "/amendments/{command_id}";
         const string cancel = start + "/amendments/{amendment_id}/cancellations/{command_id}";
 
@@ -116,11 +116,8 @@ public sealed class TypeIIRangeTransportTests
             .EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()));
         Assert.Contains("amendment_id", paths.GetProperty(cancel).GetProperty("put").GetProperty("parameters")
             .EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()));
-        Assert.False(paths.TryGetProperty(
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}/examinations/{examination_id}/observation-periods/{period_id}/starts",
-            out _));
-        Assert.False(paths.TryGetProperty(
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}/observation-periods/{period_id}/amendments", out _));
+        Assert.False(paths.TryGetProperty("/v1/observation-periods/{period_id}/starts", out _));
+        Assert.False(paths.TryGetProperty("/v1/observation-periods/{period_id}/amendments", out _));
     }
 
     [Fact]
@@ -133,17 +130,17 @@ public sealed class TypeIIRangeTransportTests
         await using var fixture = new TypeIIRangeFixture(factory.Services, tenant, user);
         var period = await fixture.StartPeriodAsync();
         var command = Uuid.CreateVersion4();
-        var path = $"/api/v1/tenants/{tenant}/programs/{fixture.ProgramId}/type-ii-periods/{period}/amendments/{command}";
-        var body = Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}""");
+        var path = $"/v1/type-ii-periods/{period}/amendments/{command}";
+        var body = Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}""");
 
         // Act
-        using var first = await client.PutAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenant).PutAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
         var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var retried = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await client.ForTenant(tenant).PutAsync(path, Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
         var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         await fixture.RunAsync(period, command);
-        using var afterApply = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync(path, Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(8):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var afterApply = await client.ForTenant(tenant).PutAsync(path, Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.ForTenant(tenant).PutAsync(path, Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(8):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -167,19 +164,19 @@ public sealed class TypeIIRangeTransportTests
         await using var fixture = new TypeIIRangeFixture(factory.Services, tenant, user);
         var period = await fixture.StartPeriodAsync();
         var amendment = Uuid.CreateVersion4();
-        var basePath = $"/api/v1/tenants/{tenant}/programs/{fixture.ProgramId}/type-ii-periods/{period}";
-        using var amended = await client.PutAsync($"{basePath}/amendments/{amendment}",
-            Json($$"""{"expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        var basePath = $"/v1/type-ii-periods/{period}";
+        using var amended = await client.ForTenant(tenant).PutAsync($"{basePath}/amendments/{amendment}",
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"period_end":"{{fixture.FirstEnd.AddDays(7):yyyy-MM-dd}}","amendment_reason":"Extend the window."}"""), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, amended.StatusCode);
         var cancelPath = $"{basePath}/amendments/{amendment}/cancellations/{Uuid.CreateVersion4()}";
 
         // Act
-        using var canceled = await client.PutAsync(cancelPath,
-            Json("""{"expected_revision":1,"reason":"The window is no longer needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var retried = await client.PutAsync(cancelPath,
-            Json("""{"expected_revision":1,"reason":"The window is no longer needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync(cancelPath,
-            Json("""{"expected_revision":1,"reason":"A different reason."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var canceled = await client.ForTenant(tenant).PutAsync(cancelPath,
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"reason":"The window is no longer needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await client.ForTenant(tenant).PutAsync(cancelPath,
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"reason":"The window is no longer needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.ForTenant(tenant).PutAsync(cancelPath,
+            Json($$"""{"program_id":"{{fixture.ProgramId}}","expected_revision":1,"reason":"A different reason."}"""), cancellationToken: TestContext.Current.CancellationToken);
         var saved = await fixture.PeriodAsync(period);
 
         // Assert
@@ -198,13 +195,13 @@ public sealed class TypeIIRangeTransportTests
         using var client = factory.CreateClient();
         var (tenant, _) = await LoginAsync(client);
         var (program, period, examination) = (Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        var body = $$"""{"examination_id":"{{examination}}","plan_id":"{{Uuid.CreateVersion4()}}","period_start":"2026-10-01","period_end":"2027-09-30"}""";
+        var body = $$"""{"program_id":"{{program}}","examination_id":"{{examination}}","plan_id":"{{Uuid.CreateVersion4()}}","period_start":"2026-10-01","period_end":"2027-09-30"}""";
 
         // Act
-        using var start = await client.PutAsync($"/api/v1/tenants/{tenant}/programs/{program}/type-ii-periods/{period}",
+        using var start = await client.ForTenant(tenant).PutAsync($"/v1/type-ii-periods/{period}",
             Json(body), cancellationToken: TestContext.Current.CancellationToken);
-        using var oldRoute = await client.PostAsync(
-            $"/api/v1/tenants/{tenant}/programs/{program}/examinations/{examination}/observation-periods/{period}/starts",
+        using var oldRoute = await client.ForTenant(tenant).PostAsync(
+            $"/v1/observation-periods/{period}/starts",
             Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert

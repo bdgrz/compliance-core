@@ -16,8 +16,8 @@ public sealed record ControlVersionView(Uuid TenantId, Uuid ProgramId, Uuid Cont
 {
     /// <summary>
     ///     The verified workforce person owner when <c>OwnerResolution</c> is
-    ///     <c>verified_person</c>; <c>OwnerMemberId</c> is then the person's correlated member or
-    ///     empty when the person does not sign in.
+    ///     <c>verified_person</c>; <c>OwnerMemberId</c> is then the person's only linked
+    ///     member, or empty when the person has no link or several.
     /// </summary>
     public Uuid? OwnerPersonId { get; init; }
 }

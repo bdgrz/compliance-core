@@ -23,6 +23,7 @@ using Badger.Features.Responsibilities.Models;
 using Badger.Features.SourceFacts.Models;
 using Badger.Features.Tenants.Processes;
 using Badger.Features.Versioning.Models;
+using Badger.Features.Workforce.Rules;
 using Badger.Tests.Features.AccessControl.Tests;
 using Badger.Tests.Features.AccessReviews.Tests;
 using Badger.Tests.Features.AdvisorCollaboration.Tests;
@@ -183,6 +184,37 @@ public sealed class ControlActivationHandlerTests
         Assert.Null(next.NextCursor);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldRefuseOwnDecisionGivenAnyMemberLinkedToDesignatedOwnerAfterDesignation(bool approval)
+    {
+        // Arrange
+        var fixture = await Fixture.CreateAsync(activationEnabled: true);
+        var person = await fixture.DesignatePersonAsync();
+        var reviewId = approval ? await fixture.ReviewAsync() : Uuid.Empty;
+        var user = approval ? fixture.ApproverUserId : fixture.ReviewerUserId;
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, person, Uuid.CreateVersion4(),
+            TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, person, user,
+            TestContext.Current.CancellationToken);
+        var before = await ProgramManagementServices.HydrateAsync(fixture.Provider,
+            new ControlRules(fixture.TenantId, fixture.ControlId));
+        IRequest request = approval
+            ? fixture.Approve(reviewId)
+            : new ReviewControl(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, fixture.ControlId,
+                1, "accept", "My own control.");
+
+        // Act
+        await PersonalControlDecisionTransportTests.HttpAsync(fixture.Provider, user, request, RequestErrorKind.Forbidden);
+        var after = await ProgramManagementServices.HydrateAsync(fixture.Provider,
+            new ControlRules(fixture.TenantId, fixture.ControlId));
+
+        // Assert
+        Assert.Equal(before.SourcePhysicalPosition, after.SourcePhysicalPosition);
+        Assert.False(after.IsApproved);
+    }
+
     [Fact]
     public async Task ShouldRejectReviewGivenDisabledReleaseGate()
     {
@@ -265,6 +297,20 @@ public sealed class ControlActivationHandlerTests
 
         public ApproveControl Approve(Uuid reviewId) => new(Uuid.CreateVersion4(), TenantId, ProgramId, ControlId, 1,
             reviewId, EffectiveFrom, "Ready to operate.");
+
+        /// <summary>Designates a recorded person who has no member link yet.</summary>
+        public async Task<Uuid> DesignatePersonAsync()
+        {
+            var person = Uuid.CreateVersion4();
+            var author = RbacIds.Member(TenantId, AuthorUserId);
+            var actor = ActorReference.ForMember(author, "Author");
+            await ProgramManagementServices.SeedAsync(Provider, new PersonRules(TenantId, person),
+                rules => rules.Record("Control owner", null, actor, DateTimeOffset.UtcNow));
+            await ProgramManagementServices.SeedAsync(Provider, new ControlRules(TenantId, ControlId), control =>
+                CommandResult(control.DesignatePersonOwner(ProgramId, 1, Uuid.CreateVersion4(), person, [],
+                    "Accountable owner.", author, actor, DateTimeOffset.UtcNow)));
+            return person;
+        }
 
         public async Task<Uuid> ReviewAsync()
         {

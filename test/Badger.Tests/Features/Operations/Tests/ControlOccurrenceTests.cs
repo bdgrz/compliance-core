@@ -135,6 +135,28 @@ public sealed class ControlOccurrenceTests
     }
 
     [Fact]
+    public async Task ShouldCompleteReviewAsApprovedGivenDeferredReviewIsLaterAccepted()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        await fixture.PlanAsync();
+        var missed = (await fixture.OccurrencesAsync("missed"))[0];
+        var submitted = await fixture.AsAsync(fixture.OwnerUserId, fixture.Attest(missed));
+        var deferred = await fixture.AsAsync(fixture.ReviewerUserId, fixture.Review(submitted, "deferred"));
+
+        // Act
+        var accepted = await fixture.AsAsync(fixture.ReviewerUserId, fixture.Review(deferred, "accepted"));
+
+        // Assert
+        Assert.Equal("deferred", deferred.State);
+        Assert.Equal("approved", accepted.State);
+        Assert.Equal(["deferred", "approved"], accepted.Reviews.Select(static review => review.Outcome));
+        var reviewerWork = await fixture.AsAsync(fixture.ReviewerUserId,
+            new ListMyControlWork(fixture.TenantId, fixture.ProgramId));
+        Assert.DoesNotContain(reviewerWork.Items, item => item.SourceId == submitted.OccurrenceId);
+    }
+
+    [Fact]
     public async Task ShouldSeparatePerformanceFromIndependentReviewGivenSubmission()
     {
         // Arrange

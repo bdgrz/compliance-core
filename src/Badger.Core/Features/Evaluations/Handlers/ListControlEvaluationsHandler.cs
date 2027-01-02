@@ -35,10 +35,10 @@ public sealed class ListControlEvaluationsHandler(ControlReader controlSources, 
     {
         var request = context.Request;
         if (request.State is not (null or ControlEvaluationStates.InProgress or
-            ControlEvaluationStates.Submitted or ControlEvaluationStates.Accepted))
+            ControlEvaluationStates.Submitted or ControlEvaluationStates.Accepted or ControlEvaluationStates.Cancelled))
             return Result<Page<ControlEvaluationView>>.Failure(new RequestError(
                 RequestErrorKind.Validation,
-                "The state filter must be in_progress, submitted, or accepted."));
+                "The state filter must be in_progress, submitted, accepted, or cancelled."));
         var control = await ControlOperationsSource.LoadControlAsync(controlSources, request.TenantId,
             request.ProgramId, request.ControlId, ct).ConfigureAwait(false);
         if (control is null)

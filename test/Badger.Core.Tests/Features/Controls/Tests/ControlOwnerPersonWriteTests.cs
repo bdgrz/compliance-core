@@ -94,7 +94,7 @@ public sealed class ControlOwnerPersonWriteTests
         var before = await fixture.ControlAsync();
         var personBefore = await fixture.PersonAsync(fixture.TenantId, fixture.CandidatePersonId);
         Assert.True(personBefore.IsCreated);
-        Assert.Null(personBefore.CorrelatedUserId);
+        Assert.Empty(personBefore.MemberLinks);
         var localEvents = await fixture.EventsAsync(fixture.TenantId);
         var foreignEvents = await fixture.EventsAsync(fixture.ForeignTenantId);
         var requestId = Uuid.CreateVersion4();
@@ -120,10 +120,12 @@ public sealed class ControlOwnerPersonWriteTests
         await using var scope = fixture.Provider.CreateAsyncScope();
         var mutation = await ControlFactContent.ReadChangeAsync(
             scope.ServiceProvider.GetRequiredService<IImmutableContentStore>(), designation, TestContext.Current.CancellationToken);
+        var recorded = Assert.IsType<ControlOwnerPersonDesignatedContent>(Assert.Single(mutation.Changes));
+        Assert.Empty(recorded.LinkedMemberIds);
         Assert.Equal(new ControlOwnerPersonDesignatedContent(fixture.TenantId, fixture.ProgramId,
             fixture.ControlId, before.DraftVersionId, before.Revision, requestId,
-            fixture.CandidatePersonId, null, "The workforce owner is accountable.",
-            fixture.MemberId, expectedActor, Now), Assert.Single(mutation.Changes));
+            fixture.CandidatePersonId, recorded.LinkedMemberIds, "The workforce owner is accountable.",
+            fixture.MemberId, expectedActor, Now), recorded);
         Assert.Equal(requestId, designation.Operation.LogicalId);
         Assert.NotNull(designation.FirstResponse);
         Assert.Equal("mutation-result-content.v1", designation.OperationResult!.Schema);
@@ -136,16 +138,40 @@ public sealed class ControlOwnerPersonWriteTests
         Assert.Equal(before.DraftVersionId, after.DraftVersionId);
         Assert.Equal(before.Revision, after.Revision);
         Assert.Equal(JsonSerializer.Serialize(before.CurrentContent), JsonSerializer.Serialize(after.CurrentContent));
-        Assert.Equal(new ControlPersonOwner(fixture.CandidatePersonId, null, requestId),
+        Assert.Equal(new ControlPersonOwner(fixture.CandidatePersonId, [], requestId),
             after.CurrentPersonOwner);
         Assert.Equal(new ControlPersonOwnerDesignationView(fixture.CandidatePersonId, requestId,
             designation.Rationale, expectedActor, Now), after.CurrentPersonOwnerDesignation);
         var personAfter = await fixture.PersonAsync(fixture.TenantId, fixture.CandidatePersonId);
-        Assert.Null(personAfter.CorrelatedUserId);
+        Assert.Empty(personAfter.MemberLinks);
         Assert.Equal(personBefore.Revision, personAfter.Revision);
         Assert.Equal(personBefore.CommittedStreamPosition, personAfter.CommittedStreamPosition);
         Assert.Equal([RbacPermissions.ProgramManage], fixture.Permissions.Permissions);
         Assert.Equal([fixture.MemberId], fixture.Permissions.MemberIds);
+    }
+
+    [Fact]
+    public async Task ShouldSnapshotEveryLinkedMemberGivenPersonLinkedToSeveralMembers()
+    {
+        // Arrange
+        await using var fixture = await Fixture.CreateAsync();
+        var first = Uuid.CreateVersion4();
+        var second = Uuid.CreateVersion4();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.CandidatePersonId, first,
+            TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.CandidatePersonId, second,
+            TestContext.Current.CancellationToken);
+
+        // Act
+        await RequestScenario.For(fixture.Provider)
+            .GivenActor(ProgramManagementServices.Actor(fixture.UserId))
+            .When(fixture.Request(fixture.CandidatePersonId), TestContext.Current.CancellationToken)
+            .ExpectAuthorized().ExpectHandled().ExpectSuccess();
+
+        // Assert
+        var owner = (await fixture.ControlAsync()).CurrentPersonOwner;
+        Assert.Equal(new[] { RbacIds.Member(fixture.TenantId, first), RbacIds.Member(fixture.TenantId, second) }
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal), owner!.LinkedMemberIds);
     }
 
     [Theory]
@@ -265,7 +291,7 @@ public sealed class ControlOwnerPersonWriteTests
                 new ControlRules(fixture.TenantId, fixture.ControlId), control =>
                 {
                     Assert.Null(control.DesignatePersonOwner(fixture.ProgramId, 1,
-                        fixture.OriginalDesignationId, fixture.OriginalPersonId, null,
+                        fixture.OriginalDesignationId, fixture.OriginalPersonId, [],
                         "Original owner rationale.", fixture.MemberId, fixture.Actor, Now.AddDays(-1)));
                     return Result.Success;
                 });
@@ -292,7 +318,7 @@ public sealed class ControlOwnerPersonWriteTests
 
         public async Task AssertOwnerUnchangedAsync(ControlRules before)
         {
-            Assert.Equal(new ControlPersonOwner(OriginalPersonId, null, OriginalDesignationId),
+            Assert.Equal(new ControlPersonOwner(OriginalPersonId, [], OriginalDesignationId),
                 before.CurrentPersonOwner);
             var after = await ControlAsync();
             Assert.Equal(before.CurrentPersonOwner, after.CurrentPersonOwner);

@@ -140,6 +140,26 @@ public static class ControlEvaluationRules
         steps.Select(static step => new EvaluationProcedureStep(step.Assertion, step.Method,
             step.InspectedItems.Select(Clean).ToArray(), step.ExpectedCondition.Trim())).ToArray();
 
+    /// <summary>Whether the evaluation was accepted with a material deviation, which only a retest can resolve.</summary>
+    internal static bool NeedsRetest(ControlEvaluationState state) => state.AcceptedSubmission is { } accepted &&
+        accepted.Deviations.Any(static deviation => deviation.Classification == ControlEvaluationStates.Material);
+
+    /// <summary>
+    ///     Checks that a new retest follows the earlier ones: none passed, none is still open, and the evaluation id is
+    ///     the one every competing start derives.
+    /// </summary>
+    internal static CommandFailure? CheckRetestIdentity(IReadOnlyList<ControlEvaluationState> earlier, Uuid? next,
+        Uuid evaluationId)
+    {
+        if (next is null)
+            return CommandFailure.StateConflict(earlier[^1].Passed
+                ? "The material deviations of this evaluation already passed a retest."
+                : $"The retest {earlier[^1].EvaluationId} of this evaluation is still open. Complete or cancel it first.");
+        return evaluationId == next
+            ? null
+            : CommandFailure.StateConflict($"The next retest of this evaluation must use the evaluation id {next}.");
+    }
+
     /// <summary>
     ///     Checks that a retest may start from the folded predecessor: an accepted evaluation of the same control with
     ///     a material deviation, tested with its plan version or a successor.
@@ -148,9 +168,7 @@ public static class ControlEvaluationRules
     {
         if (predecessor is null || predecessor.ControlId != controlId)
             return CommandFailure.MissingRecord("The evaluation to retest was not found.");
-        var accepted = predecessor.AcceptedSubmission;
-        if (accepted is null || !accepted.Deviations.Any(static deviation =>
-                deviation.Classification == ControlEvaluationStates.Material))
+        if (!NeedsRetest(predecessor))
             return CommandFailure.StateConflict(
                 "Only an accepted evaluation with a material deviation can be retested.");
         return planVersion < predecessor.PlanVersion
@@ -260,6 +278,21 @@ public static class ControlEvaluationRules
         submission = new EvaluationSubmissionView(state.Round, clean, Overall(clean.Select(static c => c.Conclusion)),
             steps, round, actor, submittedAt);
         return null;
+    }
+
+    /// <summary>Checks a cancellation by the evaluator or a program manager.</summary>
+    internal static CommandFailure? CheckCancel(ControlEvaluationState state, CancelControlEvaluation request,
+        Uuid actorMemberId, bool managesProgram)
+    {
+        if (state.EvaluatorMemberId != actorMemberId && !managesProgram)
+            return CommandFailure.ActorProhibited("Only the evaluator or a program manager may cancel an evaluation.");
+        if (request.ExpectedRevision != state.Revision)
+            return CommandFailure.ForVersion(VersionedRecordRules.StaleRevision("control evaluation", state.Revision));
+        if (state.State is not (ControlEvaluationStates.InProgress or ControlEvaluationStates.Submitted))
+            return CommandFailure.StateConflict("Only an evaluation without an accepted review can be cancelled.");
+        return IsBoundedText(request.Rationale)
+            ? null
+            : CommandFailure.InvalidContent("A cancellation requires a rationale of at most 4000 characters.");
     }
 
     /// <summary>Checks the independent review of the submitted round and builds the decision.</summary>

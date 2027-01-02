@@ -101,7 +101,7 @@ public sealed class ControlOwnerPersonReadContractTests
                         "Review quarterly.", ["Review record"]), actorId, actor.Display, at);
                 Assert.True(created.IsSuccess);
                 Assert.Null(control.DesignatePersonOwner(programId, 1, designationId, personId,
-                    Uuid.CreateVersion4(), "Saved rationale.", actorId, actor, at));
+                    [Uuid.CreateVersion4()], "Saved rationale.", actorId, actor, at));
                 return Result.Success;
             });
         var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}/draft/owner-person";
@@ -118,7 +118,7 @@ public sealed class ControlOwnerPersonReadContractTests
             new ControlRules(tenantId, controlId), control =>
             {
                 Assert.Null(control.DesignatePersonOwner(programId, 1, Uuid.CreateVersion4(),
-                    null, null, "Cleared.", actorId, actor, at.AddMinutes(1)));
+                    null, [], "Cleared.", actorId, actor, at.AddMinutes(1)));
                 return Result.Success;
             });
         using var cleared = await client.GetAsync(path, CancellationToken.None);
@@ -128,14 +128,14 @@ public sealed class ControlOwnerPersonReadContractTests
             new ControlRules(tenantId, controlId), control =>
             {
                 Assert.Null(control.DesignatePersonOwner(programId, 1, Uuid.CreateVersion4(),
-                    personId, null, "Owner restored.", actorId, actor, at.AddMinutes(2)));
+                    personId, [], "Owner restored.", actorId, actor, at.AddMinutes(2)));
                 var reviewId = Uuid.CreateVersion4();
                 Assert.Null(control.Review(programId, 1, reviewId, "accept", "Reviewed.",
                     Uuid.CreateVersion4(), "Reviewer", at.AddMinutes(3)));
                 Assert.Null(control.Approve(programId, 1, Uuid.CreateVersion4(), reviewId,
                     new DateOnly(2026, 10, 12), "Approved.", new HashSet<Uuid>(),
                     Uuid.CreateVersion4(), "Approver", at.AddMinutes(4),
-                    verifiedPersonOwner: new ControlPersonOwner(personId, null)));
+                    verifiedPersonOwner: new ControlPersonOwner(personId, [])));
                 return Result.Success;
             });
         using var closed = await client.GetAsync(path, CancellationToken.None);

@@ -16,6 +16,7 @@ using Badger.Features.ControlMappings.History;
 using Badger.Features.Controls.Contracts;
 using Badger.Features.Controls.Rules;
 using Badger.Features.Evaluations.History;
+using Badger.Features.Evaluations.Rules;
 using Badger.Features.Evaluations.Projections;
 using Badger.Features.Evaluations.Services;
 using Badger.Features.Evidence.Models;
@@ -88,18 +89,40 @@ public sealed class ControlEvaluationReader(IAggregateReader reader, IDomainEven
         var (owner, state) = await ReadAsync(tenantId, evaluationId, default, ct).ConfigureAwait(false);
         if (state is null || !owner.Belongs(programId, controlId))
             return null;
-        var retests = new List<ControlEvaluationState>();
-        await foreach (var record in events.ReadAsync(EventStreamPattern.ForPattern(tenantId.ToString(),
-                           ControlEvaluation.Area), EventCursor.Start, ct).ConfigureAwait(false))
+        var (retests, next) = await ReadRetestsAsync(state, ct).ConfigureAwait(false);
+        return state.ToView([.. retests.Select(retest => Verified(retest, state))]) with
         {
-            if (record.Event.Metadata.IsAudit || record.Event is not ControlEvaluationStarted started ||
-                started.RetestOfEvaluationId != evaluationId || started.ProgramId != programId)
-                continue;
-            var (_, retest) = await ReadAsync(tenantId, started.EvaluationId, default, ct).ConfigureAwait(false);
-            retests.Add(Verified(retest!, state));
-        }
+            NextRetestEvaluationId = next,
+        };
+    }
 
-        return state.ToView(retests);
+    /// <summary>
+    ///     The retests of an evaluation in start order and the id the next one must use, or null while none can start: the
+    ///     evaluation needs no retest, its latest retest is still open, or one passed. Each retest has the derived id of
+    ///     its attempt, so they are read by identity. An id that an unrelated evaluation already took is skipped.
+    /// </summary>
+    internal ValueTask<(IReadOnlyList<ControlEvaluationState> Retests, Uuid? Next)> ReadRetestsAsync(
+        ControlEvaluationState predecessor, CancellationToken ct) => FollowRetestsAsync(predecessor, async id =>
+            (await ReadAsync(predecessor.TenantId, id, default, ct).ConfigureAwait(false)).State);
+
+    static async ValueTask<(IReadOnlyList<ControlEvaluationState> Retests, Uuid? Next)> FollowRetestsAsync(
+        ControlEvaluationState predecessor, Func<Uuid, ValueTask<ControlEvaluationState?>> read)
+    {
+        var retests = new List<ControlEvaluationState>();
+        if (!ControlEvaluationRules.NeedsRetest(predecessor))
+            return (retests, null);
+        for (var attempt = 1; ; attempt++)
+        {
+            var id = ControlEvaluation.RetestIdFor(predecessor.EvaluationId, attempt);
+            var retest = await read(id).ConfigureAwait(false);
+            if (retest is null)
+                return (retests, id);
+            if (retest.RetestOfEvaluationId != predecessor.EvaluationId)
+                continue;
+            retests.Add(retest);
+            if (retest.Passed || retest.State is not (ControlEvaluationStates.Accepted or ControlEvaluationStates.Cancelled))
+                return (retests, null);
+        }
     }
 
     /// <summary>Reads every evaluation of the program with the fence of the facts it was folded from.</summary>
@@ -118,8 +141,18 @@ public sealed class ControlEvaluationReader(IAggregateReader reader, IDomainEven
             list.Add(Verified(state, predecessor));
         }
 
-        return new ControlEvaluationSnapshot([.. sequence.Select(state =>
-            state.ToView(retests.GetValueOrDefault(state.EvaluationId) ?? []))], fence);
+        var views = new List<ControlEvaluationView>(sequence.Count);
+        foreach (var state in sequence)
+        {
+            var (_, next) = await FollowRetestsAsync(state, id => ValueTask.FromResult(states.GetValueOrDefault(id)))
+                .ConfigureAwait(false);
+            views.Add(state.ToView(retests.GetValueOrDefault(state.EvaluationId) ?? []) with
+            {
+                NextRetestEvaluationId = next,
+            });
+        }
+
+        return new ControlEvaluationSnapshot(views, fence);
     }
 
     /// <summary>

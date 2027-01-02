@@ -54,7 +54,8 @@ namespace Badger.Features.Operations.Services;
 /// <summary>
 ///     The plan versions of one control and their current states, folded from the facts of a
 ///     <see cref="ControlOperatingPlan" /> and the immutable content they reference. Approval supersedes the earlier
-///     approved version and closes its effective interval at the new version's start.
+///     approved version and closes its effective interval at the new version's start. A proposal that replaces the pending
+///     version ends that version without it ever taking effect.
 /// </summary>
 public sealed class ControlOperatingPlanLine
 {
@@ -100,6 +101,9 @@ public sealed class ControlOperatingPlanLine
                         body.ProposedAt != proposed.Operation.AcceptedAt || body.ProposerMemberId.ToString() != proposed.Operation.Actor.Id ||
                         body.ExpectedEvidence is null || line._plans.Any(value => value.PlanVersionId == body.PlanVersionId))
                         throw new ImmutableContentIntegrityException("The immutable operating plan differs from its native source scope, identity or original attribution.");
+                    if (proposed.ReplacedPlanVersionId != line.Pending?.PlanVersionId)
+                        throw new ImmutableContentIntegrityException("The operating proposal differs from the exact pending native version it replaces.");
+                    line.Replace(proposed.ReplacedPlanVersionId);
                     line._plans.Add(body);
                     break;
                 case ControlOperatingPlanApproved approved:
@@ -135,6 +139,13 @@ public sealed class ControlOperatingPlanLine
 
     /// <summary>The current, pending and historical versions as the plan set view.</summary>
     public ControlOperatingPlanSetView ToSetView() => new(ControlId, Revision, Current, Pending, _plans.ToArray());
+
+    void Replace(Uuid? planVersionId)
+    {
+        var index = _plans.FindIndex(plan => plan.PlanVersionId == planVersionId);
+        if (index >= 0)
+            _plans[index] = _plans[index] with { Status = ControlOperationStates.Replaced };
+    }
 
     void Approve(ControlOperatingPlanApproved approved, IReadOnlyList<OccurrenceReassignmentView> reassignments)
     {

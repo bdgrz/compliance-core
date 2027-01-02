@@ -254,7 +254,7 @@ public static class ControlFactFactory
         var data = mutation.Receipt as ControlOwnerPersonDesignatedContent ?? mutation.Changes.OfType<ControlOwnerPersonDesignatedContent>().FirstOrDefault()
             ?? throw new InvalidOperationException("The prepared DesignateControlOwnerPerson has no original receipt content.");
         return new ControlOwnerPersonDesignated(data.TenantId, data.ProgramId, data.ControlId, data.VersionId,
-            data.Revision, data.DesignationId, data.PersonId, data.CorrelatedMemberId,
+            data.Revision, data.DesignationId, data.PersonId, data.LinkedMemberIds,
             data.Rationale, data.ActorMemberId, data.Actor, data.DesignatedAt)
         {
             Header = header,

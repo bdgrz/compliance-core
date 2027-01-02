@@ -316,7 +316,7 @@ public sealed class ControlRules
             var scope = Scope(ev.VersionId, ev.Revision);
             if (ev.PersonId is { } personId)
             {
-                _personOwners[scope] = new ControlPersonOwner(personId, ev.CorrelatedMemberId,
+                _personOwners[scope] = new ControlPersonOwner(personId, ev.LinkedMemberIds,
                     ev.DesignationId);
                 _personOwnerDesignations[scope] = new ControlPersonOwnerDesignationView(personId,
                     ev.DesignationId, ev.Rationale, ev.Actor, ev.DesignatedAt);
@@ -377,10 +377,11 @@ public sealed class ControlRules
     ///     A later content revision needs its own designation.
     /// </summary>
     public CommandFailure? DesignatePersonOwner(Uuid programId, long expectedRevision,
-        Uuid designationId, Uuid? personId, Uuid? correlatedMemberId, string rationale,
+        Uuid designationId, Uuid? personId, IReadOnlyList<Uuid> linkedMemberIds, string rationale,
         Uuid actorMemberId, ActorReference actor, DateTimeOffset designatedAt)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(linkedMemberIds);
         if (!IsVisible || ProgramId != programId)
             return CommandFailure.MissingRecord("The control draft was not found.");
         if (!HasOpenDraft)
@@ -394,11 +395,12 @@ public sealed class ControlRules
             return CommandFailure.InvalidContent(
                 "A person owner designation requires a workforce person or null and a rationale of at most 4000 characters.");
         var current = CurrentPersonOwner;
-        if (current?.PersonId == personId && current?.CorrelatedMemberId == correlatedMemberId)
+        var linked = personId is null ? [] : linkedMemberIds;
+        if (current?.PersonId == personId && (current?.LinkedMemberIds ?? []).SequenceEqual(linked))
             return null;
         RaiseEvent(new ControlOwnerPersonDesignatedContent(_tenantId, programId, Id,
             _draftVersionId!.Value, _revision, designationId, personId,
-            personId is null ? null : correlatedMemberId, rationale.Trim(), actorMemberId,
+            linked, rationale.Trim(), actorMemberId,
             actor, designatedAt));
         return null;
     }
@@ -732,7 +734,7 @@ public sealed class ControlRules
 
     CommandFailure? CheckSeparationOfDuties(ResponsibilityScope scope, Uuid memberId,
         ResponsibilityType decisionType, string action, DateTimeOffset at,
-        SeparationOfDutiesWaiverProof? waiver, Uuid? currentOwnerMemberId = null)
+        SeparationOfDutiesWaiverProof? waiver, IReadOnlyList<Uuid>? currentOwnerMemberIds = null)
     {
         var isAuthor = _proposalAuthors.Contains(memberId);
         var failure = ResponsibilityDecisionGuard.ValidateAuthorized(GetResponsibilitySet(scope), scope,
@@ -740,8 +742,8 @@ public sealed class ControlRules
         if (failure is not null)
             return failure;
         if (waiver is null && (_personOwners.TryGetValue(scope, out var personOwner) &&
-                               personOwner.CorrelatedMemberId == memberId ||
-                               currentOwnerMemberId == memberId))
+                               personOwner.LinkedMemberIds.Contains(memberId) ||
+                               currentOwnerMemberIds?.Contains(memberId) == true))
             return CommandFailure.ActorProhibited(
                 "The control owner cannot " + action + " their own control revision without a separation-of-duties waiver.");
         var waiverScope = new SeparationOfDutiesWaiverScope(SeparationOfDutiesRecordTypes.Control,
@@ -758,14 +760,18 @@ public sealed class ControlRules
 
     public CommandFailure? Review(Uuid programId, long expectedRevision, Uuid decisionId,
         string outcome, string rationale, Uuid reviewerMemberId, string reviewerDisplay,
-        DateTimeOffset decidedAt, SeparationOfDutiesWaiverProof? separationOfDutiesWaiver = null)
+        DateTimeOffset decidedAt, SeparationOfDutiesWaiverProof? separationOfDutiesWaiver = null,
+        ControlPersonOwner? verifiedPersonOwner = null)
     {
         if (CheckDecisionTarget(programId, expectedRevision) is { } target)
             return target;
         var targetId = PendingTargetId!.Value;
         var scope = Scope(targetId, expectedRevision);
         if (CheckSeparationOfDuties(scope, reviewerMemberId, ResponsibilityType.AssignedReviewer,
-                SeparationOfDutiesActions.Review, decidedAt, separationOfDutiesWaiver) is { } sod)
+                SeparationOfDutiesActions.Review, decidedAt, separationOfDutiesWaiver,
+                _personOwners.TryGetValue(scope, out var designated) && designated.PersonId == verifiedPersonOwner?.PersonId
+                    ? verifiedPersonOwner.LinkedMemberIds
+                    : null) is { } sod)
             return sod;
         if (decisionId == Uuid.Empty || outcome is not ("accept" or "request_changes") ||
             string.IsNullOrWhiteSpace(rationale) || rationale.Length > 4000)
@@ -808,7 +814,7 @@ public sealed class ControlRules
             : null;
         if (CheckSeparationOfDuties(scope, approverMemberId, ResponsibilityType.PolicyApprover,
                 SeparationOfDutiesActions.Approve, decidedAt, separationOfDutiesWaiver,
-                personOwner?.CorrelatedMemberId) is { } sod)
+                personOwner?.LinkedMemberIds) is { } sod)
             return sod;
         if (acceptedReviewDecisionId == Uuid.Empty ||
             acceptedReviewDecisionId != _acceptedReviewDecisionId)
@@ -844,7 +850,7 @@ public sealed class ControlRules
         ControlApprovedContent approved = new(_tenantId, ProgramId, Id, draftVersionId, expectedRevision,
             approvalDecisionId, acceptedReviewDecisionId, _currentContent!,
             owner?.AssignmentId ?? designatedPerson!.DesignationId,
-            owner?.MemberId ?? personOwner!.CorrelatedMemberId ?? Uuid.Empty, approverMemberId,
+            owner?.MemberId ?? (personOwner!.LinkedMemberIds is [var only] ? only : Uuid.Empty), approverMemberId,
             approverDisplay, rationale.Trim(), effectiveFrom, decidedAt,
             separationOfDutiesWaiver?.WaiverId, predecessor?.VersionId,
             predecessor is null ? null : impactDigest, owner is null ? personOwner!.PersonId : null)

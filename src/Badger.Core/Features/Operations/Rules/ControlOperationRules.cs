@@ -72,15 +72,17 @@ public static class ControlOperationRules
     public static CommandFailure? CheckProposal(ControlOperatingPlanLine line, Uuid tenantId, long expectedRevision,
         ControlVersionView version, OperatingHolder owner, OperatingHolder? backupOwner, Uuid reviewerMemberId,
         bool reviewerHoldsWork, ControlCadence cadence, DateOnly effectiveFrom, string rationale,
-        DateTimeOffset proposedAt, SeparationOfDutiesWaiver? waiver)
+        DateTimeOffset proposedAt, SeparationOfDutiesWaiver? waiver, Uuid? replacesPlanVersionId)
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(version);
         if (expectedRevision != line.Revision)
             return CommandFailure.ForVersion(VersionedRecordRules.StaleRevision("control operating plan",
                 line.Revision));
-        if (line.Pending is not null)
-            return CommandFailure.StateConflict("An operating plan is already pending approval for this control.");
+        if (replacesPlanVersionId != line.Pending?.PlanVersionId)
+            return CommandFailure.StateConflict(line.Pending is null
+                ? "The operating plan to replace is not pending approval."
+                : "An operating plan is already pending approval for this control.");
         if (ValidatePlan(version, owner, backupOwner, reviewerMemberId, cadence, effectiveFrom, line.Current) is
             { } invalid)
             return invalid;

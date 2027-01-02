@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cntryl.Portia;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Processes;
@@ -95,6 +96,18 @@ public sealed class ControlEvaluation : Aggregate
         On<ControlEvaluationDeviationDisposed>(Apply);
         On<ControlEvaluationSubmitted>(Apply);
         On<ControlEvaluationReviewed>(Apply);
+        On<ControlEvaluationCancelled>(Apply);
+    }
+
+    /// <summary>
+    ///     The identity of an evaluation's n-th retest (1-based). A retest may start only after the one before it ended,
+    ///     and both an accepted review and a cancellation are final, so every caller that may start a retest derives the
+    ///     same stream and its single start fact decides between them.
+    /// </summary>
+    public static Uuid RetestIdFor(Uuid predecessorId, int attempt)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempt, 1);
+        return Uuid.CreateVersion5(predecessorId, "retest-" + attempt.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>Acceptance of the logical operation this hydration was selected for.</summary>
@@ -118,7 +131,7 @@ public sealed class ControlEvaluation : Aggregate
     /// <summary>The start fact, once recorded.</summary>
     public ControlEvaluationStarted? Started => _started;
 
-    /// <summary>The lifecycle: empty before the start, then in_progress, submitted or accepted.</summary>
+    /// <summary>The lifecycle: empty before the start, then in_progress, submitted, accepted or cancelled.</summary>
     public string Lifecycle => _lifecycle;
 
     /// <summary>The latest native fact of this evaluation.</summary>
@@ -250,6 +263,40 @@ public sealed class ControlEvaluation : Aggregate
         return Result.Success;
     }
 
+    /// <summary>Checks the guard of a cancellation: an accepted evaluation is final.</summary>
+    public Result PrepareCancel(long expectedRevision)
+    {
+        if (_started is null)
+            return NotFound();
+        if (expectedRevision != _revision)
+            return Stale();
+        return _lifecycle is ControlEvaluationStates.InProgress or ControlEvaluationStates.Submitted
+            ? Result.Success
+            : Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "Only an evaluation without an accepted review can be cancelled."));
+    }
+
+    /// <summary>Ends the evaluation as the root native fact of its operation.</summary>
+    public Result Cancel(OperationProvenance operation, string rationale, ImmutableContentRef firstResponse,
+        ImmutableContentRef operationResult)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(firstResponse);
+        if (operation.Owner != Stream || operation.OriginalExpectedRevision is not { } expected ||
+            string.IsNullOrWhiteSpace(rationale))
+            return Result.Failure(new RequestError(RequestErrorKind.Validation,
+                "A cancellation is a root operation of its own evaluation with an expected revision and a rationale."));
+        var prepared = PrepareCancel((long)expected);
+        if (!prepared.IsSuccess)
+            return prepared;
+        var cut = ReplayCut.Require(this, Acceptance, operation);
+        if (!cut.IsSuccess)
+            return cut;
+        RaiseEvent(new ControlEvaluationCancelled(_tenantId, _programId, _controlId, Id, _revision + 1,
+            rationale.Trim(), operation, firstResponse, operationResult));
+        return Result.Success;
+    }
+
     Result PrepareRoot(OperationProvenance operation)
     {
         if (operation.Owner != Stream || operation.OriginalExpectedRevision is not { } expected)
@@ -294,6 +341,13 @@ public sealed class ControlEvaluation : Aggregate
         _lifecycle = ev.Decision == ControlEvaluationStates.Accepted
             ? ControlEvaluationStates.Accepted
             : ControlEvaluationStates.InProgress;
+        Advance(ev);
+    }
+
+    void Apply(ControlEvaluationCancelled ev)
+    {
+        Acceptance.Observe(ev);
+        _lifecycle = ControlEvaluationStates.Cancelled;
         Advance(ev);
     }
 
