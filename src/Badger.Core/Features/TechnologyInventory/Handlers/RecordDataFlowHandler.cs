@@ -83,6 +83,11 @@ public sealed class RecordDataFlowHandler(NativeOperationExecutor operations, IA
                 .ConfigureAwait(false);
             if (!classification.IsSuccess)
                 return Result<DataFlowRegistration>.Failure(classification.Error!);
+            error = await references.ValidateEncryptionExceptionAsync(request.TenantId, request.DataFlowId, 1,
+                classification.Value!, request.EncryptedInTransit && request.EncryptedAtRest,
+                request.ExceptionReference, provenance.AcceptedAt, ct).ConfigureAwait(false);
+            if (error is not null)
+                return Result<DataFlowRegistration>.Failure(error);
         }
 
         var content = new DataFlowContent(request.SourceType, request.SourceId,

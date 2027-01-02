@@ -33,6 +33,9 @@ public sealed class ListResponsibilitiesHandler(IResponsibilitySetDirectory dire
                 RequestErrorKind.Validation, "The minimum responsibility revision must be positive."));
         var view = await directory.GetAsync(request.TenantId, request.Scope, ct)
             .ConfigureAwait(false);
+        if (request.MinimumRevision is { } minimum && (view?.Revision ?? 0) < minimum)
+            return Result<ResponsibilitySetView>.Failure(new RequestError(RequestErrorKind.Conflict,
+                $"The responsibility projection has not reached revision {minimum}.", isTransient: true));
         if (view is null)
             return Result<ResponsibilitySetView>.Success(new ResponsibilitySetView(
                 request.TenantId, ResponsibilitySet.IdFor(request.TenantId, request.Scope),
@@ -41,9 +44,6 @@ public sealed class ListResponsibilitiesHandler(IResponsibilitySetDirectory dire
             view.SetId != ResponsibilitySet.IdFor(request.TenantId, request.Scope))
             return Result<ResponsibilitySetView>.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The responsibility projection has an invalid scope."));
-        return request.MinimumRevision is { } minimum && view.Revision < minimum
-            ? Result<ResponsibilitySetView>.Failure(new RequestError(RequestErrorKind.Conflict,
-                $"The responsibility projection has not reached revision {minimum}."))
-            : Result<ResponsibilitySetView>.Success(view);
+        return Result<ResponsibilitySetView>.Success(view);
     }
 }

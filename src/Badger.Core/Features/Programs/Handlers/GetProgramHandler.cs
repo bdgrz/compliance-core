@@ -30,22 +30,19 @@ public sealed class GetProgramHandler(IProgramDirectoryReader directory, IAggreg
                 "The minimum revision must be positive."));
         var program = await directory.GetAsync(request.TenantId, request.ProgramId, ct)
             .ConfigureAwait(false);
-        if (request.MinimumRevision is { } minimum &&
-            (program is null || program.Revision < minimum))
+        var minimum = request.MinimumRevision ?? 1;
+        if (program is null || program.Revision < minimum)
         {
             var current = await reader.HydrateAsync(new ComplianceProgram(request.TenantId,
                 request.ProgramId), ct).ConfigureAwait(false);
             if (!current.IsCreated)
                 return Result<ProgramView>.Failure(new RequestError(RequestErrorKind.NotFound,
                     "The program was not found."));
-            return Result<ProgramView>.Failure(new RequestError(RequestErrorKind.Conflict,
-                current.Revision < minimum
-                    ? $"The program source has not reached revision {minimum}."
-                    : $"The program projection has not reached revision {minimum}."));
+            return Result<ProgramView>.Failure(current.Revision < minimum
+                ? new RequestError(RequestErrorKind.Conflict, $"The program source has not reached revision {minimum}.")
+                : new RequestError(RequestErrorKind.Conflict,
+                    $"The program projection has not reached revision {minimum}.", isTransient: true));
         }
-        return program is null
-            ? Result<ProgramView>.Failure(new RequestError(RequestErrorKind.NotFound,
-                "The program was not found."))
-            : Result<ProgramView>.Success(program);
+        return Result<ProgramView>.Success(program);
     }
 }

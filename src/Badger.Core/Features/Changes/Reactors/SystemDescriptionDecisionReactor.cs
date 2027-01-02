@@ -86,8 +86,10 @@ public sealed partial class SystemDescriptionDecisionReactor(
         foreach (var changeId in version.Content.SignificantChangeIds.OrderBy(
                      static id => id.ToString(), StringComparer.Ordinal))
         {
-            var assessment = await assessments.GetCurrentChangeAsync(ev.TenantId,
-                ev.ProgramId, changeId, ct).ConfigureAwait(false);
+            // The approval decides the latest assessment made before it. A later one never changes this command; the
+            // owner answers superseded when the decided assessment was replaced.
+            var assessment = (await assessments.ListChangeAssessmentsAsync(ev.TenantId, ev.ProgramId, changeId, ct)
+                .ConfigureAwait(false)).LastOrDefault(item => item.AssessedAt <= approval.ApprovedAt);
             if (assessment is not { RequiresSystemDescriptionReview: true })
                 continue;
             var correlated = SystemDescriptionDecisionCorrelation.Find(description, ev.TenantId,
@@ -96,8 +98,6 @@ public sealed partial class SystemDescriptionDecisionReactor(
             if (correlated is null)
                 throw new InvalidOperationException(
                     "An approved description does not retain an exact change correlation.");
-            if (correlated.DecidedAt < assessment.AssessedAt)
-                continue;
             await ImpactReactionOutcomes.SendAsync(bus, new RecordSignificantChangeSystemDescriptionDecision(
                 EffectIdentity.CommandId(ev.Metadata.EventId, "change:system-description-decision", $"{ev.TenantId}:{changeId}", null),
                 ev.TenantId, ev.ProgramId, changeId, assessment.ContentVersion,
@@ -124,7 +124,7 @@ public sealed partial class SystemDescriptionDecisionReactor(
                 item.VersionId == decision.VersionId && item.ChangeId == decision.ChangeId)
                 != decision ||
             version.Content.PeriodChanges.FirstOrDefault(change =>
-                change.ChangeId == decision.ChangeId) is not { IsMaterial: false })
+                change.ChangeId == decision.ChangeId) is not { IsMaterial: false } decided)
             throw new InvalidOperationException(
                 "A no-change reaction must use the exact committed period-change decision.");
 
@@ -136,36 +136,37 @@ public sealed partial class SystemDescriptionDecisionReactor(
             throw new InvalidOperationException(
                 "A no-change decision ambiguously identifies both a change and an incident.");
 
-        var changeAssessment = await assessments.GetCurrentChangeAsync(ev.TenantId,
-            ev.ProgramId, decision.ChangeId, ct).ConfigureAwait(false);
-        var incidentAssessment = await assessments.GetCurrentIncidentAsync(ev.TenantId,
-            ev.ProgramId, decision.ChangeId, ct).ConfigureAwait(false);
+        // The decision fact names the exact assessment it decided, so a later assessment never changes the command.
+        var changeAssessment = (await assessments.ListChangeAssessmentsAsync(ev.TenantId,
+            ev.ProgramId, decision.ChangeId, ct).ConfigureAwait(false)).LastOrDefault(Decided);
+        var incidentAssessment = (await assessments.ListIncidentAssessmentsAsync(ev.TenantId,
+            ev.ProgramId, decision.ChangeId, ct).ConfigureAwait(false)).LastOrDefault(Decided);
 
         var decisionId = SystemDescriptionDecisionCorrelation.NoChangeDecisionId(
             decision.VersionId, decision.ChangeId);
-        if (changeAssessment is { RequiresSystemDescriptionReview: true } currentChangeAssessment)
+        if (changeAssessment is { RequiresSystemDescriptionReview: true } decidedChangeAssessment)
         {
             var correlated = SystemDescriptionDecisionCorrelation.Find(description, ev.TenantId,
                 ev.ProgramId, decision.ChangeId, decision.VersionId, decisionId, "no_change",
-                currentChangeAssessment.AssessmentSha256);
+                decidedChangeAssessment.AssessmentSha256);
             if (correlated is null)
                 throw new InvalidOperationException(
                     "A no-change decision does not retain an exact change correlation.");
             await ImpactReactionOutcomes.SendAsync(bus, new RecordSignificantChangeSystemDescriptionDecision(
                 EffectIdentity.CommandId(ev.Metadata.EventId, "change:system-description-decision", $"{ev.TenantId}:{decision.ChangeId}", null),
                 ev.TenantId, ev.ProgramId, decision.ChangeId,
-                currentChangeAssessment.ContentVersion, ev.SystemDescriptionId,
+                decidedChangeAssessment.ContentVersion, ev.SystemDescriptionId,
                 decision.VersionId, decisionId, "no_change",
-                currentChangeAssessment.AssessmentSha256), context, ct)
+                decidedChangeAssessment.AssessmentSha256), context, ct)
                 .ConfigureAwait(false);
             return Result.Success;
         }
 
-        if (incidentAssessment is { RequiresSystemDescriptionReview: true } currentIncidentAssessment)
+        if (incidentAssessment is { RequiresSystemDescriptionReview: true } decidedIncidentAssessment)
         {
             var correlated = SystemDescriptionDecisionCorrelation.Find(description, ev.TenantId,
                 ev.ProgramId, decision.ChangeId, decision.VersionId, decisionId, "no_change",
-                currentIncidentAssessment.AssessmentSha256);
+                decidedIncidentAssessment.AssessmentSha256);
             if (correlated is null)
                 throw new InvalidOperationException(
                     "A no-change decision does not retain an exact incident correlation.");
@@ -173,12 +174,15 @@ public sealed partial class SystemDescriptionDecisionReactor(
                 EffectIdentity.CommandId(ev.Metadata.EventId, "incident:system-description-decision",
                     $"{ev.TenantId}:{decision.ChangeId}", null),
                 ev.TenantId, ev.ProgramId, decision.ChangeId,
-                currentIncidentAssessment.ContentVersion, ev.SystemDescriptionId,
-                decision.VersionId, decisionId, currentIncidentAssessment.AssessmentSha256),
+                decidedIncidentAssessment.ContentVersion, ev.SystemDescriptionId,
+                decision.VersionId, decisionId, decidedIncidentAssessment.AssessmentSha256),
                 context, ct).ConfigureAwait(false);
         }
 
         return Result.Success;
+
+        bool Decided(ComplianceImpactAssessmentCorrelation item) =>
+            string.Equals(item.AssessmentSha256, decided.AssessmentSha256, StringComparison.Ordinal);
     }
 
     static void RequireSource(SystemDescriptionReadSnapshot description, EventStreamAddress stream, DomainEvent source)

@@ -127,7 +127,7 @@ sealed class FitzApplicationBoundaryReferenceDirectory(IKvClient client, IImmuta
                 case BoundarySuccessorProposedContent proposed:
                     var predecessor = await RequireStateAsync(proposed.BoundaryId, ct)
                         .ConfigureAwait(false);
-                    if (predecessor.ApprovedVersionId != proposed.PredecessorVersionId ||
+                    if ((predecessor.ApprovedVersionId ?? Uuid.Empty) != proposed.PredecessorVersionId ||
                         predecessor.DraftVersionId is not null)
                         throw new InvalidOperationException("A boundary successor is out of order.");
                     var successor = predecessor with

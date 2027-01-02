@@ -116,8 +116,7 @@ public sealed class DecideAccessReviewScopeHandler(NativeOperationExecutor opera
             if (application.AccessOwnerPersonId is { } ownerId)
             {
                 var person = await reader.HydrateAsync(new Person(request.TenantId, ownerId), token).ConfigureAwait(false);
-                if (person.IsCreated && person.CorrelatedUserId is { } ownerUserId)
-                    instance = instance with { AccessOwnerMemberId = RbacIds.Member(request.TenantId, ownerUserId) };
+                instance = instance with { AccessOwnerMemberIds = person.LinkedMemberIds };
             }
             SeparationOfDutiesWaiver? waiver = null;
             if (request.SeparationOfDutiesWaiverId is { } waiverId)

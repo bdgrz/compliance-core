@@ -34,7 +34,7 @@ public static class InformationAssetImpact
 {
     public static DataFlowImpactView Evaluate(DataFlowView flow, Uuid changedAssetId,
         string proposedClassification, string proposedLifecycle,
-        IReadOnlyDictionary<Uuid, InformationAssetContent> carried)
+        IReadOnlyDictionary<Uuid, InformationAssetContent> carried, bool encryptionWaived)
     {
         ArgumentNullException.ThrowIfNull(flow);
         ArgumentNullException.ThrowIfNull(carried);
@@ -55,7 +55,7 @@ public static class InformationAssetImpact
                          flow.Content.Classification;
         var violation = TechnologyInventoryRules.RequiresEncryption(recomputed) &&
                         !(flow.Content.EncryptedInTransit && flow.Content.EncryptedAtRest) &&
-                        flow.Content.ExceptionReference is null;
+                        !encryptionWaived;
         return new DataFlowImpactView(flow.DataFlowId, flow.Revision, flow.Content.Classification,
             recomputed, recomputed != flow.Content.Classification,
             flow.Content.EncryptedInTransit, flow.Content.EncryptedAtRest,

@@ -107,16 +107,9 @@ static class ApplicationImportExecutionProcess
         var key = step.Target is null ? null : ApplicationImportEffects.ParseKey(step.Target);
         if (key is null && step.Receiver != nameof(CommitApplicationImportBatch))
             throw new InvalidOperationException($"{step.Target} is not an import process target.");
-        ImportFrozenPlanIntent plan;
-        try
-        {
-            plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(store, tenant, record.Intent, ct)
-                .ConfigureAwait(false);
-        }
-        catch (ImmutableContentIntegrityException exception)
-        {
-            throw new SourceFactVerificationException($"The frozen import plan cannot be verified yet: {exception.Message}");
-        }
+        // Unverifiable content reaches the driver as it is: only content that is unavailable is worth a retry.
+        var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(store, tenant, record.Intent, ct)
+            .ConfigureAwait(false);
 
         var isSource = key?.Area == ApplicationImportEffects.SourceArea;
         var isTarget = key?.Area == ApplicationImportEffects.TargetArea;
@@ -197,8 +190,7 @@ static class ApplicationImportExecutionProcess
             var executed = await bus.DispatchAsync(new ExecuteApplicationImport(ExecuteCommandId(record), tenant, batch.Id),
                 new RequestDispatchContext(RequestActor.System), ct).ConfigureAwait(false);
             if (!executed.IsSuccess)
-                throw new SourceFactVerificationException(
-                    $"The execution authorization failed: {executed.Error!.Message}");
+                throw new ProcessStepRefusedException(executed.Error!);
             batch = await reader.HydrateAsync(new ApplicationImportBatch(tenant, batch.Id), ct).ConfigureAwait(false);
         }
 
@@ -211,19 +203,12 @@ static class ApplicationImportExecutionProcess
         ProcessRecord record, Uuid applicationId, CancellationToken ct)
     {
         var store = services.GetRequiredService<IImmutableContentStore>();
-        try
-        {
-            var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(store, tenant, record.Intent, ct)
-                .ConfigureAwait(false);
-            var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(store, tenant,
-                plan.TargetGroups, ct).ConfigureAwait(false);
-            return groups.SingleOrDefault(group => group.ApplicationId == applicationId) ??
-                throw new InvalidOperationException($"{applicationId} is not a frozen target group.");
-        }
-        catch (ImmutableContentIntegrityException exception)
-        {
-            throw new SourceFactVerificationException($"The frozen target groups cannot be verified yet: {exception.Message}");
-        }
+        var plan = await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(store, tenant, record.Intent, ct)
+            .ConfigureAwait(false);
+        var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(store, tenant,
+            plan.TargetGroups, ct).ConfigureAwait(false);
+        return groups.SingleOrDefault(group => group.ApplicationId == applicationId) ??
+            throw new InvalidOperationException($"{applicationId} is not a frozen target group.");
     }
 
     /// <summary>
@@ -236,49 +221,33 @@ static class ApplicationImportExecutionProcess
         var store = services.GetRequiredService<IImmutableContentStore>();
         var reader = services.GetRequiredService<IAggregateReader>();
         var proofs = new List<ApplicationImportEffectProof>();
-        try
+        var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(store, tenant,
+            plan.TargetGroups, ct).ConfigureAwait(false);
+        foreach (var group in groups)
         {
-            var groups = await ApplicationImportContent.ReadSelectionAsync<ImportTargetGroupIntent>(store, tenant,
-                plan.TargetGroups, ct).ConfigureAwait(false);
-            foreach (var group in groups)
+            var rows = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportPlannedRow>(store, tenant,
+                group.Rows, ct).ConfigureAwait(false);
+            var target = await reader.HydrateAsync(new DeclaredApplication(tenant, group.ApplicationId), ct)
+                .ConfigureAwait(false);
+            var hold = target.FindImportHold(plan.BatchId);
+            foreach (var row in rows)
             {
-                var rows = await ApplicationImportContent.ReadSelectionAsync<ApplicationImportPlannedRow>(store, tenant,
-                    group.Rows, ct).ConfigureAwait(false);
-                var target = await reader.HydrateAsync(new DeclaredApplication(tenant, group.ApplicationId), ct)
-                    .ConfigureAwait(false);
-                var hold = target.FindImportHold(plan.BatchId);
-                foreach (var row in rows)
-                {
-                    var effect = hold?.Effects.FirstOrDefault(candidate => candidate.Row.RowId == row.RowId);
-                    if (effect?.Metadata is not { } metadata || target.CommittedStreamPosition < metadata.AggregateVersion)
-                        throw new SourceFactVerificationException(
-                            "A target effect is not visible or durable yet; the batch waits to publish.");
-                    proofs.Add(new ApplicationImportEffectProof(row.RowId, group.ApplicationId, metadata.EventId,
-                        metadata.AggregateVersion));
-                }
+                var effect = hold?.Effects.FirstOrDefault(candidate => candidate.Row.RowId == row.RowId);
+                if (effect?.Metadata is not { } metadata || target.CommittedStreamPosition < metadata.AggregateVersion)
+                    throw new SourceFactVerificationException(
+                        "A target effect is not visible or durable yet; the batch waits to publish.");
+                proofs.Add(new ApplicationImportEffectProof(row.RowId, group.ApplicationId, metadata.EventId,
+                    metadata.AggregateVersion));
             }
+        }
 
-            return await store.WriteJsonAsync<IReadOnlyList<ApplicationImportEffectProof>>(ApplicationImportContent.Realm(tenant),
-                Uuid.CreateVersion5(record.Intent.ContentId, "import-effects-manifest"), "import-effects-manifest.v1",
-                proofs, ct).ConfigureAwait(false);
-        }
-        catch (ImmutableContentIntegrityException exception)
-        {
-            throw new SourceFactVerificationException($"The frozen plan cannot be verified yet: {exception.Message}");
-        }
+        return await store.WriteJsonAsync<IReadOnlyList<ApplicationImportEffectProof>>(ApplicationImportContent.Realm(tenant),
+            Uuid.CreateVersion5(record.Intent.ContentId, "import-effects-manifest"), "import-effects-manifest.v1",
+            proofs, ct).ConfigureAwait(false);
     }
 
     static async ValueTask<Uuid> CancellationRootAsync(IImmutableContentStore store, Uuid tenant,
-        ImmutableContentRef intent, CancellationToken ct)
-    {
-        try
-        {
-            return (await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(store, tenant, intent, ct)
-                .ConfigureAwait(false)).Header.RootOperationId;
-        }
-        catch (ImmutableContentIntegrityException exception)
-        {
-            throw new SourceFactVerificationException($"The cancellation cannot be verified yet: {exception.Message}");
-        }
-    }
+        ImmutableContentRef intent, CancellationToken ct) =>
+        (await ApplicationImportContent.ReadAsync<ImportFrozenPlanIntent>(store, tenant, intent, ct)
+            .ConfigureAwait(false)).Header.RootOperationId;
 }

@@ -136,7 +136,7 @@ public sealed class SystemInstanceAccessReviewScopeRules
         // Separation of duties (M0-D03, M0-D05): the registrant and current access owner may
         // approve scope only with an independently approved exact-scope waiver.
         var conflict = approverMemberId == instance.RegisteredByMemberId ||
-                       approverMemberId == instance.AccessOwnerMemberId;
+                       instance.AccessOwnerMemberIds.Contains(approverMemberId);
         if (!conflict)
             return waiver is null ? null : new RequestError(RequestErrorKind.Forbidden,
                 "A separation-of-duties waiver may only be used for a current conflict.");

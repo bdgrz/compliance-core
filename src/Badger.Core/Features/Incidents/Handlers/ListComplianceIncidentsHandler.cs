@@ -73,7 +73,7 @@ public sealed class ListComplianceIncidentsHandler(IComplianceIncidentDirectoryR
                     detail.ProgramId != request.ProgramId ||
                     detail.ComplianceIncidentId != summary.ComplianceIncidentId)
                     return Result<Page<ComplianceIncidentSummaryView>>.Failure(new RequestError(
-                        RequestErrorKind.NotFound, "The compliance incidents were not found."));
+                        RequestErrorKind.Conflict, "The compliance incident directory is being updated; retry.", true));
 
                 if (await visibility.CanReadAsync(request.TenantId, context.Actor,
                         current.Content.HandlingClass,

@@ -34,6 +34,7 @@ using Badger.Features.SourceFacts.Contracts;
 using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Rules;
 using Badger.Features.TechnologyInventory.Models;
+using Badger.Features.TechnologyInventory.Rules;
 using Badger.Features.Tenants.Processes;
 using Badger.Features.UserIdentities.Models;
 using Badger.Features.AccessControl.Aggregates;
@@ -88,18 +89,23 @@ public sealed class NamedRecordAdmission(NativeOperationExecutor operations, IAg
         var prechecked = hydrated.PrepareChange(request.Create, request.ExpectedRevision);
         if (!prechecked.IsSuccess)
             return Result<OperationAcceptedResponse>.Failure(prechecked.Error!);
-        var resolved = await request.ResolveContent(ct).ConfigureAwait(false);
-        if (!resolved.IsSuccess)
-            return Result<OperationAcceptedResponse>.Failure(resolved.Error!);
-        var bytes = resolved.Value!;
-        var desired = kind.ReadName(bytes);
         NamedContentName? previous = null;
         if (!request.Create)
         {
             var current = hydrated.At(request.ExpectedRevision) ?? throw new InvalidOperationException(
                 "A prepared revision change names the record's current revision.");
             previous = kind.ReadName(await content.ReadVerifiedAsync(realm, current.Content, ct).ConfigureAwait(false));
+            // The append is fenced to this exact revision, so a record that is active here cannot retire underneath it.
+            if (previous.Lifecycle == TechnologyInventoryRules.Retired)
+                return Result<OperationAcceptedResponse>.Failure(new RequestError(RequestErrorKind.Conflict,
+                    $"A retired {kind.Noun} cannot change; record a new identity."));
         }
+
+        var resolved = await request.ResolveContent(ct).ConfigureAwait(false);
+        if (!resolved.IsSuccess)
+            return Result<OperationAcceptedResponse>.Failure(resolved.Error!);
+        var bytes = resolved.Value!;
+        var desired = kind.ReadName(bytes);
 
         var authored = await content.WriteVerifiedAsync(realm, Uuid.CreateVersion4(), kind.AuthoredContentSchema,
             ImmutableContentStoreExtensions.JsonMediaType, bytes.ToArray(), ct).ConfigureAwait(false);

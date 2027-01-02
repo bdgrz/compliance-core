@@ -42,20 +42,18 @@ public sealed class GetApplicationHandler(IApplicationDirectoryReader directory,
                                  view.ApplicationId != request.ApplicationId))
             return Result<ApplicationView>.Failure(new RequestError(RequestErrorKind.NotFound,
                 "The application was not found."));
-        if (request.MinimumRevision is { } minimum && (view is null || view.Revision < minimum))
+        var minimum = request.MinimumRevision ?? 1;
+        if (view is null || view.Revision < minimum)
         {
             var source = await reader.HydrateApplicationAsync(request.TenantId, request.ApplicationId, ct).ConfigureAwait(false);
             if (!source.IsCreated)
                 return Result<ApplicationView>.Failure(new RequestError(RequestErrorKind.NotFound,
                     "The application was not found."));
-            return Result<ApplicationView>.Failure(new RequestError(RequestErrorKind.Conflict,
-                source.Revision < minimum
-                    ? $"The application source has not reached revision {minimum}."
-                    : $"The application projection has not reached revision {minimum}."));
+            return Result<ApplicationView>.Failure(source.Revision < minimum
+                ? new RequestError(RequestErrorKind.Conflict, $"The application source has not reached revision {minimum}.")
+                : new RequestError(RequestErrorKind.Conflict,
+                    $"The application projection has not reached revision {minimum}.", isTransient: true));
         }
-        return view is null
-            ? Result<ApplicationView>.Failure(new RequestError(RequestErrorKind.NotFound,
-                "The application was not found."))
-            : Result<ApplicationView>.Success(view);
+        return Result<ApplicationView>.Success(view);
     }
 }

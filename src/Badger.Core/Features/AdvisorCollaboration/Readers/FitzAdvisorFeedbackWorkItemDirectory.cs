@@ -242,8 +242,7 @@ sealed class FitzAdvisorFeedbackWorkItemDirectory(IKvClient client, IImmutableCo
 
     static AccountableWorkItemView ToView(AdvisorFeedbackWorkItemEntry entry)
     {
-        var prefix = $"/api/v1/tenants/{entry.TenantId}/programs/{entry.ProgramId}/" +
-                     $"advisor-handoffs/{entry.HandoffId}/feedback/{entry.FeedbackId}";
+        var prefix = $"/v1/advisor-handoffs/{entry.HandoffId}/feedback/{entry.FeedbackId}";
         var nextAction = entry.HasResponded ? "resolve_feedback" : "respond_to_feedback";
         var actionPath = entry.HasResponded ? $"{prefix}/resolutions" : $"{prefix}/responses";
         var kind = entry.Kind.Replace('_', ' ');

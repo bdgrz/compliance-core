@@ -52,7 +52,7 @@ namespace Badger.Features.TechnologyInventory.Handlers;
 public sealed class PreviewInformationAssetChangeHandler(IAggregateReader aggregates,
     ITechnologyInventoryReader directory,
     TechnologyInventoryReadConsistency consistency,
-    TechnologyInventoryRestrictedVisibility visibility)
+    TechnologyInventoryRestrictedVisibility visibility, TimeProvider clock)
     : IRequestHandler<PreviewInformationAssetChange, InformationAssetChangePreview>
 {
     public const int FlowScanLimit = 1000;
@@ -129,8 +129,11 @@ public sealed class PreviewInformationAssetChangeHandler(IAggregateReader aggreg
                             .ConfigureAwait(false))
                         assets[assetId] = other.Content;
                 }
+                var waived = await DataFlowEncryptionWaiver.AppliesAsync(aggregates, request.TenantId,
+                    flow.DataFlowId, flow.Revision, flow.Content.ExceptionReference, clock.GetUtcNow(), ct)
+                    .ConfigureAwait(false);
                 affected.Add(InformationAssetImpact.Evaluate(flow, request.InformationAssetId,
-                    proposedClassification, proposedLifecycle, assets));
+                    proposedClassification, proposedLifecycle, assets, waived));
             }
             cursor = page.NextCursor;
         } while (cursor is not null && !overLimit);

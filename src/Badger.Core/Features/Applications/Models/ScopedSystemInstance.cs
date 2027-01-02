@@ -37,7 +37,8 @@ namespace Badger.Features.Applications.Models;
 public sealed record ScopedSystemInstance(Uuid Id, Uuid ApplicationId, long Revision,
     bool IsRetired, Uuid RegisteredByMemberId)
 {
-    public Uuid? AccessOwnerMemberId { get; init; }
+    /// <summary>Every member linked to the current access owner; each one is the access owner.</summary>
+    public IReadOnlyList<Uuid> AccessOwnerMemberIds { get; init; } = [];
 
     public static ScopedSystemInstance From(DeclaredSystemInstance instance)
     {

@@ -57,6 +57,8 @@ public sealed class RecordComplianceIncidentSystemDescriptionDecisionHandler(Inc
                 if (current.CurrentAssessment is not { RequiresSystemDescriptionReview: true } assessment || assessment.ContentVersion != request.ContentVersion ||
                     ComplianceIncident.AssessmentSha256(assessment) != request.AssessmentSha256 || decision.DecidedAt < assessment.AssessedAt)
                     return Conflict();
+                if (decision.ActorMemberId == assessment.AssessedByMemberId)
+                    return Result.Failure(ImpactReactionOutcomes.NotIndependent);
                 return IncidentOperations.Outcome(snapshot.Rules.RecordSystemDescriptionDecision(decision.Decision, decision.DecisionId,
                     decision.Rationale, decision.ActorMemberId, decision.ActorDisplay, decision.DecidedAt));
             }, ct);

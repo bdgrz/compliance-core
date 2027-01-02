@@ -85,9 +85,9 @@ static class ProviderReviewProcess
             requirements = await content.ReadSelectionAsync<SourceUseRequirement>(
                 ProviderAssuranceContent.Realm(tenantId), intent.RequiredSourceUses, ct).ConfigureAwait(false);
         }
-        catch (ImmutableContentIntegrityException exception)
+        catch (ImmutableContentUnavailableException exception)
         {
-            throw new SourceFactVerificationException($"The frozen review is not readable yet: {exception.Message}");
+            throw new SourceFactUnavailableException($"The frozen review is not readable yet: {exception.Message}");
         }
         var aborting = record.State == ProcessState.Aborting;
         var requirement = requirements.SingleOrDefault();
@@ -136,9 +136,9 @@ static class ProviderReviewProcess
             return authored.Content.AssuranceReportId
                 ?? throw new SourceFactVerificationException("The review names no report to hold.");
         }
-        catch (ImmutableContentIntegrityException exception)
+        catch (ImmutableContentUnavailableException exception)
         {
-            throw new SourceFactVerificationException($"The authored review is not readable yet: {exception.Message}");
+            throw new SourceFactUnavailableException($"The authored review is not readable yet: {exception.Message}");
         }
     }
 

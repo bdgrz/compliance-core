@@ -90,6 +90,8 @@ public sealed class RecordSignificantChangeSystemDescriptionDecisionHandler(
                     SignificantChange.AssessmentSha256(assessment) != request.AssessmentSha256 || decision.DecidedAt < assessment.AssessedAt)
                     return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                         "The description decision does not match the current change assessment."));
+                if (decision.ActorMemberId == assessment.AssessedByMemberId)
+                    return Result.Failure(ImpactReactionOutcomes.NotIndependent);
                 return SignificantChangeOperations.Outcome(snapshot.Rules.RecordSystemDescriptionDecision(snapshot.Rules.Revision,
                     decision.Decision, decision.DecisionId, decision.Rationale, decision.ActorMemberId, decision.ActorDisplay, decision.DecidedAt));
             }, ct);

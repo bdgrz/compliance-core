@@ -15,12 +15,15 @@ public sealed record ComplianceImpactAssessmentCorrelation(
     DateTimeOffset AssessedAt,
     bool RequiresSystemDescriptionReview);
 
-/// <summary>Reads an exact current assessment for system-description decision correlation.</summary>
+/// <summary>
+///     Reads every retained impact assessment of a change or an incident in the order it was made. A retained
+///     assessment never changes, so a replayed description decision always selects the same one.
+/// </summary>
 public interface ISystemDescriptionDecisionCorrelationReader
 {
-    ValueTask<ComplianceImpactAssessmentCorrelation?> GetCurrentChangeAsync(Uuid tenantId,
+    ValueTask<IReadOnlyList<ComplianceImpactAssessmentCorrelation>> ListChangeAssessmentsAsync(Uuid tenantId,
         Uuid programId, Uuid changeId, CancellationToken ct = default);
 
-    ValueTask<ComplianceImpactAssessmentCorrelation?> GetCurrentIncidentAsync(Uuid tenantId,
+    ValueTask<IReadOnlyList<ComplianceImpactAssessmentCorrelation>> ListIncidentAssessmentsAsync(Uuid tenantId,
         Uuid programId, Uuid incidentId, CancellationToken ct = default);
 }

@@ -24,6 +24,7 @@ using Badger.Features.Risks.Models;
 using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Rules;
 using Badger.Features.TechnologyInventory.Models;
+using Badger.Features.TechnologyInventory.Rules;
 using Badger.Features.TechnologyInventory.Services;
 using Badger.Features.Tenants.Processes;
 using Badger.Features.AccessControl.Aggregates;
@@ -71,6 +72,16 @@ public sealed class ReviseDataFlowHandler(NativeOperationExecutor operations, IA
                 .ConfigureAwait(false);
             if (!classification.IsSuccess)
                 return Result.Failure(classification.Error!);
+            // An expired waiver must never prevent a flow from being retired.
+            if (request.Lifecycle?.Trim() != TechnologyInventoryRules.Retired)
+            {
+                error = await references.ValidateEncryptionExceptionAsync(request.TenantId, request.DataFlowId,
+                    request.ExpectedRevision + 1, classification.Value!,
+                    request.EncryptedInTransit && request.EncryptedAtRest, request.ExceptionReference,
+                    provenance.AcceptedAt, ct).ConfigureAwait(false);
+                if (error is not null)
+                    return Result.Failure(error);
+            }
         }
 
         var realm = request.TenantId.ToString();
@@ -78,7 +89,7 @@ public sealed class ReviseDataFlowHandler(NativeOperationExecutor operations, IA
                 request.DestinationType, request.DestinationId, request.DestinationParty,
                 request.InformationAssetIds, request.Purpose, request.EncryptedInTransit,
                 request.EncryptedAtRest, request.ExceptionReference, request.EffectiveFrom,
-                request.OwnerPersonId, request.Lifecycle, classification.Value ?? string.Empty);
+                request.OwnerPersonId, request.Lifecycle!, classification.Value ?? string.Empty);
         var response = await InventoryOperations.FreezeAsync(contentStore, realm, UnitResult.Schema,
             new UnitResult(), ct).ConfigureAwait(false);
         var accepted = await operations.ExecuteAsync(new NativeOperation<DataFlow>(binding,

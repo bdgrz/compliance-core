@@ -48,9 +48,9 @@ sealed class ProviderRiskAcceptanceLinkMaterializer : IChildMaterializationRecei
             intent = await ProviderAssuranceContent.ReadAsync<ProviderRiskLinkIntent>(content, tenantId, record.Intent,
                 ct).ConfigureAwait(false);
         }
-        catch (ImmutableContentIntegrityException exception)
+        catch (ImmutableContentUnavailableException exception)
         {
-            throw new SourceFactVerificationException($"The frozen link is not readable yet: {exception.Message}");
+            throw new SourceFactUnavailableException($"The frozen link is not readable yet: {exception.Message}");
         }
 
         return new MaterializeProviderRiskAcceptanceLink(processStep.CommandId, record.Source,

@@ -46,6 +46,7 @@ using Badger.Features.NamedRecords.Aggregates;
 using Badger.Features.Providers.Projections;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.TechnologyInventory.Aggregates;
+using Badger.Features.TechnologyInventory.Services;
 using Badger.Features.Workforce.Aggregates;
 namespace Badger.Features.TechnologyInventory.Models;
 
@@ -126,6 +127,21 @@ public sealed class TechnologyInventoryReferences(IAggregateReader reader,
         }
         return Result<string>.Success(classification);
     }
+
+    /// <summary>
+    ///     Requires an applicable waiver when a flow version carries information whose encryption it lacks. A missing
+    ///     reference is refused by the flow's own content rule.
+    /// </summary>
+    public async ValueTask<RequestError?> ValidateEncryptionExceptionAsync(Uuid tenantId, Uuid dataFlowId,
+        long revision, string classification, bool encrypted, string? exceptionReference, DateTimeOffset at,
+        CancellationToken ct) =>
+        encrypted || string.IsNullOrWhiteSpace(exceptionReference) ||
+        !TechnologyInventoryRules.RequiresEncryption(classification) ||
+        await DataFlowEncryptionWaiver.AppliesAsync(reader, tenantId, dataFlowId, revision, exceptionReference, at, ct)
+            .ConfigureAwait(false)
+            ? null
+            : new RequestError(RequestErrorKind.Validation,
+                "The exception reference must be an approved, unexpired data_flow_encryption waiver for this exact data flow revision.");
 
     /// <summary>Checks that a governed boundary scope subject is an active inventory record.</summary>
     public async ValueTask<bool> IsActiveAsync(Uuid tenantId, string subjectType, Uuid id,

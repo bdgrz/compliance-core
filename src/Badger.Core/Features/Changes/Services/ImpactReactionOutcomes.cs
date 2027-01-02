@@ -41,9 +41,9 @@ using Badger.Features.Processes.Models;
 namespace Badger.Features.Changes.Services;
 
 /// <summary>
-///     The two non-fatal answers a compliance-impact receiver gives a reactor: the source event is superseded and
-///     is a terminal no-op, or a dependency has not caught up and the reaction must be retried with its checkpoint
-///     kept. Every other failure is a real conflict and stops the reactor.
+///     The non-fatal answers a compliance-impact receiver gives a reactor: the source event is superseded, the source
+///     decision is not independent of the assessment, or a dependency has not caught up and the reaction must be retried
+///     with its checkpoint kept. Every other failure is a real conflict and stops the reactor.
 /// </summary>
 public static class ImpactReactionOutcomes
 {
@@ -55,7 +55,14 @@ public static class ImpactReactionOutcomes
         "The source event is superseded; nothing remains to apply for it.", false);
 
     /// <summary>
-    ///     Sends the effect of a reaction. A superseded answer ends the reaction for its exact source event and lets the
+    ///     The member who assessed the impact also made the description decision. That never becomes valid, so the decision
+    ///     is not copied and the record keeps its "needs review" status until another member decides.
+    /// </summary>
+    public static RequestError NotIndependent { get; } = new(RequestErrorKind.Forbidden,
+        "The impact assessor cannot also decide the description review; another member must decide it.", false);
+
+    /// <summary>
+    ///     Sends the effect of a reaction. A superseded or not independent answer ends the reaction for its exact source event and lets the
     ///     checkpoint advance; a transient answer or any other failure throws so the checkpoint is kept and the event is
     ///     replayed.
     /// </summary>
@@ -66,14 +73,14 @@ public static class ImpactReactionOutcomes
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(context);
         var result = await bus.SendAsync(command, context, ct).ConfigureAwait(false);
-        if (!result.IsSuccess && !IsSuperseded(result.Error!))
+        if (!result.IsSuccess && !IsTerminal(result.Error!))
             throw new ReactionCommandFailedException(result.Error!);
     }
 
     public static async ValueTask SendAsync(IRequestBus bus, IRequest<UnitResult> command, IReactorContext context, CancellationToken ct)
     {
         var result = await bus.SendAsync(command, context, ct).ConfigureAwait(false);
-        if (!result.IsSuccess && !IsSuperseded(result.Error!))
+        if (!result.IsSuccess && !IsTerminal(result.Error!))
             throw new ReactionCommandFailedException(result.Error!);
     }
 
@@ -84,6 +91,11 @@ public static class ImpactReactionOutcomes
         return error.Kind == Superseded.Kind && !error.IsTransient &&
                string.Equals(error.Message, Superseded.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>Whether an error ends the reaction for its source event without an effect.</summary>
+    static bool IsTerminal(RequestError error) => IsSuperseded(error) ||
+        error.Kind == NotIndependent.Kind && !error.IsTransient &&
+        string.Equals(error.Message, NotIndependent.Message, StringComparison.Ordinal);
 
     /// <summary>A dependency of the effect is not visible yet; retrying later can succeed.</summary>
     public static RequestError NotReady(string reason) => new(RequestErrorKind.Conflict, reason, true);

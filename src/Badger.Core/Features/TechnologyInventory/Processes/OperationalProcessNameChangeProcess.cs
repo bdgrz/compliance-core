@@ -47,7 +47,7 @@ namespace Badger.Features.TechnologyInventory.Processes;
 ///     The ordered operational process name-change process: claim the names the change needs in canonical key order and hold them
 ///     through the apply, apply the accepted change, then release only the old claim of the matching generation. A
 ///     definite refusal aborts to <see cref="OperationalProcessNames.CancelReceiver" />, which fences the apply before the newly
-///     acquired claim is given back. A change that claims nothing, such as editing a retired operational process, applies straight
+///     acquired claim is given back. A change that claims nothing, such as a retirement, applies straight
 ///     from the accepted fact.
 /// </summary>
 public static class OperationalProcessNameChangeProcess

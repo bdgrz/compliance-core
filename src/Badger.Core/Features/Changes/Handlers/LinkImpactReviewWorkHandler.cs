@@ -33,8 +33,9 @@ using Badger.Features.Providers.Projections;
 using Badger.Features.Work.Commands;
 namespace Badger.Features.Changes.Handlers;
 
-public sealed class LinkImpactReviewWorkHandler(SignificantChangeOperations operations,
-    IChangeImpactWorkOwnershipReader ownership) : IRequestHandler<LinkImpactReviewWork, UnitResult>
+/// <summary>Links the follow-up work whose ownership was verified when the assessment was accepted.</summary>
+public sealed class LinkImpactReviewWorkHandler(SignificantChangeOperations operations)
+    : IRequestHandler<LinkImpactReviewWork, UnitResult>
 {
     public ValueTask<Result<UnitResult>> HandleAsync(IRequestContext<LinkImpactReviewWork> context, CancellationToken ct)
     {
@@ -47,16 +48,15 @@ public sealed class LinkImpactReviewWorkHandler(SignificantChangeOperations oper
                 "The exact assessment content version is required.")));
         return operations.ExecuteAsync(context, request.TenantId, request.ProgramId, request.ChangeId, request.CommandId,
             nameof(LinkImpactReviewWork), null, ActorReference.ForSystemProcess("reactor:LinkImpactReviewWork", "LinkImpactReviewWork"),
-            async (snapshot, operation, token) =>
+            (snapshot, operation, _) =>
             {
                 if (snapshot.View is not { CurrentAssessment: { } assessment } state ||
                     assessment.ContentVersion != request.ContentVersion)
-                    return Result.Failure(NotCurrent(snapshot.View, request.ContentVersion));
+                    return ValueTask.FromResult(Result.Failure(NotCurrent(snapshot.View, request.ContentVersion)));
                 var ids = assessment.RelatedReviewWorkIds.Concat(assessment.RelatedCorrectiveActionIds)
                     .OrderBy(static id => id.ToString(), StringComparer.Ordinal).ToArray();
-                var ready = await ownership.ConfirmOwnedByProgramAsync(request.TenantId, request.ProgramId, ids, token).ConfigureAwait(false);
-                return !ready.IsSuccess ? ready : SignificantChangeOperations.Outcome(snapshot.Rules.LinkReviewWork(
-                    state.Revision, ids, assessment.AssessedByMemberId, assessment.AssessedByDisplay, operation.AcceptedAt));
+                return ValueTask.FromResult(SignificantChangeOperations.Outcome(snapshot.Rules.LinkReviewWork(
+                    state.Revision, ids, assessment.AssessedByMemberId, assessment.AssessedByDisplay, operation.AcceptedAt)));
             }, ct);
     }
 
