@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Badger.Features.AdvisorCollaboration.Processes;
 using Badger.Features.Applications.Models;
 using Badger.Features.AuditPackages.Rules;
@@ -79,6 +78,7 @@ using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Tenants.Readers;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Tests;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.Providers.Tests;
 
 [Trait("Category", "WebIntegration")]
@@ -202,17 +202,24 @@ public sealed class ProviderHttpMcpTests
     static StringContent Body(ProviderContent content) => new("{\"content\":" + JsonSerializer.Serialize(content,
         ComplianceCoreJsonContext.Default.ProviderContent) + "}", Encoding.UTF8, "application/json");
 
-    internal static WebApplicationFactory<Program> CreateFactory() => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    internal static WebApplicationFactory<Program> CreateFactory() =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(Configure);
+
+    /// <summary>The separate MCP host on the same in-memory substitutes.</summary>
+    internal static WebApplicationFactory<McpProgram> CreateMcpFactory() =>
+        new WebApplicationFactory<McpProgram>().WithWebHostBuilder(Configure);
+
+    static void Configure(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("BDGRZ_DEVELOPER_AUTH", "true");
+        builder.UseSetting("BDGRZ_SESSION_SIGNING_KEY", "bdgrz-test-session-signing-key-000001");
+        builder.UseSetting("Cassie:ConnectionString", "Host=127.0.0.1;Port=55432;Database=postgres;Username=root;Password=test");
         builder.UseSetting("Fitz:Endpoint", "ws://127.0.0.1:4090/ws");
         builder.UseSetting("Fitz:ApplicationName", "provider-register-tests");
         builder.ConfigureServices(services =>
         {
-            foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                         descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                services.Remove(descriptor);
+            InMemoryWebHost.RemoveInfrastructure(services);
             var store = new InMemoryEventStore();
             services.RemoveAll<IEventStore>();
             services.RemoveAll<IDomainEventReader>();
@@ -230,7 +237,7 @@ public sealed class ProviderHttpMcpTests
             services.RemoveAll<IAccessGrantPermissionAuthorizer>();
             services.AddSingleton<IAccessGrantPermissionAuthorizer>(new PermissionBackedAccessGrantPermissionAuthorizer(new RecordingPermissionAuthorizer(true)));
         });
-    });
+    }
 
     sealed record Login([property: JsonPropertyName("email_address")] string EmailAddress);
 }

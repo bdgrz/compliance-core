@@ -215,5 +215,4 @@ public sealed class ApplicationImportSource : Aggregate
             _cut.Observe(ev);
         base.Apply(ev);
     }
-
 }

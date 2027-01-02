@@ -181,7 +181,6 @@ public sealed class AuditObservation : Aggregate
 
     void Apply(AuditObservationRecorded ev)
     {
-
         Remember(ev.Received.RequestId, ev with { Received = Freeze(ev.Received) });
         _current = new(_tenantId, _programId, Id, 1, Freeze(ev.Received), null, null, ev.OccurredAt);
     }

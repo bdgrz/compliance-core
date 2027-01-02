@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Services;
 using Badger.Features.Applications.Models;
@@ -256,9 +255,7 @@ public sealed class SystemDescriptionHttpTests
                 builder.UseSetting("Fitz:ApplicationName", "system-description-read-http-tests");
                 builder.ConfigureServices(services =>
                 {
-                    foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                                 descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                        services.Remove(descriptor);
+                    InMemoryWebHost.RemoveInfrastructure(services);
                     services.RemoveAll<IEventStore>();
                     services.RemoveAll<IDomainEventReader>();
                     services.AddSingleton<IEventStore>(_events);

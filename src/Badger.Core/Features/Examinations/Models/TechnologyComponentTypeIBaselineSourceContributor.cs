@@ -202,14 +202,6 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributor(
 
             if (version.Content.Lifecycle == TechnologyInventoryRules.Retired)
                 scopeDifferences.Add($"Component {componentId} was retired on or before the Type I date.");
-
-            if (version.Content.Category == TechnologyInventoryRules.CloudAccount &&
-                !HasReviewedSystemSource(context.PreviouslyCapturedSources,
-                    version.Content.SystemInstanceId!.Value))
-            {
-                blockers.Add("A cloud account component's reviewed system was not captured by the Type I baseline.");
-                scopeDifferences.Add($"Cloud account component {componentId} has no matching reviewed-system source reference.");
-            }
         }
 
         var inventoryConfirmed = await consistency.ConfirmUnchangedAndCaughtUpAsync(
@@ -255,18 +247,14 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributor(
             !ValidText(revision.Actor.Display, 200))
             return false;
         var normalized = TechnologyInventoryRules.Normalize(revision.Content);
-        return normalized == revision.Content && TechnologyInventoryRules.Validate(normalized) is null &&
-               (normalized.Category != TechnologyInventoryRules.CloudAccount ||
-                normalized.SystemInstanceId == componentId);
+        return normalized == revision.Content && TechnologyInventoryRules.Validate(normalized) is null;
     }
 
     static bool IsValidDirectoryView(TechnologyComponentView view, Uuid tenantId, Uuid componentId) =>
         view.TenantId == tenantId && view.ComponentId == componentId && view.Revision >= 1 &&
         view.SourceKind == TechnologyInventoryStreams.ManualSource && view.Content is not null &&
         TechnologyInventoryRules.Normalize(view.Content) == view.Content &&
-        TechnologyInventoryRules.Validate(view.Content) is null &&
-        (view.Content.Category != TechnologyInventoryRules.CloudAccount ||
-         view.Content.SystemInstanceId == componentId) && view.LastChangedAt != default &&
+        TechnologyInventoryRules.Validate(view.Content) is null && view.LastChangedAt != default &&
         view.LastChangedBy is { } actor && ValidText(actor.Kind, 200) &&
         ValidText(actor.Id, 200) && ValidText(actor.Display, 200);
 
@@ -277,17 +265,6 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributor(
         return aggregate.Content == latest.Content && current.Revision == latest.Revision &&
                current.Content == latest.Content && current.LastChangedBy == latest.Actor &&
                current.LastChangedAt == latest.ChangedAt;
-    }
-
-    static bool HasReviewedSystemSource(IReadOnlyList<TypeIBaselineSourceReference> sources,
-        Uuid systemInstanceId)
-    {
-        var matches = sources.Where(source => source.Kind == "reviewed_system_revision" &&
-            source.RecordId == systemInstanceId).ToArray();
-        return matches.Length == 1 && matches[0].Revision >= 1 &&
-               matches[0].VersionId == Uuid.CreateVersion5(systemInstanceId,
-                   $"reviewed_system_revision_v1:{matches[0].Revision}") &&
-               IsSha256(matches[0].ContentSha256);
     }
 
     static bool ValidText(string? value, int maximum) =>
@@ -313,9 +290,6 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributor(
         bytes.CopyTo(material, prefix.Length);
         return Convert.ToHexStringLower(SnapshotSourceCapture.HashData(material));
     }
-
-    static bool IsSha256(string value) => value.Length == 64 &&
-        value.All(static character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     static Result<IReadOnlyList<TechnologyComponentRevisionRecorded>> InvalidHistory() =>
         Result<IReadOnlyList<TechnologyComponentRevisionRecorded>>.Failure(new RequestError(

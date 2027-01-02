@@ -41,7 +41,6 @@ public sealed class AuditPackageDelivery : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<AuditPackageDelivered>(fact =>
         {
-
             Acceptance.Observe(fact);
             _delivered = fact;
         });

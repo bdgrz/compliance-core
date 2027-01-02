@@ -179,10 +179,7 @@ public sealed partial class DeclaredApplication
 
     void ApplyGovernedRelationshipRecorded(ApplicationRelationshipRecorded ev)
     {
-
-
         var current = _relationships.GetValueOrDefault(ev.RelationshipId);
-
 
         _relationshipRevision++;
         var view = new ApplicationRelationshipView(ev.RelationshipId,
@@ -204,7 +201,6 @@ public sealed partial class DeclaredApplication
     void ApplyGovernedRelationshipApproved(ApplicationRelationshipApproved ev)
     {
         var current = _relationships.GetValueOrDefault(ev.RelationshipId);
-
 
         _relationshipRevision++;
         _relationships[ev.RelationshipId] = current! with
@@ -229,7 +225,6 @@ public sealed partial class DeclaredApplication
     void ApplyGovernedRelationshipRemoved(ApplicationRelationshipGovernedRemoved ev)
     {
         var current = _relationships.GetValueOrDefault(ev.RelationshipId);
-
 
         _relationshipRevision++;
         _relationships[ev.RelationshipId] = current! with

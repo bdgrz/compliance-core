@@ -243,7 +243,10 @@ public sealed class ApplicationRelationshipDirectoryHandlerTests
 
         // Assert
         Assert.True(recorded.IsSuccess, recorded.Error?.Message);
-        Assert.Equal(recorded.Value, replayed.Value);
+        Assert.True(replayed.IsSuccess, replayed.Error?.Message);
+        Assert.Equal(PortiaCreateOutcomeKind.Created, recorded.Value!.Kind);
+        Assert.Equal(PortiaCreateOutcomeKind.Repeated, replayed.Value!.Kind);
+        Assert.Equal(recorded.Value.Value, replayed.Value.Value);
         Assert.True(beforeRemoval.IsSuccess, beforeRemoval.Error?.Message);
         Assert.Equal("active", Assert.Single(beforeRemoval.Value.Items).Status);
         Assert.True(removed.IsSuccess, removed.Error?.Message);

@@ -126,9 +126,9 @@ public sealed class ProviderTypeIBaselineSourceContributorTests
             "Independent report, section I", ["Payroll"], [], [], [], null,
             new ProviderSourceCitation("soc2_report", "Payroll report", "v1", "report/1",
                 "internal"));
-        var reviewContent = new ProviderReviewContent(TypeIDate, TypeIDate.AddYears(1),
+        var reviewContent = AssuranceRules.Normalize(new ProviderReviewContent(TypeIDate, TypeIDate.AddYears(1),
             "soc2_type2", "acceptable", "The report supports the due-diligence conclusion.",
-            reportId, [], null);
+            reportId, [], null));
         var gapContent = new ProviderCoverageGapContent(ServiceId, "Payroll processing",
             "Availability coverage", TypeIDate, TypeIDate, "assurance_report", reportId, 1,
             "A separate payroll service remains uncovered.");

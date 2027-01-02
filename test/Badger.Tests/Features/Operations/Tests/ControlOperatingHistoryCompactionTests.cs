@@ -116,6 +116,7 @@ public sealed class ControlOperatingHistoryCompactionTests
         await fixture.PlanAsync(cadence: AdHoc);
         var opened = await fixture.AsAsync(fixture.OwnerUserId, fixture.Open("Release performance", fixture.Today));
         var current = await fixture.AsAsync(fixture.OwnerUserId, fixture.Attest(opened));
+        current = await fixture.AsAsync(fixture.ReviewerUserId, fixture.Review(current, "returned"));
         for (var index = 0; index < 24; index++)
         {
             current = await fixture.AsAsync(fixture.OwnerUserId, Correction(fixture, current));
@@ -128,10 +129,10 @@ public sealed class ControlOperatingHistoryCompactionTests
         var view = await fixture.GetOccurrenceAsync(opened.OccurrenceId);
 
         // Assert
-        Assert.Equal(50, owner.Revision);
+        Assert.Equal(51, owner.Revision);
         Assert.Equal(25, owner.AttestationCount);
         Assert.Equal(25, view.Attestations.Count);
-        Assert.Equal(24, view.Reviews.Count);
+        Assert.Equal(25, view.Reviews.Count);
         Assert.Equal("returned", view.State);
         AssertBounded(owner);
     }
@@ -159,7 +160,8 @@ public sealed class ControlOperatingHistoryCompactionTests
             request = attest;
             if (operation == "correct")
             {
-                var correction = Correction(fixture, first);
+                var returned = await fixture.AsAsync(fixture.ReviewerUserId, fixture.Review(first, "returned"));
+                var correction = Correction(fixture, returned);
                 first = await fixture.AsAsync(fixture.OwnerUserId, correction);
                 request = correction;
             }

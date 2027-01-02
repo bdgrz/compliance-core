@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Services;
 using Badger.Features.Applications.Models;
@@ -239,9 +238,7 @@ public sealed class ComplianceIncidentHttpTests
                 builder.UseSetting("Fitz:ApplicationName", "incident-read-http-tests");
                 builder.ConfigureServices(services =>
                 {
-                    foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                                 descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                        services.Remove(descriptor);
+                    InMemoryWebHost.RemoveInfrastructure(services);
                     services.RemoveAll<IEventStore>();
                     services.RemoveAll<IDomainEventReader>();
                     var receipts = new ReceiptTrackingEventStore(_events, TimeProvider.System);

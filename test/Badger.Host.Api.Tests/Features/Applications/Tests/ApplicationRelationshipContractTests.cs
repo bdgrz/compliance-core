@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -26,10 +27,12 @@ public sealed class ApplicationRelationshipContractTests
         var collection = paths.GetProperty(
             "/v1/application-relationships");
         var resource = paths.GetProperty(
+            "/v1/application-relationships/{relationship_id}");
+        var sourceResource = paths.GetProperty(
             "/v1/applications/{application_id}/relationships/{relationship_id}");
         Assert.True(collection.TryGetProperty("get", out var list));
-        Assert.True(resource.TryGetProperty("post", out var add));
-        Assert.True(resource.TryGetProperty("delete", out var remove));
+        Assert.True(resource.TryGetProperty("put", out var add));
+        Assert.True(sourceResource.TryGetProperty("delete", out var remove));
 
         Assert.Equal("listApplicationRelationships", list.GetProperty("operationId").GetString());
         Assert.Equal("addApplicationRelationship", add.GetProperty("operationId").GetString());
@@ -67,7 +70,7 @@ public sealed class ApplicationRelationshipContractTests
 
         var addSchema = ResolveSchema(document.RootElement, add.GetProperty("requestBody")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema"));
-        AssertRequiredProperties(addSchema, "expected_relationship_revision",
+        AssertRequiredProperties(addSchema, "application_id", "expected_relationship_revision",
             "target_application_id", "relationship_type");
         Assert.Contains(remove.GetProperty("parameters").EnumerateArray(), parameter =>
             parameter.GetProperty("name").GetString() == "expected_relationship_revision" &&
@@ -142,12 +145,7 @@ public sealed class ApplicationRelationshipContractTests
             builder.UseSetting("Fitz:ApplicationName", "compliance-tests");
             builder.ConfigureServices(services =>
             {
-                var brokerServices = services
-                    .Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                        descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle")
-                    .ToArray();
-                foreach (var descriptor in brokerServices)
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
             });
         });
 }

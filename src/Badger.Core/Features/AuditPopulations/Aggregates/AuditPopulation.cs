@@ -44,15 +44,15 @@ public sealed class AuditPopulation : Aggregate
         _tenantId = tenantId;
         _programId = programId;
         Acceptance = new NativeAcceptance(selectedCommandId);
-        On<AuditPopulationDefined>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationDefinitionRevised>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationGenerated>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationFactRecorded>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationRowClassified>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationReconciled>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationAmended>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationFrozen>(fact => ObserveLegacy(fact, fact.State));
-        On<AuditPopulationExportGenerated>(fact => ObserveLegacy(fact, fact.State));
+        On<AuditPopulationDefined>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationDefinitionRevised>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationGenerated>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationFactRecorded>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationRowClassified>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationReconciled>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationAmended>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationFrozen>(fact => ObserveLegacy(fact.State));
+        On<AuditPopulationExportGenerated>(fact => ObserveLegacy(fact.State));
         On<AuditPopulationDefinedV3>(ObserveCurrent);
         On<AuditPopulationDefinedV4>(ObserveCurrent);
         On<AuditPopulationDefinitionRevisedV2>(ObserveCurrent);
@@ -97,6 +97,9 @@ public sealed class AuditPopulation : Aggregate
             current.Header.Revision != Revision + 1 || DomainEventPayload.Size(fact) > DomainEventPayload.MaximumBytes)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The population append requires the exact finalized current content and target cut.", true));
+        if (!IsOwnHeader(current.Header))
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The population header must name this exact population, its closed period and an attributed actor."));
         if (fact is IAuditPopulationNativeFact native && (native.Operation is null ||
             native.Operation.AuthoredIntentSha256 is not { Length: 64 } ||
             native.Operation.LogicalId != Acceptance.SelectedLogicalId || Acceptance.SelectedFact is not null ||
@@ -112,33 +115,23 @@ public sealed class AuditPopulation : Aggregate
         return Result.Success;
     }
 
-    void ObserveLegacy(DomainEvent fact, AuditPopulationView state)
+    void ObserveLegacy(AuditPopulationView state)
     {
-        if (state is null)
-            throw new ImmutableContentIntegrityException("The occupied population fact has no complete original state.");
-        ObserveHeader(AuditPopulationContent.Header(state));
+        Header = AuditPopulationContent.Header(state);
         CurrentContent = null;
     }
     void ObserveCurrent<T>(T fact) where T : DomainEvent, IAuditPopulationStateFact
     {
-
-        ObserveHeader(fact.Header);
+        Header = fact.Header;
         CurrentContent = fact.CurrentContent;
-        if (fact is IAuditPopulationNativeFact native)
-        {
-
+        if (fact is IAuditPopulationNativeFact)
             Acceptance.Observe(fact);
-        }
     }
-    void ObserveHeader(AuditPopulationHeader header)
-    {
-        if (header is null || header.TenantId != _tenantId || header.ProgramId != _programId || header.PopulationId != Id ||
-            header.Revision != Revision + 1 || header.DefinitionId == Uuid.Empty || header.PeriodId == Uuid.Empty ||
-            header.ExaminationId == Uuid.Empty || header.CloseSnapshotId == Uuid.Empty || header.CloseSnapshotSha256 is not { Length: 64 } ||
-            header.ActorMemberId == Uuid.Empty || string.IsNullOrWhiteSpace(header.ActorDisplay) || header.UpdatedAt == default)
-            throw new ImmutableContentIntegrityException("The bounded population authority has another identity, chronology or revision.");
-        Header = header;
-    }
+    bool IsOwnHeader(AuditPopulationHeader header) => header.TenantId == _tenantId && header.ProgramId == _programId &&
+        header.PopulationId == Id && header.DefinitionId != Uuid.Empty && header.PeriodId != Uuid.Empty &&
+        header.ExaminationId != Uuid.Empty && header.CloseSnapshotId != Uuid.Empty &&
+        header.CloseSnapshotSha256 is { Length: 64 } && header.ActorMemberId != Uuid.Empty &&
+        !string.IsNullOrWhiteSpace(header.ActorDisplay) && header.UpdatedAt != default;
     protected override void Apply(DomainEvent ev)
     {
         base.Apply(ev);

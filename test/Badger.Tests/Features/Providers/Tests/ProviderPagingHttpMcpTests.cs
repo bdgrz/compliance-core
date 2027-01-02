@@ -6,6 +6,9 @@ using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.AccessControl.Rules;
+using Badger.Features.Authentication;
+using Badger.Features.UserIdentities.Aggregates;
+using Badger.Features.UserIdentities.Events;
 using Badger.Features.Applications.Models;
 using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditPopulations.Models;
@@ -73,10 +76,11 @@ public sealed class ProviderPagingHttpMcpTests
     public async Task ShouldExhaustScopedCurrentAndHistoryPagesGivenTwoTenantsAndHttpOrMcp(bool mcp)
     {
         // Arrange
-        await using var factory = ProviderHttpMcpTests.CreateFactory();
-        using var client = factory.CreateClient();
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = "provider-pages@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        await using var api = mcp ? null : ProviderHttpMcpTests.CreateFactory();
+        await using var tools = mcp ? ProviderHttpMcpTests.CreateMcpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        await SignInAsync(client, services, mcp);
         Uuid[] tenants = [Uuid.CreateVersion4(), Uuid.CreateVersion4()];
         var identities = new Dictionary<Uuid, List<Uuid>>();
         foreach (var tenant in tenants)
@@ -85,13 +89,13 @@ public sealed class ProviderPagingHttpMcpTests
             for (var index = 0; index < 2; index++)
             {
                 var providerId = Uuid.CreateVersion4();
-                await NamedRecordFacts.SeedProviderAsync(factory.Services, tenant, providerId,
+                await NamedRecordFacts.SeedProviderAsync(services, tenant, providerId,
                     new ProviderContent($"Tenant {tenant} provider {index}", "supplier"));
-                await NamedRecordFacts.SeedProviderAsync(factory.Services, tenant, providerId,
+                await NamedRecordFacts.SeedProviderAsync(services, tenant, providerId,
                     new ProviderContent($"Revised {tenant} provider {index}", "supplier"));
                 identities[tenant].Add(providerId);
             }
-            await CatchUpAsync(factory.Services, tenant);
+            await CatchUpAsync(services, tenant);
         }
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"),
             TestContext.Current.CancellationToken) : null;
@@ -101,10 +105,10 @@ public sealed class ProviderPagingHttpMcpTests
         {
             var otherTenant = tenants.Single(item => item != tenant);
             var first = await ReadPageAsync(client, scenario, tenant, null, null);
-            var next = first.GetProperty("next_cursor").GetString();
+            var next = first.GetProperty("nextCursor").GetString();
             Assert.NotNull(next);
             var second = await ReadPageAsync(client, scenario, tenant, null, next);
-            Assert.Equal(JsonValueKind.Null, second.GetProperty("next_cursor").ValueKind);
+            Assert.False(second.TryGetProperty("nextCursor", out _));
             var current = first.GetProperty("items").EnumerateArray().Concat(second.GetProperty("items").EnumerateArray()).ToArray();
             Assert.Equal(2, current.Length);
             Assert.Equal(identities[tenant].Order(), current.Select(item => Uuid.Parse(item.GetProperty("provider_id").GetString()!, null)).Order());
@@ -118,11 +122,11 @@ public sealed class ProviderPagingHttpMcpTests
             foreach (var provider in identities[tenant])
             {
                 var firstHistory = await ReadPageAsync(client, scenario, tenant, provider, null);
-                var historyCursor = firstHistory.GetProperty("next_cursor").GetString();
+                var historyCursor = firstHistory.GetProperty("nextCursor").GetString();
                 Assert.NotNull(historyCursor);
                 var secondHistory = await ReadPageAsync(client, scenario, tenant, provider, historyCursor);
                 var history = firstHistory.GetProperty("items").EnumerateArray().Concat(secondHistory.GetProperty("items").EnumerateArray()).OrderBy(item => item.GetProperty("revision").GetInt64()).ToArray();
-                Assert.Equal(JsonValueKind.Null, secondHistory.GetProperty("next_cursor").ValueKind);
+                Assert.False(secondHistory.TryGetProperty("nextCursor", out _));
                 Assert.Equal(new long[] { 1, 2 }, history.Select(item => item.GetProperty("revision").GetInt64()));
                 Assert.StartsWith($"Tenant {tenant} provider ", history[0].GetProperty("content").GetProperty("name").GetString());
                 Assert.StartsWith($"Revised {tenant} provider ", history[1].GetProperty("content").GetProperty("name").GetString());
@@ -137,7 +141,22 @@ public sealed class ProviderPagingHttpMcpTests
         Assert.Equal(4, identities.Values.Sum(items => items.Count));
     }
 
-    static string Path(Uuid tenant, Uuid? provider = null) => $"/api/v1/tenants/{tenant}/providers" + (provider is null ? "" : $"/{provider}");
+    /// <summary>The MCP host issues no session of its own, so its client carries one for a registered identity.</summary>
+    static async Task SignInAsync(HttpClient client, IServiceProvider services, bool mcp)
+    {
+        if (!mcp)
+        {
+            using var login = await client.PostAsJsonAsync("/v1/developer-user-sessions", new { email_address = "provider-pages@example.com" });
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            return;
+        }
+        var user = Uuid.CreateVersion4();
+        var identity = new UserIdentity("test", "provider-pages");
+        await services.GetRequiredService<IEventStore>().AppendAsync(identity.Stream, 0,
+            [DomainEventSeed.Attach(new UserIdentityRegistered(user, "test", "provider-pages", null), identity.Id, 1)]);
+        var token = services.GetRequiredService<BdgrzSessionTokens>().Issue(identity.Id, user, null, DateTimeOffset.UtcNow);
+        client.DefaultRequestHeaders.Add("Cookie", $"bdgrz_session={token}");
+    }
 
     static Dictionary<string, object?> Arguments(Uuid tenant, Uuid? provider, string? cursor)
     {
@@ -149,8 +168,15 @@ public sealed class ProviderPagingHttpMcpTests
         return arguments;
     }
 
-    static string ListPath(Uuid tenant, Uuid? provider, string? cursor) => Path(tenant, provider) +
-        (provider is null ? "" : "/revisions") + "?limit=1" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
+    static string ListPath(Uuid? provider, string? cursor) => "/v1/providers" +
+        (provider is null ? "" : $"/{provider}/revisions") + "?limit=1" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
+
+    static async Task<HttpResponseMessage> GetPageAsync(HttpClient client, Uuid tenant, Uuid? provider, string? cursor)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ListPath(provider, cursor));
+        request.Headers.Add("Tenant-Id", tenant.ToString());
+        return await client.SendAsync(request);
+    }
 
     static async Task<JsonElement> ReadPageAsync(HttpClient client, McpScenario? scenario, Uuid tenant, Uuid? provider, string? cursor)
     {
@@ -159,7 +185,7 @@ public sealed class ProviderPagingHttpMcpTests
             var snapshot = await scenario.When(provider is null ? "bdgrz.providers.list" : "bdgrz.provider.revisions.list", Arguments(tenant, provider, cursor)).ExpectSuccess();
             return Assert.IsType<JsonElement>(snapshot.StructuredJson).GetProperty("result");
         }
-        using var response = await client.GetAsync(ListPath(tenant, provider, cursor));
+        using var response = await GetPageAsync(client, tenant, provider, cursor);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return json.RootElement.Clone();
@@ -172,7 +198,7 @@ public sealed class ProviderPagingHttpMcpTests
             await scenario.When(provider is null ? "bdgrz.providers.list" : "bdgrz.provider.revisions.list", Arguments(tenant, provider, cursor)).ExpectFailure("Validation");
             return;
         }
-        using var response = await client.GetAsync(ListPath(tenant, provider, cursor));
+        using var response = await GetPageAsync(client, tenant, provider, cursor);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 

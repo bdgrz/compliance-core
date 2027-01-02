@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Net;
 using Badger.Features.Applications.Queries;
 using Cntryl.Portia;
@@ -76,10 +77,7 @@ public sealed class FlattenedQueryRouteTests
                 }));
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(descriptor =>
-                             descriptor.ServiceType == typeof(IHostedService) &&
-                             descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
                 services.AddSingleton<IStartupFilter>(new ObserveMatchedRequest());
             });
         });

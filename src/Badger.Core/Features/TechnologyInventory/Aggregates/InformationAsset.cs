@@ -215,30 +215,6 @@ public sealed class InformationAsset : Aggregate
 
     void ApplyNamed<T>(T fact) where T : DomainEvent, IInformationAssetFact
     {
-        if (fact.TenantId != _tenantId || fact.InformationAssetId != Id || fact.Operation.Owner != Stream ||
-            fact.Revision != _revision + 1 || (fact is InformationAssetRecorded) == _created ||
-            TechnologyInventoryRules.Validate(fact.Content) is not null)
-            throw new InvalidOperationException("An information asset fact belongs to its owner at the next revision.");
-        var validChange = fact switch
-        {
-            InformationAssetRecorded => fact.Content.Lifecycle == TechnologyInventoryRules.Active,
-            InformationAssetClassified classified => _content!.Lifecycle == TechnologyInventoryRules.Active &&
-                classified.PreviousClassification == _content.Classification &&
-                classified.Classification != classified.PreviousClassification &&
-                fact.Content == _content with { Classification = classified.Classification },
-            InformationAssetOwnerChanged changed => _content!.Lifecycle == TechnologyInventoryRules.Active &&
-                changed.PreviousOwnerPersonId == _content.OwnerPersonId && changed.OwnerPersonId != changed.PreviousOwnerPersonId &&
-                fact.Content == _content with { OwnerPersonId = changed.OwnerPersonId },
-            InformationAssetDetailsChanged => _content!.Lifecycle == TechnologyInventoryRules.Active &&
-                fact.Content != _content && fact.Content.Classification == _content.Classification &&
-                fact.Content.OwnerPersonId == _content.OwnerPersonId && fact.Content.Lifecycle == _content.Lifecycle,
-            InformationAssetRetired retired => _content!.Lifecycle == TechnologyInventoryRules.Active &&
-                !string.IsNullOrWhiteSpace(retired.Reason) && retired.Reason.Length <= 2000 &&
-                fact.Content == _content with { Lifecycle = TechnologyInventoryRules.Retired },
-            _ => false
-        };
-        if (!validChange)
-            throw new InvalidOperationException("A named information asset fact changes only the named business fields.");
         Acceptance.Observe(fact);
         _created = true;
         _revision = fact.Revision;

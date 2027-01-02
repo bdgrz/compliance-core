@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -36,10 +37,7 @@ public sealed class FlattenedQueryOpenApiTests
                 }));
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(descriptor =>
-                             descriptor.ServiceType == typeof(IHostedService) &&
-                             descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
             });
         });
         using var client = factory.CreateClient();

@@ -190,10 +190,6 @@ public abstract class NamedRecord : Aggregate
     protected void ObserveApplied(INamedRecordAppliedFact fact)
     {
         Acceptance.Observe((DomainEvent)fact);
-        if (_pending is not { } pending || fact.Operation.Owner != Stream ||
-            pending.RootOperationId != fact.Operation.RootOperationId || pending.Intent != fact.Intent ||
-            fact.RecordRevision != _revision + 1 || fact.RecordId != Id)
-            throw new InvalidOperationException($"A {_noun} application must close its pending change.");
         _previous = _current;
         _current = new AppliedRecord(fact.RecordRevision, fact.ContentContent, fact.Actor, fact.ChangedAt);
         _revision = fact.RecordRevision;

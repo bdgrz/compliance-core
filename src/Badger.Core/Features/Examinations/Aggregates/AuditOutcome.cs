@@ -95,7 +95,6 @@ public sealed class AuditOutcome : Aggregate
             SourceSnapshotSha256 = NormalizeHash(content.SourceSnapshotSha256),
             PackageManifestSha256 = NormalizeHash(content.PackageManifestSha256),
             OutcomeCode = content.OutcomeCode.Trim().ToLowerInvariant(),
-            OutcomeSummary = content.OutcomeSummary.Trim(),
             ReportReference = content.ReportReference.Trim(),
             ReportArtifactSha256 = content.ReportArtifactSha256 is null
                 ? null : NormalizeHash(content.ReportArtifactSha256),

@@ -231,7 +231,7 @@ public sealed class InformationAssetTests
         var created = InventoryFacts.AssetFact(TenantId, id, 1, Content("Customer PII", "restricted", "RET-1"),
             Author, Now);
         var revised = InventoryFacts.AssetFact(TenantId, id, 2,
-            Content("Customer PII", "confidential", "RET-2") with { Lifecycle = TechnologyInventoryRules.Retired },
+            Content("Customer PII", "confidential", "RET-2"),
             Author, Now.AddHours(1));
         DomainEvent[] history =
         [
@@ -242,7 +242,7 @@ public sealed class InformationAssetTests
         // Act
         var asset = new AggregateScenario<InformationAsset>(new InformationAsset(TenantId, id)).Given(history)
             .Aggregate;
-        var next = asset.Revise(2, current => current with { Lifecycle = TechnologyInventoryRules.Active }, Author,
+        var next = asset.Revise(2, current => current with { Lifecycle = TechnologyInventoryRules.Retired }, Author,
             Now.AddHours(2));
         var stale = asset.Revise(1, current => current with { Name = "Stale" }, Author, Now.AddHours(2));
 
@@ -253,6 +253,7 @@ public sealed class InformationAssetTests
         Assert.Equal(RequestErrorKind.Conflict, stale.Error!.Kind);
         Assert.Equal("RET-2", asset.Content!.RetentionReference);
         Assert.Equal("confidential", asset.Content.Classification);
+        Assert.Equal(TechnologyInventoryRules.Retired, asset.Content.Lifecycle);
     }
 
     [Fact]

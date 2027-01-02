@@ -114,7 +114,7 @@ public sealed class ExaminationEngagement : Aggregate
             checked((long)operation.OriginalExpectedRevision!.Value), frozen);
         if (!guard.IsSuccess)
             return guard;
-        // The fold would reject these after RaiseEvent; refuse the decision first so no fact is raised.
+        // Replay trusts these facts, so this command is the only place that refuses them.
         if (creating && (view.ProgramId != _program || view.EngagementType != "type_i" || view.BoundaryId == Uuid.Empty))
             return Fail(RequestErrorKind.Validation,
                 "An engagement must be created under its own program, as Type I, with an approved boundary.");
@@ -163,15 +163,7 @@ public sealed class ExaminationEngagement : Aggregate
 
         var baseline = domainEvent is TypeIBaselineFrozen or TypeIBaselineAmended;
         if (Header is null)
-        {
-
             InitialContent = fact.Change;
-        }
-        else
-        {
-
-        }
-
         Header = new ExaminationEngagementHeader(fact.ProgramId, fact.EngagementType, fact.BoundaryId,
             baseline ? "baseline_frozen" : "draft", fact.Revision, fact.BaselineId, fact.BaselineRevision);
         CurrentContent = fact.Change;
@@ -185,6 +177,5 @@ public sealed class ExaminationEngagement : Aggregate
         Acceptance.Observe(domainEvent);
         ReplayCut.Observe(domainEvent);
     }
-    static ImmutableContentIntegrityException Invalid(string message) => new(message);
     static Result Fail(RequestErrorKind kind, string message) => Result.Failure(new RequestError(kind, message));
 }

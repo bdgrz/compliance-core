@@ -36,6 +36,7 @@ using Badger.Tests.Features.Tenants.Tests;
 using Badger.Tests.Features.UserIdentities.Tests;
 using Badger.Tests.Features.Work.Tests;
 using Badger.Features.NativeOperations.Models;
+using Badger.Features.Proofs.Models;
 using Badger.Features.Providers.Projections;
 using Badger.Features.Remediation.Aggregates;
 using Badger.Features.Remediation.Commands;
@@ -72,11 +73,18 @@ public sealed class FindingNativeHistoryTests
         };
         Assert.True(source.RecordActionOutcome(report, actionId, "completed", terminal,
             NativeFacts.Ref("source-fact-locator.v1")).IsSuccess);
+        var closure = Uuid.CreateVersion4();
+        Assert.True(source.ProposeClosure(Root(Uuid.CreateVersion4(), nameof(ProposeFindingClosure), source.Revision), closure, 0,
+            new FindingClosureTerms([new FindingClosureArtifactVersion(Uuid.CreateVersion4(), new string('b', 64))],
+                "Verified removal.", "Resolution is complete."),
+            new ImmutableSelectionManifest(NativeFacts.Ref(), FindingContent.AdmittedChildSchema, source.AdmittedCount,
+                SelectionOrder.CanonicalKey, new string('c', 64)), NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
+        var reviewer = ActorReference.ForMember(Uuid.CreateVersion4(), "Reviewer");
         for (var index = 0; index < 128; index++)
         {
-            var root = Uuid.CreateVersion4();
-            var operation = Root(root, nameof(CloseFinding), source.Revision);
-            Assert.True(source.AcceptClosure(operation, NativeFacts.Ref(ClosureIntent.Schema), NativeFacts.Ref()).IsSuccess);
+            var operation = Root(Uuid.CreateVersion4(), nameof(ReviewFindingClosure), source.Revision) with { Actor = reviewer };
+            Assert.True(source.ReviewClosure(operation, closure, 1, true, null, null, NativeFacts.Ref(ClosureIntent.Schema),
+                NativeFacts.Ref(), null).IsSuccess);
             var child = operation with
             {
                 LogicalId = Uuid.CreateVersion4(),
@@ -94,7 +102,7 @@ public sealed class FindingNativeHistoryTests
 
         // Assert
         Assert.Empty(retained);
-        Assert.Equal(259, owner.Revision);
+        Assert.Equal(260, owner.Revision);
         Assert.Equal(1, owner.Generation);
         Assert.Null(owner.PendingClosure);
         Assert.Null(owner.Closed);

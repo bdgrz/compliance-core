@@ -117,44 +117,6 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributorTests
     }
 
     [Fact]
-    public async Task ShouldBlockCloudAccountComponentGivenReviewedSystemWasNotCaptured()
-    {
-        // Arrange
-        var id = Uuid.CreateVersion4();
-        var fixture = await Fixture([Revision(1, "Production AWS", DayOne,
-            CloudAccount(id))], componentId: id);
-
-        // Act
-        var result = await fixture.Contributor.ReadAsync(Engagement(), fixture.Context,
-            CancellationToken.None);
-
-        // Assert
-        Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Contains(result.Value.Blockers,
-            blocker => blocker.Contains("reviewed system", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(result.Value.ScopeDifferences,
-            difference => difference.Contains("cloud account", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public async Task ShouldCaptureCloudAccountComponentGivenMatchingReviewedSystemSource()
-    {
-        // Arrange
-        var id = Uuid.CreateVersion4();
-        var fixture = await Fixture([Revision(1, "Production AWS", DayOne, CloudAccount(id))],
-            componentId: id, includeReviewedSystemSource: true);
-
-        // Act
-        var result = await fixture.Contributor.ReadAsync(Engagement(), fixture.Context,
-            CancellationToken.None);
-
-        // Assert
-        Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal("system_component_revision", Assert.Single(result.Value.Sources).Kind);
-        Assert.Empty(result.Value.Blockers);
-    }
-
-    [Fact]
     public async Task ShouldReportRetiredComponentGivenRetirementOnTypeIDate()
     {
         // Arrange
@@ -213,10 +175,9 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributorTests
     }
 
     static async Task<FixtureState> Fixture(IReadOnlyList<TechnologyComponentRevisionRecorded> history,
-        Uuid? componentId = null, bool includeReviewedSystemSource = false,
         DateTimeOffset? recordedThrough = null, IReadOnlyList<DateTimeOffset>? committedTimes = null)
     {
-        var id = componentId ?? ComponentId;
+        var id = ComponentId;
         var events = new InMemoryEventStore();
         var stream = new EventStreamAddress(TenantId.ToString(), "technology-inventory", id.ToString());
         var attached = history.Select((domainEvent, index) => DomainEventSeed.Attach(
@@ -250,11 +211,7 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributorTests
             boundaryConsistency);
         var prior = new TypeIBaselineSourceReference("approved_boundary", BoundaryId,
             version.VersionId, version.Revision, SnapshotContentIdentity.ApprovedBoundaryVersion(version));
-        var priorSources = new List<TypeIBaselineSourceReference> { prior };
-        if (includeReviewedSystemSource)
-            priorSources.Add(new TypeIBaselineSourceReference("reviewed_system_revision", id,
-                Uuid.CreateVersion5(id, "reviewed_system_revision_v1:1"), 1, new string('a', 64)));
-        var context = new TypeIBaselineSourceReadContext(Uuid.CreateVersion4(), priorSources.AsReadOnly());
+        var context = new TypeIBaselineSourceReadContext(Uuid.CreateVersion4(), [prior]);
         if (recordedThrough is { } through)
         {
             var receipts = new ScriptedNativeEventReceipts();
@@ -273,14 +230,6 @@ public sealed class TechnologyComponentTypeIBaselineSourceContributorTests
         DateTimeOffset changedAt, string lifecycle = TechnologyInventoryRules.Active) =>
         InventoryFacts.ComponentFact(TenantId, ComponentId, revision, new TechnologyComponentContent("network", name,
             OwnerId, null, null, null, null, null, lifecycle), Actor, changedAt);
-
-    static TechnologyComponentRevisionRecorded Revision(long revision, string name,
-        DateTimeOffset changedAt, TechnologyComponentContent content) =>
-        InventoryFacts.ComponentFact(TenantId, ComponentId, revision, content, Actor, changedAt);
-
-    static TechnologyComponentContent CloudAccount(Uuid id) =>
-        new(TechnologyInventoryRules.CloudAccount, "Production AWS", OwnerId, null, null,
-            id, null, null, TechnologyInventoryRules.Active);
 
     static ExaminationEngagementView Engagement(DateOnly? periodStart = null) => new(TenantId,
         ProgramId, Uuid.CreateVersion4(), "type_i", "Audit Firm", periodStart ?? new DateOnly(2026, 6, 30),

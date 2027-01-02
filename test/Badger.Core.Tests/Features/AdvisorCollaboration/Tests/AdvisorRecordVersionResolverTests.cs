@@ -647,6 +647,7 @@ public sealed class AdvisorRecordVersionResolverTests
             services.AddSingleton<IImmutableContentStore>(new FitzKvImmutableContentStore(
                 new PersistenceKvClient(new InMemoryKvClient())));
             services.AddPortia();
+            services.AddVerifiedAdvisorReader();
             _provider = services.BuildServiceProvider(new ServiceProviderOptions
             {
                 ValidateScopes = true,

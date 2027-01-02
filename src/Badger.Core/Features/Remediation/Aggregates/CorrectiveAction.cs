@@ -270,7 +270,7 @@ public sealed class CorrectiveAction : Aggregate, ISourceUseOwner
         if (_added is null || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a materialized action can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.FindingClosure, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.FindingClosure, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new CorrectiveActionFindingClosureUseAuthorized(Stream, _revision, generation, intent, null,
             operation, null, null));
         return Result.Success;

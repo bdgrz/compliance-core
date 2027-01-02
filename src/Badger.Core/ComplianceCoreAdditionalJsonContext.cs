@@ -430,7 +430,6 @@ namespace Badger;
 [JsonSerializable(typeof(Badger.Features.Readiness.Models.ReadinessComputedGapFingerprint))]
 [JsonSerializable(typeof(Badger.Features.MethodologyTemplates.Models.MethodologyTemplateCreationIntent))]
 [JsonSerializable(typeof(Badger.Features.Examinations.Commands.OpenExamination))]
-[JsonSerializable(typeof(Badger.Features.Evidence.Commands.ChangeArtifactHandlingClass))]
 [JsonSerializable(typeof(Badger.Features.Readiness.Commands.DecideTypeIEntryV3))]
 [JsonSerializable(typeof(Badger.Features.Risks.Commands.RaiseRiskReassessmentTrigger))]
 [JsonSerializable(typeof(Badger.Features.Workforce.Commands.LinkPersonToMember))]

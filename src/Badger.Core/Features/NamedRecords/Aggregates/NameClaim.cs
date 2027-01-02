@@ -124,9 +124,6 @@ public abstract class NameClaim : Aggregate
     protected void ObserveClaimed(INamedRecordFact fact)
     {
         Acceptance.Observe((DomainEvent)fact);
-        if (fact.Operation.Owner != Stream || EvaluateClaim(fact.Owner, fact.Generation) is not
-            (ClaimVerdict.Free or ClaimVerdict.Pin))
-            throw new InvalidOperationException("A name claim must be free or re-pinned by its holder.");
         _holder = fact.Owner;
         _heldGeneration = fact.Generation;
     }
@@ -135,8 +132,6 @@ public abstract class NameClaim : Aggregate
     protected void ObserveReleased(INamedRecordFact fact)
     {
         Acceptance.Observe((DomainEvent)fact);
-        if (fact.Operation.Owner != Stream || !IsHeldBy(fact.Owner, fact.Generation))
-            throw new InvalidOperationException("A name release must come from the exact holder and generation.");
         _holder = null;
         _heldGeneration = 0;
     }

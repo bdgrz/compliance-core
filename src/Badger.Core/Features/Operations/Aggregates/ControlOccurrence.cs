@@ -283,7 +283,6 @@ public sealed class ControlOccurrence : Aggregate
 
     void Apply(ControlOccurrenceCancelled ev)
     {
-
         Acceptance.Observe(ev);
         _cancelled = true;
         _revision = ev.Revision;

@@ -164,21 +164,18 @@ public sealed class Waiver : Aggregate
 
     void ApplyApproved(WaiverApproved fact)
     {
-
         _approved = fact;
         Revision = fact.Revision;
     }
 
     void ApplyRejected(WaiverRejected fact)
     {
-
         _rejected = fact;
         Revision = fact.Revision;
     }
 
     void ApplyRevoked(WaiverRevoked fact)
     {
-
         _revoked = fact;
         Revision = fact.Revision;
     }

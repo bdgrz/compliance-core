@@ -28,7 +28,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 
 namespace Badger.Host.Api.Tests.Features.Applications.Tests;
 
@@ -240,7 +239,7 @@ public sealed class ApplicationRevisionFieldPresenceHttpTests
         var expected = JsonNode.Parse("""
             {"content":{"application/json":{"schema":{"required":["expected_revision","name","purpose"],"type":"object","properties":{
               "application_id":{"type":["null","string"],"format":"uuid"},
-              "expected_revision":{"pattern":"^-?(?:0|[1-9]\\d*)$","type":["integer","string"]},
+              "expected_revision":{"pattern":"^[+-]?[0-9]+(?![\\s\\S])","type":["integer","string"]},
               "name":{"type":["null","string"]},"purpose":{"type":["null","string"]},
               "owner_reference":{"type":["null","string"]},"classification":{"type":["null","string"]},
               "system_owner_person_id":{"type":"string","format":"uuid"},"access_owner_person_id":{"type":"string","format":"uuid"},
@@ -372,9 +371,7 @@ public sealed class ApplicationRevisionFieldPresenceHttpTests
                 configureHost?.Invoke(builder);
                 builder.ConfigureServices(services =>
                 {
-                    foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                                 descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                        services.Remove(descriptor);
+                    InMemoryWebHost.RemoveInfrastructure(services);
                     services.RemoveAll<IEventStore>();
                     services.RemoveAll<IDomainEventReader>();
                     services.AddSingleton<IEventStore>(_events);

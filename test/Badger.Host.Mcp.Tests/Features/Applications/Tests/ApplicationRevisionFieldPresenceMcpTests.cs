@@ -28,7 +28,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Badger.Features.Authentication;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Features.UserIdentities.Events;
@@ -301,9 +300,7 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
                 configureHost?.Invoke(builder);
                 builder.ConfigureServices(services =>
                 {
-                    foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                                 descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                        services.Remove(descriptor);
+                    InMemoryWebHost.RemoveInfrastructure(services);
                     services.RemoveAll<IEventStore>();
                     services.RemoveAll<IDomainEventReader>();
                     services.AddSingleton<IEventStore>(_events);
@@ -334,7 +331,7 @@ public sealed class ApplicationRevisionFieldPresenceMcpTests
         public async Task SeedAsync()
         {
             var user = Uuid.CreateVersion4();
-            var identity = new UserIdentity(Uuid.CreateVersion4());
+            var identity = new UserIdentity("test", "revision-tests");
             await _events.AppendAsync(identity.Stream, 0,
                 [DomainEventSeed.Attach(new UserIdentityRegistered(user, "test", "revision-tests", null), identity.Id, 1)]);
             var token = _factory.Services.GetRequiredService<BdgrzSessionTokens>()

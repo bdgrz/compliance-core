@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AdvisorCollaboration.Processes;
 using Badger.Features.Applications.Models;
@@ -241,10 +240,7 @@ public sealed class ApplicationImportTransportTests
             builder.UseSetting("Fitz:ApplicationName", "application-import-tests");
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(descriptor =>
-                             descriptor.ServiceType == typeof(IHostedService) &&
-                             descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle").ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
                 var store = new InMemoryEventStore();
                 services.RemoveAll<IEventStore>();
                 services.RemoveAll<IDomainEventReader>();

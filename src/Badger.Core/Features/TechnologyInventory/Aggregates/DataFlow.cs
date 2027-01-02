@@ -73,7 +73,6 @@ public sealed class DataFlow : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<DataFlowRevisionRecorded>(ev =>
         {
-
             Acceptance.Observe(ev);
             _created = true;
             _revision = ev.Revision;

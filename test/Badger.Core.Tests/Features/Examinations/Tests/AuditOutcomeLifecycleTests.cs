@@ -106,7 +106,6 @@ public sealed class AuditOutcomeLifecycleTests
         {
             SourceSnapshotSha256 = content.SourceSnapshotSha256.ToUpperInvariant(),
             OutcomeCode = " QUALIFIED ",
-            OutcomeSummary = " " + content.OutcomeSummary + " ",
         };
 
         // Act

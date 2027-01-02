@@ -85,8 +85,6 @@ public sealed class ProviderAssuranceGap : Aggregate
         SelectedPair = selectedPair;
         On<ProviderCoverageGapRecorded>(recorded =>
         {
-
-
             Acceptance.Observe(recorded);
 
             _recorded = recorded;
@@ -94,8 +92,6 @@ public sealed class ProviderAssuranceGap : Aggregate
         });
         On<ProviderCoverageGapClosed>(closed =>
         {
-
-
             Acceptance.Observe(closed);
 
             _closed = closed;
@@ -103,8 +99,6 @@ public sealed class ProviderAssuranceGap : Aggregate
         });
         On<ProviderCoverageGapRiskAcceptanceAdmitted>(admitted =>
         {
-
-
             Acceptance.Observe(admitted);
 
             _revision = admitted.Revision;

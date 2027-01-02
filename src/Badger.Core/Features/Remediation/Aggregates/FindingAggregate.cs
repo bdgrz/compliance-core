@@ -554,7 +554,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingRaisedV2 ev)
     {
         Acceptance.Observe(ev);
-
         _raised = ev;
         _revision = 1;
         _generation = 1;
@@ -578,9 +577,8 @@ public sealed class FindingAggregate : Aggregate
     void Apply(CorrectiveActionAdmitted ev)
     {
         Acceptance.Observe(ev);
-
         _admittedCount = checked(_admittedCount + 1);
-        _actionOutcomes.Add(ev.Operation.LogicalId, null);
+        _actionOutcomes[ev.Operation.LogicalId] = null;
         if (ev.Operation.LogicalId == Acceptance.SelectedLogicalId)
             _selectedAdmission = ev;
         Advance(ev);
@@ -608,7 +606,7 @@ public sealed class FindingAggregate : Aggregate
         if (!_proposalAuthors.TryGetValue(ev.ClosureId, out var authors))
         {
             authors = [];
-            _proposalAuthors.Add(ev.ClosureId, authors);
+            _proposalAuthors[ev.ClosureId] = authors;
         }
         authors.Add(author);
         _proposal = ev;
@@ -618,7 +616,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureWithdrawn ev)
     {
         Acceptance.Observe(ev);
-
         if (ev.CanceledReview?.RootOperationId == _selectedClosureRoot)
             _selectedTerminal = ev;
         _pending = null;
@@ -629,7 +626,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureReturned ev)
     {
         Acceptance.Observe(ev);
-
         _proposal = null;
         Advance(ev);
     }
@@ -637,7 +633,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureAccepted ev)
     {
         Acceptance.Observe(ev);
-
         _pending = ev;
         if (ev.Operation.RootOperationId == _selectedClosureRoot)
             _selectedClosure = ev;
@@ -647,7 +642,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosedV2 ev)
     {
         Acceptance.Observe(ev);
-
         if (ev.Operation.RootOperationId == _selectedClosureRoot)
             _selectedTerminal = ev;
         _closed = ev;
@@ -659,7 +653,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingClosureCanceled ev)
     {
         Acceptance.Observe(ev);
-
         if (ev.Operation.RootOperationId == _selectedClosureRoot)
             _selectedTerminal = ev;
         _pending = null;
@@ -669,7 +662,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingReopenedV2 ev)
     {
         Acceptance.Observe(ev);
-
         _closed = null;
         _generation++;
         Advance(ev);
@@ -730,10 +722,6 @@ public sealed class FindingAggregate : Aggregate
     bool CanReview(FindingClosureReviewBinding review, bool approve) => _proposal is not null &&
         FindingClosureProposalRules.CanReview(_tenantId, _findingId, _proposal,
             _proposalAuthors[_proposal.ClosureId], review, approve);
-
-    bool MatchesPendingCancellation(FindingClosureReviewCancellation? canceled) => _pending is null ? canceled is null :
-        _pending.Review is not null && canceled is not null && canceled.Admission.EventId != Uuid.Empty &&
-        canceled.Admission.AggregateVersion > 0 && canceled == CancellationOf(_pending);
 
     static FindingClosureReviewCancellation CancellationOf(FindingClosureAccepted accepted) => new(
         NativeFactReference.Of(accepted.Owner, accepted), accepted.Intent, accepted.Operation.RootOperationId, accepted.Generation);

@@ -186,7 +186,6 @@ public sealed partial class DeclaredApplication
     {
         On<ApplicationRelationshipAdded>(ev =>
         {
-
             _relationshipRevision = ev.RelationshipRevision;
             _relationships.Add(ev.RelationshipId, new ApplicationRelationshipState(
                 new ApplicationRelationshipView(ev.RelationshipId, ev.TargetApplicationId,

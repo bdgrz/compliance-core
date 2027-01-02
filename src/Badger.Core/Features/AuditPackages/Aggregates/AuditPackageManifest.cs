@@ -271,8 +271,6 @@ public sealed class AuditPackageManifest : Aggregate
     {
         var fact = (IAuditPackageManifestFact)domainEvent;
 
-
-
         if (domainEvent is AuditPackageCreated)
         {
             _programId = fact.ProgramId;

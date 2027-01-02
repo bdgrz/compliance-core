@@ -230,7 +230,6 @@ public sealed class TypeIIPeriod : Aggregate
         return Result.Success;
     }
 
-
     public Result AtCut(long nativeSequence, ulong physicalPosition) => NativeSequence == nativeSequence &&
         CommittedStreamPosition == physicalPosition ? Result.Success : Failure("The exact period preparation cut changed.", true);
 
@@ -288,21 +287,20 @@ public sealed class TypeIIPeriod : Aggregate
             }
         }
         else if (value is TypeIIPeriodOpeningAccepted opening)
-            Accept(opening, opening.Owner, opening.Revision, opening.Generation, opening.Operation, opening.FirstResponse, opening.ProgramId, true);
+            Accept(opening, opening.Operation, opening.ProgramId, true);
         else if (value is TypeIIPeriodAmendmentAccepted amendment)
-            Accept(amendment, amendment.Owner, amendment.Revision, amendment.Generation, amendment.Operation, amendment.FirstResponse, amendment.ProgramId, false);
+            Accept(amendment, amendment.Operation, amendment.ProgramId, false);
         else if (value is TypeIIPeriodOpeningRejected rejected)
-            Fence(rejected, rejected.Owner, rejected.Operation, rejected.Intent, rejected.ProgramId, true);
+            Fence(rejected, rejected.Operation);
         else if (value is TypeIIPeriodAmendmentCanceled canceled)
-            Fence(canceled, canceled.Owner, canceled.Operation, canceled.Intent, canceled.ProgramId, false);
+            Fence(canceled, canceled.Operation);
         NativeSequence++;
         Acceptance.Observe(value);
         if (value.Metadata?.EventId == _selectedEvent)
             _selectedSource = value;
     }
 
-    void Accept(DomainEvent fact, EventStreamAddress owner, long revision, long generation,
-        OperationProvenance operation, ImmutableContentRef? firstResponse, Uuid programId, bool opening)
+    void Accept(DomainEvent fact, OperationProvenance operation, Uuid programId, bool opening)
     {
         _boundProgramId = programId;
         _pendingFact = fact;
@@ -311,8 +309,7 @@ public sealed class TypeIIPeriod : Aggregate
             _selectedAccepted = fact;
     }
 
-    void Fence(DomainEvent fact, EventStreamAddress owner, OperationProvenance operation,
-        ImmutableContentRef intent, Uuid programId, bool opening)
+    void Fence(DomainEvent fact, OperationProvenance operation)
     {
         if (operation.RootOperationId == _selectedRoot)
             _selectedTerminal = fact;
@@ -422,8 +419,6 @@ public sealed class TypeIIPeriod : Aggregate
             authorizationId != operation.RootOperationId || generation <= 0 ||
             opening != (Header is null))
             throw new InvalidOperationException("A period apply must answer its exact pending range admission and calendar permit.");
-        if (operation.RootOperationId == _selectedRoot)
-            _selectedTerminal = null;
     }
 
     static string ExecutiveRole(string? role) => role?.Trim().ToLowerInvariant() switch
@@ -433,7 +428,7 @@ public sealed class TypeIIPeriod : Aggregate
         _ => string.Empty,
     };
 
-    /// <summary>Refuses an acceptance whose frozen envelope replay would reject, so no unreplayable fact is ever appended.</summary>
+    /// <summary>Refuses an acceptance whose frozen envelope names another owner or an unknown response schema.</summary>
     Result ValidateAcceptanceEnvelope(OperationProvenance operation, ImmutableContentRef firstResponse) =>
         ProgramId != Uuid.Empty && operation.AffectedOwner == Stream && operation.ExpectedRevisionOwner == Stream &&
         (operation.FirstOwner is null || operation.FirstOwner == Stream) && firstResponse.Schema == FirstResponses.Schema

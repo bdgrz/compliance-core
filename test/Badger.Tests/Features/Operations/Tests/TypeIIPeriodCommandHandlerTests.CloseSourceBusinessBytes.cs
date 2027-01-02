@@ -102,7 +102,7 @@ public sealed partial class TypeIIPeriodCommandHandlerTests
                 "Operating close evidence narrative.", null,
                 [new EvidenceReference(0, "external", "operating-ticket", "Operating evidence ticket", "unresolved")],
                 plan.Owner), fixture.ControlOwnerId, "Operator", StartedAt);
-        await ControlOperatingSeed.ReviewAsync(fixture.Host.Provider, attested, "approve", [],
+        await ControlOperatingSeed.ReviewAsync(fixture.Host.Provider, attested, "approved", [],
             fixture.ReviewerMemberId, "Reviewer", StartedAt.AddHours(1));
         var boundary = Uuid.CreateVersion4();
         await SeedCloseEngagementAsync(fixture, boundary);

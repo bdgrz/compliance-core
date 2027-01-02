@@ -170,19 +170,25 @@ public sealed class CorrectiveActionCancellationWorkflowTests
     }
 
     [Fact]
-    public async Task ShouldKeepFindingUnclosedGivenCancellationAuthorAttemptsOwnVerification()
+    public async Task ShouldKeepFindingUnclosedGivenCancellationAuthorReviewsOwnClosureProposal()
     {
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await WithActionAsync(fixture);
-        var cancelled = await fixture.AsAsync(fixture.LeadUserId, Cancel(fixture, finding, "Duplicate work."));
+        await fixture.AsAsync(fixture.LeadUserId, Cancel(fixture, finding, "Duplicate work."));
+        var resolved = await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        var proposed = await fixture.ProposeClosureAsync(fixture.LeadUserId, resolved);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
 
         // Act
-        var result = await fixture.CloseAsync(fixture.LeadUserId, cancelled);
+        var review = await fixture.ReviewClosureAsync(fixture.LeadUserId, fixture.ReviewOf(proposed.Value));
+        var result = await fixture.GetFindingAsync(finding.FindingId);
         var owner = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Assert
+        Assert.False(review.IsSuccess);
+        Assert.Equal(RequestErrorKind.Forbidden, review.Error.Kind);
         Assert.Null(result.Closure);
         Assert.Null(owner.Closed);
         Assert.Null(owner.PendingClosure);

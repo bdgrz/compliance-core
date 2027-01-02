@@ -65,7 +65,6 @@ public sealed class RiskMethod : Aggregate
 
     void ApplyFact(RiskMethodVersionPublished fact)
     {
-
         Acceptance.Observe(fact);
         Latest = fact;
     }

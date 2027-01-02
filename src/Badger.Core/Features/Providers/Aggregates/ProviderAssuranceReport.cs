@@ -196,7 +196,7 @@ public sealed class ProviderAssuranceReport : Aggregate, ISourceUseOwner
         if (_revision == 0 || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a recorded report can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.ProviderReview, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.ProviderReview, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new ProviderAssuranceReportProviderReviewUseAuthorized(Stream, _revision, generation, intent, null,
             operation, null, null));
         return Result.Success;

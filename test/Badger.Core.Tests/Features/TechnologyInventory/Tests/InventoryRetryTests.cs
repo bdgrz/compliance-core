@@ -69,7 +69,7 @@ public sealed class InventoryRetryTests
         var asset = Uuid.CreateVersion4();
         var flow = new DataFlowView(Uuid.CreateVersion4(), Uuid.CreateVersion4(), 1,
             new DataFlowContent("system_instance", Uuid.CreateVersion4(), "external_party", null, "Payroll",
-                [asset], "Export", false, false, "unverified exception", new DateOnly(2026, 10, 23),
+                [asset], "Export", false, false, null, new DateOnly(2026, 10, 23),
                 Uuid.CreateVersion4(), "active", "internal"), "manual",
             ActorReference.ForMember(Uuid.CreateVersion4(), "Owner"), Now);
 

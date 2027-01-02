@@ -288,13 +288,15 @@ public sealed class ApplicationEvidenceSourceReferenceDirectoryTests
             linked.ProgramId, linked.SubjectId, 1, "Wrong occurrence"),
             ActorReference.ForMember(Uuid.CreateVersion4(), "Lead"), linked.OccurredAt.AddMinutes(1)));
         var directory = new FitzApplicationEvidenceSourceReferenceDirectory(new InMemoryKvClient(), new SupportReader(owner));
-        await using var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(linked.TenantId),
-            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken);
-        await directory.ApplyAsync(linked, TestContext.Current.CancellationToken);
 
         // Act
-        await directory.ApplyAsync(owner.Withdrawal!, TestContext.Current.CancellationToken);
-        await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(Identity(linked.TenantId),
+            ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+        {
+            await directory.ApplyAsync(linked, TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(owner.Withdrawal!, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
+        }
 
         // Assert
         Assert.True(await directory.HasUnresolvedReferencesAsync(linked.TenantId, [linked.ProgramId], TestContext.Current.CancellationToken));
