@@ -279,7 +279,6 @@ public sealed class EvidenceRequest : Aggregate, ISourceUseOwner
     void Apply(EvidenceRequestFulfilled ev)
     {
         Acceptance.Observe(ev);
-        EnsureDecidable(ev.TenantId, ev.ProgramId, ev.EvidenceRequestId, ev.Revision, ev.Operation);
         _fulfilled = ev;
         _revision = ev.Revision;
     }
@@ -287,17 +286,8 @@ public sealed class EvidenceRequest : Aggregate, ISourceUseOwner
     void Apply(EvidenceRequestCancelled ev)
     {
         Acceptance.Observe(ev);
-        EnsureDecidable(ev.TenantId, ev.ProgramId, ev.EvidenceRequestId, ev.Revision, ev.Operation);
         _cancelled = ev;
         _revision = ev.Revision;
-    }
-
-    void EnsureDecidable(Uuid tenantId, Uuid programId, Uuid requestId, long revision, OperationProvenance operation)
-    {
-        if (_opened is null || _fulfilled is not null || _cancelled is not null || tenantId != _tenantId ||
-            programId != _programId || requestId != _requestId || revision != _revision + 1 ||
-            operation.Owner != Stream)
-            throw new InvalidOperationException("An evidence request is decided once, at the next revision after it opened.");
     }
 
     static Result Fail(CommandFailure failure) => Result.Failure(failure.ToRequestError());

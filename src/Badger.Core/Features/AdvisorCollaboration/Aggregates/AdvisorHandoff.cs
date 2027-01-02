@@ -335,8 +335,6 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffCreated ev)
     {
-
-
         Acceptance.Observe(ev);
 
         _createdFact = ev;
@@ -350,10 +348,7 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffSelectionRevised ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
         _manifest = ev.RecordVersionsManifest;
         _generation++;
         _status = Draft;
@@ -362,11 +357,7 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffReadiedForReview ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
-
         _status = ReadyForReview;
         _wasReadyForReview = true;
         Advance(ev.ReadiedAt);
@@ -374,39 +365,24 @@ public sealed class AdvisorHandoff : Aggregate
 
     void Apply(AdvisorHandoffClosed ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
         _status = Closed;
         Advance(ev.ClosedAt);
     }
 
     void Apply(AdvisorHandoffRevoked ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureOpen(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.Revision, ev.Operation);
         _status = Revoked;
         Advance(ev.RevokedAt);
     }
 
     void Apply(AdvisorFeedbackAdmitted ev)
     {
-
-
         Acceptance.Observe(ev);
 
         _admissionCount++;
         Advance(ev.Operation.AcceptedAt);
-    }
-
-    void EnsureOpen(Uuid tenantId, Uuid programId, Uuid handoffId, long revision, OperationProvenance operation)
-    {
-        if (!IsOpen || tenantId != _tenantId || programId != _programId || handoffId != _handoffId ||
-            revision != _revision + 1 || operation.Owner != Stream)
-            throw new ImmutableContentIntegrityException("A handoff fact follows the creation at the next revision of an open handoff.");
     }
 
     void Advance(DateTimeOffset occurredAt)

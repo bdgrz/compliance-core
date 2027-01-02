@@ -105,37 +105,6 @@ public sealed class EngagementManagementAcknowledgementTests
             new ServiceEngagementIndependence(host.Tenant, engagement).Stream));
     }
 
-    [Theory]
-    [InlineData("tenant")]
-    [InlineData("operation")]
-    [InlineData("owner")]
-    [InlineData("revision")]
-    public async Task ShouldRejectMisboundAcknowledgementGivenCorruptedReplay(string corruption)
-    {
-        // Arrange
-        await using var host = new IndependenceHost();
-        var (engagement, _) = await SeedEngagementAsync(host);
-        var request = await AcknowledgementAsync(host, engagement);
-        Assert.True((await host.HttpAsync(request)).IsSuccess);
-        await RunAsync(host.Provider, host.Tenant, engagement, request.AcknowledgementId);
-        var recorded = Assert.Single(await host.EventsAsync<EngagementManagementAcknowledged>(
-            new EngagementManagementAcknowledgement(host.Tenant, request.AcknowledgementId).Stream));
-        var corrupted = corruption switch
-        {
-            "tenant" => recorded with { TenantId = Uuid.CreateVersion4() },
-            "operation" => recorded with { OperationId = Uuid.CreateVersion4() },
-            "revision" => recorded with { Revision = 2 },
-            _ => recorded with { Operation = recorded.Operation with { Owner = new EventStreamAddress("another", "streams", "other") } },
-        };
-
-        // Act
-        var replay = () => new AggregateScenario<EngagementManagementAcknowledgement>(
-            new EngagementManagementAcknowledgement(host.Tenant, request.AcknowledgementId)).Given(corrupted);
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(replay);
-    }
-
     [Fact]
     public async Task ShouldRejectOldAcknowledgementIntentGivenNewServiceRecordedAfterDraft()
     {

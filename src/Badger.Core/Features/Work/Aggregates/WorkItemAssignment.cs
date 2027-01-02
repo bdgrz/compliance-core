@@ -51,8 +51,6 @@ public sealed class WorkItemAssignment : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<WorkAssignmentLegacyHistoryImported>(imported =>
         {
-            RequireScope(imported.TenantId, imported.ProgramId, imported.WorkItemId);
-
             LegacyImport = imported;
             (Revision, AssigneeMemberId, Escalated) = (imported.Revision, imported.AssigneeMemberId, imported.Escalated);
         });
@@ -97,12 +95,8 @@ public sealed class WorkItemAssignment : Aggregate
         return Result<bool>.Success(true);
     }
 
-    void ApplyAutomaticEscalation(WorkItemAutomaticallyEscalated value)
-    {
-        RequireScope(value.TenantId, value.ProgramId, value.WorkItemId);
-
+    void ApplyAutomaticEscalation(WorkItemAutomaticallyEscalated value) =>
         (Revision, Escalated, AutomaticEscalation) = (value.Revision, true, value);
-    }
 
     public Result Record(OperationProvenance operation, WorkAssignmentEntryView entry, ImmutableContentRef change,
         ImmutableContentRef firstResponse, ImmutableContentRef result, WorkAssignmentLegacyHistoryImported? legacy)
@@ -136,7 +130,6 @@ public sealed class WorkItemAssignment : Aggregate
 
     void ApplyFact<T>(T value) where T : DomainEvent, IWorkAssignmentFact
     {
-        RequireScope(value.TenantId, value.ProgramId, value.WorkItemId);
         Acceptance.Observe(value);
 
         (Revision, AssigneeMemberId, Escalated, Latest) = (value.Revision, value.AssigneeMemberId, value.Escalated, value);
@@ -147,11 +140,5 @@ public sealed class WorkItemAssignment : Aggregate
         if (!ev.Metadata.IsAudit)
             ReplayCut.Observe(ev);
         base.Apply(ev);
-    }
-
-    void RequireScope(Uuid tenantId, Uuid programId, Uuid workItemId)
-    {
-        if (tenantId != TenantId || programId != ProgramId || workItemId != WorkItemId)
-            throw new InvalidOperationException("Work assignment scope differs from its owning native stream.");
     }
 }

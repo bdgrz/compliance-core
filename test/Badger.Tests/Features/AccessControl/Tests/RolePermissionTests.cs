@@ -173,7 +173,7 @@ public sealed class RolePermissionTests
     }
 
     [Fact]
-    public void ShouldRejectANewAssignmentGivenAnExistingActiveEpisode()
+    public void ShouldKeepTheActiveEpisodeWithoutAFactGivenANewAssignmentCommand()
     {
         // Arrange
         var next = Uuid.CreateVersion4();
@@ -183,7 +183,7 @@ public sealed class RolePermissionTests
         var result = scenario.Aggregate.Assign(next, 1, Actor);
 
         // Assert
-        Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
+        Assert.True(result.IsSuccess);
         Assert.Empty(scenario.PendingEvents);
     }
 

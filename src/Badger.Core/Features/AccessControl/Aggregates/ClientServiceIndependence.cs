@@ -157,13 +157,6 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
 
     void ApplyService(NonattestServiceRecorded recorded)
     {
-        var operation = recorded.Operation;
-        if (recorded.TenantId != _tenantId || operation is null || recorded.OperationId != operation.LogicalId ||
-            recorded.ServiceContent is null || recorded.Revision != _epoch + 1 || recorded.FirstResponse is null ||
-            recorded.OperationResult is null || Uses.HasActiveUse || operation.LogicalId == _latest?.OperationId ||
-            !NativeOwnerHistory.IsOwnRoot(this, operation, nameof(RecordNonattestService), _epoch))
-            throw new InvalidOperationException("A service fact must be the next own root of this unheld client service epoch.");
-
         Acceptance.Observe(recorded);
         _latest = recorded;
         _epoch++;

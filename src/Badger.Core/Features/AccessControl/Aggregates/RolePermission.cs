@@ -108,30 +108,20 @@ public sealed class RolePermission : Aggregate
 
     void Apply(RolePermissionAssigned ev)
     {
-        ValidateFact(ev.TenantId, ev.RoleId, ev.Permission, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev);
-
+        Observe(ev.CommandId, ev);
         _assignmentId = ev.CommandId;
     }
 
     void Apply(RolePermissionRemoved ev)
     {
-        ValidateFact(ev.TenantId, ev.RoleId, ev.Permission, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev);
-
+        Observe(ev.CommandId, ev);
         _assignmentId = null;
     }
 
-    void ValidateFact(Uuid tenantId, Uuid roleId, string permission, Uuid commandId, ulong expectedRevision,
-        ActorAttribution actor, DomainEvent fact)
+    void Observe(Uuid commandId, DomainEvent fact)
     {
-        if (tenantId != _tenantId || roleId != _roleId || permission != _permission || commandId == Uuid.Empty ||
-            expectedRevision != Version || actor is null || string.IsNullOrWhiteSpace(actor.Subject) ||
-            string.IsNullOrWhiteSpace(actor.Issuer))
-            throw new InvalidOperationException("A permission fact must match its owner, actor and original revision.");
-        if (commandId != _selectedCommandId)
-            return;
-        if (_selectedFact is not null)
-            throw new InvalidOperationException("One permission operation cannot be accepted more than once.");
-        _selectedFact = fact;
+        if (commandId == _selectedCommandId)
+            _selectedFact = fact;
     }
 
     static Result ChangedIntent() => Conflict("This permission command identity already has different accepted intent.");

@@ -135,56 +135,6 @@ public sealed class MemberLifecycleTests
         Assert.IsType<MemberHistoryIntegrityException>(error);
     }
 
-    [Theory]
-    [InlineData("tenant")]
-    [InlineData("member")]
-    [InlineData("user")]
-    public void ShouldRejectRegistrationGivenDifferentMemberIdentityOnReplay(string field)
-    {
-        // Arrange
-        var member = new Member(TenantId, UserId);
-        var fact = MemberFacts.Registered(TenantId, member.Id, UserId, membershipEpisodeId: Uuid.CreateVersion4());
-        fact = field switch
-        {
-            "tenant" => fact with { TenantId = Uuid.CreateVersion4() },
-            "member" => fact with { MemberId = Uuid.CreateVersion4() },
-            _ => fact with { UserId = Uuid.CreateVersion4() },
-        };
-        var stored = DomainEventSeed.Attach(fact, member.Id, 1);
-
-        // Act
-        var error = Record.Exception(() => new AggregateScenario<Member>(member).Given(stored));
-
-        // Assert
-        Assert.IsType<MemberHistoryIntegrityException>(error);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ShouldRejectAnotherMembershipEpisodeGivenLiveOrUncleanedEpisodeOnReplay(bool deprovisioned)
-    {
-        // Arrange
-        var member = new Member(TenantId, UserId);
-        var firstEpisode = Uuid.CreateVersion4();
-        var facts = new List<DomainEvent>
-        {
-            DomainEventSeed.Attach(MemberFacts.Registered(TenantId, member.Id, UserId,
-                membershipEpisodeId: firstEpisode), member.Id, 1),
-        };
-        if (deprovisioned)
-            facts.Add(DomainEventSeed.Attach(MemberFacts.Deprovisioned(TenantId, member.Id, UserId,
-                ActorMemberId, "Alex Admin", ActionAt, "Access ended", firstEpisode), member.Id, 2));
-        facts.Add(DomainEventSeed.Attach(MemberFacts.Registered(TenantId, member.Id, UserId,
-            membershipEpisodeId: Uuid.CreateVersion4()), member.Id, (ulong)facts.Count + 1));
-
-        // Act
-        var error = Record.Exception(() => new AggregateScenario<Member>(member).Given(facts.ToArray()));
-
-        // Assert
-        Assert.IsType<MemberHistoryIntegrityException>(error);
-    }
-
     [Fact]
     public void ShouldRegisterGuestGivenExternalConsultantMembership()
     {

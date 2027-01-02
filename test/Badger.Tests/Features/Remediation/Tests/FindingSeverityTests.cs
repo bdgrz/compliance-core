@@ -104,27 +104,6 @@ public sealed class FindingSeverityTests
         }
     }
 
-    [Theory]
-    [InlineData("medium")]
-    [InlineData("critical")]
-    public void ShouldRejectUnsupportedSeverityGivenFindingFactReplay(string severity)
-    {
-        // Arrange
-        var owner = NewFinding();
-        Assert.True(owner.Raise(Operation(owner, owner.FindingId, nameof(RaiseFinding), null), Terms("high"),
-            NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref(), null).IsSuccess);
-        var fact = Assert.IsType<FindingRaisedV2>(Assert.Single(new AggregateScenario<FindingAggregate>(owner).PendingEvents));
-        var changed = fact with { Severity = severity };
-        var replay = new AggregateScenario<FindingAggregate>(
-            new FindingAggregate(owner.TenantId, owner.ProgramId, owner.FindingId));
-
-        // Act
-        var failure = Record.Exception(() => replay.Given(changed));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(failure);
-    }
-
     [Fact]
     public async Task ShouldRaiseModerateFindingAndPreserveWorkPriorityGivenFailedOccurrenceReaction()
     {

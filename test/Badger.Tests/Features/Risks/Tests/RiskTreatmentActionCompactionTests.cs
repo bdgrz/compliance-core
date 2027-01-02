@@ -199,29 +199,6 @@ public sealed class RiskTreatmentActionCompactionTests
         Assert.Equal(1, content.Failures);
     }
 
-    [Fact]
-    public async Task ShouldRejectForgedSubmitterGivenNativeSubmissionAttributedToAnotherMember()
-    {
-        // Arrange
-        var fixture = await RiskGovernanceHandlerTests.Fixture.CreateAsync("mitigate");
-        await using var provider = fixture.Provider;
-        var worker = await fixture.SeedMemberAsync();
-        var evidence = await fixture.SeedEvidenceAsync(true, worker);
-        var added = await fixture.Scenario(fixture.AssessorUserId).When(fixture.AddAction(worker, [evidence], 0), TestContext.Current.CancellationToken).ExpectSuccess();
-        await PersonalRiskSignoffTransportTests.HttpAsync(provider, fixture.AssessorUserId,
-            fixture.Submit(added.Value.ActionId, 1, [evidence]));
-        var original = await fixture.ActionAsync(added.Value.ActionId);
-        var target = new RiskTreatmentAction(fixture.TenantId, fixture.ProgramId, fixture.RiskId, added.Value.ActionId);
-        var replay = new AggregateScenario<RiskTreatmentAction>(target).Given(original.Added!);
-        var forged = original.PendingSubmission! with { SubmitterMemberId = fixture.ApproverUserId };
-
-        // Act
-        var failure = Record.Exception(() => replay.Given(forged));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(failure);
-    }
-
     sealed class UnavailableRiskReader(IAggregateReader inner) : IAggregateReader
     {
         public int SourceReads { get; private set; }

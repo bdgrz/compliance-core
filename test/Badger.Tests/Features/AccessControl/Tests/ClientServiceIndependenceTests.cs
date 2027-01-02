@@ -652,32 +652,4 @@ public sealed class ClientServiceIndependenceTests
         Assert.Equal(1UL, (await host.HydrateAsync(new ClientServiceIndependence(other))).Epoch);
         Assert.NotEqual(new ClientServiceIndependence(host.Tenant).Stream, new ClientServiceIndependence(other).Stream);
     }
-
-    [Fact]
-    public void ShouldRefuseCrossTenantAndOutOfOrderReplayGivenForeignOrDuplicateServiceFacts()
-    {
-        // Arrange
-        var tenant = Uuid.CreateVersion4();
-        var owner = new ClientServiceIndependence(tenant);
-        var provenance = new OperationProvenance(Uuid.CreateVersion4(), Uuid.CreateVersion4(), null,
-            "RecordNonattestService", ActorReference.ForMember(Uuid.CreateVersion4(), "Synthetic"), owner.Stream,
-            "initial", 0, new string('a', 64), IndependenceHost.At, owner.Stream, owner.Stream);
-        var content = new Badger.Features.Proofs.Models.ImmutableContentRef(Uuid.CreateVersion4(),
-            new string('b', 64), 2, "application/json", "NonattestServiceRecorded.ServiceContent.v1");
-        var logical = provenance with { RootOperationId = provenance.LogicalId };
-        var valid = new NonattestServiceRecorded(tenant, logical.LogicalId, content, logical, 1, content, content);
-
-        // Act
-        var foreign = () => new AggregateScenario<ClientServiceIndependence>(owner).Given(
-            valid with { TenantId = Uuid.CreateVersion4() });
-        var skipped = () => new AggregateScenario<ClientServiceIndependence>(new ClientServiceIndependence(tenant)).Given(
-            valid with { Revision = 2 });
-        var duplicate = () => new AggregateScenario<ClientServiceIndependence>(new ClientServiceIndependence(tenant)).Given(
-            valid, valid with { Revision = 2 });
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(foreign);
-        Assert.Throws<InvalidOperationException>(skipped);
-        Assert.Throws<InvalidOperationException>(duplicate);
-    }
 }

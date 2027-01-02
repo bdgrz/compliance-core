@@ -388,7 +388,6 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorRequestRevised ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
         _terms = ev.Change;
         Advance(ev);
     }
@@ -396,7 +395,6 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorRequestAssigned ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
         _terms = ev.Change;
         Advance(ev);
     }
@@ -404,7 +402,6 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorResponseAdmitted ev)
     {
         Acceptance.Observe(ev);
-        EnsureAdmission(ev.Owner, ev.Revision, ev.Generation, ev.Operation);
         _responseCount++;
         Advance(ev);
     }
@@ -412,15 +409,12 @@ public sealed class AuditorRequest : Aggregate
     void Apply(AuditorCommentAdmitted ev)
     {
         Acceptance.Observe(ev);
-        EnsureAdmission(ev.Owner, ev.Revision, ev.Generation, ev.Operation);
         Advance(ev);
     }
 
     void Apply(AuditorSampleSelectionAdmitted ev)
     {
         Acceptance.Observe(ev);
-        EnsureAdmission(ev.Owner, ev.Revision, ev.Generation, ev.Operation);
-
         Advance(ev);
     }
 
@@ -462,21 +456,6 @@ public sealed class AuditorRequest : Aggregate
         _resolved = null;
         _generation++;
         Advance(ev);
-    }
-
-    void EnsureWritable(Uuid tenantId, Uuid subjectId, long revision, OperationProvenance operation)
-    {
-        if (_recorded is null || _pending is not null || _resolved is not null || tenantId != _tenantId ||
-            subjectId != Id || revision != _revision + 1 || operation.Owner != Stream)
-            throw new InvalidOperationException("A request fact follows the recording at the next revision of an open request.");
-    }
-
-    void EnsureAdmission(EventStreamAddress owner, long revision, long generation, OperationProvenance operation)
-    {
-        if (_recorded is null || _pending is not null || _resolved is not null || owner != Stream ||
-            revision != _revision + 1 || generation != _generation || operation.Owner != Stream)
-            throw new InvalidOperationException(
-                "A child is admitted for the current open generation at the next revision.");
     }
 
     void Advance(DomainEvent fact)

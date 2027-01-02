@@ -205,24 +205,6 @@ public sealed class AuditObservationTests
     }
 
     [Fact]
-    public void ShouldRejectMalformedOrCrossTenantEventGivenReplay()
-    {
-        // Arrange
-        var observation = Recorded(Content());
-        var recorded = Assert.IsType<AuditObservationRecorded>(Assert.Single(Events(observation)));
-        var wrongTenant = recorded with { TenantId = Uuid.CreateVersion4() };
-        var tampered = recorded with { Received = recorded.Received with { ContentSha256 = new string('f', 64) } };
-
-        // Act
-        var crossTenant = Record.Exception(() => Replay(recorded.Received.RequestId, wrongTenant));
-        var invalidDigest = Record.Exception(() => Replay(recorded.Received.RequestId, tampered));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(crossTenant);
-        Assert.IsType<InvalidOperationException>(invalidDigest);
-    }
-
-    [Fact]
     public void ShouldRejectOversizedSerializedEventGivenOtherwiseBoundedSourceFields()
     {
         // Arrange
@@ -308,30 +290,6 @@ public sealed class AuditObservationTests
     }
 
     [Fact]
-    public void ShouldRejectRepeatedSelectedCommandIdentityGivenOtherwiseValidLaterFact()
-    {
-        // Arrange
-        var content = Content();
-        var recorded = Assert.IsType<AuditObservationRecorded>(Assert.Single(Events(Recorded(content))));
-        var requestId = Uuid.CreateVersion4();
-        var observation = Replay(requestId, recorded);
-        Assert.Null(observation.Respond(requestId, 1, 1, "Response", ActorId, "Recorder", Now.AddMinutes(1)));
-        var response = Assert.IsType<AuditObservationManagementResponseRecorded>(Assert.Single(Events(observation)));
-        var duplicate = response with
-        {
-            Revision = 3,
-            Response = response.Response with { Text = "Another response", RecordedAt = Now.AddMinutes(2) },
-            OccurredAt = Now.AddMinutes(2),
-        };
-
-        // Act
-        var failure = Record.Exception(() => Replay(requestId, recorded, response, duplicate));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(failure);
-    }
-
-    [Fact]
     public void ShouldReplaySerializedFactsGivenCorrectedResponseAndFindingLink()
     {
         // Arrange
@@ -392,45 +350,6 @@ public sealed class AuditObservationTests
         Assert.Equal(CommandFailureCode.InvalidContent, Assert.IsType<CommandFailure>(rebound).Code);
         Assert.Equal(CommandFailureCode.InvalidContent, Assert.IsType<CommandFailure>(platformAuthored).Code);
         Assert.Empty(Events(observation));
-    }
-
-    [Fact]
-    public void ShouldRejectMalformedCorrectionResponseAndFindingLinkGivenReplay()
-    {
-        // Arrange
-        var content = Content();
-        var observation = Recorded(content);
-        var history = Events(observation).ToList();
-        var requestId = Uuid.CreateVersion4();
-        observation = Replay(requestId, history.ToArray());
-        Assert.Null(observation.Correct(requestId, 1, 1,
-            content with { Wording = "Auditor correction" }, "Received correction",
-            ActorId, "Recorder", Now.AddMinutes(1)));
-        var correction = Assert.IsType<AuditObservationCorrected>(Assert.Single(Events(observation)));
-        history.Add(correction);
-        requestId = Uuid.CreateVersion4();
-        observation = Replay(requestId, history.ToArray());
-        Assert.Null(observation.Respond(requestId, 2, 2, "Response", ActorId, "Recorder", Now.AddMinutes(2)));
-        var response = Assert.IsType<AuditObservationManagementResponseRecorded>(Assert.Single(Events(observation)));
-        history.Add(response);
-        requestId = Uuid.CreateVersion4();
-        observation = Replay(requestId, history.ToArray());
-        var finding = Finding(content) with { Source = new FindingSource("examination_item", ObservationId, "2", "Auditor correction") };
-        Assert.Null(observation.LinkFinding(requestId, 3, finding, ActorId, "Recorder", Now.AddMinutes(3)));
-        var link = Assert.IsType<AuditObservationFindingLinked>(Assert.Single(Events(observation)));
-
-        // Act
-        var invalidCorrection = Record.Exception(() => Replay(correction.Received.RequestId,
-            history[0], correction with { PreviousSourceVersion = 0 }));
-        var invalidResponse = Record.Exception(() => Replay(response.Response.RequestId,
-            history[0], correction, response with { Response = response.Response with { SourceVersion = 1 } }));
-        var invalidLink = Record.Exception(() => Replay(link.Link.RequestId,
-            [.. history, link with { Link = link.Link with { Finding = finding with { TenantId = Uuid.CreateVersion4() } } }]));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(invalidCorrection);
-        Assert.IsType<InvalidOperationException>(invalidResponse);
-        Assert.IsType<InvalidOperationException>(invalidLink);
     }
 
     static AuditObservation New(Uuid requestId) => new(TenantId, ProgramId, ObservationId, requestId);

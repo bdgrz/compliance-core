@@ -371,8 +371,6 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     void Apply(AuditResponseDraftRevised ev)
     {
         Acceptance.Observe(ev);
-        EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-
         _status = Draft;
         _authorMemberId = ev.ActorMemberId!.Value;
         _version++;
@@ -382,8 +380,6 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     void Apply(AuditorResponseSubmitted ev)
     {
         Acceptance.Observe(ev);
-        EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-
         _status = Submitted;
         Advance(ev, ev.Revision);
     }
@@ -391,8 +387,6 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     void Apply(AuditorResponseDisclosureReviewed ev)
     {
         Acceptance.Observe(ev);
-        EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-
         _status = ev.Outcome;
         Advance(ev, ev.Revision);
     }
@@ -400,8 +394,6 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     void Apply(AuditorResponseDelivered ev)
     {
         Acceptance.Observe(ev);
-        EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-
         _status = Delivered;
         _delivery = ev;
         Advance(ev, ev.Revision);
@@ -410,17 +402,8 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     void Apply(AuditorResponseDispositionRecorded ev)
     {
         Acceptance.Observe(ev);
-        EnsureContent(ev.TenantId, ev.SubjectId, ev.Revision, ev.Operation);
-
         _disposition = ev;
         Advance(ev, ev.Revision);
-    }
-
-    void EnsureContent(Uuid tenantId, Uuid subjectId, long revision, OperationProvenance operation)
-    {
-        if (_created is null || tenantId != _tenantId || subjectId != _responseId || revision != _revision + 1 ||
-            operation.Owner != Stream)
-            throw new InvalidOperationException("A response fact follows the materialization at the next revision.");
     }
 
     void Advance(DomainEvent fact, long revision)

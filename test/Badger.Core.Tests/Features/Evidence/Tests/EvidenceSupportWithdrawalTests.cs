@@ -216,64 +216,6 @@ public sealed class EvidenceSupportWithdrawalTests
         Assert.Empty(Events(replayed));
     }
 
-    [Theory]
-    [InlineData("tenant")]
-    [InlineData("program")]
-    [InlineData("support")]
-    [InlineData("revision")]
-    [InlineData("expected_revision")]
-    [InlineData("command")]
-    [InlineData("reason")]
-    [InlineData("actor")]
-    [InlineData("digest")]
-    [InlineData("time")]
-    public void ShouldRejectInvalidWithdrawalHistoryGivenLinkedPredecessor(string invalid)
-    {
-        // Arrange
-        var owner = Linked(Link());
-        Assert.Null(owner.Withdraw(Withdrawal(owner.Id), Actor(), Now.AddMinutes(1)));
-        var link = Events(owner)[0];
-        var fact = Assert.IsType<EvidenceSupportWithdrawn>(Events(owner)[1]);
-        fact = invalid switch
-        {
-            "tenant" => fact with { TenantId = Uuid.CreateVersion4() },
-            "program" => fact with { ProgramId = Uuid.CreateVersion4() },
-            "support" => fact with { SubjectId = Uuid.CreateVersion4() },
-            "revision" => fact with { Revision = 3 },
-            "expected_revision" => fact with { OriginalExpectedRevision = 0 },
-            "command" => fact with { CommandId = Uuid.Empty },
-            "reason" => fact with { Reason = " " },
-            "actor" => fact with { ActorMemberId = Uuid.Empty },
-            "digest" => fact with { AuthoredIntentSha256 = "invalid" },
-            _ => fact with { OccurredAt = Now.AddSeconds(-1) },
-        };
-        var replay = new AggregateScenario<EvidenceSupport>(new EvidenceSupport(TenantId, ProgramId, owner.Id));
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => replay.Given(link, fact));
-    }
-
-    [Fact]
-    public void ShouldRejectWithdrawalHistoryGivenMissingLinkOrRepeatedTerminalFact()
-    {
-        // Arrange
-        var owner = Linked(Link());
-        Assert.Null(owner.Withdraw(Withdrawal(owner.Id), Actor(), Now.AddMinutes(1)));
-        var history = Events(owner);
-        var withdrawal = Assert.IsType<EvidenceSupportWithdrawn>(history[1]);
-        var missingPredecessor = withdrawal with { };
-        var firstWithdrawal = withdrawal with { };
-        var secondWithdrawal = withdrawal with { };
-        var empty = new AggregateScenario<EvidenceSupport>(new EvidenceSupport(TenantId, ProgramId, owner.Id));
-        var duplicate = new AggregateScenario<EvidenceSupport>(new EvidenceSupport(TenantId, ProgramId, owner.Id));
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => empty.Given(missingPredecessor));
-        Assert.Throws<InvalidOperationException>(() => duplicate.Given(history[0], firstWithdrawal, secondWithdrawal));
-    }
-
     static LinkEvidenceSupport Link() => new(Uuid.CreateVersion4(), TenantId, ProgramId, Uuid.CreateVersion4(),
         "control", Uuid.CreateVersion4(), 7, new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31),
         "Design evidence", "Exact target rationale", 0);

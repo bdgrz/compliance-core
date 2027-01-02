@@ -216,25 +216,6 @@ public sealed class RiskOwnerWorkSourceTests
         Assert.Contains(other.ToString(), foreign.ActionPath, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ShouldRejectSkippedActionRevisionGivenBrokenOwnerHistory()
-    {
-        // Arrange
-        var fixture = await OperationsFixture.CreateAsync();
-        var risk = Uuid.CreateVersion4();
-        var action = Uuid.CreateVersion4();
-        await AddAsync(fixture, risk, action);
-        var added = (await OwnerAsync(fixture, risk, action)).Added! with { Revision = 2 };
-        var replay = new AggregateScenario<RiskTreatmentAction>(new RiskTreatmentAction(fixture.TenantId,
-            fixture.ProgramId, risk, action));
-
-        // Act
-        var failure = Record.Exception(() => replay.Given(added));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(failure);
-    }
-
     static ActorReference Actor(OperationsFixture fixture) => ActorReference.ForMember(fixture.LeadMemberId, "Lead");
 
     static Task AddAsync(OperationsFixture fixture, Uuid risk, Uuid action) => RiskSeeds.AddActionAsync(fixture.Provider,

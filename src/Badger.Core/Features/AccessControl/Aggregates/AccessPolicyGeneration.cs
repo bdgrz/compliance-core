@@ -63,9 +63,6 @@ public sealed class AccessPolicyGeneration : Aggregate
 
     void ApplyFact(AccessPolicyActivated fact)
     {
-        if (fact.OperationId == Uuid.Empty || fact.ExpectedPosition != Version ||
-            fact.Generation == 0 || fact.Generation <= Generation || !Valid(fact.Content, fact.Actor))
-            throw new InvalidOperationException("A policy activation must match its exact owner position and bounded content authority.");
         Generation = fact.Generation;
         Content = fact.Content;
         if (fact.OperationId == _selectedOperationId)

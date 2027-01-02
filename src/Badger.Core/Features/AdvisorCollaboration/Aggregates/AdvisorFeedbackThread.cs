@@ -235,8 +235,6 @@ public sealed class AdvisorFeedbackThread : Aggregate
 
     void Apply(AdvisorFeedbackRecorded ev)
     {
-
-
         Acceptance.Observe(ev);
 
         _recorded = ev;
@@ -245,40 +243,21 @@ public sealed class AdvisorFeedbackThread : Aggregate
 
     void Apply(AdvisorFeedbackCorrected ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId, ev.Operation);
         Advance();
     }
 
     void Apply(AdvisorFeedbackResponded ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId, ev.Operation);
         Advance();
     }
 
     void Apply(AdvisorFeedbackResolved ev)
     {
-
-
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.HandoffId, ev.FeedbackId, ev.Operation);
-
         _resolved = ev;
         Advance();
-    }
-
-    bool InScope(Uuid tenantId, Uuid programId, Uuid handoffId, Uuid feedbackId) =>
-        tenantId == _tenantId && programId == _programId && handoffId == _handoffId && feedbackId == _feedbackId;
-
-    void EnsureWritable(Uuid tenantId, Uuid programId, Uuid handoffId, Uuid feedbackId, OperationProvenance operation)
-    {
-        if (_recorded is null || !InScope(tenantId, programId, handoffId, feedbackId) || operation.Owner != Stream)
-            throw new ImmutableContentIntegrityException("A thread fact follows its materialization on its own stream.");
     }
 
     void Advance() => _revision++;

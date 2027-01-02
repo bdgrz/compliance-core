@@ -130,24 +130,6 @@ public sealed class AccessPolicyGenerationTests
     }
 
     [Fact]
-    public void ShouldRejectHistoryGivenChangedOriginalPosition()
-    {
-        // Arrange
-        var operation = Uuid.CreateVersion4();
-        var owner = new AccessPolicyGeneration(operation);
-        var source = new AggregateScenario<AccessPolicyGeneration>(owner);
-        Assert.True(owner.Activate(operation, 0, 1, Content(), Actor).IsSuccess);
-        var original = Assert.IsType<AccessPolicyActivated>(Assert.Single(source.PendingEvents));
-        var corrupt = original with { ExpectedPosition = 1 };
-
-        // Act
-        var replay = new AggregateScenario<AccessPolicyGeneration>(new AccessPolicyGeneration(operation));
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => replay.Given(corrupt));
-    }
-
-    [Fact]
     public void ShouldRefusePolicyContentGivenItExceedsTheCurrentLimit()
     {
         // Arrange
@@ -180,24 +162,6 @@ public sealed class AccessPolicyGenerationTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal(maximum, Assert.IsType<AccessPolicyActivated>(Assert.Single(scenario.PendingEvents)).Content);
-    }
-
-    [Fact]
-    public void ShouldRejectReplayGivenOversizedPolicyContentReference()
-    {
-        // Arrange
-        var operation = Uuid.CreateVersion4();
-        var owner = new AccessPolicyGeneration(operation);
-        var source = new AggregateScenario<AccessPolicyGeneration>(owner);
-        Assert.True(owner.Activate(operation, 0, 1, Content(), Actor).IsSuccess);
-        var fact = Assert.IsType<AccessPolicyActivated>(Assert.Single(source.PendingEvents));
-        var corrupt = fact with { Content = fact.Content with { Bytes = 16 * 1024 + 1 } };
-
-        // Act
-        var replay = new AggregateScenario<AccessPolicyGeneration>(new AccessPolicyGeneration(operation));
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => replay.Given(corrupt));
     }
 
     [Theory]

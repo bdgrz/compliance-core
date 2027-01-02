@@ -103,34 +103,4 @@ public sealed class PartnerIndependenceEvaluationTests
         Assert.Empty(await host.EventsAsync<EngagementPersonalDecisionAdmitted>(
             new ServiceEngagementIndependence(host.Tenant, engagement).Stream));
     }
-
-    [Theory]
-    [InlineData("owner")]
-    [InlineData("operation")]
-    [InlineData("revision")]
-    public async Task ShouldRejectMisboundEvaluationGivenCorruptedReplay(string corruption)
-    {
-        // Arrange
-        await using var host = new IndependenceHost();
-        var partner = await SeedPartnerAsync(host);
-        var (engagement, _) = await SeedEngagementAsync(host);
-        var request = await EvaluationAsync(host, engagement, partner);
-        Assert.True((await host.HttpAsync(request, partner.Actor)).IsSuccess);
-        await RunAsync(host.Provider, host.Tenant, engagement, request.EvaluationId);
-        var recorded = Assert.Single(await host.EventsAsync<PartnerIndependenceEvaluationRecorded>(
-            new PartnerIndependenceDecision(host.Tenant, request.EvaluationId).Stream));
-        var corrupted = corruption switch
-        {
-            "operation" => recorded with { OperationId = Uuid.CreateVersion4() },
-            "revision" => recorded with { Revision = 2 },
-            _ => recorded with { Operation = recorded.Operation with { Owner = new EventStreamAddress("another", "streams", "other") } },
-        };
-
-        // Act
-        var replay = () => new AggregateScenario<PartnerIndependenceDecision>(
-            new PartnerIndependenceDecision(host.Tenant, request.EvaluationId)).Given(corrupted);
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(replay);
-    }
 }

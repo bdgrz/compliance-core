@@ -112,31 +112,20 @@ public sealed class TeamRole : Aggregate
 
     void Apply(TeamRoleAssigned ev)
     {
-        ValidateFact(ev.TenantId, ev.TeamId, ev.RoleId, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev.Scope, ev);
-
+        Observe(ev.CommandId, ev);
         _assignmentId = ev.CommandId;
     }
 
     void Apply(TeamRoleRemoved ev)
     {
-        ValidateFact(ev.TenantId, ev.TeamId, ev.RoleId, ev.CommandId, ev.ExpectedRevision, ev.Actor, ev.Scope, ev);
-
+        Observe(ev.CommandId, ev);
         _assignmentId = null;
     }
 
-    void ValidateFact(Uuid tenantId, Uuid teamId, Uuid roleId, Uuid commandId, ulong expectedRevision,
-        ActorAttribution actor, AccessGrantScope? scope, DomainEvent fact)
+    void Observe(Uuid commandId, DomainEvent fact)
     {
-        if (tenantId != _tenantId || teamId != _teamId || roleId != _roleId ||
-            TeamRoleScopes.Normalize(tenantId, scope) != _scope || commandId == Uuid.Empty ||
-            expectedRevision != Version || actor is null || string.IsNullOrWhiteSpace(actor.Subject) ||
-            string.IsNullOrWhiteSpace(actor.Issuer))
-            throw new InvalidOperationException("A team role fact must match its owner, actor and original revision.");
-        if (commandId != _selectedCommandId)
-            return;
-        if (_selectedFact is not null)
-            throw new InvalidOperationException("One team role operation cannot be accepted more than once.");
-        _selectedFact = fact;
+        if (commandId == _selectedCommandId)
+            _selectedFact = fact;
     }
 
     static Result ChangedIntent() => Conflict("This team role command identity already has different accepted intent.");

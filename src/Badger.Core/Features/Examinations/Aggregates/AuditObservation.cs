@@ -209,22 +209,6 @@ public sealed class AuditObservation : Aggregate
         _current = current with { Revision = ev.Revision, LatestFindingLink = link, UpdatedAt = ev.OccurredAt };
     }
 
-    bool ValidEnvelope<T>(Uuid tenantId, Uuid subjectId, Uuid programId, long revision,
-        Uuid? actor, DateTimeOffset at, T ev, JsonTypeInfo<T> jsonType) =>
-        tenantId == _tenantId && subjectId == Id && programId == _programId &&
-        _tenantId != Uuid.Empty && _programId != Uuid.Empty && Id != Uuid.Empty &&
-        actor is { } member && member != Uuid.Empty && revision == Revision + 1 &&
-        at != default && (_current is null || at >= _current.UpdatedAt) &&
-        JsonSerializer.SerializeToUtf8Bytes(ev, jsonType).Length <= MaximumEventBytes;
-
-    static bool ValidReceived(AuditObservationReceivedVersion? received, int version,
-        Uuid? actor, DateTimeOffset at) => received is not null && received.RequestId != Uuid.Empty &&
-        received.Version == version && received.RecordedByMemberId == actor && received.RecordedAt == at &&
-        ValidActor(received.RecordedByMemberId, received.RecordedByDisplay, at) &&
-        received.RecordedByDisplay == received.RecordedByDisplay.Trim() &&
-        Normalize(received.Content) is { } normalized && received.Content.ReceivedAt <= at &&
-        received.ContentSha256 == Digest(normalized) && received.ContentSha256 == Digest(received.Content);
-
     bool ValidFinding(AuditObservationFindingReference? finding, AuditObservationReceivedVersion received) =>
         finding is { FindingId: var findingId, Revision: > 0, Source: { } source } && findingId != Uuid.Empty &&
         finding.TenantId == _tenantId && finding.ProgramId == _programId &&
@@ -243,11 +227,8 @@ public sealed class AuditObservation : Aggregate
 
     void Remember(Uuid requestId, DomainEvent ev)
     {
-        if (_commandId != requestId)
-            return;
-        if (_receipt is not null)
-            throw InvalidEvent();
-        _receipt = ev;
+        if (_commandId == requestId)
+            _receipt = ev;
     }
 
     CommandFailure? Emit(AuditObservationRecorded ev) => Emit(ev, ComplianceCoreJsonContext.Default.AuditObservationRecorded);
@@ -314,5 +295,4 @@ public sealed class AuditObservation : Aggregate
     static bool Text(string? value, int maximum) => value is not null && value.Trim().Length is > 0 && value.Trim().Length <= maximum;
     static CommandFailure Invalid(string message) => CommandFailure.InvalidContent(message);
     static CommandFailure ChangedRequest() => CommandFailure.StateConflict("The command identity already records different observation facts.");
-    static InvalidOperationException InvalidEvent() => new("The received auditor observation event is invalid.");
 }
