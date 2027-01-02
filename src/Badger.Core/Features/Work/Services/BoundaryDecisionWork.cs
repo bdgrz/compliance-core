@@ -133,8 +133,7 @@ static class BoundaryDecisionWork
         var assignments = new HashSet<Uuid>();
         var workItemIds = new HashSet<Uuid>();
         var candidates = new List<WorkCandidate>();
-        var prefix = $"/api/v1/tenants/{state.TenantId}/boundaries/{state.BoundaryId}/" +
-                     $"drafts/{state.DraftVersionId}/{route}";
+        var prefix = $"/v1/boundaries/{state.BoundaryId}/drafts/{state.DraftVersionId}/{route}";
 
         foreach (var assignment in state.Assignments)
         {

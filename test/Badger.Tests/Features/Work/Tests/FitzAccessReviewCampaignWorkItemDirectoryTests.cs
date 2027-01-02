@@ -154,6 +154,35 @@ public sealed class FitzAccessReviewCampaignWorkItemDirectoryTests
     }
 
     [Fact]
+    public async Task ShouldExcludeEveryLinkedMemberFromOwnReviewGivenSubjectWithSeveralLinks()
+    {
+        // Arrange
+        await using var fixture = await AccessReviewFixture.CreateAsync();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.ReviewerPersonId,
+            fixture.ApproverUserId, TestContext.Current.CancellationToken);
+        var (populationId, _) = await fixture.AcceptAsync(AccessReviewFixture.StandardFacts());
+        await fixture.ClassifyStandardAsync(populationId);
+        var launched = await fixture.LaunchAsync(populationId);
+        var itemId = ItemId(await fixture.CampaignAsync(launched.CampaignId), "rae", "admin");
+        await using var sourceScope = fixture.Provider.CreateAsyncScope();
+        var directory = CreateDirectory(sourceScope.ServiceProvider);
+        var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
+        await ProjectAsync(directory, events, fixture.TenantId);
+        var revision = await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
+
+        // Act
+        await ProjectAsync(directory, events, fixture.TenantId);
+        var work = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, DateTimeOffset.UtcNow,
+            DateOnly.MaxValue, null, ct: TestContext.Current.CancellationToken);
+
+        // Assert
+        var review = Assert.Single(work.Value, candidate => candidate.SourceId == itemId);
+        Assert.Contains(fixture.ReviewerMemberId, review.Excluded);
+        Assert.Contains(fixture.ApproverMemberId, review.Excluded);
+        Assert.Equal(revision, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ShouldRestoreRemediationWorkGivenExceptionExpiresWithoutNewEvent()
     {
         // Arrange

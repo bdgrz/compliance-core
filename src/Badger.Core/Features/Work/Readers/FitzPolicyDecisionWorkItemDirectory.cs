@@ -142,8 +142,7 @@ sealed class FitzPolicyDecisionWorkItemDirectory(IKvClient client, PolicyReader 
                     state.Items is null)
                     return Result<IReadOnlyList<WorkCandidate>>.Failure(InvalidScope());
 
-                var sourcePath = $"/api/v1/tenants/{tenantId}/programs/{programId}/policies/" +
-                                 $"{state.PolicyId}/";
+                var sourcePath = $"/v1/policies/{state.PolicyId}/";
                 var workItemIds = new HashSet<Uuid>();
                 foreach (var item in state.Items)
                 {

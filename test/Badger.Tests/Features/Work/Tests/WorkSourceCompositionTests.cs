@@ -247,8 +247,7 @@ public sealed class WorkSourceCompositionTests
             item => item.Kind == WorkSource.AccessReviewReview);
         Assert.Equal(reviewItemId, reviewItem.SourceId);
         Assert.Equal("record_decision", reviewItem.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/access-review-campaigns/" +
-                     $"{reviewCampaignId}/items/{reviewItemId}/decisions", reviewItem.ActionPath);
+        Assert.Equal($"/v1/access-review-campaigns/{reviewCampaignId}/items/{reviewItemId}/decisions", reviewItem.ActionPath);
         var reviewDetail = await Scenario().When(new GetWorkItem(fixture.TenantId, fixture.ProgramId,
             reviewItem.WorkItemId), TestContext.Current.CancellationToken).ExpectSuccess();
         Assert.Equal(reviewItem, reviewDetail.Value.Item);
@@ -512,7 +511,7 @@ public sealed class WorkSourceCompositionTests
                     ? Result.Success
                     : Result.Failure(new RequestError(RequestErrorKind.Conflict, "program")));
         var item = new AccessReviewItemView(itemId, populationId, snapshotId, systemInstanceId,
-            fixture.LeadMemberId, "ada", "user_account", "Ada Lovelace", "human", null, null,
+            fixture.LeadMemberId, "ada", "user_account", "Ada Lovelace", "human", null, [],
             "deploy", "permission", "Deploy", false, "expected", [], null);
         var reviewer = new AccessReviewerView(populationId, systemInstanceId,
             fixture.LeadMemberId, false, null);
@@ -1429,8 +1428,8 @@ public sealed class WorkSourceCompositionTests
             Assert.NotEqual(Uuid.Empty, item.SourceId);
             Assert.False(string.IsNullOrWhiteSpace(item.NextAction));
             Assert.False(string.IsNullOrWhiteSpace(item.ActionPath));
-            Assert.StartsWith($"/api/v1/tenants/{fixture.TenantId}/", item.ActionPath,
-                StringComparison.Ordinal);
+            Assert.StartsWith("/v1/", item.ActionPath, StringComparison.Ordinal);
+            Assert.DoesNotContain("/tenants/", item.ActionPath, StringComparison.Ordinal);
         });
         Assert.True(lag.Error!.IsTransient);
         Assert.Equal(CountsFor(reconciled.Value), reconciled.Value.Counts);

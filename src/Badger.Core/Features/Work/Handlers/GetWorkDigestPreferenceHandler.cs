@@ -2,7 +2,6 @@ using Cntryl.Portia;
 using Badger.Features.Programs.Readers;
 using Badger.Features.AttestRecords.Commands;
 using Badger.Features.Work.Aggregates;
-using Badger.Features.Work.Authorizers;
 using Badger.Features.Work.Models;
 using Badger.Features.Work.Queries;
 using Badger.Features.Operations.Models;

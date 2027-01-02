@@ -37,7 +37,6 @@ using Badger.Features.UserIdentities.Processes;
 using Badger.Features.Work.History;
 using Badger.Features.Work.Models;
 using Badger.Features.SystemDescription.Aggregates;
-using Badger.Features.Work.Authorizers;
 using Badger.Features.Work.Commands;
 using Badger.Features.Work.Events;
 namespace Badger.Features.Work.Aggregates;

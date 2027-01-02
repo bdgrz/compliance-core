@@ -140,6 +140,7 @@ public sealed class WorkQueueSearchTests
         var fixture = await OperationsFixture.CreateAsync();
         await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId,
             fixture.Today.AddDays(-7), fixture.Today);
+        await WorkAutomaticEscalationTests.RunAsync(fixture);
 
         // Act
         var queue = await fixture.AsAsync(fixture.OwnerUserId,
@@ -165,6 +166,7 @@ public sealed class WorkQueueSearchTests
         await fixture.AsAsync(fixture.LeadUserId, new OpenEvidenceRequest(Uuid.CreateVersion4(), fixture.TenantId,
             fixture.ProgramId, "Future evidence", "No corrective action match.",
             fixture.OwnerMemberId, fixture.Today.AddDays(4)));
+        await WorkAutomaticEscalationTests.RunAsync(fixture);
 
         // Act
         var queue = await fixture.AsAsync(fixture.OwnerUserId,
@@ -186,6 +188,7 @@ public sealed class WorkQueueSearchTests
         var evidence = await fixture.AsAsync(fixture.LeadUserId, new OpenEvidenceRequest(Uuid.CreateVersion4(),
             fixture.TenantId, fixture.ProgramId, "Quarterly access evidence", "Signed export.",
             fixture.OwnerMemberId, fixture.Today));
+        await WorkAutomaticEscalationTests.RunAsync(fixture);
         var before = await fixture.AsAsync(fixture.OwnerUserId, new ListWork(fixture.TenantId,
             fixture.ProgramId, Search: "evidence_request"));
         var item = Assert.Single(before.Items);
@@ -279,9 +282,11 @@ public sealed class WorkQueueSearchTests
         var remediated = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId,
             fixture.Today);
         await fixture.AsAsync(fixture.OwnerUserId, fixture.Complete(remediated, Assert.Single(remediated.CorrectiveActions).ActionId, "Removed.", OperationsFixture.FullSupport));
+        await WorkTestData.ProposeClosureAsync(fixture, fixture.LeadUserId, remediated.FindingId);
         await fixture.AsAsync(fixture.LeadUserId, new OpenEvidenceRequest(Uuid.CreateVersion4(), fixture.TenantId,
             fixture.ProgramId, "Review export", "Capture proof.", fixture.OwnerMemberId, fixture.Today));
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
+        await WorkAutomaticEscalationTests.RunAsync(fixture);
         var client = new InMemoryKvClient();
         var evidence = new FitzEvidenceWorkItemDirectory(client);
         await using var findingScope = fixture.Provider.CreateAsyncScope();
@@ -330,8 +335,8 @@ public sealed class WorkQueueSearchTests
         foreach (var item in result.Value.Items)
         {
             Assert.True(string.IsNullOrEmpty(search) || item.Kind == search);
-            Assert.StartsWith($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/",
-                item.ActionPath, StringComparison.Ordinal);
+            Assert.StartsWith("/v1/", item.ActionPath, StringComparison.Ordinal);
+            Assert.DoesNotContain("/tenants/", item.ActionPath, StringComparison.Ordinal);
             Assert.Equal(item, (await queue.FindAsync(fixture.TenantId, fixture.ProgramId,
                 new OperationsActor(fixture.ApproverUserId, fixture.ApproverMemberId, "Approver"),
                 item.WorkItemId, CancellationToken.None)).Value.Entry.Item);

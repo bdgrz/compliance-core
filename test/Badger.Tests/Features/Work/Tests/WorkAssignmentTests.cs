@@ -257,55 +257,6 @@ public sealed class WorkAssignmentTests
     }
 
     [Fact]
-    public async Task ShouldCarryLegacyAssignmentIntoWorkItemStreamGivenFirstChange()
-    {
-        // Arrange
-        var fixture = await OperationsFixture.CreateAsync();
-        await fixture.PlanAsync(backup: new OperatingHolder("member", fixture.BackupMemberId));
-        var item = (await fixture.AsAsync(fixture.OwnerUserId,
-            new ListWork(fixture.TenantId, fixture.ProgramId))).Items[0];
-        var legacyReason = "Recorded before per-item streams.";
-        var legacyAt = DateTimeOffset.UtcNow.AddMinutes(-1);
-        var legacyEvent = new WorkItemAssigned(fixture.TenantId, fixture.ProgramId,
-            item.WorkItemId, 1, "assign", fixture.OwnerMemberId, null, legacyReason,
-            ActorReference.ForMember(fixture.LeadMemberId, "Lead"), legacyAt);
-        await fixture.Provider.GetRequiredService<IEventStore>().AppendAsync(new EventStreamAddress(fixture.TenantId.ToString(), "work-assignments",
-                fixture.ProgramId.ToString()), 0, [DomainEventSeed.Attach(legacyEvent, fixture.ProgramId, 1)], TestContext.Current.CancellationToken);
-        var before = await fixture.AsAsync(fixture.OwnerUserId,
-            new GetWorkItem(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
-
-        // Act
-        var delegated = await fixture.AsAsync(fixture.OwnerUserId, new DelegateWorkItem(Uuid.CreateVersion4(),
-            fixture.TenantId, fixture.ProgramId, item.WorkItemId, 1,
-            fixture.BackupMemberId, "Preserve the existing assignment history."));
-        var reloaded = await fixture.AsAsync(fixture.BackupUserId,
-            new GetWorkItem(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
-
-        // Assert
-        Assert.Equal(fixture.OwnerMemberId, before.Item.AssigneeMemberId);
-        Assert.Equal(legacyReason, Assert.Single(before.History).Reason);
-        Assert.Equal(fixture.BackupMemberId, delegated.Item.AssigneeMemberId);
-        Assert.Equal(2, delegated.Item.AssignmentRevision);
-        Assert.Equal(legacyReason, delegated.History[0].Reason);
-        Assert.Equal("delegate", delegated.History[1].Action);
-        Assert.Equal(fixture.BackupMemberId, reloaded.Item.AssigneeMemberId);
-        Assert.Equal(legacyReason, reloaded.History[0].Reason);
-        Assert.Equal("delegate", reloaded.History[1].Action);
-        var stream = new EventStreamAddress(fixture.TenantId.ToString(),
-            WorkItemAssignment.Area,
-            WorkItemAssignment.IdFor(fixture.ProgramId, item.WorkItemId).ToString());
-        var persisted = new List<DomainEvent>();
-        await foreach (var record in fixture.Provider.GetRequiredService<IEventStore>()
-                           .ReadAsync(stream, 0, CancellationToken.None))
-            persisted.Add(record.Event);
-        Assert.Equal(2, persisted.Count);
-        Assert.IsType<WorkAssignmentLegacyHistoryImported>(persisted[0]);
-        var fact = Assert.IsType<WorkItemAssignmentRecorded>(persisted[1]);
-        var change = await fixture.Content.ReadJsonAsync<WorkAssignmentChangeContent>(fixture.TenantId.ToString(), fact.Change, ct: TestContext.Current.CancellationToken);
-        Assert.Equal("delegate", change.Entry.Action);
-    }
-
-    [Fact]
     public async Task ShouldDelegateGivenCurrentAssigneeAndEligibleTarget()
     {
         // Arrange
@@ -371,7 +322,8 @@ public sealed class WorkAssignmentTests
             services.GetRequiredService<Badger.Features.Tenants.Readers.ITenantDirectoryReader>(),
             services.GetRequiredService<Badger.Features.Tenants.Contracts.ITenantActivity>(),
             services.GetRequiredService<IProgramDirectoryReader>(), services.GetRequiredService<WorkQueueReader>(),
-            services.GetRequiredService<IAggregateExecutor>(), services.GetRequiredService<TimeProvider>());
+            services.GetRequiredService<IAggregateExecutor>(), services.GetRequiredService<TimeProvider>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Badger.Features.Work.Services.WorkEscalationSweep>.Instance);
 
         // Act
         await sweep.ProcessProgramAsync(fixture.TenantId, fixture.ProgramId, CancellationToken.None);

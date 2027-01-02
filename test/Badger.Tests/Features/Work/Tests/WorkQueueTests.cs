@@ -129,7 +129,6 @@ public sealed class WorkQueueTests
         finding = await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
         var proposed = await fixture.ProposeClosureAsync(fixture.LeadUserId, finding);
         Assert.True(proposed.IsSuccess, proposed.Error?.Message);
-        var proposal = proposed.Value.ClosureProposal!;
 
         // Act
         var queue = await fixture.AsAsync(fixture.ApproverUserId,
@@ -140,8 +139,7 @@ public sealed class WorkQueueTests
         Assert.Equal("finding_closure_review", item.Kind);
         Assert.Equal(finding.FindingId, item.SourceId);
         Assert.Equal("review", item.NextAction);
-        Assert.EndsWith($"/findings/{finding.FindingId}/closure-proposals/{proposal.ClosureId}/revisions/{proposal.ProposalRevision}/reviews",
-            item.ActionPath, StringComparison.Ordinal);
+        Assert.Equal("/v1/finding-closure-reviews", item.ActionPath);
         Assert.Equal(new WorkCountsView(1, 0, 0, 0), queue.Counts);
     }
 

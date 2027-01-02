@@ -1,250 +1,246 @@
-using Cntryl.Portia;
-using Badger.Features.Applications.Models;
-using Badger.Features.AuditPackages.Rules;
-using Badger.Features.AuditPopulations.Models;
-using Badger.Features.AuditorRequests.Processes;
-using Badger.Features.ControlMappings.History;
-using Badger.Features.Controls.Contracts;
-using Badger.Features.Evidence.Models;
-using Badger.Features.Incidents.Rules;
-using Badger.Features.NativeOperations.History;
-using Badger.Features.NativeOperations.Models;
-using Badger.Features.Operations.History;
-using Badger.Features.Processes.Processes;
-using Badger.Features.Readiness.Rules;
-using Badger.Features.Remediation.Processes;
-using Badger.Features.Retention.Models;
-using Badger.Features.SourceFacts.Models;
-using Badger.Features.SystemDescription.Projections;
-using Badger.Features.Tenants.Models;
-using Badger.Features.Tenants.Processes;
-using Badger.Features.Work.Processes;
-using Badger.Tests.Features.AccessControl.Tests;
-using Badger.Tests.Features.AccessReviews.Tests;
-using Badger.Tests.Features.Applications.Tests;
-using Badger.Tests.Features.AuditPackages.Tests;
-using Badger.Tests.Features.AuditPopulations.Tests;
-using Badger.Tests.Features.AuditorRequests.Tests;
-using Badger.Tests.Features.Boundaries.Tests;
-using Badger.Tests.Features.Changes.Tests;
-using Badger.Tests.Features.Commitments.Tests;
-using Badger.Tests.Features.ControlMappings.Tests;
-using Badger.Tests.Features.Controls.Tests;
-using Badger.Tests.Features.Criteria.Tests;
-using Badger.Tests.Features.Evaluations.Tests;
-using Badger.Tests.Features.Evidence.Tests;
-using Badger.Tests.Features.Examinations.Tests;
-using Badger.Tests.Features.Incidents.Tests;
-using Badger.Tests.Features.MethodologyTemplates.Tests;
-using Badger.Tests.Features.NativeOperations.Tests;
-using Badger.Tests.Features.Operations.Tests;
-using Badger.Tests.Features.Policies.Tests;
-using Badger.Tests.Features.PolicyDistribution.Tests;
-using Badger.Tests.Features.Programs.Tests;
-using Badger.Tests.Features.Providers.Tests;
-using Badger.Tests.Features.Readiness.Tests;
-using Badger.Tests.Features.Remediation.Tests;
-using Badger.Tests.Features.Retention.Tests;
-using Badger.Tests.Features.Risks.Tests;
-using Badger.Tests.Features.Snapshots.Tests;
-using Badger.Tests.Features.SourceFacts.Tests;
-using Badger.Tests.Features.TechnologyInventory.Tests;
-using Badger.Tests.Features.Tenants.Tests;
-using Badger.Tests.Features.UserIdentities.Tests;
-using Badger.Tests.Features.Workforce.Tests;
-using Badger.Features.AccessControl.Models;
-using Badger.Features.Providers.Projections;
-using Badger.Features.SystemDescription.Aggregates;
-using Badger.Features.Work.Commands;
+using Badger.Features.Work.Aggregates;
 using Badger.Features.Work.Events;
+using Badger.Features.Work.Models;
+using Cntryl.Portia;
+using Cntryl.Portia.Testing;
+
 namespace Badger.Tests.Features.Work.Tests;
 
 public sealed class WeeklyWorkDigestTests
 {
-    static readonly Uuid TenantId = Uuid.CreateVersion4();
-    static readonly Uuid MemberId = Uuid.CreateVersion4();
-    static readonly DateOnly WeekStarting = new(2026, 10, 12);
-    static readonly DateTimeOffset Now = new(2026, 10, 12, 8, 0, 0, TimeSpan.Zero);
-    static readonly ActorReference Scheduler = ActorReference.ForSystemProcess(
-        "scheduler:WeeklyWorkDigestV1", "Weekly work digest scheduler");
-    static readonly ActorReference DeliveryWorker = ActorReference.ForSystemProcess(
-        "reactor:WeeklyWorkDigestDeliveryV1", "Weekly work digest delivery worker");
+    static readonly DateOnly Week = new(2026, 10, 5);
+    static readonly DateTimeOffset Now = new(2026, 10, 5, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void ShouldScheduleOneStableDigestGivenRepeatedMemberWeekSchedule()
+    public void ShouldKeepIndependentOwnerGivenDifferentMemberWeekOrTenant()
     {
         // Arrange
-        var digestId = WeeklyWorkDigestRules.IdFor(TenantId, MemberId, WeekStarting);
-        var digest = new WeeklyWorkDigestRules(TenantId, digestId);
+        var tenant = Uuid.CreateVersion4();
+        var member = Uuid.CreateVersion4();
 
         // Act
-        var scheduled = digest.Schedule(MemberId, WeekStarting, "schedule-2026-10-12",
-            Scheduler, Now);
-        var retry = digest.Schedule(MemberId, WeekStarting, "schedule-2026-10-12",
-            Scheduler, Now.AddMinutes(1));
-        var changedSchedule = digest.Schedule(MemberId, WeekStarting, "different-schedule",
-            Scheduler, Now);
+        var first = new WeeklyWorkDigest(tenant, member, Week);
+        var otherWeek = new WeeklyWorkDigest(tenant, member, Week.AddDays(7));
+        var otherMember = new WeeklyWorkDigest(tenant, Uuid.CreateVersion4(), Week);
+        var otherTenant = new WeeklyWorkDigest(Uuid.CreateVersion4(), member, Week);
 
         // Assert
-        Assert.True(scheduled.IsSuccess, scheduled.Error?.Message);
-        Assert.True(retry.IsSuccess, retry.Error?.Message);
-        Assert.Equal(RequestErrorKind.Conflict, changedSchedule.Error?.Kind);
-        Assert.Equal("scheduled", digest.Read().Status);
-        Assert.Equal(WeekStarting, digest.Read().WeekStarting);
-        Assert.Empty(digest.Read().DeliveryAttempts);
-        Assert.Single(digest.PendingEvents);
+        Assert.NotEqual(first.Stream, otherWeek.Stream);
+        Assert.NotEqual(first.Stream, otherMember.Stream);
+        Assert.NotEqual(first.Stream, otherTenant.Stream);
     }
 
     [Fact]
-    public void ShouldAllowOnlyDeterministicRetryAfterFailedDeliveryGivenWeeklyDigest()
+    public void ShouldFreezeScheduleAndMessageIdentityGivenRepeatedWeeklyClaim()
     {
         // Arrange
-        var digest = NewScheduledDigest();
-        var firstKey = WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 1);
-        var secondKey = WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 2);
+        var owner = NewOwner();
+        var window = new WorkDigestScheduleWindow(Week, "America/New_York", Now.AddHours(4));
 
         // Act
-        var firstRequest = digest.RequestDelivery(1, 1, firstKey, DeliveryWorker, Now.AddMinutes(1));
-        var duplicateRequest = digest.RequestDelivery(1, 1, firstKey, DeliveryWorker,
-            Now.AddMinutes(2));
-        var failed = digest.RecordDeliveryResult(2, 1, firstKey, "failed", "provider_unavailable",
-            DeliveryWorker, Now.AddMinutes(3));
-        var retry = digest.RequestDelivery(3, 2, secondKey, DeliveryWorker, Now.AddMinutes(4));
-        var success = digest.RecordDeliveryResult(4, 2, secondKey, "delivered", null,
-            DeliveryWorker, Now.AddMinutes(5));
-        var duplicateSuccess = digest.RequestDelivery(5, 3,
-            WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 3), DeliveryWorker, Now.AddMinutes(6));
+        var claimed = owner.Schedule(window, TimeSpan.FromDays(6), Now.AddHours(4));
+        var first = owner.Read();
+        var repeated = owner.Schedule(window with { TimeZoneId = "UTC" }, TimeSpan.FromDays(6), Now.AddHours(5));
 
         // Assert
-        Assert.True(firstRequest.IsSuccess, firstRequest.Error?.Message);
-        Assert.True(duplicateRequest.IsSuccess, duplicateRequest.Error?.Message);
-        Assert.True(failed.IsSuccess, failed.Error?.Message);
-        Assert.True(retry.IsSuccess, retry.Error?.Message);
-        Assert.True(success.IsSuccess, success.Error?.Message);
-        Assert.Equal(RequestErrorKind.Conflict, duplicateSuccess.Error?.Kind);
-        var state = digest.Read();
-        Assert.Equal("delivered", state.Status);
-        Assert.Collection(state.DeliveryAttempts,
-            first =>
-            {
-                Assert.Equal("failed", first.Status);
-                Assert.Equal("provider_unavailable", first.FailureCode);
-            },
-            second =>
-            {
-                Assert.Equal("delivered", second.Status);
-                Assert.Null(second.FailureCode);
-                Assert.Equal(DeliveryWorker, second.RecordedBy);
-            });
+        Assert.True(claimed);
+        Assert.False(repeated);
+        Assert.Equal(WeeklyWorkDigest.Scheduled, first.Status);
+        Assert.Equal("America/New_York", first.TimeZoneId);
+        Assert.Equal(window.ScheduledAt, first.ScheduledAt);
+        Assert.NotEqual(Uuid.Empty, first.MessageId);
+        Assert.Equal(first, owner.Read());
+        Assert.Single(Facts(owner));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(168)]
+    public void ShouldNotScheduleGivenTimeOutsideTheLocalDigestWeek(int hours)
+    {
+        // Arrange
+        var owner = NewOwner();
+
+        // Act
+        var scheduled = owner.Schedule(new WorkDigestScheduleWindow(Week, "UTC", Now), TimeSpan.FromDays(6), Now.AddHours(hours));
+
+        // Assert
+        Assert.False(scheduled);
+        Assert.Equal(WeeklyWorkDigest.NotScheduled, owner.Read().Status);
+        Assert.Empty(Facts(owner));
+    }
+
+    [Theory]
+    [InlineData("2026-10-05", "2026-10-05T13:00:00Z", "2026-10-12T04:00:00Z")]
+    [InlineData("2026-03-02", "2026-03-02T14:00:00Z", "2026-03-09T04:00:00Z")]
+    public void ShouldCapRetryDeadlineAtNextLocalWeekGivenLongWindowAndDaylightSaving(string week, string scheduled, string expected)
+    {
+        // Arrange
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var weekOf = DateOnly.Parse(week, culture);
+        var at = DateTimeOffset.Parse(scheduled, culture);
+        var owner = new WeeklyWorkDigest(Uuid.CreateVersion4(), Uuid.CreateVersion4(), weekOf);
+
+        // Act
+        var claimed = owner.Schedule(new WorkDigestScheduleWindow(weekOf, "America/New_York", at), TimeSpan.FromHours(167), at);
+        var late = owner.StartAttempt(DateTimeOffset.Parse(expected, culture));
+
+        // Assert
+        Assert.True(claimed);
+        Assert.Equal(DateTimeOffset.Parse(expected, culture), owner.RetryDeadline);
+        Assert.False(late);
     }
 
     [Fact]
-    public void ShouldAcceptExactCallbackReplayGivenALaterRetryHasStarted()
+    public void ShouldRetryOnlyAfterItsDelayGivenDefiniteTransientRejection()
     {
         // Arrange
-        var digest = NewScheduledDigest();
-        var firstKey = WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 1);
-        var secondKey = WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 2);
-        Assert.True(digest.RequestDelivery(1, 1, firstKey, DeliveryWorker, Now.AddMinutes(1)).IsSuccess);
-        Assert.True(digest.RecordDeliveryResult(2, 1, firstKey, "failed", "provider_unavailable",
-            DeliveryWorker, Now.AddMinutes(2)).IsSuccess);
-        Assert.True(digest.RequestDelivery(3, 2, secondKey, DeliveryWorker, Now.AddMinutes(3)).IsSuccess);
+        var owner = ScheduledOwner();
+        Assert.True(owner.StartAttempt(Now));
 
         // Act
-        var replay = digest.RecordDeliveryResult(2, 1, firstKey, "failed", "provider_unavailable",
-            DeliveryWorker, Now.AddMinutes(2));
+        var rejected = owner.RecordTransientRejection(Now, maximumAttempts: 3, TimeSpan.FromMinutes(5));
+        var pending = owner.Read();
+        var early = owner.StartAttempt(Now.AddMinutes(4));
+        var retried = owner.StartAttempt(Now.AddMinutes(5));
 
         // Assert
-        Assert.True(replay.IsSuccess, replay.Error?.Message);
-        Assert.Equal(4, digest.Revision);
-        Assert.Collection(digest.Read().DeliveryAttempts,
-            first => Assert.Equal("failed", first.Status),
-            second => Assert.Equal("requested", second.Status));
-        Assert.Single(digest.PendingEvents,
-            ev => ev is WeeklyWorkDigestDeliveryRecorded { AttemptNumber: 1 });
+        Assert.True(rejected);
+        Assert.Equal(WeeklyWorkDigest.RetryPending, pending.Status);
+        Assert.Equal(Now.AddMinutes(5), pending.NextAttemptAt);
+        Assert.False(early);
+        Assert.True(retried);
+        Assert.Equal(2, owner.Read().Attempts);
+    }
+
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(3, 60 * 24 * 6)]
+    public void ShouldExhaustRetriesGivenLastAttemptOrDelayPastTheDeadline(int maximumAttempts, int delayMinutes)
+    {
+        // Arrange
+        var owner = ScheduledOwner();
+        Assert.True(owner.StartAttempt(Now));
+
+        // Act
+        var rejected = owner.RecordTransientRejection(Now, maximumAttempts, TimeSpan.FromMinutes(delayMinutes));
+        var retried = owner.StartAttempt(Now.AddDays(1));
+
+        // Assert
+        Assert.True(rejected);
+        Assert.False(retried);
+        Assert.Equal(WeeklyWorkDigest.RetryExhausted, owner.Read().Status);
     }
 
     [Fact]
-    public void ShouldReplayDeliveryHistoryGivenScheduledAndCompletedEvents()
+    public void ShouldExpireWithoutAnotherAttemptGivenRetryDeadlineReached()
     {
         // Arrange
-        var digest = NewScheduledDigest();
-        var key = WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 1);
-        Assert.True(digest.RequestDelivery(1, 1, key, DeliveryWorker, Now.AddMinutes(1)).IsSuccess);
-        Assert.True(digest.RecordDeliveryResult(2, 1, key, "delivered", null,
-            DeliveryWorker, Now.AddMinutes(2)).IsSuccess);
-        var events = digest.PendingEvents.ToArray();
+        var owner = NewOwner();
+        Assert.True(owner.Schedule(new WorkDigestScheduleWindow(Week, "UTC", Now), TimeSpan.FromHours(6), Now));
+        Assert.True(owner.StartAttempt(Now));
+        Assert.True(owner.RecordTransientRejection(Now.AddMinutes(1), 3, TimeSpan.FromMinutes(5)));
 
         // Act
-        var replay = NewEmptyDigest(digest.Id);
-        foreach (var source in events)
-            replay.Replay(source);
+        var early = owner.Expire(Now.AddHours(5));
+        var late = owner.StartAttempt(Now.AddHours(6));
+        var expired = owner.Expire(Now.AddHours(6));
 
         // Assert
-        var expected = digest.Read();
-        var actual = replay.Read();
-        Assert.Equal(expected.TenantId, actual.TenantId);
-        Assert.Equal(expected.DigestId, actual.DigestId);
-        Assert.Equal(expected.MemberId, actual.MemberId);
-        Assert.Equal(expected.WeekStarting, actual.WeekStarting);
-        Assert.Equal(expected.Status, actual.Status);
-        Assert.Equal(expected.Revision, actual.Revision);
-        Assert.Equal(expected.ScheduleKey, actual.ScheduleKey);
-        Assert.Equal(expected.ScheduledAt, actual.ScheduledAt);
-        Assert.Equal(expected.ScheduledBy, actual.ScheduledBy);
-        Assert.Equal(expected.DeliveryAttempts, actual.DeliveryAttempts);
+        Assert.False(early);
+        Assert.False(late);
+        Assert.True(expired);
+        Assert.Equal(WeeklyWorkDigest.RetryExhausted, owner.Read().Status);
+        Assert.Equal("retry_window_expired", owner.Read().FailureCode);
     }
 
     [Fact]
-    public void ShouldSuppressFurtherAttemptsGivenACompletedFailureAndCurrentOptOut()
+    public void ShouldFreezeSentFactsAndPreventSecondOutcomeGivenSuccessfulDelivery()
     {
         // Arrange
-        var digest = NewScheduledDigest();
-        var key = WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 1);
-        Assert.True(digest.RequestDelivery(1, 1, key, DeliveryWorker, Now.AddMinutes(1)).IsSuccess);
-        Assert.True(digest.RecordDeliveryResult(2, 1, key, "failed", "provider_unavailable",
-            DeliveryWorker, Now.AddMinutes(2)).IsSuccess);
+        var owner = ScheduledOwner();
+        Assert.True(owner.StartAttempt(Now));
+        var key = Uuid.CreateVersion4();
+        var message = Message(owner, key);
 
         // Act
-        var suppressed = digest.SuppressDelivery(3, "email_digest_opted_out", DeliveryWorker,
-            Now.AddMinutes(3));
-        var thirdAttempt = digest.RequestDelivery(4, 2,
-            WeeklyWorkDigestRules.DeliveryKeyFor(digest.Id, 2), DeliveryWorker, Now.AddMinutes(4));
+        var sent = owner.RecordSent(message, Now.AddSeconds(1));
+        var repeated = owner.RecordSent(message, Now.AddSeconds(2));
+        var skipped = owner.RecordSkipped("empty", Now.AddSeconds(3));
 
         // Assert
-        Assert.True(suppressed.IsSuccess, suppressed.Error?.Message);
-        Assert.Equal(RequestErrorKind.Conflict, thirdAttempt.Error?.Kind);
-        Assert.Equal("suppressed", digest.Read().Status);
-        Assert.Equal("email_digest_opted_out", digest.Read().SuppressionReason);
+        Assert.True(sent);
+        Assert.False(repeated);
+        Assert.False(skipped);
+        Assert.Equal(WeeklyWorkDigest.Sent, owner.Read().Status);
+        var fact = Assert.Single(Facts(owner).OfType<WeeklyWorkDigestSent>());
+        Assert.Equal([key], fact.ItemKeys);
+        Assert.Equal("member@example.com", fact.Destination);
+        Assert.Equal("UTC", fact.TimeZoneId);
+        Assert.Equal(Week, fact.WeekOf);
+    }
+
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("opted_out")]
+    [InlineData("no_verified_email")]
+    [InlineData("inactive_member")]
+    public void ShouldRecordOneSkippedFactGivenFailedCurrentEligibility(string reason)
+    {
+        // Arrange
+        var owner = ScheduledOwner();
+
+        // Act
+        var first = owner.RecordSkipped(reason, Now);
+        var repeated = owner.RecordSkipped(reason, Now.AddSeconds(1));
+        var started = owner.StartAttempt(Now.AddSeconds(2));
+
+        // Assert
+        Assert.True(first);
+        Assert.False(repeated);
+        Assert.False(started);
+        Assert.Equal(reason, Assert.Single(Facts(owner).OfType<WeeklyWorkDigestSkipped>()).Reason);
+        Assert.Equal(WeeklyWorkDigest.Skipped, owner.Read().Status);
     }
 
     [Fact]
-    public void ShouldRejectInvalidScheduleAndUnattributedDeliveryGivenNewDigest()
+    public void ShouldRefuseAnotherAttemptOrOutcomeGivenUnknownDelivery()
     {
         // Arrange
-        var digest = NewEmptyDigest(WeeklyWorkDigestRules.IdFor(TenantId, MemberId, WeekStarting));
-        var wrongWeek = WeekStarting.AddDays(1);
-        var anonymous = ActorReference.ForMember(Uuid.Empty, "");
+        var owner = ScheduledOwner();
+        Assert.True(owner.StartAttempt(Now));
+        Assert.True(owner.RecordUnknown(Now.AddSeconds(1), "transport_ambiguous"));
+        var recorded = Facts(owner).Count;
 
         // Act
-        var nonMonday = digest.Schedule(MemberId, wrongWeek, "schedule-2026-10-12", Scheduler, Now);
-        var missingActor = digest.Schedule(MemberId, WeekStarting, "schedule-2026-10-12",
-            anonymous, Now);
+        bool[] changes =
+        [
+            owner.StartAttempt(Now.AddHours(1)),
+            owner.RecordTransientRejection(Now.AddHours(1), 3, TimeSpan.FromMinutes(5)),
+            owner.RecordPermanentRejection(Now.AddHours(1), "smtp_rejected"),
+            owner.RecordSkipped("opted_out", Now.AddHours(1)),
+            owner.RecordSent(Message(owner, Uuid.CreateVersion4()), Now.AddHours(1)),
+            owner.Expire(Now.AddDays(7)),
+        ];
 
         // Assert
-        Assert.Equal(RequestErrorKind.Validation, nonMonday.Error?.Kind);
-        Assert.Equal(RequestErrorKind.Validation, missingActor.Error?.Kind);
-        Assert.Equal(0, digest.Read().Revision);
-        Assert.Empty(digest.PendingEvents);
+        Assert.DoesNotContain(true, changes);
+        Assert.Equal(WeeklyWorkDigest.Unknown, owner.Read().Status);
+        Assert.Equal(recorded, Facts(owner).Count);
     }
 
-    static WeeklyWorkDigestRules NewScheduledDigest()
+    static WeeklyWorkDigest NewOwner() => new(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Week);
+
+    static WeeklyWorkDigest ScheduledOwner()
     {
-        var digest = NewEmptyDigest(WeeklyWorkDigestRules.IdFor(TenantId, MemberId, WeekStarting));
-        Assert.True(digest.Schedule(MemberId, WeekStarting, "schedule-2026-10-12",
-            Scheduler, Now).IsSuccess);
-        return digest;
+        var owner = NewOwner();
+        Assert.True(owner.Schedule(new WorkDigestScheduleWindow(Week, "UTC", Now), TimeSpan.FromDays(6), Now));
+        return owner;
     }
 
-    static WeeklyWorkDigestRules NewEmptyDigest(Uuid digestId) => new(TenantId, digestId);
+    static WorkDigestDeliveryMessage Message(WeeklyWorkDigest owner, Uuid key) =>
+        new(owner.Read().MessageId, "member@example.com", "Digest", "Work", [key]);
+
+    static IReadOnlyList<DomainEvent> Facts(WeeklyWorkDigest owner) =>
+        new AggregateScenario<WeeklyWorkDigest>(owner).PendingEvents;
 }

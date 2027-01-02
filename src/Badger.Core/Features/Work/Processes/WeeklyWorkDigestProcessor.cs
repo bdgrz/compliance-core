@@ -19,36 +19,42 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
         var preference = await reader.HydrateAsync(new WorkDigestPreference(tenantId, memberId), ct).ConfigureAwait(false);
         if (!WorkDigestSchedule.TryGetDue(clock.GetUtcNow(), preference.Read().TimeZoneId, out var window))
             return;
-        var owner = await ReadAsync(tenantId, memberId, window.WeekOf, ct).ConfigureAwait(false);
-        if (owner.ReadDelivery().Status == "not_scheduled")
+        var digest = await ReadAsync(tenantId, memberId, window.WeekOf, ct).ConfigureAwait(false);
+        if (digest.RetryDeadline is null)
         {
-            if (!await ChangeAsync(tenantId, memberId, window.WeekOf,
-                    current => current.ScheduleDelivery(window, settings.RetryWindow, clock.GetUtcNow()), ct).ConfigureAwait(false))
+            // A member who moved west of an already claimed week is back in the week before it; that week is not backfilled.
+            var following = await ReadAsync(tenantId, memberId, window.WeekOf.AddDays(7), ct).ConfigureAwait(false);
+            if (following.RetryDeadline is not null)
                 return;
-            owner = await ReadAsync(tenantId, memberId, window.WeekOf, ct).ConfigureAwait(false);
+            await CloseAsync(tenantId, memberId, window.WeekOf.AddDays(-7), ct).ConfigureAwait(false);
+            if (!await ChangeAsync(tenantId, memberId, window.WeekOf,
+                    current => current.Schedule(window, settings.RetryWindow, clock.GetUtcNow()), ct).ConfigureAwait(false))
+                return;
+            digest = await ReadAsync(tenantId, memberId, window.WeekOf, ct).ConfigureAwait(false);
         }
-        var pending = owner.ReadDelivery();
+        var pending = digest.Read();
         var now = clock.GetUtcNow();
-        // An unknown outcome may follow an accepted message, so it ends the member-week like every other final outcome.
-        if (pending.Status is WorkDigestDispatch.Sent or WorkDigestDispatch.Skipped or WorkDigestDispatch.RetryExhausted or
-            WorkDigestDispatch.PermanentFailure or WorkDigestDispatch.Unknown)
-            return;
-        if (pending.Status == WorkDigestDispatch.InFlight)
+        if (pending.Status == WeeklyWorkDigest.InFlight)
         {
             if (pending.LastAttemptAt is { } at && now >= at + settings.AttemptLease)
-                _ = await ChangeAsync(tenantId, memberId, window.WeekOf, current => current.RecoverInterruptedDelivery(now), ct).ConfigureAwait(false);
+                _ = await ChangeAsync(tenantId, memberId, window.WeekOf,
+                    current => current.RecordUnknown(now, "worker_interrupted"), ct).ConfigureAwait(false);
             return;
         }
-        if (!WorkDigestSchedule.IsCurrentWeek(pending.WeekOf, pending.TimeZoneId, now))
+        // An unknown outcome may follow an accepted message, so it ends the member-week like every other final outcome.
+        if (pending.Status is not (WeeklyWorkDigest.Scheduled or WeeklyWorkDigest.RetryPending))
+            return;
+        if (now >= digest.RetryDeadline)
         {
-            _ = await ChangeAsync(tenantId, memberId, window.WeekOf, current => current.ExpireDelivery(now), ct).ConfigureAwait(false);
+            _ = await ChangeAsync(tenantId, memberId, window.WeekOf, current => current.Expire(now), ct).ConfigureAwait(false);
             return;
         }
         if (pending.NextAttemptAt is { } next && now < next || now < pending.ScheduledAt)
             return;
         if (!tenantActive || !memberActive)
         {
-            _ = await ChangeAsync(tenantId, memberId, window.WeekOf, current => current.RecordWeeklySkipped("inactive_member", now), ct).ConfigureAwait(false);
+            _ = await ChangeAsync(tenantId, memberId, window.WeekOf,
+                current => current.RecordSkipped("inactive_member", now), ct).ConfigureAwait(false);
             return;
         }
         var selected = await content.ReadAsync(tenantId, userId, pending, ct).ConfigureAwait(false);
@@ -57,15 +63,15 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
         if (selected.Kind == WorkDigestContentReadKind.Skip)
         {
             _ = await ChangeAsync(tenantId, memberId, window.WeekOf,
-                current => current.RecordWeeklySkipped(SkipReason(selected.SkipReason), clock.GetUtcNow()), ct).ConfigureAwait(false);
+                current => current.RecordSkipped(SkipReason(selected.SkipReason), clock.GetUtcNow()), ct).ConfigureAwait(false);
             return;
         }
         WorkDigestDispatchStatusView? claimed = null;
         if (!await ChangeAsync(tenantId, memberId, window.WeekOf, current =>
             {
-                if (!current.StartDeliveryAttempt(clock.GetUtcNow()))
+                if (!current.StartAttempt(clock.GetUtcNow()))
                     return false;
-                claimed = current.ReadDelivery();
+                claimed = current.Read();
                 return true;
             }, ct).ConfigureAwait(false) || claimed is null)
             return;
@@ -74,8 +80,8 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
         if (final.Kind != WorkDigestContentReadKind.Ready)
         {
             _ = await ChangeClaimAsync(tenantId, memberId, window.WeekOf, claimed, current => final.Kind == WorkDigestContentReadKind.Skip
-                ? current.RecordWeeklySkipped(SkipReason(final.SkipReason), clock.GetUtcNow())
-                : current.RetryRejectedDelivery(clock.GetUtcNow(), settings.MaximumAttempts, settings.RetryDelay,
+                ? current.RecordSkipped(SkipReason(final.SkipReason), clock.GetUtcNow())
+                : current.RecordTransientRejection(clock.GetUtcNow(), settings.MaximumAttempts, settings.RetryDelay,
                     "source_unavailable_before_send"), ct).ConfigureAwait(false);
             return;
         }
@@ -94,21 +100,33 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
         var recordedAt = clock.GetUtcNow();
         _ = await ChangeClaimAsync(tenantId, memberId, window.WeekOf, claimed, current => result.Kind switch
         {
-            WorkDigestTransportOutcomeKind.Accepted => current.RecordWeeklySent(message, recordedAt),
-            WorkDigestTransportOutcomeKind.DefiniteTransientRejection => current.RetryRejectedDelivery(recordedAt, settings.MaximumAttempts, settings.RetryDelay),
-            WorkDigestTransportOutcomeKind.DefinitePermanentRejection => current.RecordRejectedDelivery(recordedAt, result.FailureCode ?? "smtp_rejected"),
-            _ => current.RecordDeliveryUnknown(recordedAt, result.FailureCode ?? "transport_ambiguous")
+            WorkDigestTransportOutcomeKind.Accepted => current.RecordSent(message, recordedAt),
+            WorkDigestTransportOutcomeKind.DefiniteTransientRejection => current.RecordTransientRejection(recordedAt, settings.MaximumAttempts, settings.RetryDelay),
+            WorkDigestTransportOutcomeKind.DefinitePermanentRejection => current.RecordPermanentRejection(recordedAt, result.FailureCode ?? "smtp_rejected"),
+            _ => current.RecordUnknown(recordedAt, result.FailureCode ?? "transport_ambiguous")
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Gives an earlier week that was still open when its local week ended its final outcome.</summary>
+    async ValueTask CloseAsync(Uuid tenantId, Uuid memberId, DateOnly week, CancellationToken ct)
+    {
+        var earlier = (await ReadAsync(tenantId, memberId, week, ct).ConfigureAwait(false)).Read();
+        var now = clock.GetUtcNow();
+        if (earlier.Status == WeeklyWorkDigest.InFlight)
+            _ = await ChangeAsync(tenantId, memberId, week,
+                current => current.RecordUnknown(now, "worker_interrupted"), ct).ConfigureAwait(false);
+        else if (earlier.Status is WeeklyWorkDigest.Scheduled or WeeklyWorkDigest.RetryPending)
+            _ = await ChangeAsync(tenantId, memberId, week, current => current.Expire(now), ct).ConfigureAwait(false);
+    }
+
     ValueTask<WeeklyWorkDigest> ReadAsync(Uuid tenantId, Uuid memberId, DateOnly week, CancellationToken ct) =>
-        reader.HydrateAsync(WeeklyWorkDigest.ForDelivery(tenantId, memberId, week), ct);
+        reader.HydrateAsync(new WeeklyWorkDigest(tenantId, memberId, week), ct);
 
     ValueTask<bool> ChangeClaimAsync(Uuid tenant, Uuid member, DateOnly week, WorkDigestDispatchStatusView claim,
         Func<WeeklyWorkDigest, bool> change, CancellationToken ct) => ChangeAsync(tenant, member, week, current =>
         {
-            var actual = current.ReadDelivery();
-            return actual.Status == WorkDigestDispatch.InFlight && actual.Attempts == claim.Attempts &&
+            var actual = current.Read();
+            return actual.Status == WeeklyWorkDigest.InFlight && actual.Attempts == claim.Attempts &&
                 actual.LastAttemptAt == claim.LastAttemptAt && actual.MessageId == claim.MessageId && change(current);
         }, ct);
 
@@ -117,7 +135,7 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
     {
         try
         {
-            var result = await executor.ExecuteAsync(WeeklyWorkDigest.ForDelivery(tenantId, memberId, week), current =>
+            var result = await executor.ExecuteAsync(new WeeklyWorkDigest(tenantId, memberId, week), current =>
             {
                 var changed = change(current);
                 var result = Result<bool>.Success(changed);

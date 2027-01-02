@@ -98,8 +98,7 @@ public sealed class ControlMappingWorkTests
         Assert.Null(item.AssigneeMemberId);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder,
             fixture.ProgramId), item.Responsible);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"control-mappings/{decisions.MappingId}/reviews", item.ActionPath);
+        Assert.Equal($"/v1/control-mappings/{decisions.MappingId}/reviews", item.ActionPath);
     }
 
     [Fact]
@@ -137,8 +136,7 @@ public sealed class ControlMappingWorkTests
         Assert.Null(item.AssigneeMemberId);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder,
             fixture.ProgramId), item.Responsible);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"criterion-applicability/{decisions.ApplicabilityId}/reviews",
+        Assert.Equal($"/v1/criterion-applicability/{decisions.ApplicabilityId}/reviews",
             item.ActionPath);
     }
 

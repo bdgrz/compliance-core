@@ -82,7 +82,7 @@ static class PolicyCampaignWork
             return Result<IReadOnlyList<WorkCandidate>>.Failure(fence.Error);
 
         var candidates = new List<WorkCandidate>();
-        var members = new Dictionary<Uuid, Uuid>();
+        var members = new Dictionary<Uuid, IReadOnlyList<Uuid>>();
         var people = new Dictionary<Uuid, PolicyAcknowledgementPersonSnapshot>();
         var resolved = new HashSet<Uuid>();
         string? cursor = null;
@@ -109,8 +109,7 @@ static class PolicyCampaignWork
                     var record = await reader.HydrateAsync(new Person(tenantId, person.PersonId), ct)
                         .ConfigureAwait(false);
                     people[person.PersonId] = PolicyAcknowledgementPersonSnapshot.Capture(record);
-                    if (record.IsCreated && record.CorrelatedUserId is { } userId)
-                        members[person.PersonId] = RbacIds.Member(tenantId, userId);
+                    members[person.PersonId] = record.LinkedMemberIds;
                 }
                 candidates.AddRange(Candidates(campaign, today, members, people));
             }
@@ -125,7 +124,7 @@ static class PolicyCampaignWork
     }
 
     internal static IReadOnlyList<WorkCandidate> Candidates(CampaignState state, DateOnly today,
-        IReadOnlyDictionary<Uuid, Uuid> memberByPerson,
+        IReadOnlyDictionary<Uuid, IReadOnlyList<Uuid>> membersByPerson,
         IReadOnlyDictionary<Uuid, PolicyAcknowledgementPersonSnapshot>? people = null)
     {
         var campaign = state.Campaign;
@@ -135,10 +134,9 @@ static class PolicyCampaignWork
         foreach (var person in state.ParticipantViews(today, null)
                      .Where(static person => person.State is "pending" or "overdue"))
         {
-            var member = memberByPerson.TryGetValue(person.PersonId, out var memberId) ? memberId : (Uuid?)null;
-            candidates.Add(CreateCandidate(campaign.TenantId, campaign.ProgramId, campaign.Id,
+            candidates.Add(CreateCandidate(campaign.ProgramId, campaign.Id,
                 subject, campaign.OwnerMemberId, campaign.LaunchedAt, person.PersonId,
-                person.DisplayName, person.DueOn, member) with
+                person.DisplayName, person.DueOn, membersByPerson.GetValueOrDefault(person.PersonId, [])) with
             {
                 AcknowledgementPerson = people is not null && people.TryGetValue(person.PersonId, out var captured)
                     ? captured : null,
@@ -147,14 +145,14 @@ static class PolicyCampaignWork
         return candidates;
     }
 
-    public static WorkCandidate CreateCandidate(Uuid tenantId, Uuid programId, Uuid campaignId,
+    public static WorkCandidate CreateCandidate(Uuid programId, Uuid campaignId,
         CampaignSubject subject, Uuid ownerMemberId, DateTimeOffset launchedAt, Uuid personId,
-        string displayName, DateOnly dueOn, Uuid? memberId)
+        string displayName, DateOnly dueOn, IReadOnlyList<Uuid> memberIds)
     {
         var training = subject.Kind == "training";
         var kind = training ? TrainingCompletion : Acknowledgement;
         var sourceId = Uuid.CreateVersion5(campaignId, "participant:" + personId);
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/campaigns/{campaignId}/" +
+        var path = $"/v1/campaigns/{campaignId}/" +
                    (training ? "completions" : "acknowledgements");
         var label = $"{subject.Identifier} v{subject.Version} {subject.Title}";
         var owner = new OperatingHolder(OperatingAuthority.MemberHolder, ownerMemberId);
@@ -165,7 +163,9 @@ static class PolicyCampaignWork
                 dueOn, null, "record_completion", path, owner,
                 new OperatingHolder(OperatingAuthority.ProgramRecorderHolder, programId),
                 new HashSet<Uuid>(), launchedAt);
-        return memberId is { } member
+        // Only the person may acknowledge once any member is linked. With several links no member is chosen, and the
+        // recorder guard keeps everyone else from being assigned.
+        return memberIds is [var member]
             ? new WorkCandidate(WorkCandidate.IdFor(sourceId, kind), kind, sourceId, null, null,
                 $"Acknowledge {label}", "You are in this policy campaign's audience.",
                 dueOn, null, "acknowledge", path,
@@ -173,7 +173,9 @@ static class PolicyCampaignWork
                 new HashSet<Uuid>(), launchedAt)
             : new WorkCandidate(WorkCandidate.IdFor(sourceId, kind), kind, sourceId, null, null,
                 $"Collect {label} acknowledgement from {displayName}",
-                $"{displayName} has no platform membership, so the campaign owner records the result.",
+                memberIds.Count == 0
+                    ? $"{displayName} has no platform membership, so the campaign owner records the result."
+                    : $"{displayName} is linked to several members and must acknowledge personally through any of them.",
                 dueOn, null, "record_acknowledgement", path, owner,
                 new OperatingHolder(OperatingAuthority.ProgramRecorderHolder, programId),
                 new HashSet<Uuid>(), launchedAt);

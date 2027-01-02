@@ -243,8 +243,7 @@ static class ControlDecisionWork
         [
             new WorkCandidate(workItemId, kind, targetId, state.ControlId, null, summary, reason,
                 null, null, approval ? "approve" : "review",
-                $"/api/v1/tenants/{state.TenantId}/programs/{state.ProgramId}/" +
-                $"controls/{state.ControlId}/{route}", responsible, null, excluded, changedAt),
+                $"/v1/controls/{state.ControlId}/{route}", responsible, null, excluded, changedAt),
         ];
     }
 

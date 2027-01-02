@@ -112,8 +112,8 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
         var person = new PersonRules(fixture.TenantId, personId);
         var actor = ActorReference.ForMember(fixture.LeadMemberId, "Compliance Lead");
         Assert.True(person.Record("Ada Lovelace", null, actor, Now).IsSuccess);
-        Assert.Null(person.CorrelateMembership(1, userId, actor, Now));
         await PersonSeeds.AppendAsync(sourceScope.ServiceProvider, person, TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, personId, userId, TestContext.Current.CancellationToken);
         var launched = await Launched(fixture, content, campaignId, 1);
         var audience = await CampaignFacts.FrozenAsync(content, fixture.TenantId, campaignId,
             new CampaignAudienceEntry(personId, "Ada Lovelace", "employee", "Engineering",
@@ -137,8 +137,7 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
         Assert.Equal(Uuid.CreateVersion5(campaignId, "participant:" + personId), item.SourceId);
         Assert.Equal(Today.AddDays(7), item.DueOn);
         Assert.Equal("acknowledge", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"campaigns/{campaignId}/acknowledgements", item.ActionPath);
+        Assert.Equal($"/v1/campaigns/{campaignId}/acknowledgements", item.ActionPath);
         Assert.Equal(new OperatingHolder(OperatingAuthority.MemberHolder,
             RbacIds.Member(fixture.TenantId, userId)), item.Responsible);
         Assert.Equal(Now, item.CreatedAt);
@@ -279,10 +278,10 @@ public sealed class FitzPolicyCampaignWorkItemDirectoryTests
         var fixture = await OperationsFixture.CreateAsync();
         var campaignId = Uuid.CreateVersion4();
         var personId = Uuid.CreateVersion4();
-        var candidate = PolicyCampaignWork.CreateCandidate(fixture.TenantId, fixture.ProgramId,
+        var candidate = PolicyCampaignWork.CreateCandidate(fixture.ProgramId,
             campaignId, new CampaignSubject("policy", Uuid.CreateVersion4(), "POL-AC",
                 "Access Control Policy", 2, "content-hash"), fixture.ApproverMemberId, Now,
-            personId, "Ada Lovelace", Today.AddDays(7), fixture.ApproverMemberId);
+            personId, "Ada Lovelace", Today.AddDays(7), [fixture.ApproverMemberId]);
         var projected = new CampaignProjection(candidate);
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
         var consistency = new WorkQueueReadConsistency(events, [projected]);

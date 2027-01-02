@@ -58,7 +58,7 @@ static class FindingClosureWork
             null, finding.FindingId, $"Review finding closure: {finding.Title}",
             $"Closure proposal revision {proposal.Revision} awaits independent Compliance Lead review.",
             finding.DueOn, FindingStates.Materiality(finding.Severity), "review",
-            $"/api/v1/findings/{finding.FindingId}/closure-proposals/{proposal.ClosureId}/revisions/{proposal.Revision}/reviews",
+            "/v1/finding-closure-reviews",
             new OperatingHolder(OperatingAuthority.ProgramManagerHolder, finding.ProgramId),
             null, excluded, proposal.ProposedAt);
     }

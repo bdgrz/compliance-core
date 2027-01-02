@@ -129,7 +129,7 @@ sealed class FitzPolicyCampaignWorkItemDirectory(IKvClient client, IAggregateRea
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var candidates = new List<WorkCandidate>();
-        var members = new Dictionary<Uuid, Uuid>();
+        var members = new Dictionary<Uuid, IReadOnlyList<Uuid>>();
         var people = new Dictionary<Uuid, PolicyAcknowledgementPersonSnapshot>();
         var resolvedPeople = new HashSet<Uuid>();
         string? campaignCursor = null;
@@ -175,17 +175,13 @@ sealed class FitzPolicyCampaignWorkItemDirectory(IKvClient client, IAggregateRea
                             var person = await sourceReader.HydrateAsync(new Person(tenantId,
                                 participant.PersonId), ct).ConfigureAwait(false);
                             people[participant.PersonId] = PolicyAcknowledgementPersonSnapshot.Capture(person);
-                            if (person.IsCreated && person.CorrelatedUserId is { } userId)
-                                members[participant.PersonId] = RbacIds.Member(tenantId, userId);
+                            members[participant.PersonId] = person.LinkedMemberIds;
                         }
 
-                        var memberId = members.TryGetValue(participant.PersonId, out var mapped)
-                            ? mapped
-                            : (Uuid?)null;
-                        candidates.Add(PolicyCampaignWork.CreateCandidate(tenantId, programId,
+                        candidates.Add(PolicyCampaignWork.CreateCandidate(programId,
                             campaign.CampaignId, campaign.Subject, campaign.OwnerMemberId,
                             campaign.LaunchedAt, participant.PersonId, participant.DisplayName,
-                            participant.DueOn, memberId) with
+                            participant.DueOn, members[participant.PersonId]) with
                         {
                             AcknowledgementPerson = people[participant.PersonId],
                         });

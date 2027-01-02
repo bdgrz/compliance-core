@@ -88,98 +88,59 @@ namespace Badger.Tests.Features.Work.Tests;
 public sealed class WorkDigestAuthorizationHttpTests
 {
     [Fact]
-    public async Task ShouldRefuseRetryWithoutFactGivenUnknownDigestAndOperatorEvidence()
-    {
-        // Arrange
-        await using var fixture = new Fixture();
-        await fixture.LoginAndSeedAsync();
-        var route = fixture.Route(Uuid.CreateVersion4());
-
-        // Act
-        using var refused = await fixture.Client.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
-        using var repeated = await fixture.Client.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
-        using var current = await fixture.Client.GetAsync(fixture.StatusRoute, TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, repeated.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
-        using var status = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal("unknown", status.RootElement.GetProperty("status").GetString());
-        Assert.Equal(1, status.RootElement.GetProperty("attempts").GetInt32());
-        Assert.Equal(3, status.RootElement.GetProperty("revision").GetInt64());
-        Assert.Equal(3, (await fixture.FactsAsync()).Count);
-    }
-
-    [Fact]
-    public async Task ShouldUseCanonicalRouteScopeGivenConflictingQueryIdentities()
+    public async Task ShouldReadUnknownOutcomeOfTheMemberWeekGivenOperator()
     {
         // Arrange
         await using var fixture = new Fixture();
         await fixture.LoginAndSeedAsync();
 
         // Act
-        using var read = await fixture.Client.GetAsync(fixture.StatusRoute + $"?tenant_id={Uuid.CreateVersion4()}&member_id={Uuid.CreateVersion4()}&week_of=2026-10-19", TestContext.Current.CancellationToken);
+        using var read = await fixture.Client.GetAsync(fixture.StatusRoute, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        using var value = JsonDocument.Parse(await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(fixture.Tenant.ToString(), value.RootElement.GetProperty("tenant_id").GetString());
-        Assert.Equal(fixture.Member.ToString(), value.RootElement.GetProperty("member_id").GetString());
-        Assert.Equal("2026-10-12", value.RootElement.GetProperty("week_of").GetString());
+        using var status = JsonDocument.Parse(await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(fixture.Tenant.ToString(), status.RootElement.GetProperty("tenant_id").GetString());
+        Assert.Equal(fixture.Member.ToString(), status.RootElement.GetProperty("member_id").GetString());
+        Assert.Equal("2026-10-12", status.RootElement.GetProperty("week_of").GetString());
+        Assert.Equal("unknown", status.RootElement.GetProperty("status").GetString());
+        Assert.Equal(1, status.RootElement.GetProperty("attempts").GetInt32());
+        Assert.Equal(3, status.RootElement.GetProperty("revision").GetInt64());
     }
 
     [Fact]
-    public async Task ShouldAuthorizeCurrentOperatorBeforeDigestRuleGivenDeniedOrAnonymousCaller()
+    public async Task ShouldRefuseStatusGivenDeniedOrAnonymousCaller()
     {
         // Arrange
         await using var fixture = new Fixture();
         await fixture.LoginAndSeedAsync();
-        var route = fixture.Route(Uuid.CreateVersion4());
-        var reads = fixture.Content.Reads;
         fixture.Operators.Allowed = false;
 
         // Act
-        using var denied = await fixture.Client.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await fixture.Client.GetAsync(fixture.StatusRoute, TestContext.Current.CancellationToken);
         using var anonymous = fixture.Factory.CreateClient();
-        using var unauthorized = await anonymous.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
+        using var unauthorized = await anonymous.GetAsync(fixture.StatusRoute, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
-        Assert.Equal(reads, fixture.Content.Reads);
-        Assert.Equal(3, (await fixture.FactsAsync()).Count);
     }
 
     [Fact]
-    public async Task ShouldExposeOnlySelectedIdentifiedPutGivenDigestAuthorizationHttpContract()
+    public async Task ShouldOfferNoWayToSendADigestAgainGivenOpenApiContract()
     {
         // Arrange
         await using var fixture = new Fixture();
-        await fixture.LoginAndSeedAsync();
 
         // Act
-        using var old = await fixture.Client.PostAsJsonAsync(fixture.StatusRoute + "/retry-authorizations", Body(3), cancellationToken: TestContext.Current.CancellationToken);
         using var document = JsonDocument.Parse(await fixture.Client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
-        var paths = document.RootElement.GetProperty("paths");
-        Assert.False(paths.TryGetProperty("/api/v1/platform/tenants/{tenant_id}/members/{member_id}/work-digest-dispatches/{week_of}/retry-authorizations", out _));
-        var selected = paths.GetProperty("/api/v1/platform/tenants/{tenant_id}/members/{member_id}/work-digest-dispatches/{week_of}/retry-authorizations/{command_id}");
-        Assert.True(selected.TryGetProperty("put", out var put));
-        Assert.False(selected.TryGetProperty("post", out _));
-        Assert.Equal(["command_id", "member_id", "tenant_id", "week_of"], put.GetProperty("parameters").EnumerateArray()
-            .Where(parameter => parameter.GetProperty("in").GetString() == "path")
-            .Select(parameter => parameter.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
+        var digestPaths = document.RootElement.GetProperty("paths").EnumerateObject()
+            .Where(static path => path.Name.Contains("work-digest-dispatches", StringComparison.Ordinal)).ToArray();
+        var status = Assert.Single(digestPaths);
+        Assert.Equal(["get"], status.Value.EnumerateObject().Select(static operation => operation.Name));
     }
-
-    static Dictionary<string, object> Body(long revision) => new()
-    {
-        ["expected_revision"] = revision,
-        ["evidence_reference"] = "receipt:http",
-        ["rationale"] = "Verified relay receipt"
-    };
 
     sealed class Fixture : IAsyncDisposable
     {
@@ -189,11 +150,9 @@ public sealed class WorkDigestAuthorizationHttpTests
         public DateOnly Week { get; } = new(2026, 10, 12);
         public DateTimeOffset At { get; } = new(2026, 10, 12, 9, 0, 0, TimeSpan.Zero);
         public OperatorAccess Operators { get; } = new();
-        public ReadCountingContent Content { get; } = new(new FitzKvImmutableContentStore(new InMemoryKvClient()));
         public WebApplicationFactory<global::Program> Factory { get; }
         public HttpClient Client { get; }
-        public string StatusRoute => $"/api/v1/platform/tenants/{Tenant}/members/{Member}/work-digest-dispatches/2026-10-12";
-        public string Route(Uuid command) => StatusRoute + $"/retry-authorizations/{command}";
+        public string StatusRoute => $"/v1/system/members/{Member}/work-digest-dispatches?week_of=2026-10-12";
         public Fixture()
         {
             Factory = ProviderHttpMcpTests.CreateFactory().WithWebHostBuilder(builder => builder.ConfigureServices(services =>
@@ -202,8 +161,6 @@ public sealed class WorkDigestAuthorizationHttpTests
                 services.RemoveAll<IDomainEventReader>();
                 services.AddSingleton<IEventStore>(_events);
                 services.AddSingleton<IDomainEventReader>(_events);
-                services.RemoveAll<IImmutableContentStore>();
-                services.AddSingleton<IImmutableContentStore>(Content);
                 services.RemoveAll<IPlatformOperatorAccess>();
                 services.AddSingleton<IPlatformOperatorAccess>(Operators);
                 services.RemoveAll<TimeProvider>();
@@ -214,27 +171,20 @@ public sealed class WorkDigestAuthorizationHttpTests
         public async Task LoginAndSeedAsync()
         {
             _ = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(Client, "digest-operator@example.test"), CultureInfo.InvariantCulture);
-            await MutateAsync(owner => owner.Schedule(new WorkDigestScheduleWindow(Week, "UTC", At), Uuid.CreateVersion4(), TimeSpan.FromDays(1), At));
-            await MutateAsync(owner => owner.StartAttempt(Week, At.AddMinutes(1)));
-            await MutateAsync(owner => owner.RecordUnknown(Week, At.AddMinutes(2), "ambiguous"));
+            Client.DefaultRequestHeaders.Add("Tenant-Id", Tenant.ToString());
+            await MutateAsync(owner => owner.Schedule(new WorkDigestScheduleWindow(Week, "UTC", At), TimeSpan.FromDays(1), At));
+            await MutateAsync(owner => owner.StartAttempt(At.AddMinutes(1)));
+            await MutateAsync(owner => owner.RecordUnknown(At.AddMinutes(2), "ambiguous"));
         }
-        public async Task MutateAsync(Func<WorkDigestDispatch, bool> mutation)
+        public async Task MutateAsync(Func<WeeklyWorkDigest, bool> mutation)
         {
             await using var scope = Factory.Services.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(new WorkDigestDispatch(Tenant, Member), owner =>
+            var result = await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(new WeeklyWorkDigest(Tenant, Member, Week), owner =>
             {
                 Assert.True(mutation(owner));
                 return AggregateOutcome.Commit(Result.Success);
             }, new Cntryl.Portia.RequestContext<Mutation>(new Mutation(), RequestActor.System));
             Assert.True(result.IsSuccess, result.Error?.Message);
-        }
-        public async Task<IReadOnlyList<DomainEvent>> FactsAsync()
-        {
-            var facts = new List<DomainEvent>();
-            await foreach (var record in _events.ReadAsync(new WorkDigestDispatch(Tenant, Member).Stream, 0, CancellationToken.None))
-                if (!record.Event.Metadata.IsAudit)
-                    facts.Add(record.Event);
-            return facts;
         }
         public async ValueTask DisposeAsync()
         {
@@ -251,16 +201,5 @@ public sealed class WorkDigestAuthorizationHttpTests
     {
         public bool Allowed { get; set; } = true;
         public ValueTask<bool> IsOperatorAsync(Uuid userId, CancellationToken ct = default) => ValueTask.FromResult(Allowed);
-    }
-    sealed class ReadCountingContent(IImmutableContentStore inner) : IImmutableContentStore
-    {
-        public int Reads { get; private set; }
-        public Task<ImmutableContentRef> WriteVerifiedAsync(string realm, Uuid contentId, string schema, string mediaType,
-            ReadOnlyMemory<byte> bytes, CancellationToken ct = default) => inner.WriteVerifiedAsync(realm, contentId, schema, mediaType, bytes, ct);
-        public Task<ReadOnlyMemory<byte>> ReadVerifiedAsync(string realm, ImmutableContentRef reference, CancellationToken ct = default)
-        {
-            Reads++;
-            return inner.ReadVerifiedAsync(realm, reference, ct);
-        }
     }
 }

@@ -50,7 +50,7 @@ namespace Badger.Features.Work.Readers;
 
 /// <summary>Composes full read history; native original-receipt decisions never read unrelated successor bodies.</summary>
 public sealed class WorkAssignmentReader(IAggregateReader reader, IDomainEventReader events,
-    IImmutableContentStore content, LegacyWorkAssignmentHistory legacy)
+    IImmutableContentStore content)
 {
     public async Task<WorkAssignmentReadSnapshot> ReadAsync(Uuid tenantId, Uuid programId, Uuid workItemId,
         CancellationToken ct = default)
@@ -68,19 +68,6 @@ public sealed class WorkAssignmentReader(IAggregateReader reader, IDomainEventRe
         var escalated = false;
         foreach (var fact in facts)
         {
-            if (fact is WorkAssignmentLegacyHistoryImported imported)
-            {
-                var frozen = await content.ReadJsonAsync<WorkAssignmentLegacyContent>(owner.Stream.Realm, imported.History, ct).ConfigureAwait(false);
-                if (frozen.State is null || frozen.Proof is null || frozen.State.History is null)
-                    throw Invalid("The immutable legacy history is missing required state or source proof.");
-                await legacy.VerifyAsync(owner.TenantId, owner.ProgramId, owner.WorkItemId, frozen, ct).ConfigureAwait(false);
-                if (frozen.State.Revision != imported.Revision || frozen.State.AssigneeMemberId != imported.AssigneeMemberId ||
-                    frozen.State.Escalated != imported.Escalated)
-                    throw Invalid("The immutable legacy history differs from its compact imported current authority.");
-                history.AddRange(frozen.State.History);
-                (assignee, escalated) = (frozen.State.AssigneeMemberId, frozen.State.Escalated);
-                continue;
-            }
             if (fact is WorkItemAutomaticallyEscalated system)
             {
                 history.Add(new WorkAssignmentEntryView(system.Revision, WorkItemAssignment.Escalate,
@@ -136,9 +123,6 @@ public sealed class WorkAssignmentReader(IAggregateReader reader, IDomainEventRe
             throw Invalid("The captured assignment source and attributed change differ from their actual native receipt.");
         return value;
     }
-
-    public Task<WorkAssignmentLegacyContent> ReadLegacyAsync(Uuid tenantId, Uuid programId, Uuid workItemId, CancellationToken ct) =>
-        legacy.ReadAsync(tenantId, programId, workItemId, ct);
 
     internal static bool ActionMatches(string command, string action) => command switch
     {

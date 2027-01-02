@@ -71,4 +71,13 @@ static class WorkTestData
             finding = await fixture.AddActionAsync(finding, ownerMemberId, dueOn, $"Fix item due {dueOn:yyyy-MM-dd}.");
         return finding;
     }
+
+    /// <summary>Reports every terminal action outcome, then proposes closure of the finding as it stands.</summary>
+    public static async Task<FindingView> ProposeClosureAsync(OperationsFixture fixture, Uuid userId, Uuid findingId)
+    {
+        var finding = await fixture.ReportCorrectiveActionOutcomesAsync(findingId);
+        var proposed = await fixture.ProposeClosureAsync(userId, finding);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
+        return proposed.Value;
+    }
 }

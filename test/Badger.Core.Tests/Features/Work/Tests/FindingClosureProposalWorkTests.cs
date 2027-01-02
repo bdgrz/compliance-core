@@ -57,6 +57,19 @@ public sealed class FindingClosureProposalWorkTests
         Assert.Null(FindingClosureWork.Candidate(state with { Closed = true }));
     }
 
+    [Fact]
+    public void ShouldLinkToExistingFindingRouteGivenClosureProposal()
+    {
+        // Arrange
+        var state = State() with { Proposal = new FindingClosureProposalWorkState(Uuid.CreateVersion4(), 1, [Uuid.CreateVersion4()], Now) };
+
+        // Act
+        var candidate = FindingClosureWork.Candidate(state)!;
+
+        // Assert
+        Assert.Equal("/v1/finding-closure-reviews", candidate.ActionPath);
+    }
+
     static readonly DateTimeOffset Now = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
     static FindingClosureWorkState State() => new(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4(),
         1, "Access gap", "high", Uuid.CreateVersion4(), new DateOnly(2026, 11, 4), [], false, Now);

@@ -72,6 +72,7 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
     const string Submitted = "submitted";
     const string Deferred = "deferred";
     const string Returned = "returned";
+    const string Cancelled = "cancelled";
 
     string IAccountableWorkItemDirectoryReader.ProjectorName => ProjectorName;
 
@@ -221,15 +222,15 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
             {
                 if (occurrence.State is Open or Returned && Wants(occurrence.OccurrenceId,
                         WorkSource.ControlOccurrence, workItemId))
-                    candidates.Add(WorkSource.ControlOccurrenceCandidate(tenantId, programId,
-                        controlId, identifier, occurrence.OccurrenceId, occurrence.PeriodStart,
+                    candidates.Add(WorkSource.ControlOccurrenceCandidate(controlId, identifier, occurrence.OccurrenceId,
+                        occurrence.PeriodStart,
                         occurrence.DueOn, occurrence.Assignee, currentPlan.BackupOwner));
 
                 if (occurrence.State is Submitted or Deferred &&
                     occurrence.LatestAttestation is { } attestation &&
                     Wants(occurrence.OccurrenceId, WorkSource.OccurrenceReview, workItemId))
-                    candidates.Add(WorkSource.OccurrenceReviewCandidate(tenantId, programId,
-                        controlId, identifier, occurrence.OccurrenceId, occurrence.PeriodStart,
+                    candidates.Add(WorkSource.OccurrenceReviewCandidate(controlId, identifier, occurrence.OccurrenceId,
+                        occurrence.PeriodStart,
                         occurrence.DueOn, currentPlan.ReviewerMemberId, attestation.PerformedBy,
                         attestation.RecorderMemberId, attestation.RecordedAt));
             }
@@ -250,8 +251,8 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
                         !generatedOccurrenceIds.Add(occurrenceId) ||
                         !Wants(occurrenceId, WorkSource.ControlOccurrence, workItemId))
                         continue;
-                    candidates.Add(WorkSource.ControlOccurrenceCandidate(tenantId, programId,
-                        controlId, identifier, occurrenceId, period.Start, period.DueOn,
+                    candidates.Add(WorkSource.ControlOccurrenceCandidate(controlId, identifier, occurrenceId,
+                        period.Start, period.DueOn,
                         currentPlan.Owner, currentPlan.BackupOwner));
                 }
             }
@@ -278,6 +279,9 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
                 break;
             case ControlOccurrenceReviewed reviewed:
                 await ApplyOccurrenceReviewedAsync(reviewed, ct).ConfigureAwait(false);
+                break;
+            case ControlOccurrenceCancelled cancelled:
+                await ApplyOccurrenceCancelledAsync(cancelled, ct).ConfigureAwait(false);
                 break;
             default:
                 // The projection reads the plan and occurrence areas of the tenant; any other fact is not its input.
@@ -320,9 +324,15 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
         {
             ValidateNextPlanRevision(current, proposed.TenantId, proposed.ProgramId,
                 proposed.ControlId, proposed.Revision);
-            if (current.PendingPlanVersionId is not null)
+            if (current.PendingPlanVersionId != proposed.ReplacedPlanVersionId)
                 throw new InvalidOperationException(
-                    "A control operating-plan line cannot project a second pending proposal.");
+                    "A control operating-plan proposal must name the pending plan it replaces.");
+            if (proposed.ReplacedPlanVersionId is { } replacedId &&
+                await ControlOccurrenceWorkItemDirectorySchema.Plans.GetAsync(Transaction,
+                    ControlOccurrenceWorkItemDirectorySchema.PlanKey(proposed.ProgramId, proposed.ControlId,
+                        replacedId), ct).ConfigureAwait(false) is { } replaced)
+                await ControlOccurrenceWorkItemDirectorySchema.Plans.DeleteAsync(Transaction, replaced, ct)
+                    .ConfigureAwait(false);
         }
 
         var planKey = ControlOccurrenceWorkItemDirectorySchema.PlanKey(proposed.ProgramId,
@@ -529,6 +539,22 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
             .ConfigureAwait(false);
     }
 
+    /// <summary>Takes a cancelled occurrence out of the queue; its row stays so its period is not offered again.</summary>
+    async ValueTask ApplyOccurrenceCancelledAsync(ControlOccurrenceCancelled cancelled, CancellationToken ct)
+    {
+        var key = ControlOccurrenceWorkItemDirectorySchema.OccurrenceKey(cancelled.ProgramId,
+            cancelled.OccurrenceId);
+        var current = await ControlOccurrenceWorkItemDirectorySchema.Occurrences.GetAsync(
+            Transaction, key, ct).ConfigureAwait(false);
+        if (current is null || current.TenantId != cancelled.TenantId ||
+            current.ProgramId != cancelled.ProgramId || current.ControlId != cancelled.ControlId ||
+            cancelled.Revision != checked(current.Revision + 1))
+            throw new InvalidOperationException(
+                "A cancellation must advance its projected occurrence revision and scope.");
+        await ControlOccurrenceWorkItemDirectorySchema.Occurrences.ReplaceAsync(Transaction, current,
+            current with { Revision = cancelled.Revision, State = Cancelled }, ct).ConfigureAwait(false);
+    }
+
     async ValueTask IncrementRevisionAsync(CancellationToken ct)
     {
         var current = await ControlOccurrenceWorkItemDirectorySchema.Revisions.GetAsync(
@@ -562,7 +588,7 @@ sealed class FitzControlOccurrenceWorkItemDirectory(IKvClient client, ControlRea
         workItemId is not { } wanted || WorkCandidate.IdFor(occurrenceId, kind) == wanted;
 
     static bool IsOccurrenceState(string state) => state is Open or Submitted or Deferred or
-        Returned or "approved" or "action_requested";
+        Returned or Cancelled or "approved" or "action_requested";
 
     static bool IsHolder(OperatingHolder? holder) => holder is not null &&
         holder.Id != Uuid.Empty && holder.Kind is "member" or "person" or "team";

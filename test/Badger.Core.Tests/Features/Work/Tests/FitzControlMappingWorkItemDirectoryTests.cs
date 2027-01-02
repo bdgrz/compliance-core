@@ -170,8 +170,7 @@ public sealed class FitzControlMappingWorkItemDirectoryTests
         Assert.Equal("A control-to-criteria mapping proposal is awaiting independent review.",
             first.Reason);
         Assert.Equal("review", first.NextAction);
-        Assert.Equal($"/api/v1/tenants/{tenantId}/programs/{programId}/" +
-            $"control-mappings/{mappingId}/reviews", first.ActionPath);
+        Assert.Equal($"/v1/control-mappings/{mappingId}/reviews", first.ActionPath);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId),
             first.Responsible);
         Assert.Contains(proposerId, first.Excluded);

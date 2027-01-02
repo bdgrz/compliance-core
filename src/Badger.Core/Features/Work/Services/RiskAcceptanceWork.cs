@@ -211,12 +211,11 @@ static class RiskAcceptanceWork
             excluded.Add(Uuid.Parse(residual.Assessor.Id, CultureInfo.InvariantCulture));
         if (governance.OwnerOf(draft.RiskId) is { } owner)
         {
-            if (owner.CorrelatedMemberId is { } recordedOwner)
-                excluded.Add(recordedOwner);
-            var (_, currentOwner) = await RiskOwnerResolution.ResolveAsync(reader, tenantId,
+            // Every member recorded at assignment or linked now is the same person as the risk owner.
+            excluded.UnionWith(owner.LinkedMemberIds);
+            var (_, currentMembers) = await RiskOwnerResolution.ResolveAsync(reader, tenantId,
                 owner.PersonId, ct).ConfigureAwait(false);
-            if (currentOwner is { } memberId)
-                excluded.Add(memberId);
+            excluded.UnionWith(currentMembers);
         }
 
         var identity = Uuid.CreateVersion5(draft.RiskId,
@@ -229,7 +228,7 @@ static class RiskAcceptanceWork
             $"Approve risk acceptance {draft.Identifier}",
             $"The current residual assessment {residual.AssessmentId} is awaiting " +
             $"time-bounded approval by a {requiredRole}.", null, null, "accept",
-            $"/api/v1/tenants/{tenantId}/programs/{programId}/risks/{draft.RiskId}/acceptances",
+            $"/v1/risks/{draft.RiskId}/acceptances",
             new OperatingHolder(executiveRequired
                     ? OperatingAuthority.RiskExecutiveHolder
                     : OperatingAuthority.RiskApproverHolder,

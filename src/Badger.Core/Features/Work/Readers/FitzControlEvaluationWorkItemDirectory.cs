@@ -62,6 +62,7 @@ sealed class FitzControlEvaluationWorkItemDirectory(IKvClient client, IImmutable
     const string Accepted = "accepted";
     const string Rejected = "rejected";
     const string ChangesRequested = "changes_requested";
+    const string Cancelled = "cancelled";
 
     string IAccountableWorkItemDirectoryReader.ProjectorName => ProjectorName;
 
@@ -121,6 +122,8 @@ sealed class FitzControlEvaluationWorkItemDirectory(IKvClient client, IImmutable
                 ControlEvaluationSubmitted submitted => await SubmitAsync(current, submitted, ct)
                     .ConfigureAwait(false),
                 ControlEvaluationReviewed reviewed => await ReviewAsync(current, reviewed, ct)
+                    .ConfigureAwait(false),
+                ControlEvaluationCancelled cancelled => await CancelAsync(current, cancelled, ct)
                     .ConfigureAwait(false),
                 _ => throw new InvalidOperationException(
                     $"The control evaluation projector cannot apply {domainEvent.GetType().Name}.")
@@ -193,7 +196,7 @@ sealed class FitzControlEvaluationWorkItemDirectory(IKvClient client, IImmutable
         if (current.State != InProgress || submission.Round != current.Round)
             throw new InvalidOperationException(
                 "A control evaluation submission must belong to its current open round.");
-        var candidate = ReviewCandidate(submitted.TenantId, submitted.ProgramId,
+        var candidate = ReviewCandidate(submitted.ProgramId,
             submitted.ControlId, submitted.EvaluationId, current.EvaluatorMemberId,
             current.Round, submission.SubmittedAt);
         await AddWorkItemAsync(submitted.TenantId, submitted.ProgramId, candidate, ct)
@@ -225,6 +228,15 @@ sealed class FitzControlEvaluationWorkItemDirectory(IKvClient client, IImmutable
             State = accepted ? Accepted : InProgress,
             SubmittedAt = null,
         };
+    }
+
+    async ValueTask<ControlEvaluationWorkState> CancelAsync(ControlEvaluationWorkState current,
+        ControlEvaluationCancelled cancelled, CancellationToken ct)
+    {
+        if (current.State == Submitted)
+            await RemoveWorkItemAsync(cancelled.TenantId, cancelled.ProgramId, cancelled.EvaluationId,
+                current.Round, ct).ConfigureAwait(false);
+        return current with { Revision = cancelled.Revision, State = Cancelled, SubmittedAt = null };
     }
 
     async ValueTask AddWorkItemAsync(Uuid tenantId, Uuid programId, WorkCandidate candidate,
@@ -276,9 +288,9 @@ sealed class FitzControlEvaluationWorkItemDirectory(IKvClient client, IImmutable
                 current, next, ct).ConfigureAwait(false);
     }
 
-    static WorkCandidate ReviewCandidate(Uuid tenantId, Uuid programId, Uuid controlId,
+    static WorkCandidate ReviewCandidate(Uuid programId, Uuid controlId,
         Uuid evaluationId, Uuid evaluatorMemberId, int round, DateTimeOffset submittedAt)
-        => WorkSource.ControlEvaluationReviewCandidate(tenantId, programId, controlId,
+        => WorkSource.ControlEvaluationReviewCandidate(programId, controlId,
             evaluationId, evaluatorMemberId, round, submittedAt);
 
     static Uuid WorkItemIdFor(Uuid evaluationId, int round) =>
@@ -296,6 +308,8 @@ sealed class FitzControlEvaluationWorkItemDirectory(IKvClient client, IImmutable
             ControlEvaluationSubmitted ev => (ev.TenantId, ev.ProgramId, ev.ControlId,
                 ev.EvaluationId, ev.Revision),
             ControlEvaluationReviewed ev => (ev.TenantId, ev.ProgramId, ev.ControlId, ev.EvaluationId,
+                ev.Revision),
+            ControlEvaluationCancelled ev => (ev.TenantId, ev.ProgramId, ev.ControlId, ev.EvaluationId,
                 ev.Revision),
             _ => throw new InvalidOperationException(
                 $"The control evaluation projector cannot apply {domainEvent.GetType().Name}.")

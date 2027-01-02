@@ -113,7 +113,7 @@ static class WorkSource
         bool WantedRiskReview(Uuid riskId, Uuid actionId, Uuid submissionId) =>
             workItemId is not { } wanted || RiskTreatmentActionReviewWorkItemId(programId, riskId, actionId, submissionId) == wanted;
         var candidates = new List<WorkCandidate>();
-        var prefix = $"/api/v1/tenants/{tenantId}/programs/{programId}";
+        const string prefix = "/v1";
         ControlOperationsSnapshot? operations = null;
         if (!projectedKinds.Contains(ControlOccurrence) ||
             !projectedKinds.Contains(OccurrenceReview))
@@ -130,7 +130,7 @@ static class WorkSource
                             ControlOperationStates.Missed or ControlOperationStates.Open or
                             ControlOperationStates.Returned) &&
                         Wanted(occurrence.OccurrenceId, ControlOccurrence))
-                        candidates.Add(ControlOccurrenceCandidate(tenantId, programId, controlId,
+                        candidates.Add(ControlOccurrenceCandidate(controlId,
                             identifier, occurrence.OccurrenceId, occurrence.PeriodStart,
                             occurrence.DueOn, occurrence.Assignee, plan.BackupOwner));
 
@@ -140,7 +140,7 @@ static class WorkSource
                         Wanted(occurrence.OccurrenceId, OccurrenceReview))
                     {
                         var attestation = occurrence.Attestations[^1];
-                        candidates.Add(OccurrenceReviewCandidate(tenantId, programId, controlId,
+                        candidates.Add(OccurrenceReviewCandidate(controlId,
                             identifier, occurrence.OccurrenceId, occurrence.PeriodStart,
                             occurrence.DueOn, plan.ReviewerMemberId, attestation.PerformedBy,
                             attestation.RecorderMemberId, attestation.RecordedAt));
@@ -267,7 +267,7 @@ static class WorkSource
             foreach (var evaluation in evaluations.AwaitingReview())
             {
                 var submission = evaluation.Submissions[^1];
-                var candidate = ControlEvaluationReviewCandidate(tenantId, programId,
+                var candidate = ControlEvaluationReviewCandidate(programId,
                     evaluation.ControlId, evaluation.EvaluationId, evaluation.EvaluatorMemberId,
                     evaluation.Round, submission.SubmittedAt);
                 var candidateId = candidate.WorkItemId;
@@ -287,7 +287,7 @@ static class WorkSource
                 var proposal = mapping.Versions[^1];
                 var proposerMemberId = Uuid.Parse(proposal.ProposedBy.Id,
                     CultureInfo.InvariantCulture);
-                var candidate = ControlCriterionMappingReviewCandidate(tenantId, programId,
+                var candidate = ControlCriterionMappingReviewCandidate(programId,
                     ControlCriterionMapping.IdentityOf(tenantId, programId, mapping.ControlId, mapping.EditionId, mapping.CriterionIdentifier),
                     mapping.ControlId, proposal.MappingId, mapping.CriterionIdentifier,
                     proposerMemberId, proposal.VersionNumber, proposal.ProposedAt);
@@ -307,7 +307,7 @@ static class WorkSource
                 var proposal = decision.Versions[^1];
                 var proposerMemberId = Uuid.Parse(proposal.ProposedBy.Id,
                     CultureInfo.InvariantCulture);
-                var candidate = CriterionApplicabilityReviewCandidate(tenantId, programId,
+                var candidate = CriterionApplicabilityReviewCandidate(programId,
                     CriterionApplicability.IdentityOf(tenantId, programId, decision.EditionId, decision.CriterionIdentifier),
                     proposal.DecisionId, decision.CriterionIdentifier,
                     proposerMemberId, proposal.VersionNumber, proposal.ProposedAt);
@@ -380,8 +380,7 @@ static class WorkSource
         WorkCandidate.IdFor(Uuid.CreateVersion5(programId,
             $"risk-treatment-action-review-work-v2\n{riskId}\n{actionId}\n{submissionId}"), RiskTreatmentActionReview);
 
-    public static WorkCandidate ControlOccurrenceCandidate(Uuid tenantId, Uuid programId,
-        Uuid controlId, string identifier, Uuid occurrenceId, DateOnly? periodStart,
+    public static WorkCandidate ControlOccurrenceCandidate(Uuid controlId, string identifier, Uuid occurrenceId, DateOnly? periodStart,
         DateOnly? dueOn, OperatingHolder responsible, OperatingHolder? backup)
     {
         var period = periodStart is { } start
@@ -390,8 +389,7 @@ static class WorkSource
         var created = periodStart is { } from
             ? new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
             : DateTimeOffset.MinValue;
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}" +
-                   $"/occurrences/{occurrenceId}";
+        var path = $"/v1/controls/{controlId}/occurrences/{occurrenceId}";
         return new WorkCandidate(WorkCandidate.IdFor(occurrenceId, ControlOccurrence),
             ControlOccurrence, occurrenceId, controlId, null, $"Perform {identifier} for {period}",
             "The approved operating plan expects this control to operate for the period.", dueOn,
@@ -399,16 +397,14 @@ static class WorkSource
             created);
     }
 
-    public static WorkCandidate OccurrenceReviewCandidate(Uuid tenantId, Uuid programId,
-        Uuid controlId, string identifier, Uuid occurrenceId, DateOnly? periodStart,
+    public static WorkCandidate OccurrenceReviewCandidate(Uuid controlId, string identifier, Uuid occurrenceId, DateOnly? periodStart,
         DateOnly? dueOn, Uuid reviewerMemberId, OperatingHolder performedBy,
         Uuid recorderMemberId, DateTimeOffset recordedAt)
     {
         var period = periodStart is { } start
             ? $"{start:yyyy-MM-dd}"
             : occurrenceId.ToString();
-        var path = $"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}" +
-                   $"/occurrences/{occurrenceId}";
+        var path = $"/v1/controls/{controlId}/occurrences/{occurrenceId}";
         var excluded = new HashSet<Uuid> { recorderMemberId };
         if (performedBy.Kind == OperatingAuthority.MemberHolder)
             excluded.Add(performedBy.Id);
@@ -427,8 +423,7 @@ static class WorkSource
         ControlOperatingPlanApproval, planVersionId, controlId, null,
         $"Approve operating plan for {controlIdentifier}",
         "A control operating plan is awaiting independent approval.", null, null, "approve",
-        $"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}/" +
-        $"operating-plan/proposals/{planVersionId}/approvals",
+        $"/v1/controls/{controlId}/operating-plan/proposals/{planVersionId}/approvals",
         new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId), null,
         new HashSet<Uuid> { proposerMemberId }, proposedAt);
 
@@ -437,13 +432,12 @@ static class WorkSource
             ControlOccurrenceIdentity.PlanLineOf(tenantId, programId, controlId),
             $"operating-plan-approval\n{planVersionId}"), ControlOperatingPlanApproval);
 
-    public static WorkCandidate ControlEvaluationReviewCandidate(Uuid tenantId, Uuid programId,
+    public static WorkCandidate ControlEvaluationReviewCandidate(Uuid programId,
         Uuid controlId, Uuid evaluationId, Uuid evaluatorMemberId, int round,
         DateTimeOffset submittedAt) => new(ControlEvaluationReviewWorkItemId(evaluationId, round),
         ControlEvaluationReview, evaluationId, controlId, null, "Review control evaluation",
         $"Control evaluation round {round} is awaiting independent review.", null, null, "review",
-        $"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}/" +
-        $"evaluations/{evaluationId}/reviews",
+        $"/v1/controls/{controlId}/evaluations/{evaluationId}/reviews",
         new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId), null,
         new HashSet<Uuid> { evaluatorMemberId }, submittedAt);
 
@@ -453,15 +447,13 @@ static class WorkSource
         return WorkCandidate.IdFor(identity, ControlEvaluationReview);
     }
 
-    public static WorkCandidate ControlCriterionMappingReviewCandidate(Uuid tenantId,
-        Uuid programId, Uuid lineId, Uuid controlId, Uuid mappingId, string criterionIdentifier,
+    public static WorkCandidate ControlCriterionMappingReviewCandidate(Uuid programId, Uuid lineId, Uuid controlId, Uuid mappingId, string criterionIdentifier,
         Uuid proposerMemberId, int versionNumber, DateTimeOffset proposedAt) =>
         new(ControlCriterionMappingReviewWorkItemId(lineId, mappingId, versionNumber),
             ControlCriterionMappingReview, mappingId, controlId, null,
             $"Review control mapping for {criterionIdentifier}",
             "A control-to-criteria mapping proposal is awaiting independent review.", null, null,
-            "review", $"/api/v1/tenants/{tenantId}/programs/{programId}/" +
-            $"control-mappings/{mappingId}/reviews",
+            "review", $"/v1/control-mappings/{mappingId}/reviews",
             new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId), null,
             new HashSet<Uuid> { proposerMemberId }, proposedAt);
 
@@ -472,15 +464,13 @@ static class WorkSource
         return WorkCandidate.IdFor(identity, ControlCriterionMappingReview);
     }
 
-    public static WorkCandidate CriterionApplicabilityReviewCandidate(Uuid tenantId,
-        Uuid programId, Uuid lineId, Uuid decisionId, string criterionIdentifier,
+    public static WorkCandidate CriterionApplicabilityReviewCandidate(Uuid programId, Uuid lineId, Uuid decisionId, string criterionIdentifier,
         Uuid proposerMemberId, int versionNumber, DateTimeOffset proposedAt) =>
         new(CriterionApplicabilityReviewWorkItemId(lineId, decisionId, versionNumber),
             CriterionApplicabilityReview, decisionId, null, null,
             $"Review not-applicable proposal for {criterionIdentifier}",
             "A criterion not-applicable proposal is awaiting independent review.", null, null,
-            "review", $"/api/v1/tenants/{tenantId}/programs/{programId}/" +
-            $"criterion-applicability/{decisionId}/reviews",
+            "review", $"/v1/criterion-applicability/{decisionId}/reviews",
             new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId), null,
             new HashSet<Uuid> { proposerMemberId }, proposedAt);
 

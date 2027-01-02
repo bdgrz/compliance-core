@@ -212,8 +212,8 @@ public sealed class RiskOwnerWorkSourceTests
         // Assert
         Assert.Equal("Enforce MFA", own.Summary);
         Assert.Equal("Foreign action", foreign.Summary);
-        Assert.Contains(fixture.TenantId.ToString(), own.ActionPath, StringComparison.Ordinal);
-        Assert.Contains(other.ToString(), foreign.ActionPath, StringComparison.Ordinal);
+        Assert.Equal($"/v1/risks/{risk}/treatment-actions/{action}/completions", own.ActionPath);
+        Assert.Equal(own.ActionPath, foreign.ActionPath);
     }
 
     static ActorReference Actor(OperationsFixture fixture) => ActorReference.ForMember(fixture.LeadMemberId, "Lead");

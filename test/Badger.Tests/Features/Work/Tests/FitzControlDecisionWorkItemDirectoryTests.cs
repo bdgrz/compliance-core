@@ -206,21 +206,17 @@ public sealed class FitzControlDecisionWorkItemDirectoryTests
         Assert.Equal("control_draft_review", initial.Kind);
         Assert.Equal(fixture.ReviewerMemberId, initial.Responsible.Id);
         Assert.Equal(ControlVersionIds.Initial(controlId), initial.SourceId);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{controlId}/draft/reviews", initial.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/draft/reviews", initial.ActionPath);
         Assert.Equal("control_draft_approval", approval.Kind);
         Assert.Equal(fixture.ApproverMemberId, approval.Responsible.Id);
         Assert.NotEqual(initial.WorkItemId, approval.WorkItemId);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{controlId}/draft/approvals", approval.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/draft/approvals", approval.ActionPath);
         Assert.Equal("control_retirement_review", retirementReview.Kind);
         Assert.Equal("review", retirementReview.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{controlId}/draft/reviews", retirementReview.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/draft/reviews", retirementReview.ActionPath);
         Assert.Equal("control_retirement_approval", retirementApproval.Kind);
         Assert.Equal("approve", retirementApproval.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{controlId}/retirements", retirementApproval.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/retirements", retirementApproval.ActionPath);
         Assert.Empty(retired.Value);
         Assert.Equal(await CountProjectedEventsAsync(events, fixture.TenantId),
             await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));

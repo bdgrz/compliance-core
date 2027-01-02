@@ -181,9 +181,15 @@ sealed class FitzControlOperatingPlanWorkItemDirectory(IKvClient client,
         else
         {
             ValidateNextRevision(current, scope);
-            if (current.PendingPlanVersionId is not null)
+            if (current.PendingPlanVersionId != proposed.ReplacedPlanVersionId)
                 throw new InvalidOperationException(
-                    "A control operating-plan line cannot project a second pending proposal.");
+                    "A control operating-plan proposal must name the pending plan it replaces.");
+            if (proposed.ReplacedPlanVersionId is { } replacedId &&
+                await ControlOperatingPlanWorkItemDirectorySchema.Plans.GetAsync(Transaction,
+                    ControlOperatingPlanWorkItemDirectorySchema.PlanKey(proposed.ProgramId, proposed.ControlId,
+                        replacedId), ct).ConfigureAwait(false) is { } replaced)
+                await ControlOperatingPlanWorkItemDirectorySchema.Plans.DeleteAsync(Transaction, replaced, ct)
+                    .ConfigureAwait(false);
         }
 
         var existing = await ControlOperatingPlanWorkItemDirectorySchema.Plans.GetAsync(

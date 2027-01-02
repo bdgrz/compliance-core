@@ -85,8 +85,7 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
         Assert.Equal("Approve operating plan for AC-OPS", item.Summary);
         Assert.Equal("A control operating plan is awaiting independent approval.", item.Reason);
         Assert.Equal("approve", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-            $"controls/{fixture.ControlId}/operating-plan/proposals/{plan.PlanVersionId}/approvals",
+        Assert.Equal($"/v1/controls/{fixture.ControlId}/operating-plan/proposals/{plan.PlanVersionId}/approvals",
             item.ActionPath);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder,
             fixture.ProgramId), item.Responsible);
@@ -99,6 +98,39 @@ public sealed class FitzControlOperatingPlanWorkItemDirectoryTests
         Assert.Equal(2, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(approvedCheckpoint,
             await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ShouldOfferOnlyTheNewApprovalGivenProposalReplacesPendingPlan()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var plan = await fixture.ProposeAsync(0);
+        await using var sourceScope = fixture.Provider.CreateAsyncScope();
+        var directory = new FitzControlOperatingPlanWorkItemDirectory(new InMemoryKvClient(),
+            sourceScope.ServiceProvider.GetRequiredService<ControlReader>(),
+                sourceScope.ServiceProvider.GetRequiredService<IImmutableContentStore>());
+        var identity = new CheckpointIdentity(FitzControlOperatingPlanWorkItemDirectory.ProjectorName,
+            EventStreamPattern.ForPattern(fixture.TenantId.ToString(), ControlOperatingPlan.Area));
+        var replacement = plan with { PlanVersionId = Uuid.CreateVersion4(), Revision = plan.Revision + 1 };
+        var replacing = await ControlOperatingEvents.ProposedAsync(fixture.Content, replacement) with
+        {
+            ReplacedPlanVersionId = plan.PlanVersionId,
+        };
+
+        // Act
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+        {
+            await directory.ApplyAsync(await ControlOperatingEvents.ProposedAsync(fixture.Content, plan), TestContext.Current.CancellationToken);
+            await directory.ApplyAsync(replacing, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor("plan-replaced")), TestContext.Current.CancellationToken);
+        }
+        var work = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(work.IsSuccess);
+        Assert.Equal(replacement.PlanVersionId, Assert.Single(work.Value).SourceId);
     }
 
     [Fact]

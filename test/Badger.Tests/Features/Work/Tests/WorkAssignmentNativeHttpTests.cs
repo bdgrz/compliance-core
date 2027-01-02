@@ -99,7 +99,7 @@ public sealed class WorkAssignmentNativeHttpTests
 
         // Act
         using var first = await fixture.PutAsync(route, json);
-        using var replay = await fixture.PutAsync(route + $"?command_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}", json);
+        using var replay = await fixture.PutAsync(route + $"&command_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}", json);
         var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var secondText = await replay.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
@@ -131,7 +131,7 @@ public sealed class WorkAssignmentNativeHttpTests
 
         // Act
         using var conflict = await fixture.PutAsync(route, $$"""{"command_id":"{{Uuid.CreateVersion4()}}","expected_revision":{{revision}},"assignee_member_id":"{{fixture.Source.BackupMemberId}}"}""");
-        using var missing = await fixture.PutAsync(route[..route.LastIndexOf('/')], json);
+        using var missing = await fixture.PutAsync($"/v1/work/{item.WorkItemId}/assignments?program_id={fixture.Source.ProgramId}", json);
         fixture.Source.Permissions.Managers.Remove(fixture.MemberId);
         using var denied = await fixture.PutAsync(route, json);
 
@@ -150,19 +150,19 @@ public sealed class WorkAssignmentNativeHttpTests
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var command = Uuid.CreateVersion4();
-        var route = $"/api/v1/tenants/{fixture.Source.TenantId}/work-digest-preference/changes/{command}";
+        var route = $"/v1/work-digest-preference/changes/{command}";
         const string originalBody = "{\"email_digest_enabled\":false,\"time_zone_id\":\"America/New_York\"}";
         using var first = await fixture.PutAsync(route, originalBody);
         var original = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(first.StatusCode == HttpStatusCode.OK, original);
-        using var later = await fixture.PutAsync($"/api/v1/tenants/{fixture.Source.TenantId}/work-digest-preference/changes/{Uuid.CreateVersion4()}",
+        using var later = await fixture.PutAsync($"/v1/work-digest-preference/changes/{Uuid.CreateVersion4()}",
             "{\"email_digest_enabled\":true,\"time_zone_id\":\"UTC\"}");
         Assert.True(later.StatusCode == HttpStatusCode.OK, await later.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var replay = await fixture.PutAsync(route, originalBody);
         using var changed = await fixture.PutAsync(route, "{\"email_digest_enabled\":true}");
-        using var missing = await fixture.PutAsync($"/api/v1/tenants/{fixture.Source.TenantId}/work-digest-preference", originalBody);
+        using var missing = await fixture.PutAsync("/v1/work-digest-preference", originalBody);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(
             new WorkDigestPreference(fixture.Source.TenantId, fixture.MemberId), TestContext.Current.CancellationToken);
@@ -231,11 +231,12 @@ public sealed class WorkAssignmentNativeHttpTests
                 item.WorkItemId, 0, MemberId, "Initial accountability."));
             return (item, 1);
         }
-        public string Route(Uuid item, string kind, Uuid command) => $"/api/v1/tenants/{Source.TenantId}/programs/{Source.ProgramId}/work/{item}/{kind}/{command}";
+        public string Route(Uuid item, string kind, Uuid command) =>
+            $"/v1/work/{item}/{kind}/{command}?program_id={Source.ProgramId}";
         public async Task<HttpResponseMessage> PutAsync(string route, string json)
         {
             using var body = new StringContent(json, Encoding.UTF8, "application/json");
-            return await Client.PutAsync(route, body);
+            return await Client.ForTenant(Source.TenantId).PutAsync(route, body);
         }
         public async ValueTask DisposeAsync()
         {

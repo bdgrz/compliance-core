@@ -73,15 +73,13 @@ static class AccessReviewCampaignWork
         Uuid responsibleMemberId, string kind, string nextAction,
         string endpoint, string summary, string reason)
     {
-        HashSet<Uuid> excluded = [];
-        if (IsReview(kind) && state.SubjectMemberId is { } subjectMemberId)
-            excluded.Add(subjectMemberId);
+        HashSet<Uuid> excluded = IsReview(kind) ? [.. state.SubjectMemberIds] : [];
         var requiresWaiver = IsReview(kind) && excluded.Contains(responsibleMemberId);
         var workItemId = WorkItemIdFor(state.TenantId, state.ProgramId, state.CampaignId,
             state.ItemId, kind);
         return new WorkCandidate(workItemId, kind, state.ItemId, null, null, summary, reason,
             state.DueOn, state.Privileged ? "high" : null, nextAction,
-            $"/api/v1/tenants/{state.TenantId}/access-review-campaigns/{state.CampaignId}/items/{state.ItemId}/{endpoint}",
+            $"/v1/access-review-campaigns/{state.CampaignId}/items/{state.ItemId}/{endpoint}",
             new OperatingHolder(OperatingAuthority.MemberHolder, responsibleMemberId), null,
             excluded, state.LaunchedAt)
         {

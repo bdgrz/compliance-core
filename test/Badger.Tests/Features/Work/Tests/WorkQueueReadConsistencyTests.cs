@@ -345,8 +345,7 @@ public sealed class WorkQueueReadConsistencyTests
         var candidate = new WorkCandidate(WorkCandidate.IdFor(requestId, "evidence_request"),
             "evidence_request", requestId, null, null, "Quarterly access export",
             "Upload the approved access export.", fixture.Today.AddDays(5), null, "fulfil",
-            $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-            $"evidence-requests/{requestId}/fulfilments",
+            $"/v1/evidence-requests/{requestId}/fulfilments",
             new OperatingHolder(OperatingAuthority.MemberHolder, fixture.OwnerMemberId), null,
             new HashSet<Uuid>(), DateTimeOffset.UtcNow);
         var evidence = new ProjectedWorkItems(evidenceCheckpoint, [candidate]);
@@ -391,8 +390,7 @@ public sealed class WorkQueueReadConsistencyTests
             null, finding.FindingId, action.Description,
             $"Corrective action for finding \"{finding.Title}\".", action.DueOn,
             FindingStates.Materiality(finding.Severity), "complete",
-            $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-            $"findings/{finding.FindingId}/corrective-actions/{action.ActionId}/completions",
+            $"/v1/findings/{finding.FindingId}/corrective-actions/{action.ActionId}/completions",
             new OperatingHolder(OperatingAuthority.MemberHolder, action.OwnerMemberId), null,
             new HashSet<Uuid>(), action.AddedAt);
         var correctiveActions = new ProjectedWorkItems(checkpoint, [candidate], "findings",
@@ -441,8 +439,7 @@ public sealed class WorkQueueReadConsistencyTests
             actionId,
             null, null, "Enforce MFA", "Treatment work for a risk. Target state: MFA is required",
             fixture.Today.AddDays(5), null, "complete",
-            $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-            $"risks/{riskId}/treatment-actions/{actionId}/completions",
+            $"/v1/risks/{riskId}/treatment-actions/{actionId}/completions",
             new OperatingHolder(OperatingAuthority.MemberHolder, fixture.OwnerMemberId), null,
             new HashSet<Uuid>(), now);
         var riskWork = new ProjectedWorkItems(checkpoint, [candidate], RiskTreatmentAction.Area,
@@ -490,8 +487,7 @@ public sealed class WorkQueueReadConsistencyTests
             evaluation.EvaluationId, evaluation.ControlId, null, "Review control evaluation",
             $"Control evaluation round {evaluation.Round} is awaiting independent review.", null,
             null, "review",
-            $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/controls/" +
-            $"{evaluation.ControlId}/evaluations/{evaluation.EvaluationId}/reviews",
+            $"/v1/controls/{evaluation.ControlId}/evaluations/{evaluation.EvaluationId}/reviews",
             new OperatingHolder(OperatingAuthority.ProgramReviewerHolder, fixture.ProgramId), null,
             new HashSet<Uuid> { evaluation.EvaluatorMemberId }, evaluation.Submissions[^1].SubmittedAt);
         var evaluationWork = new ProjectedWorkItems(checkpoint, [candidate], "control-evaluations",
@@ -538,8 +534,7 @@ public sealed class WorkQueueReadConsistencyTests
                 WorkSource.CriterionApplicabilityReview), WorkSource.CriterionApplicabilityReview,
             decisionId, null, null, "Review not-applicable proposal for AC-2.4",
             "A criterion not-applicable proposal is awaiting independent review.", null, null,
-            "review", $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-            $"criterion-applicability/{decisionId}/reviews",
+            "review", $"/v1/criterion-applicability/{decisionId}/reviews",
             new OperatingHolder(OperatingAuthority.ProgramReviewerHolder, fixture.ProgramId), null,
             new HashSet<Uuid> { fixture.OwnerMemberId }, proposedAt);
         var applicabilityWork = new ProjectedWorkItems(checkpoint, [candidate],
@@ -582,8 +577,7 @@ public sealed class WorkQueueReadConsistencyTests
         var events = fixture.Provider.GetRequiredService<IDomainEventReader>();
         var checkpoint = await ReadCheckpointAsync(events, fixture.TenantId,
             "control-criterion-mappings");
-        var candidate = WorkSource.ControlCriterionMappingReviewCandidate(fixture.TenantId,
-            fixture.ProgramId, ControlCriterionMapping.IdentityOf(fixture.TenantId, fixture.ProgramId, fixture.ControlId,
+        var candidate = WorkSource.ControlCriterionMappingReviewCandidate(fixture.ProgramId, ControlCriterionMapping.IdentityOf(fixture.TenantId, fixture.ProgramId, fixture.ControlId,
                 editionId, "AC-2.4"), fixture.ControlId, mappingId, "AC-2.4", fixture.OwnerMemberId, 1,
             proposedAt);
         var mappingWork = new ProjectedWorkItems(checkpoint, [candidate],

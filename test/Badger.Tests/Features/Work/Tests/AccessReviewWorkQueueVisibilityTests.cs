@@ -18,6 +18,7 @@ using Badger.Features.Programs.Contracts;
 using Badger.Features.Readiness.Models;
 using Badger.Features.Snapshots.Projections;
 using Badger.Features.Tenants.Processes;
+using Badger.Features.Work.Authorizers;
 using Badger.Features.Work.Models;
 using Badger.Features.Work.Services;
 using Badger.Tests.Features.AccessControl.Tests;
@@ -326,8 +327,7 @@ public sealed class AccessReviewWorkQueueVisibilityTests
             isReview ? "Review restricted payroll access." :
                 "Remediate restricted payroll access.", fixture.Today.AddDays(7), null,
             isReview ? "record_decision" : "record_remediation_change",
-            $"/api/v1/tenants/{fixture.TenantId}/" +
-            $"access-review-campaigns/{campaignId}/items/{itemId}/" +
+            $"/v1/access-review-campaigns/{campaignId}/items/{itemId}/" +
             (isReview ? "decisions" : "remediation-changes"),
             new OperatingHolder(OperatingAuthority.MemberHolder, fixture.OwnerMemberId), null,
             excluded, DateTimeOffset.UtcNow)

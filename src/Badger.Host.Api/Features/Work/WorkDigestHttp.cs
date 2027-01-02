@@ -23,21 +23,6 @@ static class WorkDigestHttp
     public static GetWorkDigestDispatchStatus BindStatus(HttpContext context) =>
         new(Id(context, "tenant_id"), Id(context, "member_id"), Week(context));
 
-    public static async ValueTask<AuthorizeWorkDigestUnknownRetry> BindRetryAsync(HttpContext context,
-        CancellationToken ct)
-    {
-        using var document = await PortiaHttpBinding.ReadJsonBodyAsync(context, true, ct).ConfigureAwait(false);
-        var body = document.RootElement;
-        var options = PortiaHttpBinding.GetJsonOptions(context);
-        return new AuthorizeWorkDigestUnknownRetry(Id(context, "command_id"), Id(context, "tenant_id"),
-            Id(context, "member_id"), Week(context),
-            PortiaHttpBinding.ReadBody<AuthorizeWorkDigestUnknownRetry, string>(body, options, 4,
-                "EvidenceReference", "evidence_reference", false, false, default!),
-            PortiaHttpBinding.ReadBody<AuthorizeWorkDigestUnknownRetry, string>(body, options, 5,
-                "Rationale", "rationale", false, false, default!),
-            PortiaHttpBinding.ReadBody<AuthorizeWorkDigestUnknownRetry, long>(body, options, 6,
-                "ExpectedRevision", "expected_revision", false, false, default));
-    }
     static Uuid Id(HttpContext context, string name) =>
         Uuid.TryParse(name == "tenant_id"
                 ? PortiaHttpBinding.ReadHeader(context, "Tenant-Id")

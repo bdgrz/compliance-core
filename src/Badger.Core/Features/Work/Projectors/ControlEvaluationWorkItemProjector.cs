@@ -11,7 +11,8 @@ public sealed partial class ControlEvaluationWorkItemProjector(
       IProjectorHandler<ControlEvaluationStepRecorded>,
       IProjectorHandler<ControlEvaluationDeviationDisposed>,
       IProjectorHandler<ControlEvaluationSubmitted>,
-      IProjectorHandler<ControlEvaluationReviewed>
+      IProjectorHandler<ControlEvaluationReviewed>,
+      IProjectorHandler<ControlEvaluationCancelled>
 {
     public async ValueTask<Result> HandleAsync(IProjectorContext<ControlEvaluationStarted> context,
         CancellationToken ct)
@@ -46,6 +47,14 @@ public sealed partial class ControlEvaluationWorkItemProjector(
     }
 
     public async ValueTask<Result> HandleAsync(IProjectorContext<ControlEvaluationReviewed> context,
+        CancellationToken ct)
+    {
+        var ev = context.Trigger;
+        await projection.ApplyAsync(ev, ct).ConfigureAwait(false);
+        return Result.Success;
+    }
+
+    public async ValueTask<Result> HandleAsync(IProjectorContext<ControlEvaluationCancelled> context,
         CancellationToken ct)
     {
         var ev = context.Trigger;

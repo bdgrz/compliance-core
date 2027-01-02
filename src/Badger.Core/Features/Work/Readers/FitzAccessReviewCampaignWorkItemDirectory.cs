@@ -142,13 +142,14 @@ sealed class FitzAccessReviewCampaignWorkItemDirectory(IKvClient client,
         var next = new AccessReviewCampaignWorkItemState(tenantId, programId, campaignId, itemId, item.Revision,
             DateOnly.FromDateTime(launched.Deadline.UtcDateTime), launched.LaunchedAt, item.IsClosed,
             frozen.SystemInstanceId,
-            frozen.SubjectUserId is { } subjectUserId ? RbacIds.Member(tenantId, subjectUserId) : null,
+            [.. frozen.SubjectUserIds.Select(userId => RbacIds.Member(tenantId, userId))],
             frozen.Privileged, folded.CurrentDecision?.Decision, folded.Verification is not null,
             folded.Exception is not null, folded.Exception?.ExpiresAt, folded.CurrentReviewerMemberId,
             folded.CurrentRemediationOwnerMemberId, folded.Changes.Count > 0);
         // The state is always folded from the authoritative item, so a replay or an older event reproduces the current
         // state and changes nothing. A published bulk decision changes the state without advancing the revision.
-        if (current == next)
+        if (current is not null && current.SubjectMemberIds.SequenceEqual(next.SubjectMemberIds) &&
+            current == next with { SubjectMemberIds = current.SubjectMemberIds })
             return;
         if (current is null)
             await AccessReviewCampaignWorkItemDirectorySchema.Items.InsertAsync(Transaction, next, ct)

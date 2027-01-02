@@ -171,8 +171,7 @@ static class CommitmentDecisionWork
         if (kind == Approval && state.AcceptedReviewerMemberId is { } reviewer)
             excluded.Add(reviewer);
 
-        var prefix = $"/api/v1/tenants/{state.TenantId}/programs/{state.ProgramId}/" +
-                     $"commitment-drafts/{state.DraftId}";
+        var prefix = $"/v1/commitment-drafts/{state.DraftId}";
         if (activeAssignments.Count > 0)
         {
             var candidates = activeAssignments.Where(memberId => !excluded.Contains(memberId))

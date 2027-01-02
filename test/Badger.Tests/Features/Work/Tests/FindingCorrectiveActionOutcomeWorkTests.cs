@@ -27,12 +27,15 @@ public sealed class FindingCorrectiveActionOutcomeWorkTests
             scope.ServiceProvider.GetRequiredService<FindingReader>(), TimeProvider.System);
         var pattern = directory.SourcePattern(fixture.TenantId);
         await ProjectAsync(directory, events, pattern, ProjectionCheckpoint.Start);
-        var previous = Assert.Single((await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken)).Value);
+        var previous = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
         var checkpoint = await directory.LoadCheckpointAsync(fixture.TenantId, TestContext.Current.CancellationToken);
         var report = FindingCorrectiveActionOutcomeWorkflowTests.Report(fixture, finding, source, "completed");
 
         // Act
         await RequestScenario.For(provider).GivenActor(RequestActor.System).When(report, TestContext.Current.CancellationToken).ExpectSuccess();
+        var reported = await fixture.GetFindingAsync(finding.FindingId);
+        var proposed = await fixture.ProposeClosureAsync(fixture.LeadUserId, reported);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
         await ProjectAsync(directory, events, pattern, checkpoint);
         var current = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, ct: TestContext.Current.CancellationToken);
         var refreshed = await fixture.GetFindingAsync(finding.FindingId);
@@ -41,8 +44,10 @@ public sealed class FindingCorrectiveActionOutcomeWorkTests
         Assert.True(current.IsSuccess, current.Error?.Message);
         var candidate = Assert.Single(current.Value);
         Assert.Equal(FindingClosureWork.Candidate(refreshed)!.WorkItemId, candidate.WorkItemId);
-        Assert.NotEqual(previous.WorkItemId, candidate.WorkItemId);
-        Assert.Equal(finding.Revision + 1, refreshed.Revision);
+        Assert.True(previous.IsSuccess, previous.Error?.Message);
+        Assert.Empty(previous.Value);
+        Assert.Equal(finding.Revision + 1, reported.Revision);
+        Assert.Equal(reported.Revision + 1, refreshed.Revision);
     }
 
     static async Task ProjectAsync(CassieFindingClosureWorkItemDirectory directory, IDomainEventReader events,

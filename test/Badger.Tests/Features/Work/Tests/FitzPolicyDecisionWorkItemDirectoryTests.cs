@@ -150,7 +150,7 @@ public sealed class FitzPolicyDecisionWorkItemDirectoryTests
         return new PolicyDecisionWorkState(tenantId, programId, policyId, 1,
             [new AccountableWorkItemView(tenantId, programId, Uuid.CreateVersion4(),
                 "policy_draft_review", policyId, null, null, "Review policy", "Pending review",
-                null, null, "review", $"/api/v1/tenants/{tenantId}/programs/{programId}/policies/{policyId}/reviews",
+                null, null, "review", $"/v1/policies/{policyId}/reviews",
                 holder, null, [Uuid.CreateVersion4()], DateTimeOffset.UtcNow)]);
     }
 

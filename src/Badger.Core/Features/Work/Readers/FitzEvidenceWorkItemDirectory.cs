@@ -70,8 +70,7 @@ sealed class FitzEvidenceWorkItemDirectory(IKvClient client)
                     WorkCandidate.IdFor(opened.EvidenceRequestId, WorkSource.EvidenceRequest),
                     WorkSource.EvidenceRequest, opened.EvidenceRequestId, opened.ControlId, null,
                     opened.Title, opened.Instructions, opened.DueOn, null, "fulfil",
-                    $"/api/v1/tenants/{opened.TenantId}/programs/{opened.ProgramId}/" +
-                    $"evidence-requests/{opened.EvidenceRequestId}/fulfilments",
+                    $"/v1/evidence-requests/{opened.EvidenceRequestId}/fulfilments",
                     new OperatingHolder(OperatingAuthority.MemberHolder, opened.OwnerMemberId),
                     null, new HashSet<Uuid>(), opened.OpenedAt);
                 var workItem = AccountableWorkItemView.FromCandidate(opened.TenantId,

@@ -300,19 +300,20 @@ public sealed class ReviewerWorkAuthorityTests
         var finding = await WorkTestData.AddActionsAsync(operations,
             role == "action_owner" ? fixture.GuestMemberId : operations.OwnerMemberId,
             operations.Today);
-        finding = await operations.AsAsync(role == "completer" ? fixture.GuestUserId :
-                role == "action_owner" ? operations.ApproverUserId : operations.OwnerUserId,
-            operations.Complete(finding, Assert.Single(finding.CorrectiveActions).ActionId, "Corrected access.", OperationsFixture.FullSupport));
         if (role == "finding_owner")
             finding = await operations.AsAsync(operations.LeadUserId, new ReviseFinding(Uuid.CreateVersion4(),
                 operations.TenantId, operations.ProgramId, finding.FindingId, finding.Revision,
                 "high", fixture.GuestMemberId, finding.DueOn, "VPN", null, "Owner changed."));
+        finding = await operations.AsAsync(role == "completer" ? fixture.GuestUserId :
+                role == "action_owner" ? operations.ApproverUserId : operations.OwnerUserId,
+            operations.Complete(finding, Assert.Single(finding.CorrectiveActions).ActionId, "Corrected access.", OperationsFixture.FullSupport));
+        finding = await WorkTestData.ProposeClosureAsync(operations, operations.LeadUserId, finding.FindingId);
         await fixture.CatchUpAsync();
         var candidate = FindingClosureWork.Candidate(finding)!;
 
         // Act
-        await fixture.ReviewAsync("finding_closure", new Pending(finding.FindingId, finding.Revision),
-            RequestErrorKind.Forbidden);
+        await fixture.ReviewAsync("finding_closure", new Pending(finding.FindingId, finding.Revision,
+            finding.ClosureProposal!.ClosureId), RequestErrorKind.Forbidden);
         var guest = await fixture.Scenario().When(new ListWork(operations.TenantId,
             operations.ProgramId, "all"), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Forbidden);
         await fixture.Scenario().When(new GetWorkItem(operations.TenantId, operations.ProgramId,
@@ -321,6 +322,7 @@ public sealed class ReviewerWorkAuthorityTests
             operations.ProgramId, candidate.WorkItemId, 0, fixture.GuestMemberId), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Validation);
 
         // Assert
+        Assert.Contains(fixture.GuestMemberId, candidate.Excluded);
         Assert.Equal(RequestErrorKind.Forbidden, guest.Error?.Kind);
     }
 
@@ -354,7 +356,7 @@ public sealed class ReviewerWorkAuthorityTests
             var client = new InMemoryKvClient();
             var provider = ProgramManagementServices.Build(operations.Permissions,
                 portia => portia.AddRequestHandler<ReviewControlEvaluationHandler>()
-                    .AddRequestHandler<CloseFindingHandler>()
+                    .AddRequestHandler<ReviewFindingClosureHandler>()
                     .AddRequestHandler<ReviewPolicyDraftHandler>()
                     .AddRequestHandler<ReviewControlHandler>()
                     .AddRequestHandler<ReviewRiskControlTreatmentHandler>()
@@ -511,7 +513,8 @@ public sealed class ReviewerWorkAuthorityTests
                 var finding = await WorkTestData.AddActionsAsync(Operations, Operations.OwnerMemberId,
                     Operations.Today);
                 finding = await Operations.AsAsync(Operations.OwnerUserId, Operations.Complete(finding, Assert.Single(finding.CorrectiveActions).ActionId, "Corrected access.", OperationsFixture.FullSupport));
-                return new Pending(finding.FindingId, finding.Revision);
+                finding = await WorkTestData.ProposeClosureAsync(Operations, Operations.LeadUserId, finding.FindingId);
+                return new Pending(finding.FindingId, finding.Revision, finding.ClosureProposal!.ClosureId);
             }
             if (kind == "operating_plan")
             {
@@ -590,8 +593,8 @@ public sealed class ReviewerWorkAuthorityTests
             else if (kind == "finding_closure")
             {
                 await PersonalReadinessClosureTransportTests.CloseHttpAsync(Provider, GuestUserId,
-                    new CloseFinding(Uuid.CreateVersion4(), Operations.TenantId, Operations.ProgramId, pending.Id, pending.Revision,
-                        "Independently verified correction.", OperationsFixture.FullSupport, "Closure accepted."), error);
+                    new ReviewFindingClosure(Uuid.CreateVersion4(), Operations.TenantId, Operations.ProgramId, pending.Id,
+                        pending.Revision, pending.ResourceId!.Value, 1, true), error);
             }
             else if (kind == "evaluation")
             {

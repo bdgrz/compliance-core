@@ -39,8 +39,7 @@ public sealed class ControlOperatingPlanWorkTests
         Assert.Null(item.AssigneeMemberId);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder,
             fixture.ProgramId), item.Responsible);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/controls/" +
-                     $"{fixture.ControlId}/operating-plan/proposals/{plan.PlanVersionId}/approvals",
+        Assert.Equal($"/v1/controls/{fixture.ControlId}/operating-plan/proposals/{plan.PlanVersionId}/approvals",
             item.ActionPath);
         Assert.Equal(item.WorkItemId, Assert.Single(sameManagerQueue.Items).WorkItemId);
         Assert.Empty(proposerQueue.Items);

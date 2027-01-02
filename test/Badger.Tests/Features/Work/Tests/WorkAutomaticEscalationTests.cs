@@ -12,6 +12,9 @@ using Badger.Features.Tenants.Readers;
 using Badger.Features.Tenants.Contracts;
 using Badger.Tests.Features.Operations.Tests;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Badger.Features.Programs.Models;
+using Badger.Features.Tenants.Models;
 
 namespace Badger.Tests.Features.Work.Tests;
 
@@ -111,6 +114,95 @@ public sealed class WorkAutomaticEscalationTests
         Assert.Equal("system_process", detail.History[^1].By.Kind);
     }
 
+    [Fact]
+    public async Task ShouldEscalateLaterTenantGivenEarlierTenantCannotBeRead()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        await using var provider = fixture.Provider;
+        await fixture.PlanAsync(backup: new OperatingHolder("member", fixture.BackupMemberId));
+        var item = Assert.Single((await fixture.AsAsync(fixture.OwnerUserId,
+            new ListWork(fixture.TenantId, fixture.ProgramId))).Items, value => value.DueOn <= fixture.Today.AddDays(-7));
+        var unreadable = Uuid.CreateVersion4();
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var sweep = new WorkEscalationSweep(new Tenants(unreadable, fixture.TenantId), new AllActive(),
+            new Programs(unreadable, fixture.ProgramId), services.GetRequiredService<WorkQueueReader>(),
+            services.GetRequiredService<IAggregateExecutor>(), services.GetRequiredService<TimeProvider>(),
+            NullLogger<WorkEscalationSweep>.Instance);
+
+        // Act
+        await sweep.RunOnceAsync(TestContext.Current.CancellationToken);
+        var detail = await fixture.AsAsync(fixture.LeadUserId,
+            new GetWorkItem(fixture.TenantId, fixture.ProgramId, item.WorkItemId));
+
+        // Assert
+        Assert.True(detail.Item.Escalated);
+        Assert.Equal("system", detail.Item.EscalatedBy);
+    }
+
+    [Fact]
+    public async Task ShouldRunEscalationPassGivenWorkerStarted()
+    {
+        // Arrange
+        var tenants = new Tenants();
+        await using var hosted = new ServiceCollection()
+            .AddScoped(_ => new WorkEscalationSweep(tenants, new AllActive(), new Programs(Uuid.Empty, Uuid.Empty),
+                null!, null!, TimeProvider.System, NullLogger<WorkEscalationSweep>.Instance))
+            .BuildServiceProvider();
+        using var worker = new WorkEscalationWorker(hosted.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+            NullLogger<WorkEscalationWorker>.Instance);
+
+        // Act
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        var listed = await tenants.Listed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await worker.StopAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(listed);
+    }
+
+    sealed class Tenants(params Uuid[] tenantIds) : ITenantDirectoryReader
+    {
+        public TaskCompletionSource<bool> Listed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask<TenantView?> GetAsync(Uuid tenantId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public ValueTask<Page<TenantView>> ListAsync(int limit, string? cursor, CancellationToken ct = default)
+        {
+            Listed.TrySetResult(true);
+            return ValueTask.FromResult(new Page<TenantView>(
+                [.. tenantIds.Select(static id => new TenantView(id, "Acme", "acme"))], null));
+        }
+    }
+
+    sealed class AllActive : ITenantActivity
+    {
+        public ValueTask<bool> IsActiveAsync(Uuid tenantId, CancellationToken ct = default) => ValueTask.FromResult(true);
+    }
+
+    sealed class Programs(Uuid unreadableTenantId, Uuid programId) : IProgramDirectoryReader
+    {
+        public ValueTask<ProgramView?> GetAsync(Uuid tenantId, Uuid requestedProgramId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public ValueTask<Page<ProgramView>> ListAsync(Uuid tenantId, int limit, string? cursor, CancellationToken ct = default) =>
+            tenantId == unreadableTenantId
+                ? throw new InvalidOperationException("The program directory of this tenant cannot be read.")
+                : ValueTask.FromResult(new Page<ProgramView>([new ProgramView(tenantId, programId, "SOC 2", "readiness", "type_i", 1,
+                    new ProgramPlan(null, null, null, null, null, null), programId, "Lead", DateTimeOffset.UnixEpoch, [])], null));
+
+        public ValueTask<Page<ProgramRevisionView>?> ListRevisionsAsync(Uuid tenantId, Uuid requestedProgramId, int limit,
+            string? cursor, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public ValueTask<ProgramRevisionView?> GetRevisionAsync(Uuid tenantId, Uuid requestedProgramId, long revision,
+            CancellationToken ct = default) => throw new NotSupportedException();
+
+        public ValueTask<ProjectionCheckpoint> LoadCheckpointAsync(Uuid tenantId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
     internal static async Task RunAsync(OperationsFixture fixture)
     {
         await using var scope = fixture.Provider.CreateAsyncScope();
@@ -118,7 +210,7 @@ public sealed class WorkAutomaticEscalationTests
         var sweep = new WorkEscalationSweep(services.GetRequiredService<ITenantDirectoryReader>(),
             services.GetRequiredService<ITenantActivity>(), services.GetRequiredService<IProgramDirectoryReader>(),
             services.GetRequiredService<WorkQueueReader>(), services.GetRequiredService<IAggregateExecutor>(),
-            services.GetRequiredService<TimeProvider>());
+            services.GetRequiredService<TimeProvider>(), NullLogger<WorkEscalationSweep>.Instance);
         await sweep.ProcessProgramAsync(fixture.TenantId, fixture.ProgramId, CancellationToken.None);
     }
 

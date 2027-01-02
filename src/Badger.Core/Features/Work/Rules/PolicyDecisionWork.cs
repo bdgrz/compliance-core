@@ -124,7 +124,7 @@ static class PolicyDecisionWork
     internal static List<WorkCandidate> Candidates(PolicyReadSnapshot policy, PolicyView view, Uuid tenantId,
         Uuid programId, DateOnly horizon, Uuid? workItemId)
     {
-        var prefix = $"/api/v1/tenants/{tenantId}/programs/{programId}/policies/{policy.Id}";
+        var prefix = $"/v1/policies/{policy.Id}";
         var title = policy.DraftContent?.Title ?? policy.CurrentVersion?.Content.Title ??
                     policy.Identifier ?? "policy";
         var holder = new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId);

@@ -9,10 +9,8 @@ namespace Badger.Features.Work.Models;
 public sealed record WorkDigestDispatchStatusView(Uuid TenantId, Uuid MemberId,
     DateOnly WeekOf, string TimeZoneId, DateTimeOffset ScheduledAt, string Status,
     int Attempts, DateTimeOffset? LastAttemptAt, Uuid MessageId,
-    DateTimeOffset LastUpdatedAt, DateTimeOffset? NextAttemptAt, string? FailureCode,
-    Uuid? RetryAuthorizedBy = null, DateTimeOffset? RetryAuthorizedAt = null,
-    string? RetryEvidenceReference = null)
+    DateTimeOffset LastUpdatedAt, DateTimeOffset? NextAttemptAt, string? FailureCode)
 {
-    /// <summary>Logical revision of the complete member dispatch stream at this read or original authorization.</summary>
+    /// <summary>Revision of this member-week digest at this read; zero when it was never scheduled.</summary>
     public long Revision { get; init; }
 }

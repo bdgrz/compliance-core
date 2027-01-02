@@ -22,7 +22,8 @@ using Badger.Features.Tenants.Authorizers;
 using Badger.Features.Work.Commands;
 using Badger.Features.Work.Readers;
 using Badger.Features.Operations.Models;
-namespace Badger.Features.Work.Services;
+using Badger.Features.Work.Services;
+namespace Badger.Features.Work.Authorizers;
 
 /// <summary>Reauthorizes an original receipt through current identities and source restrictions, never cached decisions.</summary>
 public sealed class WorkAssignmentAuthorization(WorkQueueReader queue, AccessReviewReader reviews,

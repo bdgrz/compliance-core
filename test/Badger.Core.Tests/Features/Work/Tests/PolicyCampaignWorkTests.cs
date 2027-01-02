@@ -105,7 +105,7 @@ public sealed class PolicyCampaignWorkTests
 
         // Act
         var work = PolicyCampaignWork.Candidates(await harness.StateAsync(campaign), Today,
-            new Dictionary<Uuid, Uuid> { [Ada] = AdaMemberId });
+            new Dictionary<Uuid, IReadOnlyList<Uuid>> { [Ada] = [AdaMemberId] });
 
         // Assert
         var ada = Assert.Single(work, item => item.Summary.StartsWith("Acknowledge", StringComparison.Ordinal));
@@ -126,13 +126,32 @@ public sealed class PolicyCampaignWorkTests
         var state = await harness.StateAsync(campaign);
 
         // Act
-        var work = PolicyCampaignWork.Candidates(state, Today, new Dictionary<Uuid, Uuid> { [Ada] = AdaMemberId });
+        var work = PolicyCampaignWork.Candidates(state, Today, new Dictionary<Uuid, IReadOnlyList<Uuid>> { [Ada] = [AdaMemberId] });
 
         // Assert
         var bob = Assert.Single(work, item => item.Summary.StartsWith("Collect", StringComparison.Ordinal));
         Assert.Equal(new OperatingHolder(OperatingAuthority.MemberHolder, OwnerMemberId), bob.Responsible);
         Assert.Equal("record_acknowledgement", bob.NextAction);
         Assert.Contains(state.DisplayNameOf(Bob)!, bob.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ShouldChooseNoMemberGivenPersonLinkedToSeveralMembers()
+    {
+        // Arrange
+        await using var harness = new Harness();
+        var campaign = await harness.LaunchAsync(Ada);
+        var second = Uuid.CreateVersion4();
+
+        // Act
+        var work = PolicyCampaignWork.Candidates(await harness.StateAsync(campaign), Today,
+            new Dictionary<Uuid, IReadOnlyList<Uuid>> { [Ada] = [AdaMemberId, second] });
+
+        // Assert
+        var item = Assert.Single(work);
+        Assert.Equal(new OperatingHolder(OperatingAuthority.MemberHolder, OwnerMemberId), item.Responsible);
+        Assert.Equal("record_acknowledgement", item.NextAction);
+        Assert.Contains("must acknowledge personally", item.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,8 +162,8 @@ public sealed class PolicyCampaignWorkTests
         var state = await harness.StateAsync(await harness.LaunchAsync(Ada, Bob));
 
         // Act
-        var first = PolicyCampaignWork.Candidates(state, Today, new Dictionary<Uuid, Uuid>());
-        var again = PolicyCampaignWork.Candidates(state, Today, new Dictionary<Uuid, Uuid>());
+        var first = PolicyCampaignWork.Candidates(state, Today, new Dictionary<Uuid, IReadOnlyList<Uuid>>());
+        var again = PolicyCampaignWork.Candidates(state, Today, new Dictionary<Uuid, IReadOnlyList<Uuid>>());
 
         // Assert
         Assert.Equal(2, first.Select(static item => item.WorkItemId).Distinct().Count());
@@ -164,7 +183,7 @@ public sealed class PolicyCampaignWorkTests
 
         // Act
         var work = PolicyCampaignWork.Candidates(await harness.StateAsync(campaign), Today.AddDays(2),
-            new Dictionary<Uuid, Uuid>());
+            new Dictionary<Uuid, IReadOnlyList<Uuid>>());
 
         // Assert
         Assert.True(acknowledged.IsSuccess, acknowledged.Error?.Message);
@@ -183,7 +202,7 @@ public sealed class PolicyCampaignWorkTests
 
         // Act
         var work = PolicyCampaignWork.Candidates(await harness.StateAsync(campaign), Today.AddDays(41),
-            new Dictionary<Uuid, Uuid>());
+            new Dictionary<Uuid, IReadOnlyList<Uuid>>());
 
         // Assert
         Assert.Empty(work);
@@ -199,7 +218,7 @@ public sealed class PolicyCampaignWorkTests
 
         // Act
         var work = PolicyCampaignWork.Candidates(await harness.StateAsync(campaign), Today,
-            new Dictionary<Uuid, Uuid> { [Ada] = AdaMemberId });
+            new Dictionary<Uuid, IReadOnlyList<Uuid>> { [Ada] = [AdaMemberId] });
 
         // Assert
         var item = Assert.Single(work);
@@ -219,8 +238,8 @@ public sealed class PolicyCampaignWorkTests
         var userId = Uuid.CreateVersion4();
         var person = new PersonRules(TenantId, Ada);
         Assert.True(person.Record("Ada", null, Owner, Now).IsSuccess);
-        Assert.Null(person.CorrelateMembership(1, userId, Owner, Now));
         await PersonSeeds.AppendAsync(scope.ServiceProvider, person, TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(harness.Provider, TenantId, Ada, userId, TestContext.Current.CancellationToken);
         var open = await harness.LaunchAsync(Ada, Bob);
         var closed = await harness.LaunchAsync(Ada);
         await CampaignSeed.CloseAsync(harness.Provider, TenantId, closed.Id, "Done", Owner, Now.AddDays(1));
@@ -339,6 +358,7 @@ public sealed class PolicyCampaignWorkTests
             services.AddScoped<NativeOperationExecutor>();
             services.AddPortia();
             services.AddVerifiedPolicyCampaignReader();
+            services.AddPersonNativeFixtures();
             Provider = services.BuildServiceProvider();
         }
 

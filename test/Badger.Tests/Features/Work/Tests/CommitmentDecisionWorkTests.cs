@@ -122,8 +122,7 @@ public sealed class CommitmentDecisionWorkTests
         Assert.Equal("commitment_draft_review", item.Kind);
         Assert.Equal(draftId, item.SourceId);
         Assert.Equal("review", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"commitment-drafts/{draftId}/reviews", item.ActionPath);
+        Assert.Equal($"/v1/commitment-drafts/{draftId}/reviews", item.ActionPath);
         Assert.Equal(item.WorkItemId, Assert.Single(repeated.Items).WorkItemId);
         Assert.Empty(authorQueue.Items);
         Assert.Empty(outsiderQueue.Items);
@@ -157,8 +156,7 @@ public sealed class CommitmentDecisionWorkTests
         var item = Assert.Single(approvalQueue.Items);
         Assert.Equal("commitment_draft_approval", item.Kind);
         Assert.Equal("approve", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"commitment-drafts/{draftId}/approvals", item.ActionPath);
+        Assert.Equal($"/v1/commitment-drafts/{draftId}/approvals", item.ActionPath);
         Assert.Empty(authorQueue.Items);
         Assert.Empty(reviewerQueue.Items);
 

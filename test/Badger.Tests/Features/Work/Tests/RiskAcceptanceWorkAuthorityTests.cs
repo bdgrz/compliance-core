@@ -78,6 +78,7 @@ using Badger.Features.AccessControl.Aggregates;
 using Badger.Features.AccessControl.Authorizers;
 using Badger.Features.Exports.Commands;
 using Badger.Features.Incidents.Commands;
+using Badger.Features.NativeOperations.Models;
 using Badger.Features.Providers.Aggregates;
 using Badger.Features.Providers.Projections;
 using Badger.Features.Risks.Aggregates;
@@ -116,7 +117,8 @@ public sealed class RiskAcceptanceWorkAuthorityTests
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
         var evaluation = await ProgramManagementServices.HydrateAsync(fixture.Provider,
             new RiskEvaluation(fixture.Operations.TenantId, pending.RiskId));
-        Assert.Equal(4, evaluation.Revision);
+        Assert.Equal(3, evaluation.Revision);
+        Assert.NotNull(evaluation.PendingDecision);
     }
 
     [Theory]
@@ -266,12 +268,8 @@ public sealed class RiskAcceptanceWorkAuthorityTests
         await ProgramManagementServices.SeedAsync(fixture.Operations.Provider,
             new PersonRules(fixture.Operations.TenantId, personId), person =>
                 person.Record("Risk owner", null, actor, DateTimeOffset.UtcNow));
-        await ProgramManagementServices.SeedAsync(fixture.Operations.Provider,
-            new PersonRules(fixture.Operations.TenantId, personId), person =>
-            {
-                Assert.Null(person.CorrelateMembership(1, fixture.GuestUserId, actor, DateTimeOffset.UtcNow));
-                return Result.Success;
-            });
+        await PersonLinkProcess.LinkAsync(fixture.Operations.Provider, fixture.Operations.TenantId, personId,
+            fixture.GuestUserId, TestContext.Current.CancellationToken);
         await RiskSeeds.AssignOwnerAsync(fixture.Operations.Provider, fixture.Operations.TenantId, fixture.Operations.ProgramId, pending.RiskId, personId, fixture.GuestMemberId, "Recorded risk accountability", actor, DateTimeOffset.UtcNow);
 
         // Act
@@ -385,7 +383,7 @@ public sealed class RiskAcceptanceWorkAuthorityTests
             };
         }
 
-        public async Task<Result<RiskAcceptanceView>> AcceptHttpAsync(AcceptRisk request, Uuid userId,
+        public async Task<Result<OperationAcceptedResponse>> AcceptHttpAsync(AcceptRisk request, Uuid userId,
             RequestErrorKind? expectedFailure = null)
         {
             await using var scope = Provider.CreateAsyncScope();

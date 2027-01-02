@@ -87,6 +87,37 @@ namespace Badger.Tests.Features.Work.Tests;
 public sealed class RiskAcceptanceWorkTests
 {
     [Fact]
+    public async Task ShouldHideAcceptanceGivenApproverIsSecondMemberLinkedToRiskOwner()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var riskId = Uuid.CreateVersion4();
+        var now = DateTimeOffset.UtcNow;
+        var method = await SeedMethodAsync(fixture, 20, now);
+        fixture.Risks.Add(new RiskDraftView(fixture.TenantId, fixture.ProgramId, riskId,
+            "R-LINKED", 1, "assessed", "resolved",
+            new RiskDraftContent("Data exposure", "Customer records could be exposed.",
+                "Loss of customer trust.", null), fixture.LeadMemberId, "Lead", now));
+        await SeedRiskOwnerAsync(fixture, riskId, now);
+        fixture.Permissions.RiskApprovers.Add((fixture.ApproverMemberId, RbacPermissions.RiskAcceptComplianceLead));
+        fixture.Permissions.RiskApprovers.Add((fixture.ApproverMemberId, RbacPermissions.RiskAcceptExecutive));
+        await SeedPendingAcceptanceAsync(fixture, riskId, Uuid.CreateVersion4(), method, now);
+        var request = new ListWork(fixture.TenantId, fixture.ProgramId, "unassigned");
+        var before = await fixture.AsAsync(fixture.ApproverUserId, request);
+
+        // Act
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, Uuid.CreateVersion4(),
+            TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, fixture.ApproverUserId,
+            TestContext.Current.CancellationToken);
+        var after = await fixture.AsAsync(fixture.ApproverUserId, request);
+
+        // Assert
+        Assert.Single(before.Items);
+        Assert.Empty(after.Items);
+    }
+
+    [Fact]
     public async Task ShouldQueueAcceptanceForEligibleIndependentApproverGivenPendingResidualRisk()
     {
         // Arrange
@@ -127,8 +158,7 @@ public sealed class RiskAcceptanceWorkTests
         Assert.Equal("risk_acceptance", item.Kind);
         Assert.Equal(riskId, item.SourceId);
         Assert.Equal("accept", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"risks/{riskId}/acceptances", item.ActionPath);
+        Assert.Equal($"/v1/risks/{riskId}/acceptances", item.ActionPath);
         Assert.Empty(assessorQueue.Items);
         Assert.Empty(ownerQueue.Items);
     }
@@ -303,8 +333,7 @@ public sealed class RiskAcceptanceWorkTests
         var candidate = Assert.Single(result.Value);
         Assert.Equal("risk_acceptance", candidate.Kind);
         Assert.Equal(riskId, candidate.SourceId);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"risks/{riskId}/acceptances", candidate.ActionPath);
+        Assert.Equal($"/v1/risks/{riskId}/acceptances", candidate.ActionPath);
     }
 
     [Fact]

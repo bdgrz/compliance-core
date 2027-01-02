@@ -155,13 +155,11 @@ public sealed class FitzCommitmentDecisionWorkItemDirectoryTests
         Assert.Equal("commitment_draft_review", initial.Kind);
         Assert.Equal(fixture.ReviewerMemberId, initial.Responsible.Id);
         Assert.Equal(draftId, initial.SourceId);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"commitment-drafts/{draftId}/reviews", initial.ActionPath);
+        Assert.Equal($"/v1/commitment-drafts/{draftId}/reviews", initial.ActionPath);
         Assert.Equal("commitment_draft_approval", approval.Kind);
         Assert.Equal(fixture.ApproverMemberId, approval.Responsible.Id);
         Assert.NotEqual(initial.WorkItemId, approval.WorkItemId);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"commitment-drafts/{draftId}/approvals", approval.ActionPath);
+        Assert.Equal($"/v1/commitment-drafts/{draftId}/approvals", approval.ActionPath);
         Assert.Empty(completed.Value);
         Assert.Equal(5, await directory.LoadRevisionAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken));
         Assert.Equal(await ReadCommitmentCheckpointAsync(events, fixture.TenantId),

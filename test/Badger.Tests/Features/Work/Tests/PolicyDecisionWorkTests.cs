@@ -109,8 +109,7 @@ public sealed class PolicyDecisionWorkTests
         Assert.Equal(policyId, item.SourceId);
         Assert.Contains("revision 1", item.Reason, StringComparison.Ordinal);
         Assert.Equal("review", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"policies/{policyId}/reviews", item.ActionPath);
+        Assert.Equal($"/v1/policies/{policyId}/reviews", item.ActionPath);
         Assert.Equal(item.WorkItemId, Assert.Single(repeatedQueue.Items).WorkItemId);
         Assert.Empty(authorQueue.Items);
         Assert.Empty(outsiderQueue.Items);
@@ -144,8 +143,7 @@ public sealed class PolicyDecisionWorkTests
         var item = Assert.Single(approvalQueue.Items);
         Assert.Equal("policy_draft_approval", item.Kind);
         Assert.Equal("approve", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"policies/{policyId}/approvals", item.ActionPath);
+        Assert.Equal($"/v1/policies/{policyId}/approvals", item.ActionPath);
         Assert.NotEqual(reviewWork.WorkItemId, item.WorkItemId);
         Assert.Empty(authorQueue.Items);
         Assert.Empty(reviewerQueue.Items);
@@ -199,8 +197,7 @@ public sealed class PolicyDecisionWorkTests
         var item = Assert.Single(approvalQueue.Items,
             candidate => candidate.Kind == "policy_retirement_approval");
         Assert.Equal("approve", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"policies/{policyId}/retirements", item.ActionPath);
+        Assert.Equal($"/v1/policies/{policyId}/retirements", item.ActionPath);
         Assert.NotEqual(reviewWork.WorkItemId, item.WorkItemId);
         Assert.Empty(proposerQueue.Items);
         Assert.Empty(reviewerQueue.Items);
@@ -232,8 +229,7 @@ public sealed class PolicyDecisionWorkTests
         Assert.Equal("policy_periodic_review", item.Kind);
         Assert.Equal(approvedOn.AddMonths(1), item.DueOn);
         Assert.Equal("confirm_review", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"policies/{policyId}/periodic-reviews", item.ActionPath);
+        Assert.Equal($"/v1/policies/{policyId}/periodic-reviews", item.ActionPath);
         Assert.Empty((await WorkAsync(fixture, fixture.ApproverUserId, horizonDays: 0)).Items);
     }
 

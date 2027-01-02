@@ -229,8 +229,7 @@ public sealed class FitzControlOccurrenceWorkItemDirectoryTests
             item => item.Kind == WorkSource.OccurrenceReview);
         Assert.Equal(occurrence.OccurrenceId, review.SourceId);
         Assert.Equal("review", review.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{fixture.ControlId}/occurrences/{occurrence.OccurrenceId}/reviews",
+        Assert.Equal($"/v1/controls/{fixture.ControlId}/occurrences/{occurrence.OccurrenceId}/reviews",
             review.ActionPath);
         Assert.Equal(new OperatingHolder(OperatingAuthority.MemberHolder,
             plan.ReviewerMemberId), review.Responsible);
@@ -319,6 +318,70 @@ public sealed class FitzControlOccurrenceWorkItemDirectoryTests
     }
 
     [Fact]
+    public async Task ShouldKeepProjectingGivenProposalReplacesPendingPlan()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        var plan = await fixture.ProposeAsync(0);
+        await using var sourceScope = fixture.Provider.CreateAsyncScope();
+        var directory = new FitzControlOccurrenceWorkItemDirectory(new InMemoryKvClient(),
+            sourceScope.ServiceProvider.GetRequiredService<ControlReader>(),
+                sourceScope.ServiceProvider.GetRequiredService<IImmutableContentStore>());
+        await CatchUpAsync(fixture, directory);
+        var replacement = plan with { PlanVersionId = Uuid.CreateVersion4(), Revision = plan.Revision + 1 };
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        // Act
+        await ApplyAsync(fixture, directory, await ControlOperatingEvents.ProposedAsync(fixture.Content, replacement) with
+        {
+            ReplacedPlanVersionId = plan.PlanVersionId,
+        });
+        var pending = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, today,
+            today.AddDays(30), null, TestContext.Current.CancellationToken);
+        await ApplyAsync(fixture, directory, await ControlOperatingEvents.ApprovedAsync(fixture.Content, replacement,
+            replacement.Revision + 1, fixture.ApproverMemberId, replacement.ProposedAt.AddMinutes(1), []));
+        var approved = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, today,
+            today.AddDays(30), null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(pending.IsSuccess);
+        Assert.Empty(pending.Value);
+        Assert.True(approved.IsSuccess);
+        Assert.NotEmpty(approved.Value);
+    }
+
+    [Fact]
+    public async Task ShouldLeaveTheQueueGivenCancelledOccurrence()
+    {
+        // Arrange
+        var fixture = await OperationsFixture.CreateAsync();
+        await fixture.PlanAsync(cadence: new ControlCadence("ad_hoc", DueWithinDays: 10));
+        var opened = await fixture.AsAsync(fixture.OwnerUserId, fixture.Open("Quarterly access review", fixture.Today));
+        await using var sourceScope = fixture.Provider.CreateAsyncScope();
+        var directory = new FitzControlOccurrenceWorkItemDirectory(new InMemoryKvClient(),
+            sourceScope.ServiceProvider.GetRequiredService<ControlReader>(),
+                sourceScope.ServiceProvider.GetRequiredService<IImmutableContentStore>());
+        await CatchUpAsync(fixture, directory);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var before = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, today,
+            today.AddDays(30), null, TestContext.Current.CancellationToken);
+        var owner = new ControlOccurrence(fixture.TenantId, fixture.ProgramId, fixture.ControlId, opened.OccurrenceId);
+
+        // Act
+        await ApplyAsync(fixture, directory, new ControlOccurrenceCancelled(fixture.TenantId, fixture.ProgramId,
+            fixture.ControlId, opened.OccurrenceId, opened.Revision + 1, "Opened by mistake.",
+            NativeFacts.Root(owner, Uuid.CreateVersion4(), nameof(CancelControlOccurrence), opened.Revision,
+                fixture.OwnerMemberId, DateTimeOffset.UtcNow), NativeFacts.Ref(), null));
+        var after = await directory.LoadProgramAsync(fixture.TenantId, fixture.ProgramId, today,
+            today.AddDays(30), null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Contains(before.Value!, item => item.SourceId == opened.OccurrenceId);
+        Assert.True(after.IsSuccess);
+        Assert.DoesNotContain(after.Value, item => item.SourceId == opened.OccurrenceId);
+    }
+
+    [Fact]
     public async Task ShouldIsolateProjectedOccurrencesToTheirTenantAndProgramGivenPlan()
     {
         // Arrange
@@ -346,6 +409,16 @@ public sealed class FitzControlOccurrenceWorkItemDirectoryTests
         Assert.Empty(otherTenant.Value);
     }
 
+    static async Task ApplyAsync(OperationsFixture fixture, FitzControlOccurrenceWorkItemDirectory directory,
+        DomainEvent domainEvent)
+    {
+        var checkpoint = await directory.LoadCheckpointAsync(fixture.TenantId);
+        await using var batch = await directory.BeginAsync(new ProjectionBatchContext(new CheckpointIdentity(
+            FitzControlOccurrenceWorkItemDirectory.ProjectorName, directory.SourcePattern(fixture.TenantId)), checkpoint));
+        await directory.ApplyAsync(domainEvent);
+        await batch.CommitAsync(new ProjectionCheckpoint(new EventCursor("applied-" + Uuid.CreateVersion4())));
+    }
+
     internal static async Task CatchUpAsync(OperationsFixture fixture,
         FitzControlOccurrenceWorkItemDirectory directory)
     {
@@ -360,7 +433,8 @@ public sealed class FitzControlOccurrenceWorkItemDirectoryTests
         await foreach (var record in events.ReadAsync(pattern, cursor, CancellationToken.None))
         {
             if (record.Event is ControlOperatingPlanProposed or ControlOperatingPlanApproved or
-                ControlOccurrenceOpened or ControlOccurrenceAttested or ControlOccurrenceReviewed)
+                ControlOccurrenceOpened or ControlOccurrenceAttested or ControlOccurrenceReviewed or
+                ControlOccurrenceCancelled)
                 await directory.ApplyAsync(record.Event);
             cursor = record.NextCursor;
         }

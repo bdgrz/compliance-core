@@ -465,10 +465,11 @@ public sealed class TrainingWorkAuthorityTests
                 fixture.PersonId), person =>
                 {
                     Assert.True(person.Record("Learner", null, actor, now).IsSuccess);
-                    if (correlated)
-                        Assert.Null(person.CorrelateMembership(1, fixture.LearnerUserId, actor, now));
                     return Result.Success;
                 });
+            if (correlated)
+                await PersonLinkProcess.LinkAsync(provider, fixture.TenantId, fixture.PersonId, fixture.LearnerUserId,
+                    TestContext.Current.CancellationToken);
             var audience = new RosterAudience(new Dictionary<Uuid, RosterMatch>
             {
                 [fixture.PersonId] = new(fixture.PersonId, "Learner", "employee", "Engineering",

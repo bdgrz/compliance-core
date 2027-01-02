@@ -265,11 +265,14 @@ public sealed partial class WorkQueueReader(IAggregateReader reader, WorkAssignm
         {
             var assignment = await reader.HydrateAsync(new WorkItemAssignment(tenantId,
                 programId, candidate.WorkItemId), ct).ConfigureAwait(false);
-            var currentState = (await assignments.ReadAsync(assignment, ct).ConfigureAwait(false)).State;
-            var legacyState = currentState.Revision == 0
-                ? (await assignments.ReadLegacyAsync(tenantId, programId, candidate.WorkItemId, ct).ConfigureAwait(false)).State
-                : WorkAssignmentState.Empty;
-            var state = currentState.Revision == 0 ? legacyState : currentState;
+            var state = (await assignments.ReadAsync(assignment, ct).ConfigureAwait(false)).State;
+            if (scheduler)
+            {
+                // Escalation reads only the source due date and the recorded assignment; no member is being shown this work.
+                entries.Add(new WorkQueueEntry(candidate, state, Compose(candidate, state, state.AssigneeMemberId, today),
+                    false, false, assignment));
+                continue;
+            }
             var accessReviewWork = AccessReviewCampaignWork.IsReview(candidate.Kind) ||
                                    AccessReviewCampaignWork.IsRemediation(candidate.Kind);
             var responsibilityEligible = accessReviewWork &&
@@ -281,11 +284,6 @@ public sealed partial class WorkQueueReader(IAggregateReader reader, WorkAssignm
             {
                 IsOrphaned = accessReviewWork && !responsibilityEligible,
             };
-            if (scheduler)
-            {
-                entries.Add(new WorkQueueEntry(candidate, state, legacyState, item, false, false, assignment));
-                continue;
-            }
             var eligible = await IsEligibleAsync(tenantId, candidate, actor.MemberId, ct)
                 .ConfigureAwait(false);
             var sourceVisible = await CanReadSourceAsync(tenantId, candidate, actor.MemberId, ct)
@@ -298,7 +296,7 @@ public sealed partial class WorkQueueReader(IAggregateReader reader, WorkAssignm
             if (sourceVisible && (eligible || assignee == actor.MemberId ||
                 oversees && !RiskAcceptanceWork.HasRestrictedAuthority(candidate) &&
                 (candidate.Kind != FindingClosureWork.Kind || eligible)))
-                entries.Add(new WorkQueueEntry(candidate, state, legacyState, item, eligible,
+                entries.Add(new WorkQueueEntry(candidate, state, item, eligible,
                     inTeam, assignment));
         }
         var ordered = entries

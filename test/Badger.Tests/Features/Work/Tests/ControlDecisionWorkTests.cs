@@ -84,8 +84,7 @@ public sealed class ControlDecisionWorkTests
         Assert.Equal("review", item.NextAction);
         Assert.Equal(new OperatingHolder(OperatingAuthority.MemberHolder,
             fixture.ReviewerMemberId), item.Responsible);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{controlId}/draft/reviews", item.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/draft/reviews", item.ActionPath);
         Assert.Empty(authorQueue.Items);
     }
 
@@ -115,8 +114,7 @@ public sealed class ControlDecisionWorkTests
         Assert.Equal("control_draft_approval", item.Kind);
         Assert.Equal(ControlVersionIds.Initial(controlId), item.SourceId);
         Assert.Equal("approve", item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{controlId}/draft/approvals", item.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/draft/approvals", item.ActionPath);
         Assert.Empty(reviewerQueue.Items);
         Assert.Empty(authorQueue.Items);
 
@@ -273,8 +271,7 @@ public sealed class ControlDecisionWorkTests
         var item = Assert.Single(enabled.Value.Entries,
             static entry => entry.Candidate.Kind == "control_retirement_review");
         Assert.Equal("review", item.Item.NextAction);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{fixture.ControlId}/draft/reviews", item.Item.ActionPath);
+        Assert.Equal($"/v1/controls/{fixture.ControlId}/draft/reviews", item.Item.ActionPath);
 
         // An accepted retirement review advances to the existing HTTP-only approval action.
         await ApplyControlAsync(fixture, fixture.ControlId, control =>
@@ -328,8 +325,7 @@ public sealed class ControlDecisionWorkTests
         Assert.Equal(ControlVersionIds.Sequence(fixture.ControlId, 2), item.Item.SourceId);
         Assert.Equal("control_draft_review", item.Item.Kind);
         Assert.Contains("revision 2", item.Item.Reason, StringComparison.Ordinal);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/" +
-                     $"controls/{fixture.ControlId}/draft/reviews", item.Item.ActionPath);
+        Assert.Equal($"/v1/controls/{fixture.ControlId}/draft/reviews", item.Item.ActionPath);
         Assert.Single(reviewerQueue.Items);
     }
 

@@ -146,8 +146,7 @@ public sealed class FitzControlEvaluationWorkItemDirectoryTests
         Assert.Equal("Review control evaluation", first.Summary);
         Assert.Equal("Control evaluation round 1 is awaiting independent review.", first.Reason);
         Assert.Equal("review", first.NextAction);
-        Assert.Equal($"/api/v1/tenants/{tenantId}/programs/{programId}/controls/{controlId}/" +
-            $"evaluations/{evaluationId}/reviews", first.ActionPath);
+        Assert.Equal($"/v1/controls/{controlId}/evaluations/{evaluationId}/reviews", first.ActionPath);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder, programId),
             first.Responsible);
         Assert.Contains(evaluatorId, first.Excluded);
@@ -163,6 +162,59 @@ public sealed class FitzControlEvaluationWorkItemDirectoryTests
         Assert.Empty(accepted.Value);
         Assert.Equal(11, await directory.LoadRevisionAsync(tenantId, TestContext.Current.CancellationToken));
         Assert.Equal(finalCheckpoint, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldRemoveReviewWorkGivenCancelledEvaluation(bool submitted)
+    {
+        // Arrange
+        var tenantId = Uuid.CreateVersion4();
+        var programId = Uuid.CreateVersion4();
+        var controlId = Uuid.CreateVersion4();
+        var evaluationId = Uuid.CreateVersion4();
+        var evaluatorId = Uuid.CreateVersion4();
+        var actor = ActorReference.ForMember(evaluatorId, "Evaluator");
+        var startedAt = new DateTimeOffset(2026, 10, 5, 12, 0, 0, TimeSpan.Zero);
+        var procedures = Procedures();
+        var directory = new FitzControlEvaluationWorkItemDirectory(new InMemoryKvClient(), _content);
+        var identity = new CheckpointIdentity(FitzControlEvaluationWorkItemDirectory.ProjectorName,
+            EventStreamPattern.ForPattern(tenantId.ToString(), "control-evaluations"));
+        var opened = new ProjectionCheckpoint(new EventCursor("evaluation-open"));
+        var ended = new ProjectionCheckpoint(new EventCursor("evaluation-cancelled"));
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+        {
+            await directory.ApplyAsync(await StartedAsync(tenantId, programId, controlId, evaluationId,
+                Uuid.CreateVersion4(), Uuid.CreateVersion4(), evaluatorId, actor, procedures, startedAt), TestContext.Current.CancellationToken);
+            await ApplyStepResultsAsync(directory, tenantId, programId, controlId, evaluationId,
+                procedures, actor, 2, 1, startedAt.AddMinutes(1));
+            if (submitted)
+                await directory.ApplyAsync(await SubmittedAsync(tenantId, programId, controlId, evaluationId,
+                    procedures, actor, 5, 1, startedAt.AddMinutes(5)), TestContext.Current.CancellationToken);
+            await batch.CommitAsync(opened, TestContext.Current.CancellationToken);
+        }
+        var before = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
+        var revision = submitted ? 6 : 5;
+        var cancelled = new ControlEvaluationCancelled(tenantId, programId, controlId, evaluationId, revision,
+            "The control was replaced.", Root(tenantId, evaluationId, Uuid.CreateVersion4(), revision - 1, evaluatorId,
+                startedAt.AddMinutes(6)), NativeFacts.Ref(), NativeFacts.Ref());
+
+        // Act
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity, opened),
+                         TestContext.Current.CancellationToken))
+        {
+            await directory.ApplyAsync(cancelled, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ended, TestContext.Current.CancellationToken);
+        }
+        var after = await directory.LoadProgramAsync(tenantId, programId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(submitted ? 1 : 0, before.Value!.Count);
+        Assert.True(after.IsSuccess);
+        Assert.Empty(after.Value);
+        Assert.Equal(ended, await directory.LoadCheckpointAsync(tenantId, TestContext.Current.CancellationToken));
     }
 
     static OperationProvenance Root(Uuid tenantId, Uuid evaluationId, Uuid logicalId, long? expected, Uuid actorId,

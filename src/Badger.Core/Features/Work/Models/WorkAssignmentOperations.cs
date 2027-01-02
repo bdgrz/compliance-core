@@ -35,6 +35,7 @@ using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Rules;
 using Badger.Features.TechnologyInventory.Models;
 using Badger.Features.Tenants.Processes;
+using Badger.Features.Work.Authorizers;
 using Badger.Features.Work.Contracts;
 using Badger.Features.Work.Projections;
 using Badger.Features.Work.Services;
@@ -145,7 +146,6 @@ public sealed class WorkAssignmentOperations(NativeOperationExecutor operations,
         WorkAssignmentEntryView? entryValue = null;
         ImmutableContentRef? changeReference = null;
         ImmutableContentRef? resultReference = null;
-        WorkAssignmentLegacyHistoryImported? import = null;
         var result = await operations.ExecuteAsync(new NativeOperation<WorkItemAssignment>(binding,
             () => new WorkItemAssignment(request.TenantId, request.ProgramId, request.WorkItemId, request.CommandId), owner => owner.Acceptance,
             async (owner, token) =>
@@ -180,16 +180,6 @@ public sealed class WorkAssignmentOperations(NativeOperationExecutor operations,
                     var captured = new WorkAssignmentChangeContent(sourceIdentity,
                         entryValue, snapshot.Today, effectiveAssignee);
                     var realm = stream.Realm;
-                    import = null;
-                    if (owner.Revision == 0 && entry.LegacyState.Revision > 0)
-                    {
-                        var legacy = await history.ReadLegacyAsync(request.TenantId, request.ProgramId, request.WorkItemId, token).ConfigureAwait(false);
-                        if (legacy.State.Revision != entry.LegacyState.Revision || !legacy.State.History.SequenceEqual(entry.LegacyState.History))
-                            return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Conflict, "The read-only legacy source changed during import preparation.", true));
-                        var reference = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), WorkAssignmentLegacyContent.Schema, legacy, token).ConfigureAwait(false);
-                        import = new WorkAssignmentLegacyHistoryImported(request.TenantId, request.ProgramId, request.WorkItemId, request.CommandId,
-                            legacy.State.Revision, legacy.State.AssigneeMemberId, legacy.State.Escalated, reference);
-                    }
                     changeReference = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), WorkAssignmentChangeContent.Schema, captured, token).ConfigureAwait(false);
                     var detail = new WorkItemDetailView(WorkQueueReader.Compose(entry.Candidate, state, effectiveAssignee, snapshot.Today), state.History);
                     var view = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), ResultSchema, detail, token).ConfigureAwait(false);
@@ -201,7 +191,7 @@ public sealed class WorkAssignmentOperations(NativeOperationExecutor operations,
                 {
                     return Result<FirstResponseDescriptor>.Failure(ContentFailure(error));
                 }
-            }, (WorkItemAssignment owner, ImmutableContentRef response) => owner.Record(provenance, entryValue!, changeReference!, response, resultReference!, import)), context, ct).ConfigureAwait(false);
+            }, (WorkItemAssignment owner, ImmutableContentRef response) => owner.Record(provenance, entryValue!, changeReference!, response, resultReference!)), context, ct).ConfigureAwait(false);
         return await IndependenceContent.ReadOutcomeAsync<WorkItemDetailView>(content, stream.Realm, result, ct).ConfigureAwait(false);
     }
 

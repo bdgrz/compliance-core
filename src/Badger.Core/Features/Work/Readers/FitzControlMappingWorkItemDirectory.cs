@@ -205,8 +205,7 @@ sealed class FitzControlMappingWorkItemDirectory(IKvClient client)
                     "A new proposal must advance the resolved control mapping without changing its identity.");
         }
 
-        var candidate = WorkSource.ControlCriterionMappingReviewCandidate(proposed.TenantId,
-            proposed.ProgramId, scope.LineId, proposed.ControlId, proposed.MappingId,
+        var candidate = WorkSource.ControlCriterionMappingReviewCandidate(proposed.ProgramId, scope.LineId, proposed.ControlId, proposed.MappingId,
             proposed.CriterionIdentifier, proposed.ActorMemberId, proposed.VersionNumber,
             proposed.ProposedAt);
         await AddWorkItemAsync(proposed.TenantId, proposed.ProgramId, candidate, ct)

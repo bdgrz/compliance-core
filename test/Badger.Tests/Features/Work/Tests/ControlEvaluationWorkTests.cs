@@ -61,8 +61,7 @@ public sealed class ControlEvaluationWorkTests
         Assert.Null(item.AssigneeMemberId);
         Assert.Equal(new OperatingHolder(OperatingAuthority.ProgramManagerHolder,
             fixture.ProgramId), item.Responsible);
-        Assert.Equal($"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/controls/" +
-                     $"{fixture.ControlId}/evaluations/{evaluation.EvaluationId}/reviews",
+        Assert.Equal($"/v1/controls/{fixture.ControlId}/evaluations/{evaluation.EvaluationId}/reviews",
             item.ActionPath);
     }
 

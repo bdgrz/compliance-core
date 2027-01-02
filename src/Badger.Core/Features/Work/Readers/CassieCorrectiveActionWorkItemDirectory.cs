@@ -195,7 +195,7 @@ sealed class CassieCorrectiveActionWorkItemDirectory(CassieProjectionDatabase da
                 WorkSource.CorrectiveAction, action.ActionId, null, finding.FindingId, action.Description,
                 $"Corrective action for finding \"{finding.Title}\".", action.DueOn,
                 FindingStates.Materiality(finding.Severity), "complete",
-                $"/api/v1/tenants/{finding.TenantId}/programs/{finding.ProgramId}/findings/{finding.FindingId}/corrective-actions/{action.ActionId}/completions",
+                $"/v1/findings/{finding.FindingId}/corrective-actions/{action.ActionId}/completions",
                 new OperatingHolder(OperatingAuthority.MemberHolder, action.OwnerMemberId), null, new HashSet<Uuid>(),
                 action.AddedAt)).ToArray();
 

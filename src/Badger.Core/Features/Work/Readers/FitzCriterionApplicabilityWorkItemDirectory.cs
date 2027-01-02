@@ -195,8 +195,7 @@ sealed class FitzCriterionApplicabilityWorkItemDirectory(IKvClient client)
                     "A new proposal must advance the same resolved criterion applicability decision.");
         }
 
-        var candidate = WorkSource.CriterionApplicabilityReviewCandidate(proposed.TenantId,
-            proposed.ProgramId, scope.LineId, proposed.DecisionId, proposed.CriterionIdentifier,
+        var candidate = WorkSource.CriterionApplicabilityReviewCandidate(proposed.ProgramId, scope.LineId, proposed.DecisionId, proposed.CriterionIdentifier,
             proposed.ProposerMemberId, proposed.VersionNumber, proposed.ProposedAt);
         await AddWorkItemAsync(proposed.TenantId, proposed.ProgramId, candidate, ct)
             .ConfigureAwait(false);

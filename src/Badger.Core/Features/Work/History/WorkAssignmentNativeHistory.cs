@@ -49,22 +49,11 @@ public static class WorkAssignmentNativeHistory
         long revision = 0;
         Uuid? assignee = null;
         var escalated = false;
-        WorkAssignmentLegacyHistoryImported? imported = null;
         IWorkAssignmentFact? latest = null;
         WorkItemAutomaticallyEscalated? automatic = null;
         foreach (var fact in facts)
         {
             digest = FirmIndependenceReplayDigest.Append(digest, fact);
-            if (fact is WorkAssignmentLegacyHistoryImported legacy)
-            {
-                if (revision != 0 || imported is not null || legacy.TenantId != owner.TenantId || legacy.ProgramId != owner.ProgramId ||
-                    legacy.WorkItemId != owner.WorkItemId || legacy.Revision <= 0 || legacy.ImportedByCommandId == Uuid.Empty ||
-                    legacy.History is null || legacy.History.Schema != WorkAssignmentLegacyContent.Schema)
-                    throw Invalid("Legacy import differs from its single empty native owner and exact schema.");
-                imported = legacy;
-                (revision, assignee, escalated) = (legacy.Revision, legacy.AssigneeMemberId, legacy.Escalated);
-                continue;
-            }
             if (fact is WorkItemAutomaticallyEscalated system)
             {
                 if (system.TenantId != owner.TenantId || system.ProgramId != owner.ProgramId ||
@@ -83,8 +72,7 @@ public static class WorkAssignmentNativeHistory
                 !logical.Add(native.Operation.LogicalId) ||
                 native.Operation.CommandKind is not (nameof(AssignWorkItem) or nameof(ClaimWorkItem) or nameof(DelegateWorkItem) or nameof(EscalateWorkItem)) ||
                 native is WorkItemAssignmentEscalated && (native.Operation.CommandKind != nameof(EscalateWorkItem) || escalated || !native.Escalated || native.AssigneeMemberId != assignee) ||
-                native is WorkItemAssignmentRecorded && (native.Operation.CommandKind == nameof(EscalateWorkItem) || native.AssigneeMemberId is null || native.Escalated != escalated) ||
-                latest is null && imported is not null && imported.ImportedByCommandId != native.Operation.LogicalId)
+                native is WorkItemAssignmentRecorded && (native.Operation.CommandKind == nameof(EscalateWorkItem) || native.AssigneeMemberId is null || native.Escalated != escalated))
                 throw Invalid("The native work assignment history differs from its exact owner, original revision, command or receipt.");
             if (native.Operation.LogicalId == owner.Acceptance.SelectedLogicalId &&
                 (owner.Acceptance.SelectedFact is not { } selected || !selected.Equals(fact) || selected.Metadata != fact.Metadata))
@@ -92,7 +80,7 @@ public static class WorkAssignmentNativeHistory
             (revision, assignee, escalated, latest) = (native.Revision, native.AssigneeMemberId, native.Escalated, native);
         }
         if (revision != owner.Revision || assignee != owner.AssigneeMemberId || escalated != owner.Escalated ||
-            imported != owner.LegacyImport || !Equals(latest, owner.Latest) || automatic != owner.AutomaticEscalation || imported is not null && latest is null)
+            !Equals(latest, owner.Latest) || automatic != owner.AutomaticEscalation)
             throw Invalid("The complete native history differs from compact current assignment authority.");
         owner.ReplayCut.Confirm(owner, digest);
         return facts;

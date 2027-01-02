@@ -36,7 +36,6 @@ using Badger.Features.UserIdentities.Models;
 using Badger.Features.Work.Models;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Work.Aggregates;
-using Badger.Features.Work.Authorizers;
 using Badger.Features.Work.Queries;
 using Badger.Features.Work.Readers;
 namespace Badger.Features.Work.Handlers;
