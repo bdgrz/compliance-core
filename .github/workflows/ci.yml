@@ -92,7 +92,7 @@ jobs:
           - lane: fitz
             name: Fitz tests
             cassie: true
-            filter: '/*/!Badger.Tests.E2E*[Category=BrokerIntegration]'
+            filter: '/[Category=BrokerIntegration]'
 
     steps:
       - name: Checkout

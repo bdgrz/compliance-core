@@ -47,7 +47,7 @@ configuration invalidate this review until requalified.
 
 ## Adapter boundary
 
-[McpHttpAdmissionCredentialResolver.cs](../../../src/Badger.Host.Api/Features/Authentication/McpHttpAdmissionCredentialResolver.cs)
+[McpHttpAdmissionCredentialResolver.cs](../../../src/Badger.Host.Mcp/Features/Authentication/McpHttpAdmissionCredentialResolver.cs)
 requires an `McpInvocation`, stateless options without session-option overrides,
 the same live `/mcp` POST and trace, the identical `HttpContext.User` principal
 object, and the resolver instance from that HTTP request's service scope. It

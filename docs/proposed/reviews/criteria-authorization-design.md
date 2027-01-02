@@ -259,7 +259,7 @@ documented current-read linearization proof. The proposed per-user
 before invoking a handler, not atomically with its later append.
 
 The current Bdgrz session handler in
-[ComplianceAuthenticationServiceCollectionExtensions](../../../src/Badger.Host.Api/Features/Authentication/ComplianceAuthenticationServiceCollectionExtensions.cs)
+[ComplianceAuthenticationServiceCollectionExtensions](../../../src/Badger.Host.Web/Features/Authentication/ComplianceAuthenticationServiceCollectionExtensions.cs)
 does rehydrate `UserIdentity` after JWT validation and rejects an unregistered,
 revoked or mismatched identity. That is stronger than checking only the signed
 JWT. It happens separately from the platform-operator check, however, and does

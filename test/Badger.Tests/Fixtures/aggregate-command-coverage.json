@@ -41219,11 +41219,11 @@
   "applicationAdapters": [
     {
       "request": "ReviseApplicationMcpInput",
-      "contract": "src/Badger.Host.Api/Features/Applications/ReviseApplicationMcpInput.cs",
+      "contract": "src/Badger.Host.Mcp/Features/Applications/ReviseApplicationMcpInput.cs",
       "handler": "ReviseApplicationMcpInputHandler",
-      "handlerSource": "src/Badger.Host.Api/Features/Applications/ReviseApplicationMcpInputHandler.cs",
+      "handlerSource": "src/Badger.Host.Mcp/Features/Applications/ReviseApplicationMcpInputHandler.cs",
       "forwardsTo": "ReviseApplication",
-      "registrationSource": "src/Badger.Host.Api/Program.cs",
+      "registrationSource": "src/Badger.Host.Mcp/Host/Mcp/Program.cs",
       "kind": "mcp_command_adapter",
       "testSymbolReferences": [
         "test/Badger.Tests/AggregateCommandCoverageTests.cs",
@@ -41233,11 +41233,11 @@
     },
     {
       "request": "PreviewApplicationChangeMcpInput",
-      "contract": "src/Badger.Host.Api/Features/Applications/PreviewApplicationChangeMcpInput.cs",
+      "contract": "src/Badger.Host.Mcp/Features/Applications/PreviewApplicationChangeMcpInput.cs",
       "handler": "PreviewApplicationChangeMcpInputHandler",
-      "handlerSource": "src/Badger.Host.Api/Features/Applications/PreviewApplicationChangeMcpInputHandler.cs",
+      "handlerSource": "src/Badger.Host.Mcp/Features/Applications/PreviewApplicationChangeMcpInputHandler.cs",
       "forwardsTo": "PreviewApplicationChange",
-      "registrationSource": "src/Badger.Host.Api/Program.cs",
+      "registrationSource": "src/Badger.Host.Mcp/Host/Mcp/Program.cs",
       "kind": "mcp_query_adapter",
       "testSymbolReferences": [
         "test/Badger.Tests/AggregateCommandCoverageTests.cs",
