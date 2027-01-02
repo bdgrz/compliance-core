@@ -140,6 +140,7 @@ using Badger.Features.Examinations.Services;
 using Badger.Features.Exports.Authorizers;
 using Badger.Features.Exports.Commands;
 using Badger.Features.Exports.Handlers;
+using Badger.Features.Incidents.Aggregates;
 using Badger.Features.Incidents.Handlers;
 using Badger.Features.Incidents.Projections;
 using Badger.Features.Incidents.Projectors;
@@ -2012,7 +2013,7 @@ public static class BadgerServiceCollectionExtensions
             .AddProjector<ProgramDirectoryProjector, IProgramDirectoryProjection>(new CheckpointIdentity("ProgramDirectory", EventStreamPattern.ForTenant()))
             .AddProjector<ExaminationEngagementDirectoryProjector, IExaminationEngagementDirectoryProjection>(new CheckpointIdentity(FitzExaminationEngagementDirectory.ProjectorName, EventStreamPattern.ForTenant("examinations")))
             .AddProjector<SignificantChangeDirectoryProjector, ISignificantChangeDirectoryProjection>(new CheckpointIdentity(SignificantChangeDirectoryProjector.ProjectorName, EventStreamPattern.ForTenant(SignificantChange.Area)))
-            .AddProjector<ComplianceIncidentDirectoryProjector, IComplianceIncidentDirectoryProjection>(new CheckpointIdentity(ComplianceIncidentDirectoryProjector.ProjectorName, EventStreamPattern.ForTenant()))
+            .AddProjector<ComplianceIncidentDirectoryProjector, IComplianceIncidentDirectoryProjection>(new CheckpointIdentity(ComplianceIncidentDirectoryProjector.ProjectorName, EventStreamPattern.ForTenant(ComplianceIncident.Area)))
             .AddProjector<AdvisorHandoffDirectoryProjector, IAdvisorHandoffDirectoryProjection>(new CheckpointIdentity(FitzAdvisorHandoffDirectory.ProjectorName, EventStreamPattern.ForTenant(AdvisorHandoff.Area)))
             .AddProjector<AdvisorFeedbackWorkItemProjector, IAdvisorFeedbackWorkItemProjection>(new CheckpointIdentity(FitzAdvisorFeedbackWorkItemDirectory.ProjectorName, EventStreamPattern.ForTenant(AdvisorFeedbackThread.Area)))
             .AddProjector<ControlDraftDirectoryV2Projector, IControlDraftDirectoryProjection>(new CheckpointIdentity(FitzControlDraftDirectoryV2.ProjectorName, EventStreamPattern.ForTenant(ControlDraft.Area)))
