@@ -65,7 +65,7 @@ sealed class ApproveCampaignWaiverHandler(CampaignSource campaigns, IAggregateRe
                 "Campaign exceptions require organization-wide program management."));
         var person = await reader.HydrateAsync(new Person(request.TenantId, request.PersonId), ct)
             .ConfigureAwait(false);
-        if (person.CorrelatedUserId == actor.UserId)
+        if (person.IsLinkedTo(actor.UserId))
             return Result<OperationAcceptedResponse>.Failure(new RequestError(
                 RequestErrorKind.Forbidden, "A member cannot approve their own exception."));
         var source = await campaigns.ReadOwnerAsync(request.TenantId, request.ProgramId, request.CampaignId,

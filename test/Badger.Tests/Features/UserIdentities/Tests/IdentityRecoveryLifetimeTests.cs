@@ -187,7 +187,8 @@ public sealed class IdentityRecoveryLifetimeTests
         Assert.Equal(current, address.CurrentRecoveryChallengeId);
         Assert.False(address.IsRecoveryCompleted);
         Assert.False(address.IsRecoveryChallengeCompleted(current));
-        Assert.Equal((earliest, account.UserId, account.Email), host.Delivery.Notices[^1]);
+        Assert.Equal(16, host.Delivery.Notices.Count);
+        Assert.Single(host.Delivery.Notices, sent => sent == (earliest, account.UserId, account.Email));
         Assert.Equal(16, facts.OfType<IdentityRecoveryChallengeClaimed>().Count());
         Assert.Equal(16, facts.OfType<IdentityRecoveryChallengeCompleted>().Count());
         AssertBounded(address);

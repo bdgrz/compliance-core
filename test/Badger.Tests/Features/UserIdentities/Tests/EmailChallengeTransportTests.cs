@@ -83,24 +83,24 @@ public sealed class EmailChallengeTransportTests
         // Arrange
         await using var factory = ProviderHttpMcpTests.CreateFactory();
         using var client = factory.CreateClient();
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions", new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
+        using var login = await client.PostAsJsonAsync("/v1/developer-user-sessions", new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         using var session = await client.GetAsync("/auth/session", cancellationToken: TestContext.Current.CancellationToken);
         var userId = Uuid.Parse((await session.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("id").GetString()!,
             System.Globalization.CultureInfo.InvariantCulture);
-        var path = $"/api/v1/users/{userId}/email-addresses/{Email}";
         var reserve = Uuid.CreateVersion4();
         var challenge = Uuid.CreateVersion4();
+        var verification = $"/v1/email-challenges/{challenge}/verification";
 
         // Act
-        var reserved = await PutTwiceAsync($"{path}/{reserve}", new { expected_revision = -1 });
-        var issued = await PutTwiceAsync($"{path}/challenges/{challenge}", new { });
+        var reserved = await PutTwiceAsync($"/v1/users/{userId}/email-address-reservations/{reserve}", new { email_address = Email, expected_revision = -1 });
+        var issued = await PutTwiceAsync($"/v1/email-challenges/{challenge}", new { user_id = userId.ToString(), email_address = Email });
         var issuedFact = (await FactsAsync(factory)).OfType<EmailChallengeIssued>().Single();
         var token = factory.Services.GetRequiredService<EmailChallengeTokenKeys>()
             .Derive(issuedFact.TokenKeyId, challenge, userId, Email, issuedFact.ExpiresAt);
-        var verified = await PutTwiceAsync($"{path}/verifications/{challenge}", new { token });
-        using var wrongToken = await client.PutAsJsonAsync($"{path}/verifications/{challenge}", new { token = new string('0', 64) }, cancellationToken: TestContext.Current.CancellationToken);
-        using var status = await client.GetAsync($"{path}/challenges/status", cancellationToken: TestContext.Current.CancellationToken);
+        var verified = await PutTwiceAsync(verification, new { user_id = userId.ToString(), email_address = Email, token });
+        using var wrongToken = await client.PutAsJsonAsync(verification, new { user_id = userId.ToString(), email_address = Email, token = new string('0', 64) }, cancellationToken: TestContext.Current.CancellationToken);
+        using var status = await client.GetAsync($"/v1/email-challenges?user_id={userId}&email_address={Uri.EscapeDataString(Email)}", cancellationToken: TestContext.Current.CancellationToken);
         var facts = await FactsAsync(factory);
 
         // Assert

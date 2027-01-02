@@ -35,7 +35,7 @@ public static class PersonContent
     public const string ChangeSchema = "person-native-change.v1";
     public const string RegistrationSchema = "person-registration.v1";
     public static PersonHeader Header(PersonView value) => new(value.TenantId, value.PersonId, value.Revision,
-        value.CorrelatedUserId, ValuesSha256(value.DisplayName, value.WorkEmail, value.PersonalContact), value.LastChangedBy, value.LastChangedAt);
+        ValuesSha256(value.DisplayName, value.WorkEmail, value.PersonalContact), value.LastChangedBy, value.LastChangedAt);
     public static string ValuesSha256(string displayName, string? workEmail, PersonalContactDetails? contact) =>
         ContentDigest.OfJson(new PersonValues(displayName, workEmail, contact));
     public static Task<PersonPrepared> FreezeAsync(IImmutableContentStore store, PersonReadSnapshot before,
@@ -91,11 +91,6 @@ public static class PersonContent
                     value.View.PersonalContact, operation.Actor, operation.AcceptedAt) is not null)
                     return false;
                 break;
-            case nameof(CorrelatePersonMembership):
-                if (rules.CorrelateMembership(value.Before?.Revision ?? 0, value.View.CorrelatedUserId,
-                    operation.Actor, operation.AcceptedAt) is not null)
-                    return false;
-                break;
             case nameof(LinkPersonToMember):
                 if (value.Mutation.MemberLink is not { } added || rules.LinkMember(added, operation.Actor, operation.AcceptedAt) is not null)
                     return false;
@@ -115,7 +110,6 @@ public static class PersonContent
         nameof(RevisePerson) => new PersonDetailsRevised(Header(value.View), value.Content, value.Change, value.Changed, operation, frozen, value.Result),
         nameof(ChangePersonDetails) => new PersonDetailsChanged(Header(value.View), value.Content, value.Change,
             value.Changed, operation, frozen, value.Result, DetailChanges(value.BeforeView!, value.View)),
-        nameof(CorrelatePersonMembership) => new PersonMembershipCorrelationRecorded(Header(value.View), value.Content, value.Change, value.Changed, operation, frozen, value.Result),
         nameof(LinkPersonToMember) => new PersonLinkedToMember(Header(value.View), value.Content, value.Change,
             value.Changed, operation, frozen, value.Result, value.Mutation.MemberLink!),
         nameof(UnlinkPersonFromMember) => new PersonUnlinkedFromMember(Header(value.View), value.Content, value.Change,

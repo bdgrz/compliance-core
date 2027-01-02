@@ -293,26 +293,44 @@ public sealed class PersonalPolicyDecisionTransportTests
     }
 
     [Theory]
-    [InlineData("review", "author", "A policy author cannot review a revision they proposed.")]
-    [InlineData("retirement_review", "author", "A policy author cannot review a revision they proposed.")]
-    [InlineData("approval", "author", "A policy approver must be independent of its authors and accepted reviewer.")]
-    [InlineData("approval", "reviewer", "A policy approver must be independent of its authors and accepted reviewer.")]
-    [InlineData("retirement", "author", "A retirement approver must be independent of its proposer and accepted reviewer.")]
-    [InlineData("retirement", "reviewer", "A retirement approver must be independent of its proposer and accepted reviewer.")]
-    public async Task ShouldPreservePolicySeparationGivenNativeHttpConflictingActor(string action, string actor, string message)
+    [InlineData("review", "A policy author cannot review a revision they proposed.")]
+    [InlineData("retirement_review", "A policy author cannot review a revision they proposed.")]
+    [InlineData("approval", "A policy approver must be independent of its authors.")]
+    [InlineData("retirement", "A retirement approver must be independent of its proposer.")]
+    public async Task ShouldPreservePolicySeparationGivenNativeHttpAuthor(string action, string message)
     {
         // Arrange
         await using var fixture = await Fixture.CreateAsync(action);
         var before = await fixture.ReadAsync();
 
         // Act
-        var result = await fixture.DecideAsync(action, "http", actor == "author" ? fixture.Author : fixture.Reviewer);
+        var result = await fixture.DecideAsync(action, "http", fixture.Author);
         var retained = await fixture.ReadAsync();
 
         // Assert
         Assert.Equal(RequestErrorKind.Forbidden, result.Kind);
         Assert.Equal(message, result.Message);
         Assert.Equal(before.SourcePhysicalPosition, retained.SourcePhysicalPosition);
+    }
+
+    [Theory]
+    [InlineData("approval")]
+    [InlineData("retirement")]
+    public async Task ShouldRecordDecisionGivenAcceptedReviewerAlsoApproves(string action)
+    {
+        // Arrange
+        await using var fixture = await Fixture.CreateAsync(action);
+        var before = await fixture.ReadAsync();
+
+        // Act
+        var result = await fixture.DecideAsync(action, "http", fixture.Reviewer);
+        var retained = await fixture.ReadAsync();
+
+        // Assert
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(before.SourcePhysicalPosition + 1, retained.SourcePhysicalPosition);
+        Assert.Equal(before.ReadDecisions().Count + 1, retained.ReadDecisions().Count);
+        Assert.Equal(RbacIds.Member(fixture.Tenant, fixture.Reviewer).ToString(), retained.ReadDecisions()[^1].Actor.Id);
     }
 
     internal static async Task<Result<T>> SendHttpAsync<T>(IServiceProvider provider, Uuid user,

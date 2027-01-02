@@ -125,9 +125,9 @@ public sealed class IndependenceRuleCatalogHttpTests
         var request = new ReviseIndependenceRules(Uuid.CreateVersion4(), 0, Rules("Valid source"));
 
         // Act
-        using var missing = await fixture.PutAsync("/api/v1/platform/independence/rules", JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseIndependenceRules));
-        using var malformedId = await fixture.PutAsync("/api/v1/platform/independence/rules/not-a-uuid", JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseIndependenceRules));
-        using var malformedBody = await fixture.PutAsync($"/api/v1/platform/independence/rules/{request.CommandId}", "{\"expected_sequence\":0,\"content\":");
+        using var missing = await fixture.PutAsync("/v1/system/independence/rules", JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseIndependenceRules));
+        using var malformedId = await fixture.PutAsync("/v1/system/independence/rules/not-a-uuid", JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseIndependenceRules));
+        using var malformedBody = await fixture.PutAsync($"/v1/system/independence/rules/{request.CommandId}", "{\"expected_sequence\":0,\"content\":");
         using var created = await fixture.ReviseAsync(request);
 
         // Assert
@@ -173,11 +173,11 @@ public sealed class IndependenceRuleCatalogHttpTests
         public async Task LoginAsync()
         {
             using var body = new StringContent("{\"email_address\":\"rule-catalog-native@example.com\"}", Encoding.UTF8, "application/json");
-            using var result = await _client.PostAsync("/api/v1/developer-user-sessions", body);
+            using var result = await _client.PostAsync("/v1/developer-user-sessions", body);
             Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         }
         public Task<HttpResponseMessage> ReviseAsync(ReviseIndependenceRules request) => PutAsync(
-            $"/api/v1/platform/independence/rules/{request.CommandId}", JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseIndependenceRules));
+            $"/v1/system/independence/rules/{request.CommandId}", JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseIndependenceRules));
         public async Task<HttpResponseMessage> PutAsync(string path, string json)
         {
             using var body = new StringContent(json, Encoding.UTF8, "application/json");

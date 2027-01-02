@@ -46,8 +46,9 @@ public sealed partial class EmailReservationReactor(IRequestBus bus)
         var result = await bus.SendAsync(new ReserveEmail(commandId, context.Trigger.UserId, address, -1), context, ct)
             .ConfigureAwait(false);
         // A second provider identity may assert an address already owned by another user. That
-        // conflict is terminal for this event; retrying it would block all later registrations.
-        if (!result.IsSuccess && result.Error.Kind != RequestErrorKind.Conflict)
+        // conflict is terminal for this event; retrying it would block all later registrations. A transient
+        // conflict only says the address changed while it was read, so the reservation is still owed.
+        if (!result.IsSuccess && (result.Error.IsTransient || result.Error.Kind != RequestErrorKind.Conflict))
             return Result.Failure(result.Error);
         return Result.Success;
     }

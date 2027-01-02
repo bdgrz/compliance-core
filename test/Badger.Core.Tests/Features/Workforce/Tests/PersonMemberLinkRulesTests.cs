@@ -33,6 +33,27 @@ public sealed class PersonMemberLinkRulesTests
     }
 
     [Fact]
+    public void ShouldMatchEveryLinkedUserGivenSeveralLinks()
+    {
+        // Arrange
+        var person = Recorded();
+        var first = Link();
+        var second = Link();
+        Assert.Null(person.LinkMember(first, Actor, Now));
+        Assert.Null(person.LinkMember(second, Actor, Now));
+
+        // Act
+        var view = person.Current!;
+
+        // Assert
+        Assert.True(view.IsLinkedTo(first.UserId));
+        Assert.True(view.IsLinkedTo(second.UserId));
+        Assert.False(view.IsLinkedTo(Uuid.CreateVersion4()));
+        Assert.False(view.IsLinkedTo(Uuid.Empty));
+        Assert.Equal(view.MemberLinks!.Select(link => link.UserId), view.GetLinkedUserIds());
+    }
+
+    [Fact]
     public void ShouldPreserveOtherLinksGivenOneMemberUnlinked()
     {
         // Arrange

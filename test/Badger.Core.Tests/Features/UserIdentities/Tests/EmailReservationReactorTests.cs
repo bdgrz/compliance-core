@@ -71,6 +71,26 @@ public sealed class EmailReservationReactorTests
     }
 
     [Fact]
+    public async Task ShouldRemainRetryableGivenTransientAddressConflict()
+    {
+        // Arrange
+        var scenario = new ReactorScenario()
+            .Given(new UserIdentityRegistered(Uuid.CreateVersion4(), "oidc", "subject",
+                "person@example.com"))
+            .RespondTo<ReserveEmail>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The email address changed while it was read.", isTransient: true)));
+
+        // Act
+        var run = scenario.RunAsync<EmailReservationReactor>(builder =>
+            builder.AddReactor<EmailReservationReactor>("EmailReservation",
+                EventStreamPattern.ForPattern("bdgrz", "user-identities")), TestContext.Current.CancellationToken);
+
+        // Assert
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await run);
+        Assert.True(failure.Error!.IsTransient);
+    }
+
+    [Fact]
     public async Task ShouldRemainRetryableGivenDispatchFailure()
     {
         // Arrange

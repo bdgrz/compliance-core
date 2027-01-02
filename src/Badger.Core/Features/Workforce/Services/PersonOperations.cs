@@ -55,9 +55,9 @@ using Badger.Features.Workforce.Readers;
 using Badger.Features.AccessControl.Events;
 namespace Badger.Features.Workforce.Services;
 
-/// <summary>All three identified producers share native acceptance before fresh values, canonical correlation or candidate publication.</summary>
+/// <summary>Every identified producer shares native acceptance before fresh values or candidate publication.</summary>
 public sealed class PersonOperations(NativeOperationExecutor operations, PersonReader people,
-    IAggregateReader reader, IImmutableContentStore content, TimeProvider clock)
+    IImmutableContentStore content, TimeProvider clock)
 {
     public async ValueTask<Result<PersonRegistration>> RecordAsync(IRequestContext<RecordPerson> context, CancellationToken ct)
     {
@@ -79,30 +79,6 @@ public sealed class PersonOperations(NativeOperationExecutor operations, PersonR
                 operation.Actor, operation.AcceptedAt))), ct: ct).ConfigureAwait(false);
         return await NativeContent.ResponseAsync<UnitResult>(content, request.TenantId, accepted, ct).ConfigureAwait(false);
     }
-    public async ValueTask<Result<UnitResult>> CorrelateAsync(IRequestContext<CorrelatePersonMembership> context, CancellationToken ct)
-    {
-        var request = context.Request;
-        var accepted = await ExecuteAsync(context, request.CommandId, request.PersonId, request.ExpectedRevision, nameof(CorrelatePersonMembership),
-            async (rules, operation, token) =>
-            {
-                if (request.UserId is { } user)
-                {
-                    if (user == Uuid.Empty)
-                        return Result.Failure(new RequestError(RequestErrorKind.Validation, "A correlated platform member ID cannot be empty."));
-                    var member = await reader.HydrateAsync(new Member(request.TenantId, user), token).ConfigureAwait(false);
-                    if (!member.IsRegistered || member.UserId != user)
-                        return Result.Failure(new RequestError(RequestErrorKind.Validation, "The platform member was not found in the tenant."));
-                    if (member.Affiliation == "firm_staff")
-                        return Result.Failure(new RequestError(RequestErrorKind.Validation, "Firm staff are not tenant workforce and cannot be correlated to the roster."));
-                }
-                return ToResult(rules.CorrelateMembership(request.ExpectedRevision, request.UserId, operation.Actor, operation.AcceptedAt));
-            }, ct: ct).ConfigureAwait(false);
-        return await NativeContent.ResponseAsync<UnitResult>(content, request.TenantId, accepted, ct).ConfigureAwait(false);
-    }
-    public ValueTask<Result<UnitResult>> LinkMemberAsync(IRequestContext<LinkPersonToMember> context,
-        VerifiedSourceProof<MemberPersonLinkAdmitted> admission, CancellationToken ct) =>
-        ApplyMemberLinkAsync(context, admission, ct);
-
     public async ValueTask<Result<UnitResult>> ApplyMemberLinkAsync<T>(IRequestContext<T> context,
         VerifiedSourceProof<MemberPersonLinkAdmitted> admission, CancellationToken ct) where T : IRequestBase, IWorkforceRequest
     {

@@ -580,7 +580,7 @@ public sealed class TeamMemberTests
     }
 
     [Fact]
-    public async Task ShouldRepeatFrozenResponseGivenMemberRetirementAfterAssignmentAppend()
+    public async Task ShouldSaveOnlyTheAssignmentAndRepeatResponseGivenMemberRetirementAfterAppend()
     {
         // Arrange
         await using var provider = Services();
@@ -600,10 +600,78 @@ public sealed class TeamMemberTests
         Assert.True(first.IsSuccess);
         Assert.True(retry.IsSuccess);
         Assert.Equal(first.Value, retry.Value);
-        Assert.False(assignment.IsAssigned);
-        Assert.Collection(await HistoryAsync(provider),
-            fact => Assert.IsType<TeamMemberAssigned>(fact),
-            fact => Assert.IsType<TeamMemberRemoved>(fact));
+        Assert.True(assignment.IsAssigned);
+        Assert.Equal(episode, assignment.MembershipEpisodeId);
+        Assert.IsType<TeamMemberAssigned>(Assert.Single(await HistoryAsync(provider)));
+    }
+
+    [Fact]
+    public async Task ShouldWaitWithoutAnyFactGivenPriorEpisodeStillHoldsTheAssignment()
+    {
+        // Arrange
+        await using var provider = Services();
+        var priorEpisode = Uuid.CreateVersion4();
+        var episode = await RegisterAsync(provider);
+        Assert.True((await provider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(Owner(),
+            owner => AggregateOutcome.CommitOnSuccess(owner.Assign(priorEpisode)),
+            new RequestDispatchContext(RequestActor.System), CancellationToken.None)).IsSuccess);
+
+        // Act
+        var result = await AssignAsync(provider, Assignment(episode, 1, 1));
+        var owner = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(Owner(), TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = Assert.IsType<RequestError>(result.Error);
+        Assert.Equal(RequestErrorKind.Conflict, error.Kind);
+        Assert.True(error.IsTransient);
+        Assert.Equal(priorEpisode, owner.MembershipEpisodeId);
+        Assert.Single(await HistoryAsync(provider));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAssignmentWithoutAnyFactGivenDeletedTeam()
+    {
+        // Arrange
+        await using var provider = Services();
+        var episode = await RegisterAsync(provider);
+        Assert.True((await provider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(new Team(TenantId, TeamId),
+            team => AggregateOutcome.CommitOnSuccess(team.Delete()), new RequestDispatchContext(RequestActor.System),
+            CancellationToken.None)).IsSuccess);
+
+        // Act
+        var result = await AssignAsync(provider, Assignment(episode));
+
+        // Assert
+        Assert.Equal(RequestErrorKind.NotFound, Assert.IsType<RequestError>(result.Error).Kind);
+        Assert.Empty(await HistoryAsync(provider));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAdministratorsAssignmentWithoutAnyFactGivenGuest()
+    {
+        // Arrange
+        await using var provider = Services();
+        var executor = provider.GetRequiredService<IAggregateExecutor>();
+        var reader = provider.GetRequiredService<IAggregateReader>();
+        var system = new RequestDispatchContext(RequestActor.System);
+        var administrators = BuiltInRbac.AdministratorsTeamId(TenantId);
+        var episode = Uuid.CreateVersion4();
+        Assert.True((await executor.ExecuteAsync(new Team(TenantId, administrators), team =>
+            AggregateOutcome.CommitOnSuccess(team.Define(BuiltInRbac.AdministratorsTeamName)), system,
+            CancellationToken.None)).IsSuccess);
+        Assert.True((await executor.ExecuteAsync(new Member(TenantId, UserId), member =>
+            AggregateOutcome.CommitOnSuccess(member.Register("guest", new DateOnly(2099, 1, 1), episode,
+                [Uuid.CreateVersion4()])), system, CancellationToken.None)).IsSuccess);
+
+        // Act
+        var result = await AssignAsync(provider, Assignment(episode) with { TeamId = administrators });
+        var owner = await reader.HydrateAsync(new TeamMember(TenantId, administrators, Member()),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Forbidden, Assert.IsType<RequestError>(result.Error).Kind);
+        Assert.False(owner.IsAssigned);
+        Assert.Equal(0UL, owner.AssignmentRevision);
     }
 
     static Uuid Member() => RbacIds.Member(TenantId, UserId);
@@ -633,9 +701,17 @@ public sealed class TeamMemberTests
     static async Task<Uuid> RegisterAsync(IServiceProvider provider, Uuid commandId = default)
     {
         var id = commandId == Uuid.Empty ? Uuid.CreateVersion4() : commandId;
-        Assert.True((await provider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(new Member(TenantId, UserId),
-            member => AggregateOutcome.CommitOnSuccess(member.Register(commandId: id)),
-            new RequestDispatchContext(RequestActor.System), CancellationToken.None)).IsSuccess);
+        var executor = provider.GetRequiredService<IAggregateExecutor>();
+        var system = new RequestDispatchContext(RequestActor.System);
+        var team = await provider.GetRequiredService<IAggregateReader>().HydrateAsync(new Team(TenantId, TeamId),
+            TestContext.Current.CancellationToken);
+        if (!team.IsActive)
+            Assert.True((await executor.ExecuteAsync(new Team(TenantId, TeamId),
+                owner => AggregateOutcome.CommitOnSuccess(owner.Define("Reviewers")), system,
+                CancellationToken.None)).IsSuccess);
+        Assert.True((await executor.ExecuteAsync(new Member(TenantId, UserId),
+            member => AggregateOutcome.CommitOnSuccess(member.Register(commandId: id)), system,
+            CancellationToken.None)).IsSuccess);
         return id;
     }
 
@@ -670,11 +746,9 @@ public sealed class TeamMemberTests
         var inner = provider.GetRequiredService<IAggregateExecutor>();
         var executor = configureExecutor?.Invoke(inner) ?? inner;
         var content = provider.GetRequiredService<IImmutableContentStore>();
-        var cleanup = new MemberAuthorityCleanup(reader, executor, provider.GetRequiredService<IDomainEventReader>(),
-            provider.GetRequiredService<IProjectionCheckpointStore>(), TimeProvider.System);
         // The guard is deliberately absent: a non-administrator team must never reach it.
         var handler = new AssignTeamMemberHandler(new NativeOperationExecutor(reader, executor, content),
-            reader, cleanup, content, TimeProvider.System);
+            reader, content, TimeProvider.System);
         return await handler.HandleAsync(new RequestContext<AssignTeamMember>(request, actor ?? RequestActor.System),
             CancellationToken.None);
     }

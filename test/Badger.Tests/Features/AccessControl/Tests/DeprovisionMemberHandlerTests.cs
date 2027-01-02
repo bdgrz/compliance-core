@@ -64,8 +64,8 @@ public sealed class DeprovisionMemberHandlerTests
         var cleanup = Cleanup(provider);
 
         // Act
-        var completed = await cleanup.CompleteAsync(new RequestDispatchContext(RequestActor.System),
-            termination, CancellationToken.None);
+        var completed = await MemberRetirementRun.FinishAsync(cleanup,
+            provider.GetRequiredService<IDomainEventReader>(), termination, TestContext.Current.CancellationToken);
         var assignment = await reader.HydrateAsync(new TeamMember(TenantId, TeamId, memberId), TestContext.Current.CancellationToken);
         var membership = await reader.HydrateAsync(new Member(TenantId, UserId), TestContext.Current.CancellationToken);
 
@@ -102,11 +102,13 @@ public sealed class DeprovisionMemberHandlerTests
         var process = await host.DriveAsync(deprovision.Value!.OperationId);
         var current = await host.MemberAsync(member);
         var retired = current.TerminationProof!;
-        var completed = await cleanup.CompleteAsync(new RequestDispatchContext(RequestActor.System), retired,
-            CancellationToken.None);
-        var reinvited = await Registration(provider, cleanup).HandleAsync(
-            new RequestContext<RegisterMember>(new RegisterMember(Uuid.CreateVersion4(), host.TenantId, member.UserId),
-                RequestActor.System), CancellationToken.None);
+        var invitation = new RequestContext<RegisterMember>(new RegisterMember(Uuid.CreateVersion4(), host.TenantId,
+            member.UserId), RequestActor.System);
+        var early = await Registration(provider).HandleAsync(invitation, CancellationToken.None);
+        var registrationsBeforeCleanup = (await host.FactsAsync(current.Stream)).Count(item => item is MemberRegistered);
+        var completed = await MemberRetirementRun.FinishAsync(cleanup, host.Events, retired,
+            TestContext.Current.CancellationToken);
+        var reinvited = await Registration(provider).HandleAsync(invitation, CancellationToken.None);
         var memberAfterInvite = await host.MemberAsync(member);
         var assignmentAfterInvite = await reader.HydrateAsync(new TeamMember(host.TenantId, TeamId, member.MemberId), TestContext.Current.CancellationToken);
         var grantAfterInvite = await reader.HydrateAsync(new AccessGrant(host.TenantId, GrantId), TestContext.Current.CancellationToken);
@@ -115,6 +117,8 @@ public sealed class DeprovisionMemberHandlerTests
         // Assert
         Assert.Equal(AdministratorTransitionResponseState.Accepted, deprovision.Value.State);
         Assert.Equal(ProcessState.Completed, process.State);
+        Assert.True(Assert.IsType<RequestError>(early.Error).IsTransient);
+        Assert.Equal(1, registrationsBeforeCleanup);
         Assert.True(completed.IsSuccess);
         Assert.True(reinvited.IsSuccess);
         Assert.True(memberAfterInvite.IsRegistered);
@@ -165,15 +169,14 @@ public sealed class DeprovisionMemberHandlerTests
 
     static MemberAuthorityCleanup Cleanup(IServiceProvider provider) => new(
         provider.GetRequiredService<IAggregateReader>(), provider.GetRequiredService<IAggregateExecutor>(),
-        provider.GetRequiredService<IDomainEventReader>(), provider.GetRequiredService<IProjectionCheckpointStore>(),
-        TimeProvider.System);
+        provider.GetRequiredService<IDomainEventReader>(), TimeProvider.System);
 
-    static RegisterMemberHandler Registration(IServiceProvider provider, MemberAuthorityCleanup cleanup)
+    static RegisterMemberHandler Registration(IServiceProvider provider)
     {
         var content = provider.GetRequiredService<IImmutableContentStore>();
         return new RegisterMemberHandler(new NativeOperationExecutor(provider.GetRequiredService<IAggregateReader>(),
             provider.GetRequiredService<IAggregateExecutor>(), content),
-            provider.GetRequiredService<IAggregateReader>(), cleanup, content, TimeProvider.System);
+            provider.GetRequiredService<IAggregateReader>(), content, TimeProvider.System);
     }
 
     static ServiceProvider CreateProvider()

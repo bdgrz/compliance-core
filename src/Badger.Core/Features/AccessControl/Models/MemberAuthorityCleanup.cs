@@ -40,34 +40,16 @@ using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Tenants.Authorizers;
 namespace Badger.Features.AccessControl.Models;
 
-/// <summary>Recovers exact retired-episode authority from native source facts, independently of directories.</summary>
+/// <summary>Closes the authority of a retired membership episode from native source facts, independently of directories.</summary>
 public sealed class MemberAuthorityCleanup(IAggregateReader reader, IAggregateExecutor executor,
-    IDomainEventReader events, IProjectionCheckpointStore checkpoints, TimeProvider clock)
+    IDomainEventReader events, TimeProvider clock)
 {
     const int MaximumAttempts = 5;
 
-    internal async ValueTask<Result> ReconcileTeamAssignmentAsync(IExecutionContext parent,
-        AssignTeamMember assignment, Uuid episodeId, Uuid sourceEventId, ulong position, CancellationToken ct)
-    {
-        var member = await reader.HydrateAsync(Member.ForVerification(assignment.TenantId, assignment.MemberId,
-            episodeId), ct).ConfigureAwait(false);
-        if (member.TerminationProof is not { } proof)
-            return DependencyUnavailable();
-        var request = new CleanupRetiredMembershipRelationship(assignment.TenantId, assignment.MemberId, episodeId,
-            RetiredMembershipRelationshipKind.TeamAssignment, assignment.TeamId, sourceEventId, position, proof.EventId,
-            MemberRetirementEffects.RelationshipId(sourceEventId,
-                new TeamMember(assignment.TenantId, assignment.TeamId, assignment.MemberId).Stream,
-                episodeId, position, proof.EventId));
-        return await ReconcileAsync(Context(request, parent), ct).ConfigureAwait(false);
-    }
-
-    internal ValueTask<Result> CompleteAsync(IExecutionContext parent, MembershipTerminationProof proof,
-        CancellationToken ct)
-    {
-        var request = MemberRetirementEffects.Complete(proof);
-        return CompleteAsync(Context(request, parent), ct);
-    }
-
+    /// <summary>
+    ///     Opens the member to a new episode once every relationship of the retired one is closed by its own owner. It
+    ///     closes nothing itself: a relationship that is still live leaves the retirement pending.
+    /// </summary>
     internal async ValueTask<Result> CompleteAsync(IRequestContext<CompleteMemberRetirement> context,
         CancellationToken ct)
     {
@@ -86,45 +68,11 @@ public sealed class MemberAuthorityCleanup(IAggregateReader reader, IAggregateEx
         if (member.SelectedCleanupCompleted)
             return Result.Success;
 
-        foreach (var area in new[] { "rbac-team-members", "access-grants" })
-        {
-            var pattern = EventStreamPattern.ForPattern(request.TenantId.ToString(), area);
-            var cut = ProjectionCheckpoint.Start;
-            var candidates = new List<CleanupRetiredMembershipRelationship>();
-            await foreach (var record in events.ReadAsync(pattern, EventCursor.Start, ct)
-                               .WithCancellation(ct).ConfigureAwait(false))
-            {
-                cut = new ProjectionCheckpoint(record.NextCursor);
-                var candidate = record.Event switch
-                {
-                    TeamMemberAssigned assigned when assigned.TenantId == proof.TenantId &&
-                        assigned.MemberId == proof.MemberId && assigned.MembershipEpisodeId == proof.MembershipEpisodeId =>
-                        MemberRetirementEffects.Team(assigned, record.ResourceOffset, proof.EventId),
-                    AccessGrantIssued issued when issued.TenantId == proof.TenantId &&
-                        issued.Terms.Principal.Kind == AccessGrantPrincipalKind.Member &&
-                        issued.Terms.Principal.Id == proof.MemberId && issued.MembershipEpisodeId == proof.MembershipEpisodeId =>
-                        MemberRetirementEffects.Grant(issued, record.ResourceOffset, proof.EventId),
-                    _ => null,
-                };
-                if (candidate is null)
-                    continue;
-                if (record.Stream != MemberRetirementEffects.RelationshipStream(candidate) || record.Event.Metadata.IsAudit)
-                    return InvalidProof();
-                candidates.Add(candidate);
-            }
-            foreach (var candidate in candidates.OrderBy(static candidate =>
-                         MemberRetirementEffects.RelationshipStream(candidate).ToString(), StringComparer.Ordinal)
-                         .ThenBy(static candidate => candidate.SourcePosition))
-            {
-                var result = await ReconcileAsync(Context(candidate, context), ct).ConfigureAwait(false);
-                if (!result.IsSuccess)
-                    return result;
-            }
-            // Source discovery is technical progress, outside domain events. Always rescan from
-            // the source on recovery; a saved cut never permits skipping unfinished receivers.
-            await checkpoints.SaveAsync(new CheckpointIdentity($"MemberRetirementCoverage:{request.CommandId}",
-                pattern), cut, ct).ConfigureAwait(false);
-        }
+        var live = await RetiredMembershipRelationships.FindLiveAsync(events, proof.TenantId, proof.MemberId,
+            proof.MembershipEpisodeId, proof.EventId, ct).ConfigureAwait(false);
+        if (live.Count != 0)
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The retired membership still has team assignments or grants to close.", isTransient: true));
         return await RetryAsync(() => executor.ExecuteAsync(new Member(proof.TenantId, proof.UserId,
                 proof.MembershipEpisodeId), current => AggregateOutcome.CommitOnSuccess(
                 current.CompleteDeprovisionCleanup(proof, request.CommandId, clock.GetUtcNow())), context, ct), ct)
@@ -187,10 +135,6 @@ public sealed class MemberAuthorityCleanup(IAggregateReader reader, IAggregateEx
                     current => AggregateOutcome.CommitOnSuccess(current.RevokeForRetirement(proof,
                         request.SourceEventId, clock.GetUtcNow())), context, ct), ct).ConfigureAwait(false);
     }
-
-    static RequestContext<T> Context<T>(T request, IExecutionContext parent) where T : IRequestBase =>
-        new(request, new RequestDispatchContext(RequestActor.System,
-            metadata: RequestMetadata.FromRequest(request, parent)));
 
     static async ValueTask<Result> RetryAsync(Func<ValueTask<Result>> action, CancellationToken ct)
     {

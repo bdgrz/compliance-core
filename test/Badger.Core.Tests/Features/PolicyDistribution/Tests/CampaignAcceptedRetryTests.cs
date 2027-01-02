@@ -51,11 +51,10 @@ public sealed class CampaignAcceptedRetryTests
 
         // Act
         var replay = await host.SendAsync(request, host.Learner);
-        await ProgramManagementServices.SeedAsync(host.Provider, new PersonRules(host.Tenant, host.LearnerPerson), owner =>
-        {
-            Assert.Null(owner.CorrelateMembership(owner.Revision, Uuid.CreateVersion4(), host.ManagerActor, host.Clock.GetUtcNow()));
-            return Result.Success;
-        });
+        await PersonLinkProcess.UnlinkAsync(host.Provider, host.Tenant, host.LearnerPerson, host.Learner,
+            TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(host.Provider, host.Tenant, host.LearnerPerson, Uuid.CreateVersion4(),
+            TestContext.Current.CancellationToken);
         var denied = await host.SendAsync(request, host.Learner);
         var after = await host.CampaignAsync(campaignId);
 

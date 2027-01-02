@@ -98,13 +98,10 @@ public static class PersonHistory
         {
             case PersonRecorded value when before is null && value.TenantId == tenant && value.PersonId == person:
                 RequireValues(tenant, person, value.DisplayName, value.WorkEmail, value.PersonalContact, value.Actor, value.ChangedAt);
-                return new(tenant, person, 1, null, PersonContent.ValuesSha256(value.DisplayName, value.WorkEmail, value.PersonalContact), value.Actor, value.ChangedAt);
+                return new(tenant, person, 1, PersonContent.ValuesSha256(value.DisplayName, value.WorkEmail, value.PersonalContact), value.Actor, value.ChangedAt);
             case PersonRevised value when before is not null && value.TenantId == tenant && value.PersonId == person && value.Revision == before.Revision + 1:
                 RequireValues(tenant, person, value.DisplayName, value.WorkEmail, value.PersonalContact, value.Actor, value.ChangedAt);
                 return before with { Revision = value.Revision, ValuesSha256 = PersonContent.ValuesSha256(value.DisplayName, value.WorkEmail, value.PersonalContact), LastChangedBy = value.Actor, LastChangedAt = value.ChangedAt };
-            case PersonMembershipCorrelated value when before is not null && value.TenantId == tenant && value.PersonId == person &&
-                value.Revision == before.Revision + 1 && value.UserId != Uuid.Empty && value.UserId != before.CorrelatedUserId && value.Actor is not null && value.ChangedAt != default:
-                return before with { Revision = value.Revision, CorrelatedUserId = value.UserId, LastChangedBy = value.Actor, LastChangedAt = value.ChangedAt };
             default:
                 throw Invalid("The read-only legacy person source has another identity, revision or values transition.");
         }
@@ -116,7 +113,7 @@ public static class PersonHistory
     internal static string? NativeRefusal(Uuid tenant, Uuid person, EventStreamAddress stream, PersonHeader? before, DomainEvent fact)
     {
         if (fact is not IPersonNativeFact native || native.Header is not { } header || header.TenantId != tenant || header.PersonId != person ||
-            header.CorrelatedUserId == Uuid.Empty || header.ValuesSha256 is not { Length: 64 } || !header.ValuesSha256.All(Uri.IsHexDigit) || native.Operation is null || !ValidActor(header.LastChangedBy) || !ValidActor(native.Operation.Actor) ||
+            header.ValuesSha256 is not { Length: 64 } || !header.ValuesSha256.All(Uri.IsHexDigit) || native.Operation is null || !ValidActor(header.LastChangedBy) || !ValidActor(native.Operation.Actor) ||
             native.Operation.FirstOwner != stream || native.FirstResponse is null || native.OperationResult is null ||
             !PersonContent.Reference(native.Content, PersonContent.ViewSchema) || !PersonContent.Reference(native.Change, PersonContent.ChangeSchema) ||
             !PersonContent.Reference(native.FirstResponse, FirstResponses.Schema) || !PersonContent.Reference(native.OperationResult, "mutation-result-content.v1"))
@@ -126,7 +123,6 @@ public static class PersonHistory
             PersonRegistrationRecorded => nameof(RecordPerson),
             PersonDetailsRevised => nameof(RevisePerson),
             PersonDetailsChanged => nameof(ChangePersonDetails),
-            PersonMembershipCorrelationRecorded => nameof(CorrelatePersonMembership),
             PersonLinkedToMember => nameof(LinkPersonToMember),
             PersonUnlinkedFromMember => nameof(UnlinkPersonFromMember),
             _ => null,
@@ -135,22 +131,19 @@ public static class PersonHistory
             return "Another native person transition kind.";
         if (native.Operation.Owner != stream || !NativeOwnerHistory.IsOwnRoot(new Person(tenant, person), native.Operation, command,
                 command is nameof(RecordPerson) or nameof(LinkPersonToMember) or nameof(UnlinkPersonFromMember) ? null : (ulong?)before?.Revision) ||
-            command == nameof(RecordPerson) && (before is not null || native.Operation.LogicalId != person || !native.Changed || header.Revision != 1 || header.CorrelatedUserId is not null) ||
+            command == nameof(RecordPerson) && (before is not null || native.Operation.LogicalId != person || !native.Changed || header.Revision != 1) ||
             command != nameof(RecordPerson) && (before is null || header.Revision != before.Revision + (native.Changed ? 1 : 0)) ||
-            (command == nameof(RevisePerson) || command == nameof(ChangePersonDetails)) &&
-                (!native.Changed || header.CorrelatedUserId != before!.CorrelatedUserId) ||
+            command is nameof(RevisePerson) or nameof(ChangePersonDetails) && !native.Changed ||
             fact is PersonDetailsChanged details && (details.ChangedFields is null ||
                 !(details.ChangedFields.DisplayName || details.ChangedFields.WorkEmail || details.ChangedFields.PersonalContact) ||
                 header.ValuesSha256 == before!.ValuesSha256) ||
-            command == nameof(CorrelatePersonMembership) && header.ValuesSha256 != before!.ValuesSha256 ||
-            command == nameof(CorrelatePersonMembership) && native.Changed == (header.CorrelatedUserId == before!.CorrelatedUserId) ||
             command is nameof(LinkPersonToMember) or nameof(UnlinkPersonFromMember) &&
-                (!native.Changed || header.ValuesSha256 != before!.ValuesSha256 || header.CorrelatedUserId != before.CorrelatedUserId) ||
+                (!native.Changed || header.ValuesSha256 != before!.ValuesSha256) ||
             fact is PersonLinkedToMember added && (!ValidLink(tenant, added.Link) || added.Link.LinkId != added.Operation.LogicalId) ||
             fact is PersonUnlinkedFromMember removed && !ValidLink(tenant, removed.Link) ||
             native.Changed && (header.LastChangedBy != native.Operation.Actor || header.LastChangedAt != native.Operation.AcceptedAt) ||
             !native.Changed && header != before)
-            return "The native person fact differs from its exact original root, revision or correlation transition.";
+            return "The native person fact differs from its exact original root, revision or member link transition.";
         return null;
     }
     static bool ValidLink(Uuid tenant, PersonMemberLink? link) => link is not null && link.UserId != Uuid.Empty &&

@@ -200,34 +200,6 @@ public sealed class PersonNativeHistoryTests
     }
 
     [Fact]
-    public async Task ShouldFreezeNoChangeCorrelationReceiptGivenSameLinkAtFreshRevision()
-    {
-        // Arrange
-        await using var fixture = await AttestWorkforceManagementWallTests.Fixture.CreateAsync();
-        var person = new RecordPerson(Uuid.CreateVersion4(), fixture.TenantId, "Grace");
-        Assert.True((await fixture.BusAsync(person)).IsSuccess);
-        var first = new CorrelatePersonMembership(Uuid.CreateVersion4(), fixture.TenantId, person.PersonId, 1, fixture.UserId);
-        Assert.True((await CorrelateAsync(fixture, first)).IsSuccess);
-        var unchanged = new CorrelatePersonMembership(Uuid.CreateVersion4(), fixture.TenantId, person.PersonId, 2, fixture.UserId);
-
-        // Act
-        var accepted = await CorrelateAsync(fixture, unchanged);
-        var retry = await CorrelateAsync(fixture, unchanged);
-        await fixture.CatchUpAsync();
-        var view = await fixture.BusAsync(new GetPerson(fixture.TenantId, person.PersonId));
-        var facts = await FactsAsync(fixture.Provider, new Person(fixture.TenantId, person.PersonId).Stream);
-
-        // Assert
-        Assert.True(accepted.IsSuccess, accepted.Error?.Message);
-        Assert.True(retry.IsSuccess, retry.Error?.Message);
-        Assert.True(view.IsSuccess, view.Error?.Message);
-        Assert.Equal(2, view.Value.Revision);
-        Assert.Equal(fixture.UserId, view.Value.CorrelatedUserId);
-        Assert.Equal(3, facts.Count);
-        Assert.False(Assert.IsType<PersonMembershipCorrelationRecorded>(facts[^1]).Changed);
-    }
-
-    [Fact]
     public async Task ShouldReauthorizeBeforeOriginalPersonReplayGivenManagementPermissionRevoked()
     {
         // Arrange
@@ -275,7 +247,7 @@ public sealed class PersonNativeHistoryTests
         var actualReader = actual.GetRequiredService<IAggregateReader>();
         var executor = actual.GetRequiredService<IAggregateExecutor>();
         var operations = new PersonOperations(new NativeOperationExecutor(originalReader, executor, content),
-            new PersonReader(originalReader, originalEvents, content), originalReader, content, TimeProvider.System);
+            new PersonReader(originalReader, originalEvents, content), content, TimeProvider.System);
         var request = new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId, person.PersonId, 3, "Fourth name");
         var context = new Cntryl.Portia.RequestContext<ChangePersonDetails>(request,
             new RequestDispatchContext(ProgramManagementServices.Actor(fixture.UserId)));
@@ -290,7 +262,7 @@ public sealed class PersonNativeHistoryTests
         Assert.True(refused.Error?.IsTransient);
         Assert.Equal(3, beforeRetry.Revision);
         var fresh = new PersonOperations(new NativeOperationExecutor(actualReader, executor, content),
-            new PersonReader(actualReader, different, content), actualReader, content, TimeProvider.System);
+            new PersonReader(actualReader, different, content), content, TimeProvider.System);
         Assert.True((await fresh.ChangeDetailsAsync(context, CancellationToken.None)).IsSuccess);
         Assert.Equal(4, (await actualReader.HydrateAsync(new Person(fixture.TenantId, person.PersonId), TestContext.Current.CancellationToken)).Revision);
     }
@@ -310,7 +282,7 @@ public sealed class PersonNativeHistoryTests
         await store.AppendAsync(stream, 0,
         [
             DomainEventSeed.Attach(new PersonRecorded(fixture.TenantId, person, "Legacy person", "legacy@example.com", actor, at, contact), person, 1),
-            DomainEventSeed.Attach(new PersonMembershipCorrelated(fixture.TenantId, person, 2, fixture.UserId, actor, at.AddMinutes(1)), person, 2),
+            DomainEventSeed.Attach(new PersonRevised(fixture.TenantId, person, 2, "Legacy worker", "legacy@example.com", actor, at.AddMinutes(1), contact), person, 2),
         ], TestContext.Current.CancellationToken);
         var people = scope.ServiceProvider.GetRequiredService<PersonReader>();
         var original = await people.ReadAsync(fixture.TenantId, person, TestContext.Current.CancellationToken);
@@ -324,25 +296,19 @@ public sealed class PersonNativeHistoryTests
         // Assert
         Assert.True(revised.IsSuccess, revised.Error?.Message);
         Assert.Equal(contact, original.View!.PersonalContact);
-        Assert.Equal(fixture.UserId, original.View.CorrelatedUserId);
+        Assert.Equal("Legacy worker", original.View.DisplayName);
         Assert.Null(original.Owner.CurrentContent);
         Assert.Equal(2, original.Owner.Revision);
         Assert.Equal(contact, current.View!.PersonalContact);
-        Assert.Equal(fixture.UserId, current.View.CorrelatedUserId);
         Assert.Equal("Revised legacy person", current.View.DisplayName);
         Assert.Equal(3, current.Owner.Revision);
         Assert.IsType<PersonRecorded>(facts[0]);
-        Assert.IsType<PersonMembershipCorrelated>(facts[1]);
+        Assert.IsType<PersonRevised>(facts[1]);
         var changed = Assert.IsType<PersonDetailsChanged>(facts[2]);
         Assert.Equal(new PersonDetailChanges(true, false, false), changed.ChangedFields);
     }
 
     static async Task<Result<UnitResult>> ChangeDetailsAsync(AttestWorkforceManagementWallTests.Fixture fixture, ChangePersonDetails request)
-    {
-        await using var scope = fixture.Provider.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request, ProgramManagementServices.Actor(fixture.UserId));
-    }
-    static async Task<Result<UnitResult>> CorrelateAsync(AttestWorkforceManagementWallTests.Fixture fixture, CorrelatePersonMembership request)
     {
         await using var scope = fixture.Provider.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(request, ProgramManagementServices.Actor(fixture.UserId));

@@ -89,7 +89,9 @@ using Badger.Features.Providers.Projections;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Features.UserIdentities.Commands;
+using Badger.Features.UserIdentities.Contracts;
 using Badger.Features.UserIdentities.Events;
+using Badger.Features.UserIdentities.Handlers;
 using Badger.Features.UserIdentities.Processes;
 using Badger.Tests;
 namespace Badger.Tests.Features.UserIdentities.Tests;
@@ -472,6 +474,62 @@ public sealed class IdentityRecoveryProcessTests
     }
 
     [Fact]
+    public async Task ShouldQuarantineNoticeAndKeepRecoveryCompletedGivenDeliveryBudgetSpent()
+    {
+        // Arrange
+        await using var host = new IdentityRecoveryHost();
+        var (account, challenge) = await ClaimAsync(host);
+        host.Delivery.Failures = int.MaxValue;
+        var record = await host.DriveAsync(account);
+        for (var attempt = 2; attempt < EmailChallengeDeliveryRecord.MaximumAttempts; attempt++)
+            record = await host.ResumeAsync(challenge);
+        Assert.Equal(ProcessState.Pending, record.State);
+
+        // Act
+        var exhausted = await host.ResumeAsync(challenge);
+        host.Delivery.Failures = 0;
+        var resumed = await host.ResumeAsync(challenge);
+
+        // Assert
+        Assert.Equal(ProcessState.Quarantined, exhausted.State);
+        Assert.Contains(IdentityRecoveryReceivers.SendIdentityRecoveryNotice, exhausted.Note, StringComparison.Ordinal);
+        Assert.Equal(ProcessState.Quarantined, resumed.State);
+        Assert.Empty(host.Delivery.Notices);
+        Assert.Equal(IdentityRecovery.Stage.Completed, (await host.RecoveryAsync(challenge)).State);
+        Assert.False((await host.IdentityAsync(account.OldIdentityId, challenge)).IsProtectedFor(challenge));
+        Assert.True((await host.AddressAsync()).IsRecoveryChallengeCompleted(challenge));
+    }
+
+    [Fact]
+    public async Task ShouldEndNoticeDeliveryGivenRelayPermanentlyRejectsIt()
+    {
+        // Arrange
+        await using var host = new IdentityRecoveryHost();
+        var (account, challenge) = await ClaimAsync(host);
+        host.Delivery.Failures = 1;
+        var record = await host.DriveAsync(account);
+        var command = Assert.IsType<SendIdentityRecoveryNotice>(await host.CommandAsync(record,
+            IdentityRecoveryReceivers.SendIdentityRecoveryNotice, record.Targets[0]));
+        await using var scope = host.Provider.CreateAsyncScope();
+        var delivery = new RejectingDelivery();
+        var handler = new SendIdentityRecoveryNoticeHandler(
+            scope.ServiceProvider.GetRequiredService<IdentityRecoveryReceiverSupport>(), delivery, host.Ledger, host.Clock);
+
+        // Act
+        var rejected = await handler.HandleAsync(new RequestContext<SendIdentityRecoveryNotice>(command,
+            RequestActor.System), TestContext.Current.CancellationToken);
+        var retried = await handler.HandleAsync(new RequestContext<SendIdentityRecoveryNotice>(command,
+            RequestActor.System), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.False(rejected.IsSuccess);
+        Assert.False(rejected.Error!.IsTransient);
+        Assert.False(retried.IsSuccess);
+        Assert.False(retried.Error!.IsTransient);
+        Assert.Equal(1, delivery.Calls);
+    }
+
+    [Fact]
     public async Task ShouldKeepNewerChallengeSlotGivenOldChallengeCompletes()
     {
         // Arrange
@@ -823,6 +881,26 @@ public sealed class IdentityRecoveryProcessTests
         return await executor.ExecuteAsync(new UserIdentity(IdentityRecoveryHost.NewProvider, NewSubject),
             identity => AggregateOutcome.CommitOnSuccess(identity.Register(otherUser, null)),
             new RequestDispatchContext(RequestActor.System), CancellationToken.None);
+    }
+
+    /// <summary>A relay that answers every completion notice with a permanent rejection.</summary>
+    sealed class RejectingDelivery : IEmailChallengeDelivery
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask SendAsync(Uuid challengeId, Uuid userId, string emailAddress, string token,
+            CancellationToken ct) => ValueTask.CompletedTask;
+
+        public ValueTask SendRecoveryAsync(Uuid challengeId, Uuid userId, string emailAddress, string token,
+            CancellationToken ct) => ValueTask.CompletedTask;
+
+        public ValueTask SendRecoveryCompletedAsync(Uuid challengeId, Uuid userId, string emailAddress,
+            CancellationToken ct)
+        {
+            Calls++;
+            throw new EmailChallengeDeliveryException(EmailChallengeFailureCertainty.DefinitePermanent,
+                "smtp_permanent_rejection");
+        }
     }
 
     /// <summary>Decorates the store so one ReplaceAsync, chosen by count, fails after the receiver already ran.</summary>

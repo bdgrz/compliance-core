@@ -111,9 +111,11 @@ public sealed partial class TenantRbacBootstrapReactor(
             {
                 // A replayed bootstrap meets built-ins that are already defined. A definition the owner refuses
                 // as conflicting content (a catalog name migrated by RenameRole since) must not block the
-                // checkpoint: the accepted definition stays authoritative.
+                // checkpoint: the accepted definition stays authoritative. A lost append race is a transient
+                // conflict that defined nothing, so it must be retried.
                 var defined = await bus.SendAsync((IRequest)command, context, ct).ConfigureAwait(false);
-                if (!defined.IsSuccess && defined.Error.Kind != RequestErrorKind.Conflict)
+                if (!defined.IsSuccess &&
+                    (defined.Error.Kind != RequestErrorKind.Conflict || defined.Error.IsTransient))
                     return Result.Failure(defined.Error);
             }
             else

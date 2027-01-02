@@ -239,6 +239,7 @@ public sealed class PersonalCampaignWaiverTransportTests
             services.AddSingleton<IAccessGrantPermissionAuthorizer>(_permissions);
             services.AddSingleton<ITenantActivity, ActiveTenant>();
             services.AddSingleton<ITenantMembershipDirectoryReader, AlwaysMemberDirectory>();
+            services.AddSingleton<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
 
@@ -254,10 +255,16 @@ public sealed class PersonalCampaignWaiverTransportTests
             await ProgramManagementServices.SeedAsync(fixture._provider, new PersonRules(fixture.Tenant, fixture.PersonId), person =>
             {
                 Assert.True(person.Record("Worker", null, actor, fixture._at).IsSuccess);
-                if (refusal == "self")
-                    Assert.Null(person.CorrelateMembership(1, fixture.Manager, actor, fixture._at));
                 return Result.Success;
             });
+            if (refusal == "self")
+            {
+                // The manager is only one of several members linked to this person.
+                await PersonLinkProcess.LinkAsync(fixture._provider, fixture.Tenant, fixture.PersonId, Uuid.CreateVersion4(),
+                    TestContext.Current.CancellationToken);
+                await PersonLinkProcess.LinkAsync(fixture._provider, fixture.Tenant, fixture.PersonId, fixture.Manager,
+                    TestContext.Current.CancellationToken);
+            }
             var policyId = Policy.IdFor(fixture.Tenant, fixture.Program, "POL-WAIVER");
             await ProgramManagementServices.SeedAsync(fixture._provider, new PolicyRules(fixture.Tenant, policyId), policy =>
             {

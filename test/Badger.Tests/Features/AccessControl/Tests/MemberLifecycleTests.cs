@@ -553,11 +553,8 @@ public sealed class MemberLifecycleTests
     {
         var reader = provider.GetRequiredService<IAggregateReader>();
         var content = provider.GetRequiredService<IImmutableContentStore>();
-        var cleanup = new MemberAuthorityCleanup(reader, provider.GetRequiredService<IAggregateExecutor>(),
-            provider.GetRequiredService<IDomainEventReader>(), provider.GetRequiredService<IProjectionCheckpointStore>(),
-            TimeProvider.System);
         var handler = new RegisterMemberHandler(new NativeOperationExecutor(reader,
-            provider.GetRequiredService<IAggregateExecutor>(), content), reader, cleanup, content, TimeProvider.System);
+            provider.GetRequiredService<IAggregateExecutor>(), content), reader, content, TimeProvider.System);
         return await handler.HandleAsync(new RequestContext<RegisterMember>(request, actor ?? RequestActor.System),
             CancellationToken.None);
     }

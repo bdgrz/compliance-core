@@ -94,11 +94,12 @@ public sealed class TenantIdentityProviderTransportTests
         var configure = Uuid.CreateVersion4();
         var rotate = Uuid.CreateVersion4();
         var disable = Uuid.CreateVersion4();
-        var root = $"/api/v1/tenants/{tenant}/identity-providers/{provider}";
+        var root = $"/v1/identity-providers/{provider}";
 
         // Act
-        var configured = await PutTwiceAsync($"{root}/{configure}", new
+        var configured = await PutTwiceAsync($"/v1/identity-provider-configurations/{configure}", new
         {
+            provider_connection_id = provider.ToString(),
             issuer = "https://idp.example.test",
             client_id = "client-app",
             encrypted_credential_reference = Reference,
@@ -112,8 +113,8 @@ public sealed class TenantIdentityProviderTransportTests
             rotation_reference = "rotation-1",
             expected_revision = 2,
         });
-        var disabled = await PutTwiceAsync($"{root}/disable/{disable}",
-            new { expected_revision = 3, rationale = "The client retired this provider." });
+        var disabled = await PutTwiceAsync($"/v1/identity-provider-disablements/{disable}",
+            new { provider_connection_id = provider.ToString(), expected_revision = 3, rationale = "The client retired this provider." });
         var facts = await FactsAsync(factory, tenant, provider);
 
         // Assert
@@ -127,8 +128,8 @@ public sealed class TenantIdentityProviderTransportTests
 
         async Task<HttpStatusCode> PutTwiceAsync(string path, object body)
         {
-            using var first = await client.PutAsJsonAsync(path, body);
-            using var retry = await client.PutAsJsonAsync(path, body);
+            using var first = await client.ForTenant(tenant).PutAsJsonAsync(path, body);
+            using var retry = await client.ForTenant(tenant).PutAsJsonAsync(path, body);
             Assert.Equal(first.StatusCode, retry.StatusCode);
             return first.StatusCode;
         }
@@ -143,20 +144,22 @@ public sealed class TenantIdentityProviderTransportTests
         await LoginAsync(client);
         var tenant = Uuid.CreateVersion4();
         var provider = Uuid.CreateVersion4();
-        var path = $"/api/v1/tenants/{tenant}/identity-providers/{provider}/{Uuid.CreateVersion4()}";
+        var path = $"/v1/identity-provider-configurations/{Uuid.CreateVersion4()}";
         var body = new
         {
+            provider_connection_id = provider.ToString(),
             issuer = "https://idp.example.test",
             client_id = "client-app",
             encrypted_credential_reference = Reference,
             allowed_audiences = Audiences,
             expected_revision = 0,
         };
-        using var first = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenant).PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
-        using var changed = await client.PutAsJsonAsync(path, new
+        using var changed = await client.ForTenant(tenant).PutAsJsonAsync(path, new
         {
+            provider_connection_id = provider.ToString(),
             issuer = "https://other-idp.example.test",
             client_id = "client-app",
             encrypted_credential_reference = Reference,
@@ -174,10 +177,10 @@ public sealed class TenantIdentityProviderTransportTests
     }
 
     [Theory]
-    [InlineData("/api/v1/tenants/{t}/identity-providers/{p}")]
-    [InlineData("/api/v1/tenants/{t}/identity-providers/{p}/tests")]
-    [InlineData("/api/v1/tenants/{t}/identity-providers/{p}/credential-rotations")]
-    [InlineData("/api/v1/tenants/{t}/identity-providers/{p}/disable")]
+    [InlineData("/v1/identity-providers/{p}")]
+    [InlineData("/v1/identity-providers/{p}/tests")]
+    [InlineData("/v1/identity-providers/{p}/credential-rotations")]
+    [InlineData("/v1/identity-providers/{p}/disable")]
     public async Task ShouldRetireTheOldProviderRoutesGivenIdentifiedProviderCommands(string template)
     {
         // Arrange
@@ -186,10 +189,10 @@ public sealed class TenantIdentityProviderTransportTests
         await LoginAsync(client);
         var tenant = Uuid.CreateVersion4();
         var provider = Uuid.CreateVersion4();
-        var path = template.Replace("{t}", tenant.ToString()).Replace("{p}", provider.ToString());
+        var path = template.Replace("{p}", provider.ToString());
 
         // Act
-        using var post = await client.PostAsJsonAsync(path, new { expected_revision = 0 }, cancellationToken: TestContext.Current.CancellationToken);
+        using var post = await client.ForTenant(tenant).PostAsJsonAsync(path, new { expected_revision = 0 }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(post.IsSuccessStatusCode);
@@ -223,7 +226,7 @@ public sealed class TenantIdentityProviderTransportTests
 
     static async Task LoginAsync(HttpClient client)
     {
-        using var login = await client.PostAsJsonAsync("/api/v1/developer-user-sessions",
+        using var login = await client.PostAsJsonAsync("/v1/developer-user-sessions",
             new { email_address = "provider-transport@example.com" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }

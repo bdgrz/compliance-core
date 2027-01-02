@@ -74,5 +74,5 @@ public sealed class FitzAccessReviewCampaignImpactDirectoryTests
     static AccessReviewItemView Item(Uuid systemInstanceId) => new(Uuid.CreateVersion4(),
         Uuid.CreateVersion4(), Uuid.CreateVersion4(), systemInstanceId, Uuid.CreateVersion4(),
         "provider-subject", "user", "Employee", "confidential", Uuid.CreateVersion4(),
-        Uuid.CreateVersion4(), "payroll-role", "role", "Payroll role", true, "none", [], null);
+        [Uuid.CreateVersion4()], "payroll-role", "role", "Payroll role", true, "none", [], null);
 }

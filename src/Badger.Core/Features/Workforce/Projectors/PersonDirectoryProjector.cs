@@ -6,8 +6,7 @@ namespace Badger.Features.Workforce.Projectors;
 public sealed partial class PersonDirectoryProjector(IPersonDirectoryProjection projection)
     : IProjector,
       IProjectorHandler<PersonRecorded>, IProjectorHandler<PersonRevised>,
-      IProjectorHandler<PersonMembershipCorrelated>, IProjectorHandler<PersonRegistrationRecorded>,
-      IProjectorHandler<PersonDetailsRevised>, IProjectorHandler<PersonMembershipCorrelationRecorded>,
+      IProjectorHandler<PersonRegistrationRecorded>, IProjectorHandler<PersonDetailsRevised>,
       IProjectorHandler<PersonDetailsChanged>, IProjectorHandler<PersonLinkedToMember>,
       IProjectorHandler<PersonUnlinkedFromMember>
 {
@@ -27,14 +26,6 @@ public sealed partial class PersonDirectoryProjector(IPersonDirectoryProjection 
         return Result.Success;
     }
 
-    public async ValueTask<Result> HandleAsync(IProjectorContext<PersonMembershipCorrelated> context,
-        CancellationToken ct)
-    {
-        var ev = context.Trigger;
-        await projection.ApplyAsync(ev, ct).ConfigureAwait(false);
-        return Result.Success;
-    }
-
     public async ValueTask<Result> HandleAsync(IProjectorContext<PersonRegistrationRecorded> context, CancellationToken ct)
     {
         var ev = context.Trigger;
@@ -43,13 +34,6 @@ public sealed partial class PersonDirectoryProjector(IPersonDirectoryProjection 
     }
 
     public async ValueTask<Result> HandleAsync(IProjectorContext<PersonDetailsRevised> context, CancellationToken ct)
-    {
-        var ev = context.Trigger;
-        await projection.ApplyAsync(ev, ct).ConfigureAwait(false);
-        return Result.Success;
-    }
-
-    public async ValueTask<Result> HandleAsync(IProjectorContext<PersonMembershipCorrelationRecorded> context, CancellationToken ct)
     {
         var ev = context.Trigger;
         await projection.ApplyAsync(ev, ct).ConfigureAwait(false);

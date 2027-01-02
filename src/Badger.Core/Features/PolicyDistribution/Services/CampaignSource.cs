@@ -79,8 +79,19 @@ public sealed class CampaignSource(IAggregateReader reader, IImmutableContentSto
             : Result<CampaignState>.Failure(new RequestError(RequestErrorKind.NotFound, "The campaign was not found."));
     }
 
-    internal async ValueTask<Result<CampaignState>> StateOfAsync(PolicyDistributionCampaign campaign,
-        CancellationToken ct)
+    /// <summary>
+    ///     Reads the campaign's own facts and audience without hydrating any participant. Every rule that admits one
+    ///     person's result decides from these alone, so its cost must not grow with the results of everybody else.
+    ///     The applied results, and therefore the totals, of this state are empty.
+    /// </summary>
+    internal ValueTask<Result<CampaignState>> AdmissionStateOfAsync(PolicyDistributionCampaign campaign,
+        CancellationToken ct) => StateOfAsync(campaign, false, ct);
+
+    internal ValueTask<Result<CampaignState>> StateOfAsync(PolicyDistributionCampaign campaign,
+        CancellationToken ct) => StateOfAsync(campaign, true, ct);
+
+    async ValueTask<Result<CampaignState>> StateOfAsync(PolicyDistributionCampaign campaign,
+        bool withAppliedResults, CancellationToken ct)
     {
         try
         {
@@ -91,7 +102,9 @@ public sealed class CampaignSource(IAggregateReader reader, IImmutableContentSto
             var roster = await CampaignRoster.ReadAsync(content, snapshot, ct).ConfigureAwait(false);
             var teams = await content.ReadJsonAsync<IReadOnlyList<string>>(realm, launch.AudienceTeamsManifest, ct)
                 .ConfigureAwait(false);
-            var held = snapshot.Admitted.Select(static admitted => admitted.Operation.AffectedOwner).ToHashSet();
+            var held = withAppliedResults
+                ? snapshot.Admitted.Select(static admitted => admitted.Operation.AffectedOwner).ToHashSet()
+                : [];
             var participants = new Dictionary<Uuid, PolicyCampaignParticipantSnapshot>();
             foreach (var member in roster.Order)
             {

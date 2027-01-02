@@ -324,6 +324,29 @@ public sealed class TenantRbacBootstrapReactorTests
         Assert.Equal(4, TypedReactionBus.Sent(scenario).OfType<DefineTeam>().Count());
     }
 
+    [Theory]
+    [InlineData(typeof(DefineRole))]
+    [InlineData(typeof(DefineTeam))]
+    public async Task ShouldStopForRetryGivenABuiltInDefinitionLosesAnAppendRace(Type definition)
+    {
+        // Arrange
+        var scenario = new ReactorScenario().Given(
+            new TenantRegistered(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "Acme", "acme"));
+        var race = new RequestError(RequestErrorKind.Conflict, "Another append won.", true);
+        if (definition == typeof(DefineRole))
+            TypedReactionBus.FailWith<DefineRole>(scenario, race);
+        else
+            TypedReactionBus.FailWith<DefineTeam>(scenario, race);
+
+        // Act
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() =>
+            RunScenarioAsync(scenario, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.True(failure.Error?.IsTransient);
+        Assert.DoesNotContain(TypedReactionBus.Sent(scenario), request => request is AssignTeamRole or AssignRolePermission);
+    }
+
     [Fact]
     public async Task ShouldRetainTheSourceCheckpointGivenAnInvalidBuiltInDefinition()
     {

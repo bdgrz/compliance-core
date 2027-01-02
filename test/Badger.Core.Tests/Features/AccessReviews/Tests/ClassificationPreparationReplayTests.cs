@@ -79,7 +79,7 @@ public sealed class ClassificationPreparationReplayTests
         public ValueTask<Result<ServiceIdentityView>> GetServiceIdentityAsync(Uuid tenantId,
             Uuid serviceIdentityId, CancellationToken ct = default) => inner.GetServiceIdentityAsync(tenantId, serviceIdentityId, ct);
 
-        public ValueTask<Result<Uuid?>> AccessOwnerMemberAsync(Uuid tenantId, Uuid applicationId,
-            CancellationToken ct = default) => inner.AccessOwnerMemberAsync(tenantId, applicationId, ct);
+        public ValueTask<Result<IReadOnlyList<Uuid>>> AccessOwnerMembersAsync(Uuid tenantId, Uuid applicationId,
+            CancellationToken ct = default) => inner.AccessOwnerMembersAsync(tenantId, applicationId, ct);
     }
 }

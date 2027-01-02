@@ -388,6 +388,42 @@ public sealed class AccessReviewItemTests
         Assert.Empty(new AggregateScenario<AccessReviewItem>(owner).PendingEvents);
     }
 
+    [Theory]
+    [InlineData("RecordAccessRemediationChange")]
+    [InlineData("VerifyAccessRemediation")]
+    [InlineData("ExemptAccessRemediation")]
+    [InlineData("ReassignAccessReviewResponsibility")]
+    public void ShouldRefuseEveryLaterChangeWithoutFactGivenVerifiedItem(string kind)
+    {
+        // Arrange
+        var tenant = Uuid.CreateVersion4();
+        var campaign = Uuid.CreateVersion4();
+        var item = Uuid.CreateVersion4();
+        var logicalId = Uuid.CreateVersion4();
+        var author = new AccessReviewItem(tenant, campaign, item);
+        var verified = DomainEventSeed.Attach(new AccessRemediationVerified(tenant, campaign, 4, item,
+            NativeFacts.Ref(), NativeFacts.Root(author, Uuid.CreateVersion4(), "VerifyAccessRemediation", 3),
+            NativeFacts.Ref(), NativeFacts.Ref()), author.Id, 4);
+        var owner = Confirmed(tenant, campaign, item, logicalId, default,
+            [.. History(tenant, campaign, item, 3), verified]);
+        var operation = NativeFacts.Root(owner, logicalId, kind, 4);
+
+        // Act
+        var result = kind switch
+        {
+            "RecordAccessRemediationChange" => owner.RecordChange(operation, NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref()),
+            "VerifyAccessRemediation" => owner.Verify(operation, NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref()),
+            "ExemptAccessRemediation" => owner.RecordException(operation, NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref()),
+            _ => owner.Reassign(operation, NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref()),
+        };
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Contains("verified", result.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(4, owner.Revision);
+        Assert.Empty(new AggregateScenario<AccessReviewItem>(owner).PendingEvents);
+    }
+
     [Fact]
     public void ShouldRefuseBulkDecisionWithoutFactGivenOperationOfAnotherItem()
     {

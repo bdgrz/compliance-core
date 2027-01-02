@@ -113,7 +113,7 @@ public sealed class TeamMember : Aggregate
         return _membershipEpisodeId == membershipEpisodeId
             ? removalPending ? Result.Success : Result.Failure(AlreadyAssignedConflict)
             : Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "Settle the prior membership assignment before assigning another episode."));
+                "Settle the prior membership assignment before assigning another episode.", isTransient: true));
     }
 
     /// <summary>Accepts the assignment as the native fact of <paramref name="operation" />.</summary>

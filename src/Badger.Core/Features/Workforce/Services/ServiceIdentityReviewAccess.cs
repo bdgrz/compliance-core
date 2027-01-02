@@ -23,7 +23,7 @@ public static class ServiceIdentityReviewAccess
         if (identity.OwnerKind == "person")
         {
             var person = await reader.HydrateAsync(new Person(tenantId, identity.OwnerId), ct).ConfigureAwait(false);
-            return person.IsCreated && person.CorrelatedUserId == userId;
+            return person.IsCreated && person.IsLinkedTo(userId);
         }
         if (identity.OwnerKind != "team")
             return false;

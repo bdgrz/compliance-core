@@ -148,12 +148,13 @@ public sealed class ServiceIdentityNamedHandlerTests
             Identity = new ServiceIdentity(Tenant, Uuid.CreateVersion4());
             Assert.True(Identity.Record(new ServiceIdentityTerms("Bot", "bot", "Approved purpose", null,
                 "active", "person", Owner, Today.AddMonths(6)), Today, Author, Now).IsSuccess);
-            DomainEvent[] facts =
+            List<DomainEvent> facts =
             [
                 DomainEventSeed.Attach(new PersonRecorded(Tenant, Owner, "Owner", null, Author, Now), Owner, 1),
-                DomainEventSeed.Attach(new PersonMembershipCorrelated(Tenant, Owner, 2,
-                    linked ? User : Uuid.CreateVersion4(), Author, Now), Owner, 2),
+                PersonLinks.Linked(Tenant, Owner, Uuid.CreateVersion4(), 2, Author, Now),
             ];
+            if (linked)
+                facts.Add(PersonLinks.Linked(Tenant, Owner, User, 3, Author, Now));
             _person = NativeFacts.Replay(new Person(Tenant, Owner), facts);
             _member = new Member(Tenant, User);
             Assert.True(_member.Register(NativeFacts.Root(_member, Uuid.CreateVersion4(), "RegisterMember", null),

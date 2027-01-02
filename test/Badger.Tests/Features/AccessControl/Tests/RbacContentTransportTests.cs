@@ -68,35 +68,39 @@ using Badger.Features.Exports.Commands;
 using Badger.Features.NamedRecords.Processes;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Tests;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.AccessControl.Tests;
 
 [Trait("Category", "WebIntegration")]
 public sealed class RbacContentTransportTests
 {
-    const string OperationId = "b4eb443f-94d4-4ca6-aec8-06d7946ff1da";
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ShouldReplayRetriesAndConflictOnChangedContentGivenHttpOrMcpTeamOperations(bool mcp)
     {
         // Arrange
-        await using var factory = Factory();
-        using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await using var api = mcp ? null : Factory();
+        await using var tools = mcp ? McpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        if (mcp)
+            await McpHostSession.SignInAsync(client, services, "rbac-content-transport");
+        else
+            await LoginAsync(client);
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var tenant = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
-        var deletion = Uuid.CreateVersion4();
+        var deletion = new DeleteTeam(tenant, team).OperationId;
 
         // Act
         await DefineAsync("Reviewers", succeeds: true);
         await DefineAsync("Reviewers", succeeds: true);
         await DefineAsync("Auditors", succeeds: false);
-        await DeleteAsync(deletion);
-        await DeleteAsync(deletion);
+        await DeleteAsync();
+        await DeleteAsync();
         await DefineAsync("Reviewers", succeeds: true);
-        var facts = await FactsAsync(factory, new Team(tenant, team).Stream);
+        var facts = await FactsAsync(services, new Team(tenant, team).Stream);
 
         // Assert
         var defined = Assert.Single(facts.OfType<TeamDefined>());
@@ -121,11 +125,11 @@ public sealed class RbacContentTransportTests
                     await call.ExpectFailure();
                 return;
             }
-            using var response = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/teams/{team}", new { name });
+            using var response = await client.ForTenant(tenant).PutAsJsonAsync($"/v1/teams/{team}", new { name });
             Assert.Equal(succeeds ? HttpStatusCode.OK : HttpStatusCode.Conflict, response.StatusCode);
         }
 
-        async Task DeleteAsync(Uuid commandId)
+        async Task DeleteAsync()
         {
             if (scenario is not null)
             {
@@ -133,14 +137,10 @@ public sealed class RbacContentTransportTests
                 {
                     ["tenant_id"] = tenant.ToString(),
                     ["team_id"] = team.ToString(),
-                    ["command_id"] = commandId.ToString(),
                 }).ExpectSuccess();
                 return;
             }
-            using var request = new HttpRequestMessage(HttpMethod.Put,
-                $"/api/v1/tenants/{tenant}/teams/{team}/deletions/{commandId}")
-            { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
-            using var response = await client.SendAsync(request);
+            using var response = await client.ForTenant(tenant).DeleteAsync($"/v1/teams/{team}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
     }
@@ -149,9 +149,9 @@ public sealed class RbacContentTransportTests
     [InlineData("", HttpStatusCode.NotFound)]
     [InlineData("malformed", HttpStatusCode.BadRequest)]
     [InlineData("00000000-0000-0000-0000-000000000000", HttpStatusCode.BadRequest)]
-    [InlineData(OperationId, HttpStatusCode.OK)]
+    [InlineData("{role}", HttpStatusCode.OK)]
     public async Task ShouldValidateRequiredRouteIdentityGivenAnAuthorizedRoleDeletion(
-        string commandId, HttpStatusCode expected)
+        string identity, HttpStatusCode expected)
     {
         // Arrange
         await using var factory = Factory();
@@ -168,9 +168,9 @@ public sealed class RbacContentTransportTests
         }
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/tenants/{tenant}/roles/{role}/deletions/{commandId}",
-            new StringContent("{}", Encoding.UTF8, "application/json"), cancellationToken: TestContext.Current.CancellationToken);
-        var facts = await FactsAsync(factory, new Role(tenant, role).Stream);
+        using var response = await client.ForTenant(tenant).DeleteAsync(
+            $"/v1/roles/{identity.Replace("{role}", role.ToString(), StringComparison.Ordinal)}", cancellationToken: TestContext.Current.CancellationToken);
+        var facts = await FactsAsync(factory.Services, new Role(tenant, role).Stream);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -185,15 +185,15 @@ public sealed class RbacContentTransportTests
         using var client = factory.CreateClient();
         await LoginAsync(client);
         var tenant = Uuid.CreateVersion4();
-        var team = $"/api/v1/tenants/{tenant}/teams/{Uuid.CreateVersion4()}";
-        var role = $"/api/v1/tenants/{tenant}/roles/{Uuid.CreateVersion4()}";
+        var team = $"/v1/teams/{Uuid.CreateVersion4()}";
+        var role = $"/v1/roles/{Uuid.CreateVersion4()}";
 
         // Act
-        using var postTeam = await client.PostAsJsonAsync(team, new { name = "Reviewers" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var deleteTeam = await client.DeleteAsync(team, cancellationToken: TestContext.Current.CancellationToken);
-        using var postRole = await client.PostAsJsonAsync(role, new { name = "Reviewer" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var deleteRole = await client.DeleteAsync(role, cancellationToken: TestContext.Current.CancellationToken);
-        using var postSlug = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/slug-changes", new { slug = "acme-next" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var postTeam = await client.ForTenant(tenant).PostAsJsonAsync(team, new { name = "Reviewers" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var deleteTeam = await client.ForTenant(tenant).PutAsJsonAsync($"{team}/deletions/{Uuid.CreateVersion4()}", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var postRole = await client.ForTenant(tenant).PostAsJsonAsync(role, new { name = "Reviewer" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var deleteRole = await client.ForTenant(tenant).PutAsJsonAsync($"{role}/deletions/{Uuid.CreateVersion4()}", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var postSlug = await client.ForTenant(tenant).PostAsJsonAsync("/v1/slug-changes", new { slug = "acme-next" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, postTeam.StatusCode);
@@ -216,7 +216,7 @@ public sealed class RbacContentTransportTests
             "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/slug-changes/{commandId}", body, cancellationToken: TestContext.Current.CancellationToken);
+        using var response = await client.ForTenant(Uuid.CreateVersion4()).PutAsync($"/v1/slug-changes/{commandId}", body, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
@@ -228,28 +228,30 @@ public sealed class RbacContentTransportTests
     [InlineData("bdgrz.rbac.role.delete", null)]
     [InlineData("bdgrz.rbac.role.delete", "00000000-0000-0000-0000-000000000000")]
     [InlineData("bdgrz.tenant.change-slug", null)]
-    public async Task ShouldRejectMissingOrInvalidTypedIdentityGivenMcpInput(string tool, string? commandId)
+    public async Task ShouldRejectMissingOrInvalidTypedIdentityGivenMcpInput(string tool, string? value)
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await McpHostSession.SignInAsync(client, factory.Services, "rbac-content-transport");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var arguments = new Dictionary<string, object?>
         {
             ["tenant_id"] = Uuid.CreateVersion4().ToString(),
         };
-        if (tool.Contains("team", StringComparison.Ordinal))
-            arguments["team_id"] = Uuid.CreateVersion4().ToString();
-        else if (tool.Contains("role", StringComparison.Ordinal))
-            arguments["role_id"] = Uuid.CreateVersion4().ToString();
-        else
+        var identity = tool switch
+        {
+            "bdgrz.rbac.team.delete" => "team_id",
+            "bdgrz.rbac.role.delete" => "role_id",
+            _ => "command_id",
+        };
+        if (identity == "command_id")
         {
             arguments["slug"] = "acme-next";
             arguments["expected_revision"] = 0;
         }
-        if (commandId is not null)
-            arguments["command_id"] = commandId;
+        if (value is not null)
+            arguments[identity] = value;
 
         // Act
         var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
@@ -257,29 +259,35 @@ public sealed class RbacContentTransportTests
 
         // Assert
         var listed = Assert.Single(tools, item => item.Name == tool);
-        Assert.Contains("command_id", listed.InputSchema.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+        Assert.Contains(identity, listed.InputSchema.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal(identity == "command_id", listed.InputSchema.GetProperty("properties").TryGetProperty("command_id", out _));
         Assert.True(result.IsError);
     }
 
-    static async Task<List<DomainEvent>> FactsAsync(WebApplicationFactory<Program> factory, EventStreamAddress stream)
+    static async Task<List<DomainEvent>> FactsAsync(IServiceProvider services, EventStreamAddress stream)
     {
         var facts = new List<DomainEvent>();
-        await foreach (var record in factory.Services.GetRequiredService<IEventStore>().ReadAsync(stream, 0))
+        await foreach (var record in services.GetRequiredService<IEventStore>().ReadAsync(stream, 0))
             facts.Add(record.Event);
         return facts;
     }
 
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPermissionAuthorizer>();
-            services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static void AllowEveryPermission(IServiceCollection services)
+    {
+        services.RemoveAll<IPermissionAuthorizer>();
+        services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
+    }
 
     static async Task LoginAsync(HttpClient client)
     {
         using var body = new StringContent("{\"email_address\":\"rbac-content-transport@example.com\"}", Encoding.UTF8, "application/json");
-        using var response = await client.PostAsync("/api/v1/developer-user-sessions", body);
+        using var response = await client.PostAsync("/v1/developer-user-sessions", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

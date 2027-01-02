@@ -37,6 +37,7 @@ using Badger.Features.AccessControl.Handlers;
 using Badger.Features.Exports.Commands;
 using Badger.Features.Providers.Projections;
 using Badger.Features.SystemDescription.Aggregates;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.AccessControl.Tests;
 
 [Trait("Category", "WebIntegration")]
@@ -55,9 +56,9 @@ public sealed class RolePermissionTransportTests
         var tenant = Uuid.CreateVersion4();
         var role = Uuid.CreateVersion4();
         using var request = new HttpRequestMessage(remove ? HttpMethod.Delete : HttpMethod.Put,
-            $"/v1/roles/{role}/permissions/controls.read")
+            $"/v1/roles/{role}/permissions/controls.read{(remove ? "?expected_revision=1" : string.Empty)}")
         {
-            Content = new StringContent("{\"expected_revision\":1}", Encoding.UTF8, "application/json"),
+            Content = remove ? null : new StringContent("{\"expected_revision\":1}", Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("Tenant-Id", tenant.ToString());
 
@@ -96,9 +97,9 @@ public sealed class RolePermissionTransportTests
     {
         // Arrange
         var calls = new List<BusCall>();
-        await using var factory = Factory(calls);
+        await using var factory = McpFactory(calls);
         using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await McpHostSession.SignInAsync(client, factory.Services, "permission-transport");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var name = remove ? "bdgrz.rbac.role-permission.remove" : "bdgrz.rbac.role-permission.assign";
         var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
@@ -151,15 +152,20 @@ public sealed class RolePermissionTransportTests
             Encoding.UTF8.GetBytes(tampered.ToJsonString())));
     }
 
-    static WebApplicationFactory<Program> Factory(List<BusCall> calls) =>
-        ProviderHttpMcpTests.CreateFactory().WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            var bus = services.Last(descriptor => descriptor.ServiceType == typeof(IRequestBus));
-            services.RemoveAll<IRequestBus>();
-            services.Add(new ServiceDescriptor(typeof(IRequestBus), provider =>
-                new ObservedBus((IRequestBus)(bus.ImplementationInstance ?? bus.ImplementationFactory?.Invoke(provider) ??
-                    ActivatorUtilities.CreateInstance(provider, bus.ImplementationType!)), calls), bus.Lifetime));
-        }));
+    static WebApplicationFactory<Program> Factory(List<BusCall> calls) => ProviderHttpMcpTests.CreateFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(services => ObserveBus(services, calls)));
+
+    static WebApplicationFactory<McpProgram> McpFactory(List<BusCall> calls) => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(services => ObserveBus(services, calls)));
+
+    static void ObserveBus(IServiceCollection services, List<BusCall> calls)
+    {
+        var bus = services.Last(descriptor => descriptor.ServiceType == typeof(IRequestBus));
+        services.RemoveAll<IRequestBus>();
+        services.Add(new ServiceDescriptor(typeof(IRequestBus), provider =>
+            new ObservedBus((IRequestBus)(bus.ImplementationInstance ?? bus.ImplementationFactory?.Invoke(provider) ??
+                ActivatorUtilities.CreateInstance(provider, bus.ImplementationType!)), calls), bus.Lifetime));
+    }
 
     static async Task LoginAsync(HttpClient client)
     {

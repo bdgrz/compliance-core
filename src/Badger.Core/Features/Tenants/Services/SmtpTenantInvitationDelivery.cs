@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Mail;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using Cntryl.Portia;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Rules;
@@ -72,10 +74,35 @@ public sealed class SmtpTenantInvitationDelivery(EmailChallengeDeliverySettings 
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // SMTP failures may include recipient addresses or provider secrets.
-            throw new InvalidOperationException("Invitation delivery failed.");
+            // SMTP failures may include recipient addresses or provider secrets; only a redacted category leaves here.
+            throw Classify(exception);
         }
+    }
+
+    /// <summary>
+    ///     A failure is a rejection only when it proves the relay never accepted the message: an unusable message, an
+    ///     explicit SMTP reply, or a connection or TLS session that was never established. Anything else may have
+    ///     happened after the relay accepted DATA, and the code it carries would then still work.
+    /// </summary>
+    internal static TenantInvitationDeliveryException Classify(Exception exception)
+    {
+        if (exception is FormatException or ArgumentException)
+            return new TenantInvitationDeliveryException(TenantInvitationDeliveryAttempt.Rejected, "message_invalid");
+        if (exception is SmtpException smtp && (int)smtp.StatusCode is >= 400 and < 600)
+            return new TenantInvitationDeliveryException(TenantInvitationDeliveryAttempt.Rejected, "smtp_rejection");
+        for (var cause = exception; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is AuthenticationException or SocketException
+                {
+                    SocketErrorCode: SocketError.ConnectionRefused or SocketError.HostNotFound or
+                        SocketError.HostUnreachable or SocketError.NetworkUnreachable
+                })
+                return new TenantInvitationDeliveryException(TenantInvitationDeliveryAttempt.Rejected,
+                    "relay_unreachable");
+        }
+
+        return new TenantInvitationDeliveryException(TenantInvitationDeliveryAttempt.Unknown, "transport_ambiguous");
     }
 }

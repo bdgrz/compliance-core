@@ -314,6 +314,39 @@ public sealed class CampaignAdmissionTests
     }
 
     [Fact]
+    public async Task ShouldReadAdmissionStateWithoutAnyParticipantGivenOtherPeopleAlreadyAnswered()
+    {
+        // Arrange
+        await using var host = await CampaignHost.CreateAsync();
+        await host.SeedAsync();
+        var campaignId = await host.LaunchAsync();
+        var first = await host.SendAsync(host.Acknowledge(campaignId, host.LearnerPerson, 1), host.Learner);
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        await host.ReactResultsAsync(campaignId);
+        var services = host.Scope.ServiceProvider;
+        var reader = new ParticipantCountingReader(services.GetRequiredService<IAggregateReader>());
+        var source = new CampaignSource(reader, host.Content, host.Events);
+        var owner = await reader.HydrateAsync(new PolicyDistributionCampaign(host.Tenant, campaignId),
+            TestContext.Current.CancellationToken);
+
+        // Act
+        var admission = await source.AdmissionStateOfAsync(owner, TestContext.Current.CancellationToken);
+        var hydratedForAdmission = reader.Participants;
+        var complete = await source.StateOfAsync(owner, TestContext.Current.CancellationToken);
+        var repeated = await host.SendAsync(host.Acknowledge(campaignId, host.LearnerPerson, 2), host.Learner);
+
+        // Assert
+        Assert.True(admission.IsSuccess, admission.Error?.Message);
+        Assert.Equal(0, hydratedForAdmission);
+        Assert.NotNull(admission.Value.Roster.FindActive(host.OfflinePerson));
+        Assert.Single(admission.Value.Campaign.Admitted);
+        Assert.True(complete.IsSuccess, complete.Error?.Message);
+        Assert.Equal(1, reader.Participants);
+        Assert.Equal(RequestErrorKind.Conflict, repeated.Error?.Kind);
+        Assert.Single((await host.CampaignAsync(campaignId)).Admitted);
+    }
+
+    [Fact]
     public async Task ShouldRejectResultAdmissionGivenSealedOrClosedCampaign()
     {
         // Arrange

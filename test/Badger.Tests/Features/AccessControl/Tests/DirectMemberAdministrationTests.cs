@@ -155,13 +155,11 @@ public sealed class DirectMemberAdministrationTests
         var retired = await host.MemberAsync(person);
         var proof = Assert.IsType<MembershipTerminationProof>(retired.TerminationProof);
         var executor = host.Provider.GetRequiredService<IAggregateExecutor>();
-        var cleanup = new MemberAuthorityCleanup(host.Reader, executor, host.Events,
-            host.Provider.GetRequiredService<IProjectionCheckpointStore>(), TimeProvider.System);
-        var request = MemberRetirementEffects.Complete(proof);
+        var cleanup = new MemberAuthorityCleanup(host.Reader, executor, host.Events, TimeProvider.System);
 
         // Act
-        var completed = await new CompleteMemberRetirementHandler(cleanup).HandleAsync(
-            new RequestContext<CompleteMemberRetirement>(request, RequestActor.System), CancellationToken.None);
+        var completed = await MemberRetirementRun.FinishAsync(cleanup, host.Events, proof,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(completed.IsSuccess);

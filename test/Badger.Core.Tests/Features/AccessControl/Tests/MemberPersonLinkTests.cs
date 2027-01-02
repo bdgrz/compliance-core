@@ -178,7 +178,7 @@ public sealed class MemberPersonLinkTests
         var operation = NativeFacts.Root(member, receiver, "MemberPersonLinkConclusion", null, at: Now);
         var sourceId = Uuid.CreateVersion4();
         operation = operation with { CausationEventId = sourceId };
-        var header = new PersonHeader(Tenant, Person, 2, null, new string('a', 64), operation.Actor, Now);
+        var header = new PersonHeader(Tenant, Person, 2, new string('a', 64), operation.Actor, Now);
         var sourceOperation = NativeFacts.Root(person, Uuid.CreateVersion4(), "PersonMemberLinkConclusion", 1, at: Now)
             with
         { RootOperationId = link.LinkId };

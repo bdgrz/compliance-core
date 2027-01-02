@@ -189,6 +189,49 @@ public sealed class WaiverManagementIndependenceTests
         Assert.Equal(0, await fixture.WaiverEventsAsync());
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("suspended")]
+    public async Task ShouldConfirmRecordedWaiverGivenExactRetryAfterBeneficiaryBecomesIneligible(string status)
+    {
+        // Arrange
+        await using var fixture = await Fixture.CreateAsync();
+        var id = Uuid.CreateVersion4();
+        var request = new RecordSeparationOfDutiesWaiver(fixture.Tenant, fixture.Scope, fixture.Beneficiary,
+            "Small operational team exception", DateTimeOffset.UtcNow.AddDays(7));
+        var first = await fixture.SendAsync(request, fixture.Requester, requestId: id);
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        fixture.Memberships.BeneficiaryStatus = status;
+
+        // Act
+        var retry = await fixture.SendAsync(request, fixture.Requester, requestId: id);
+        var changed = await fixture.SendAsync(request with { Rationale = "Another reason" }, fixture.Requester,
+            requestId: id);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(first.Value!.Value.WaiverId, retry.Value!.Value.WaiverId);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(1, await fixture.WaiverEventsAsync());
+    }
+
+    [Fact]
+    public async Task ShouldRecordWaiverGivenRegisteredBeneficiaryMissingFromTheDirectory()
+    {
+        // Arrange
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Memberships.BeneficiaryStatus = "missing";
+        await ProgramManagementServices.SeedAsync(fixture.Provider, new Member(fixture.Tenant, fixture.Beneficiary),
+            member => member.Register());
+
+        // Act
+        var result = await fixture.RecordAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(1, await fixture.WaiverEventsAsync());
+    }
+
     [Fact]
     public async Task ShouldPreserveOrdinaryGrantRequirementGivenIndependentActorsWithoutAttestHistory()
     {
@@ -258,12 +301,14 @@ public sealed class WaiverManagementIndependenceTests
                 : Result<SeparationOfDutiesWaiverView>.Failure(recorded.Error!);
         }
 
-        public async Task<Result<T>> SendAsync<T>(IRequest<T> request, Uuid user, bool mcp = false)
+        public async Task<Result<T>> SendAsync<T>(IRequest<T> request, Uuid user, bool mcp = false,
+            Uuid? requestId = null)
         {
             await using var scope = Provider.CreateAsyncScope();
             return await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,
                 new RequestDispatchContext(ProgramManagementServices.Actor(user), mcp ? new McpInvocation("synthetic.waiver.read")
-                    : new HttpInvocation("POST", "/synthetic/waiver", "/synthetic/waiver", "synthetic")), CancellationToken.None);
+                    : new HttpInvocation("POST", "/synthetic/waiver", "/synthetic/waiver", "synthetic"),
+                    requestId is { } id ? new RequestMetadata(id, id) : null), CancellationToken.None);
         }
 
         public async Task<int> WaiverEventsAsync()

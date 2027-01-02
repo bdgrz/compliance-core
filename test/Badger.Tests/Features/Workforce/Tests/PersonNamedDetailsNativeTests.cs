@@ -4,6 +4,7 @@ using Badger.Features.Workforce.Commands;
 using Badger.Features.Workforce.Events;
 using Badger.Features.Workforce.Handlers;
 using Badger.Features.Workforce.Models;
+using Badger.Features.Workforce.Queries;
 using Badger.Features.Workforce.Readers;
 using Badger.Features.Workforce.Services;
 using Badger.Tests.Testing;
@@ -61,6 +62,29 @@ public sealed class PersonNamedDetailsNativeTests
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(before, await FactsAsync(fixture));
+    }
+
+    [Fact]
+    public async Task ShouldListChangedPersonWithoutPersonalContactGivenNamedChange()
+    {
+        // Arrange
+        await using var fixture = await AttestWorkforceManagementWallTests.Fixture.CreateAsync();
+        var contact = new PersonalContactDetails("private@example.test", "+1 202 555 0123");
+        var created = new RecordPerson(Uuid.CreateVersion4(), fixture.TenantId, "Grace", "grace@example.test", contact);
+        Assert.True((await fixture.BusAsync(created)).IsSuccess);
+        Assert.True((await fixture.BusAsync(new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId,
+            created.PersonId, 1, "Grace Hopper", created.WorkEmail, contact))).IsSuccess);
+        await fixture.CatchUpAsync();
+
+        // Act
+        var list = await fixture.BusAsync(new ListPeople(fixture.TenantId));
+
+        // Assert
+        Assert.True(list.IsSuccess, list.Error?.Message);
+        var listed = Assert.Single(list.Value.Items, person => person.PersonId == created.PersonId);
+        Assert.Equal("Grace Hopper", listed.DisplayName);
+        Assert.Null(listed.PersonalContact);
+        Assert.True(listed.RestrictedFieldsRedacted);
     }
 
     [Fact]

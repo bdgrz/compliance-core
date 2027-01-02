@@ -335,6 +335,49 @@ public sealed class AccessReviewCampaignTests
     }
 
     [Fact]
+    public async Task ShouldRefuseOwnAccessDecisionGivenReviewerIsSecondMemberLinkedToSubject()
+    {
+        // Arrange
+        await using var fixture = await AccessReviewFixture.CreateAsync();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.ReviewerPersonId,
+            fixture.ApproverUserId, TestContext.Current.CancellationToken);
+        var (populationId, _) = await fixture.AcceptAsync(AccessReviewFixture.StandardFacts());
+        await fixture.ClassifyStandardAsync(populationId);
+        fixture.Sources.AccessOwner = fixture.ApproverMemberId;
+        var launched = await fixture.LaunchAsync(populationId, fixture.ApproverMemberId);
+        var campaign = await fixture.CampaignAsync(launched.CampaignId);
+        var raeAdmin = ItemId(campaign, "rae", "admin");
+
+        // Act
+        var refused = await fixture.FailAsync(fixture.ApproverUserId, fixture.Decision(
+            launched.CampaignId, raeAdmin, 1, "keep", "Mine."), RequestErrorKind.Forbidden);
+
+        // Assert
+        Assert.Contains("own access", refused.Message, StringComparison.Ordinal);
+        var frozen = Assert.Single(campaign.Items, item => item.Item.ItemId == raeAdmin);
+        Assert.Equal(new[] { fixture.ReviewerUserId, fixture.ApproverUserId }
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal), frozen.Item.SubjectUserIds);
+        Assert.Empty((await fixture.CampaignAsync(launched.CampaignId)).Items
+            .Single(item => item.Item.ItemId == raeAdmin).DecisionHistory);
+    }
+
+    [Fact]
+    public async Task ShouldNotRequireDelegationReasonGivenReviewerIsSecondMemberOfAccessOwner()
+    {
+        // Arrange
+        await using var fixture = await AccessReviewFixture.CreateAsync();
+        var (populationId, _) = await fixture.AcceptAsync(AccessReviewFixture.StandardFacts());
+        fixture.Sources.AccessOwners = [fixture.ReviewerMemberId, fixture.ApproverMemberId];
+
+        // Act
+        var launched = await fixture.LaunchAsync(populationId, fixture.ApproverMemberId);
+        var campaign = await fixture.CampaignAsync(launched.CampaignId);
+
+        // Assert
+        Assert.False(Assert.Single(campaign.Reviewers).Delegated);
+    }
+
+    [Fact]
     public async Task ShouldRecordAttributableDecisionsAndLimitParticipantsGivenAssignedReviewer()
     {
         // Arrange

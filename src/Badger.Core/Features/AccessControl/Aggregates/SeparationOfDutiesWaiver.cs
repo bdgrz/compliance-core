@@ -101,8 +101,7 @@ public sealed class SeparationOfDutiesWaiver : Aggregate
         ArgumentNullException.ThrowIfNull(scope);
         if (_recorded)
         {
-            return Equivalent(scope, beneficiaryMemberId, requesterMemberId, requesterDisplay,
-                    rationale, expiresAt)
+            return Equivalent(scope, beneficiaryMemberId, requesterMemberId, rationale, expiresAt)
                 ? null
                 : CommandFailure.StateConflict("The waiver already exists with different terms.");
         }
@@ -141,8 +140,7 @@ public sealed class SeparationOfDutiesWaiver : Aggregate
             return CommandFailure.ActorProhibited(
                 "A waiver must be approved by a different Org Admin who is not its beneficiary.");
         if (_approvedAt is not null)
-            return _approverMemberId == approverMemberId &&
-                   StringComparer.Ordinal.Equals(_approverDisplay, approverDisplay.Trim())
+            return _approverMemberId == approverMemberId
                 ? null
                 : CommandFailure.StateConflict(
                     "The separation-of-duties waiver has already been approved.");
@@ -185,11 +183,9 @@ public sealed class SeparationOfDutiesWaiver : Aggregate
     }
 
     bool Equivalent(SeparationOfDutiesWaiverScope scope, Uuid beneficiaryMemberId,
-        Uuid requesterMemberId, string requesterDisplay, string rationale,
-        DateTimeOffset expiresAt) =>
+        Uuid requesterMemberId, string rationale, DateTimeOffset expiresAt) =>
         _scope == scope && _beneficiaryMemberId == beneficiaryMemberId &&
         _requesterMemberId == requesterMemberId &&
-        StringComparer.Ordinal.Equals(_requesterDisplay, requesterDisplay.Trim()) &&
         StringComparer.Ordinal.Equals(_rationale, rationale.Trim()) &&
         _expiresAt == expiresAt;
 }

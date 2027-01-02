@@ -27,15 +27,15 @@ public sealed class PolicyAcknowledgementRecorderGuard(IAggregateReader reader,
         await EvaluateCapturedAsync(tenantId, canonicalUserId,
             await CaptureAsync(tenantId, personId, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
-    /// <summary>Consumes the caller's one authoritative capture without rehydrating its correlation.</summary>
+    /// <summary>Consumes the caller's one authoritative capture without rehydrating its member links.</summary>
     public async ValueTask<PolicyAcknowledgementRecorderEvaluation> EvaluateCapturedAsync(Uuid tenantId,
         Uuid canonicalUserId, PolicyAcknowledgementPersonSnapshot person, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(person);
         if (tenantId == Uuid.Empty || canonicalUserId == Uuid.Empty || person.TenantId != tenantId || person.PersonId == Uuid.Empty)
             return new(person, false, false);
-        var self = person.CorrelatedUserId == canonicalUserId;
-        if (self || person.CorrelatedUserId is not null)
+        var self = person.IsLinkedTo(canonicalUserId);
+        if (self || person.HasLinkedMember)
             return new(person, self, false);
         return new(person, false,
             await independence.CanAuthorAsync(tenantId, canonicalUserId, ct).ConfigureAwait(false));

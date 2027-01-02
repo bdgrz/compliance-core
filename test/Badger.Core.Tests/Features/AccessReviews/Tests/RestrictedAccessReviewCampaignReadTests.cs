@@ -224,7 +224,7 @@ public sealed class RestrictedAccessReviewCampaignReadTests
                 instance => instance.Declare(applicationId, "Production", "aws_account", null, null, memberId,
                     "Manager", now));
             var item = new AccessReviewItemView(itemId, populationId, Uuid.CreateVersion4(), instanceId, memberId,
-                "subject", "user_account", "User", "human", null, null, "entitlement", "permission", "Read", false,
+                "subject", "user_account", "User", "human", null, [], "entitlement", "permission", "Read", false,
                 "expected", [], null);
             await AccessReviewCampaignFacts.SeedLaunchedAsync(provider, tenantId, campaignId,
                 [new AccessReviewerView(populationId, instanceId, memberId, false, null)], [item], actor, now);

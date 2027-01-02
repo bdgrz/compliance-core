@@ -258,11 +258,7 @@ sealed class AccessReviewFixture : IAsyncDisposable
                  })
             await ProgramManagementServices.SeedAsync(provider,
                 new PersonRules(fixture.TenantId, personId), person => person.Record(name, email, actor, now));
-        await ProgramManagementServices.SeedAsync(provider,
-            new PersonRules(fixture.TenantId, fixture.ReviewerPersonId), person =>
-                person.CorrelateMembership(1, fixture.ReviewerUserId, actor, now) is null
-                    ? Result.Success
-                    : Result.Failure(new RequestError(RequestErrorKind.Conflict, "correlate")));
+        await PersonLinkProcess.LinkAsync(provider, fixture.TenantId, fixture.ReviewerPersonId, fixture.ReviewerUserId);
         await ProgramManagementServices.SeedAsync(provider,
             new ServiceIdentity(fixture.TenantId, fixture.BotIdentityId), identity =>
                 identity.Record(new ServiceIdentityTerms("Deploy bot", "bot", "Deploys",

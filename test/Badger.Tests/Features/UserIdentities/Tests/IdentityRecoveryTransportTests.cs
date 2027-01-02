@@ -15,7 +15,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Badger.Features.AccessControl.Models;
@@ -111,11 +110,11 @@ public sealed class IdentityRecoveryTransportTests
         using var client = factory.CreateClient();
         var (userId, oldIdentity) = await SeedAccountAsync(factory);
         var challengeId = Uuid.CreateVersion4();
-        using var started = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
+        using var started = await client.PutAsJsonAsync($"/v1/identity-recovery/challenges/{challengeId}",
             new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         var token = await TokenAsync(factory, userId, challengeId);
         var body = new { email_address = Email, token, old_identity_id = oldIdentity };
-        var path = $"/api/v1/identity-recovery/challenges/{challengeId}/completion";
+        var path = $"/v1/identity-recovery/challenges/{challengeId}/completion";
 
         // Act
         using var first = await SendCompletionAsync(client, path, body, "new-subject");
@@ -145,11 +144,11 @@ public sealed class IdentityRecoveryTransportTests
         using var client = factory.CreateClient();
         var (userId, oldIdentity) = await SeedAccountAsync(factory);
         var challengeId = Uuid.CreateVersion4();
-        using var started = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
+        using var started = await client.PutAsJsonAsync($"/v1/identity-recovery/challenges/{challengeId}",
             new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         var token = await TokenAsync(factory, userId, challengeId);
         var body = new { email_address = Email, token, old_identity_id = oldIdentity };
-        var path = $"/api/v1/identity-recovery/challenges/{challengeId}/completion";
+        var path = $"/v1/identity-recovery/challenges/{challengeId}/completion";
         using var first = await SendCompletionAsync(client, path, body, "new-subject");
 
         // Act
@@ -171,9 +170,9 @@ public sealed class IdentityRecoveryTransportTests
         await SeedAccountAsync(factory);
 
         // Act
-        using var unknown = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
+        using var unknown = await client.PutAsJsonAsync($"/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
             new { email_address = "nobody@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var known = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
+        using var known = await client.PutAsJsonAsync($"/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
             new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -192,10 +191,10 @@ public sealed class IdentityRecoveryTransportTests
         using var client = factory.CreateClient();
 
         // Act
-        using var start = await client.PutAsJsonAsync($"/api/v1/identity-recovery/challenges/{challengeId}",
+        using var start = await client.PutAsJsonAsync($"/v1/identity-recovery/challenges/{challengeId}",
             new { email_address = Email }, cancellationToken: TestContext.Current.CancellationToken);
         using var completion = await SendCompletionAsync(client,
-            $"/api/v1/identity-recovery/challenges/{challengeId}/completion",
+            $"/v1/identity-recovery/challenges/{challengeId}/completion",
             new { email_address = Email, token = new string('a', 64), old_identity_id = Uuid.CreateVersion4() }, "new-subject");
 
         // Assert
@@ -212,7 +211,7 @@ public sealed class IdentityRecoveryTransportTests
 
         // Act
         using var response = await client.PutAsJsonAsync(
-            $"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}/completion",
+            $"/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}/completion",
             new { email_address = Email, token = new string('a', 64), old_identity_id = Uuid.CreateVersion4() }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -220,8 +219,8 @@ public sealed class IdentityRecoveryTransportTests
     }
 
     [Theory]
-    [InlineData("POST", "/api/v1/identity-recovery/challenges")]
-    [InlineData("POST", "/api/v1/identity-recovery/completions")]
+    [InlineData("POST", "/v1/identity-recovery/challenges")]
+    [InlineData("POST", "/v1/identity-recovery/completions")]
     public async Task ShouldRetireTheOldRecoveryRoutesGivenIdentifiedRecovery(string method, string path)
     {
         // Arrange
@@ -309,9 +308,7 @@ public sealed class IdentityRecoveryTransportTests
             builder.UseSetting("Fitz:ApplicationName", "compliance-recovery-transport");
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(item =>
-                             item.ServiceType == typeof(IHostedService)).ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
                 var store = new InMemoryEventStore();
                 services.RemoveAll<IEventStore>();
                 services.RemoveAll<IDomainEventReader>();

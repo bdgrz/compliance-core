@@ -73,7 +73,7 @@ sealed class PolicyParticipantAdmission(NativeOperationExecutor operations, IImm
                 preparedCut = PolicyCampaignPreparedCut.Capture(owner);
                 if (!owner.IsLaunched || owner.ProgramId != programId)
                     return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.NotFound, "The campaign was not found."));
-                var loaded = await campaigns.StateOfAsync(owner, token).ConfigureAwait(false);
+                var loaded = await campaigns.AdmissionStateOfAsync(owner, token).ConfigureAwait(false);
                 if (!loaded.IsSuccess)
                     return Result<FirstResponseDescriptor>.Failure(loaded.Error!);
                 var state = loaded.Value;

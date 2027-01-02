@@ -96,7 +96,7 @@ namespace Badger.Tests.Features.AccessReviews.Tests;
 [Trait("Category", "WebIntegration")]
 public sealed class AccessReviewIdentifiedTransportTests
 {
-    const string Tenants = "/api/v1/tenants/{tenant_id}";
+    const string Root = "/v1";
 
     [Fact]
     public async Task ShouldDescribeAccessReviewOwnerRoutesAsIdentifiedPutOperationsGivenOpenApi()
@@ -106,14 +106,14 @@ public sealed class AccessReviewIdentifiedTransportTests
         using var client = factory.CreateClient();
         var routes = new[]
         {
-            Tenants + "/access-populations/{population_id}",
-            Tenants + "/access-populations/record-access-population-facts/{command_id}",
-            Tenants + "/access-populations/{population_id}/acceptance/{command_id}",
-            Tenants + "/access-populations/{population_id}/classifications/{command_id}",
-            Tenants + "/applications/{application_id}/system-instances/{system_instance_id}/access-expectations/{expectation_id}",
-            Tenants + "/system-instances/{system_instance_id}/access-expectations/{expectation_id}/approval/{command_id}",
-            Tenants + "/system-instances/{system_instance_id}/access-expectations/{expectation_id}/exceptions/{command_id}",
-            Tenants + "/applications/{application_id}/system-instances/{system_instance_id}/access-population-exceptions/{exception_id}",
+            Root + "/access-populations/{population_id}",
+            Root + "/access-population-facts/{command_id}",
+            Root + "/access-populations/{population_id}/acceptance/{command_id}",
+            Root + "/access-populations/{population_id}/classifications/{command_id}",
+            Root + "/access-expectations/{expectation_id}",
+            Root + "/system-instances/{system_instance_id}/access-expectations/{expectation_id}/approval/{command_id}",
+            Root + "/system-instances/{system_instance_id}/access-expectations/{expectation_id}/exceptions/{command_id}",
+            Root + "/access-population-exceptions/{exception_id}",
         };
 
         // Act
@@ -133,11 +133,11 @@ public sealed class AccessReviewIdentifiedTransportTests
 
         foreach (var retired in new[]
                  {
-                     Tenants + "/access-populations",
-                     Tenants + "/access-populations/{population_id}/acceptance",
-                     Tenants + "/access-populations/{population_id}/classifications",
-                     Tenants + "/applications/{application_id}/system-instances/{system_instance_id}/access-expectations",
-                     Tenants + "/applications/{application_id}/system-instances/{system_instance_id}/access-population-exceptions",
+                     Root + "/access-populations",
+                     Root + "/access-populations/{population_id}/acceptance",
+                     Root + "/access-populations/{population_id}/classifications",
+                     Root + "/access-expectations",
+                     Root + "/access-population-exceptions",
                  })
             Assert.False(paths.TryGetProperty(retired, out var item) && item.TryGetProperty("post", out _), retired);
     }
@@ -151,34 +151,34 @@ public sealed class AccessReviewIdentifiedTransportTests
         var arranged = await ArrangeAsync(factory, manager);
         var population = Guid.NewGuid();
         var open = $$"""{"application_id":"{{arranged.ApplicationId}}","system_instance_id":"{{arranged.InstanceId}}","expected_system_instance_revision":1,"observed_at":"{{DateTimeOffset.UtcNow.AddDays(-1):O}}","source":"Provider export"}""";
-        var openPath = $"{arranged.Base}/access-populations/{population}";
-        var recordPath = $"{arranged.Base}/access-populations/record-access-population-facts/{Guid.NewGuid()}";
+        var openPath = $"/v1/access-populations/{population}";
+        var recordPath = $"/v1/access-population-facts/{Guid.NewGuid()}";
         var record = $$"""{"population_id":"{{population}}","expected_revision":1,"principals":[{"provider_subject_id":"ada","principal_kind":"user_account","display_name":"Ada","status":"active"}],"entitlements":[{"provider_entitlement_id":"read","entitlement_kind":"permission","display_name":"Read"}],"group_members":[],"assignments":[{"principal_provider_subject_id":"ada","provider_entitlement_id":"read"}]}""";
-        var acceptPath = $"{arranged.Base}/access-populations/{population}/acceptance/{Guid.NewGuid()}";
+        var acceptPath = $"/v1/access-populations/{population}/acceptance/{Guid.NewGuid()}";
         const string accept = """{"expected_revision":2,"attestation":"Observed population attestation."}""";
-        var classifyPath = $"{arranged.Base}/access-populations/{population}/classifications/{Guid.NewGuid()}";
+        var classifyPath = $"/v1/access-populations/{population}/classifications/{Guid.NewGuid()}";
         const string classify = """{"provider_subject_id":"ada","expected_revision":0,"classification":"unclassified","rationale":"Reviewed."}""";
 
         // Act
-        using var opened = await manager.PutAsync(openPath, Json(open), cancellationToken: TestContext.Current.CancellationToken);
+        using var opened = await manager.ForTenant(arranged.TenantId).PutAsync(openPath, Json(open), cancellationToken: TestContext.Current.CancellationToken);
         var openedText = await opened.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var openedAgain = await manager.PutAsync(openPath, Json(open), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedOpen = await manager.PutAsync(openPath, Json(open.Replace("Provider export", "Another export",
+        using var openedAgain = await manager.ForTenant(arranged.TenantId).PutAsync(openPath, Json(open), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedOpen = await manager.ForTenant(arranged.TenantId).PutAsync(openPath, Json(open.Replace("Provider export", "Another export",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var recorded = await manager.PutAsync(recordPath, Json(record), cancellationToken: TestContext.Current.CancellationToken);
+        using var recorded = await manager.ForTenant(arranged.TenantId).PutAsync(recordPath, Json(record), cancellationToken: TestContext.Current.CancellationToken);
         var recordedText = await recorded.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var recordedAgain = await manager.PutAsync(recordPath, Json(record), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedRecord = await manager.PutAsync(recordPath, Json(record.Replace("\"ada\"", "\"bob\"",
+        using var recordedAgain = await manager.ForTenant(arranged.TenantId).PutAsync(recordPath, Json(record), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedRecord = await manager.ForTenant(arranged.TenantId).PutAsync(recordPath, Json(record.Replace("\"ada\"", "\"bob\"",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var accepted = await manager.PutAsync(acceptPath, Json(accept), cancellationToken: TestContext.Current.CancellationToken);
+        using var accepted = await manager.ForTenant(arranged.TenantId).PutAsync(acceptPath, Json(accept), cancellationToken: TestContext.Current.CancellationToken);
         var acceptedText = await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var acceptedAgain = await manager.PutAsync(acceptPath, Json(accept), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedAccept = await manager.PutAsync(acceptPath, Json(accept.Replace("Observed", "Changed",
+        using var acceptedAgain = await manager.ForTenant(arranged.TenantId).PutAsync(acceptPath, Json(accept), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedAccept = await manager.ForTenant(arranged.TenantId).PutAsync(acceptPath, Json(accept.Replace("Observed", "Changed",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var classified = await manager.PutAsync(classifyPath, Json(classify), cancellationToken: TestContext.Current.CancellationToken);
+        using var classified = await manager.ForTenant(arranged.TenantId).PutAsync(classifyPath, Json(classify), cancellationToken: TestContext.Current.CancellationToken);
         var classifiedText = await classified.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var classifiedAgain = await manager.PutAsync(classifyPath, Json(classify), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedClassify = await manager.PutAsync(classifyPath, Json(classify.Replace("Reviewed.", "Changed.",
+        using var classifiedAgain = await manager.ForTenant(arranged.TenantId).PutAsync(classifyPath, Json(classify), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedClassify = await manager.ForTenant(arranged.TenantId).PutAsync(classifyPath, Json(classify.Replace("Reviewed.", "Changed.",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -208,35 +208,35 @@ public sealed class AccessReviewIdentifiedTransportTests
         using var approver = factory.CreateClient();
         var arranged = await ArrangeAsync(factory, manager, approver);
         var expectation = Guid.NewGuid();
-        var proposalPath = $"{arranged.Base}/applications/{arranged.ApplicationId}/system-instances/{arranged.InstanceId}/access-expectations/{expectation}";
-        var proposal = $$"""{"expected_revision":0,"rule_kind":"forbidden_principal_kind","parameters":{"principal_kind":"access_token"},"rationale":"No tokens.","effective_from":"{{DateTimeOffset.UtcNow.AddDays(-5):O}}"}""";
-        var instancePath = $"{arranged.Base}/system-instances/{arranged.InstanceId}/access-expectations/{expectation}";
+        var proposalPath = $"/v1/access-expectations/{expectation}";
+        var proposal = $$"""{"application_id":"{{arranged.ApplicationId}}","system_instance_id":"{{arranged.InstanceId}}","expected_revision":0,"rule_kind":"forbidden_principal_kind","parameters":{"principal_kind":"access_token"},"rationale":"No tokens.","effective_from":"{{DateTimeOffset.UtcNow.AddDays(-5):O}}"}""";
+        var instancePath = $"/v1/system-instances/{arranged.InstanceId}/access-expectations/{expectation}";
         var approvalPath = $"{instancePath}/approval/{Guid.NewGuid()}";
         const string approval = """{"expected_revision":1}""";
         var exceptionPath = $"{instancePath}/exceptions/{Guid.NewGuid()}";
         var exception = $$"""{"expected_revision":2,"provider_subject_id":"ada","rationale":"Migration.","expires_at":"{{DateTimeOffset.UtcNow.AddDays(10):O}}"}""";
-        var populationExceptionPath = $"{arranged.Base}/applications/{arranged.ApplicationId}/system-instances/{arranged.InstanceId}/access-population-exceptions/{Guid.NewGuid()}";
-        var populationException = $$"""{"expected_revision":0,"reason":"Export unavailable.","expires_at":"{{DateTimeOffset.UtcNow.AddDays(10):O}}"}""";
+        var populationExceptionPath = $"/v1/access-population-exceptions/{Guid.NewGuid()}";
+        var populationException = $$"""{"application_id":"{{arranged.ApplicationId}}","system_instance_id":"{{arranged.InstanceId}}","expected_revision":0,"reason":"Export unavailable.","expires_at":"{{DateTimeOffset.UtcNow.AddDays(10):O}}"}""";
 
         // Act
-        using var proposed = await manager.PutAsync(proposalPath, Json(proposal), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposed = await manager.ForTenant(arranged.TenantId).PutAsync(proposalPath, Json(proposal), cancellationToken: TestContext.Current.CancellationToken);
         var proposedText = await proposed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var changedProposal = await manager.PutAsync(proposalPath, Json(proposal.Replace("No tokens.", "Other.",
+        using var changedProposal = await manager.ForTenant(arranged.TenantId).PutAsync(proposalPath, Json(proposal.Replace("No tokens.", "Other.",
             StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var approved = await approver.PutAsync(approvalPath, Json(approval), cancellationToken: TestContext.Current.CancellationToken);
+        using var approved = await approver.ForTenant(arranged.TenantId).PutAsync(approvalPath, Json(approval), cancellationToken: TestContext.Current.CancellationToken);
         var approvedText = await approved.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var approvedAgain = await approver.PutAsync(approvalPath, Json(approval), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedApproval = await approver.PutAsync(approvalPath, Json("""{"expected_revision":2}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var excepted = await approver.PutAsync(exceptionPath, Json(exception), cancellationToken: TestContext.Current.CancellationToken);
+        using var approvedAgain = await approver.ForTenant(arranged.TenantId).PutAsync(approvalPath, Json(approval), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedApproval = await approver.ForTenant(arranged.TenantId).PutAsync(approvalPath, Json("""{"expected_revision":2}"""), cancellationToken: TestContext.Current.CancellationToken);
+        using var excepted = await approver.ForTenant(arranged.TenantId).PutAsync(exceptionPath, Json(exception), cancellationToken: TestContext.Current.CancellationToken);
         var exceptedText = await excepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var exceptedAgain = await approver.PutAsync(exceptionPath, Json(exception), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedException = await approver.PutAsync(exceptionPath, Json(exception.Replace("Migration.",
+        using var exceptedAgain = await approver.ForTenant(arranged.TenantId).PutAsync(exceptionPath, Json(exception), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedException = await approver.ForTenant(arranged.TenantId).PutAsync(exceptionPath, Json(exception.Replace("Migration.",
             "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var proposedAgain = await manager.PutAsync(proposalPath, Json(proposal), cancellationToken: TestContext.Current.CancellationToken);
-        using var missing = await manager.PutAsync(populationExceptionPath, Json(populationException), cancellationToken: TestContext.Current.CancellationToken);
+        using var proposedAgain = await manager.ForTenant(arranged.TenantId).PutAsync(proposalPath, Json(proposal), cancellationToken: TestContext.Current.CancellationToken);
+        using var missing = await manager.ForTenant(arranged.TenantId).PutAsync(populationExceptionPath, Json(populationException), cancellationToken: TestContext.Current.CancellationToken);
         var missingText = await missing.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var missingAgain = await manager.PutAsync(populationExceptionPath, Json(populationException), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedMissing = await manager.PutAsync(populationExceptionPath, Json(populationException.Replace(
+        using var missingAgain = await manager.ForTenant(arranged.TenantId).PutAsync(populationExceptionPath, Json(populationException), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedMissing = await manager.ForTenant(arranged.TenantId).PutAsync(populationExceptionPath, Json(populationException.Replace(
             "Export unavailable.", "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -272,7 +272,7 @@ public sealed class AccessReviewIdentifiedTransportTests
         await ControlOperationTestSupport.SeedAsync(factory, new DeclaredSystemInstance(tenant, instance),
             declared => Plain(declared.Declare(application, "Production", "aws_account", null, null,
                 Uuid.CreateVersion4(), "Seeder", now)));
-        return new Arranged($"/api/v1/tenants/{tenant}", application, instance);
+        return new Arranged(tenant, application, instance);
     }
 
     static Result Plain<T>(Result<T> result) => result.IsSuccess ? Result.Success : Result.Failure(result.Error);
@@ -310,5 +310,5 @@ public sealed class AccessReviewIdentifiedTransportTests
             });
         });
 
-    sealed record Arranged(string Base, Uuid ApplicationId, Uuid InstanceId);
+    sealed record Arranged(Uuid TenantId, Uuid ApplicationId, Uuid InstanceId);
 }

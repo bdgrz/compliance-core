@@ -139,7 +139,7 @@ public sealed class AttestProgramManagementWriteWallTests
                 new ProgramPlan(null, null, null, null, null, null), Uuid.CreateVersion4()), context, CancellationToken.None)).Error,
             "service" => (await bus.DispatchAsync(new CreateClientService(Uuid.CreateVersion4(), Tenant, Program, "Service",
                 "Client service purpose", "Client owner"), context, CancellationToken.None)).Error,
-            "boundary" => (await bus.DispatchAsync(new CreateBoundary(Uuid.CreateVersion4(), Tenant, Program,
+            "boundary" => (await bus.DispatchAsync(new CreateBoundary(Tenant, Program,
                 new BoundaryContent("Client boundary", "readiness", ["security"], [])), context, CancellationToken.None)).Error,
             "commitment" => (await bus.DispatchAsync(new CreateCommitmentDraft(Badger.Features.Commitments.Aggregates.CommitmentDraft.IdFor(Tenant, Program, "commitment", "COM-1"), Tenant, Program,
                 Uuid.CreateVersion4(), "commitment", "COM-1", "Commitment statement", "Context", "Source"), context, CancellationToken.None)).Error,
@@ -181,9 +181,9 @@ public sealed class AttestProgramManagementWriteWallTests
         await ProgramManagementServices.SeedAsync(provider, new PersonRules(Tenant, personId), person =>
         {
             Assert.True(person.Record("Client participant", null, actor, Now).IsSuccess);
-            Assert.Null(person.CorrelateMembership(1, User, actor, Now));
             return Result.Success;
         });
+        await PersonLinkProcess.LinkAsync(provider, Tenant, personId, User, TestContext.Current.CancellationToken);
         await CampaignSeed.LaunchAsync(provider, Tenant, Program, campaignId,
             new CampaignSubject("policy", Uuid.CreateVersion4(), "POL-1", "Synthetic frozen policy", 1,
                 "synthetic-pinned-policy-hash"), PolicyAudience.CoreSecurity, [], Uuid.CreateVersion4(),
@@ -249,7 +249,7 @@ public sealed class AttestProgramManagementWriteWallTests
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var actor = ProgramManagementServices.Actor(User);
-        var created = await bus.SendAsync(new CreateBoundary(Uuid.CreateVersion4(), Tenant, Program,
+        var created = await bus.SendAsync(new CreateBoundary(Tenant, Program,
             new BoundaryContent("Client boundary", "readiness", ["security"], [])), actor, TestContext.Current.CancellationToken);
         Assert.True(created.IsSuccess, created.Error?.Message);
         await ProjectBoundariesAsync(scope.ServiceProvider);

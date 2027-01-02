@@ -19,9 +19,10 @@ namespace Badger.Features.Workforce.Services;
 
 /// <summary>The Member admits uniqueness before the Person records its link; exact committed facts conclude that admission.</summary>
 public sealed class PersonMemberLinks(PersonMemberLinkAccess access, IAggregateReader reader, IDomainEventReader events,
-    PersonReader people, PersonOperations persons, NativeOperationExecutor operations, IImmutableContentStore content,
+    PersonOperations persons, NativeOperationExecutor operations, IImmutableContentStore content,
     ISourceFactResolver sources, TimeProvider clock)
 {
+    /// <summary>Saves only the Member admission; reactors then apply it to the Person and confirm it on the Member.</summary>
     public async ValueTask<Result<UnitResult>> LinkAsync(IRequestContext<LinkPersonToMember> context, CancellationToken ct)
     {
         var request = context.Request;
@@ -30,63 +31,34 @@ public sealed class PersonMemberLinks(PersonMemberLinkAccess access, IAggregateR
             return Result<UnitResult>.Failure(allowed.Error);
         if (request.TenantId == Uuid.Empty || request.CommandId == Uuid.Empty || request.PersonId == Uuid.Empty || request.UserId == Uuid.Empty)
             return Invalid();
-        var person = await reader.HydrateAsync(new Person(request.TenantId, request.PersonId, request.CommandId), ct).ConfigureAwait(false);
+        var person = await reader.HydrateAsync(new Person(request.TenantId, request.PersonId), ct).ConfigureAwait(false);
         if (!person.IsCreated)
             return Result<UnitResult>.Failure(new RequestError(RequestErrorKind.NotFound, "The person was not found."));
-        var candidate = RootOperation.Provenance(request.CommandId, nameof(LinkPersonToMember), person.Stream,
+        var target = new Member(request.TenantId, request.UserId);
+        var operation = RootOperation.Provenance(request.CommandId, nameof(LinkPersonToMember), target.Stream,
             WorkforceActor.From(context), null, AuthoredIntentDigest.Compute(request), clock.GetUtcNow());
-        if (person.Acceptance.Decide(AcceptedOperationBinding.Of(candidate)) == NativeAcceptanceDecision.Conflict)
-            return Result<UnitResult>.Failure(AcceptedAppendResult.ConflictError);
-        var member = await reader.HydrateAsync(new Member(request.TenantId, request.UserId, selectedCommandId: request.CommandId), ct).ConfigureAwait(false);
-        MemberPersonLinkAdmitted admission;
-        if (person.Acceptance.SelectedFact is PersonLinkedToMember prior)
-        {
-            var original = await ProofAsync<MemberPersonLinkAdmitted>(member.Stream, prior.Link.AdmissionEventId, ct).ConfigureAwait(false);
-            admission = original.Facts;
-        }
-        else
-        {
-            var operation = RootOperation.Provenance(request.CommandId, nameof(LinkPersonToMember), member.Stream,
-                WorkforceActor.From(context), null, AuthoredIntentDigest.Compute(request), clock.GetUtcNow());
-            long generation = 0;
-            var accepted = await operations.ExecuteAsync(new NativeOperation<Member>(AcceptedOperationBinding.Of(operation),
-                () => new Member(request.TenantId, request.UserId, selectedCommandId: request.CommandId), owner => owner.Acceptance,
-                async (owner, token) =>
-                {
-                    if (!owner.IsRegistered || owner.Affiliation == "firm_staff")
-                        return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.NotFound,
-                            "The tenant workforce member was not found."));
-                    generation = owner.PersonLinkGeneration;
-                    return Result<FirstResponseDescriptor>.Success((await NativeContent.FreezeUnitAsync(content,
-                        request.TenantId, token).ConfigureAwait(false)).Response);
-                }, (owner, frozen) => owner.RequestPersonLink(operation, frozen, request.PersonId, generation)), context, ct).ConfigureAwait(false);
-            if (!accepted.IsSuccess)
-                return Result<UnitResult>.Failure(accepted.Error);
-            if (accepted.Value is AcceptedAppendResult.Conflict)
-                return Result<UnitResult>.Failure(AcceptedAppendResult.ConflictError);
-            member = await reader.HydrateAsync(new Member(request.TenantId, request.UserId, selectedCommandId: request.CommandId), ct).ConfigureAwait(false);
-            if (member.Acceptance.SelectedFact is not MemberPersonLinkAdmitted admitted)
-                return Result<UnitResult>.Failure(new RequestError(RequestErrorKind.Conflict,
-                    "The member is already linked or has another pending person admission."));
-            admission = admitted;
-            if (member.PersonLinkAdmission?.Metadata.EventId != admission.Metadata.EventId ||
-                (member.PendingPersonId ?? member.LinkedPersonId) != request.PersonId)
-                return Result<UnitResult>.Failure(new RequestError(RequestErrorKind.Conflict,
-                    "This member admission has already been released."));
-        }
-        if (admission.PersonId != request.PersonId || admission.UserId != request.UserId || admission.LinkId != request.CommandId)
-            return Result<UnitResult>.Failure(AcceptedAppendResult.ConflictError);
-        var proof = await ProofAsync<MemberPersonLinkAdmitted>(member.Stream, admission.Metadata.EventId, ct).ConfigureAwait(false);
-        var changed = await persons.LinkMemberAsync(context, proof, ct).ConfigureAwait(false);
-        if (!changed.IsSuccess)
-            return changed;
-        person = await reader.HydrateAsync(new Person(request.TenantId, request.PersonId, request.CommandId), ct).ConfigureAwait(false);
-        if (person.Acceptance.SelectedFact is not PersonLinkedToMember linked)
-            throw new InvalidOperationException("The accepted link has no exact Person source fact.");
-        var conclusion = await ConcludeAsync(context, request.TenantId, request.UserId, linked, false, ct).ConfigureAwait(false);
-        return conclusion.IsSuccess ? changed : Result<UnitResult>.Failure(conclusion.Error);
+        long generation = 0;
+        var accepted = await operations.ExecuteAsync(new NativeOperation<Member>(AcceptedOperationBinding.Of(operation),
+            () => new Member(request.TenantId, request.UserId, selectedCommandId: request.CommandId), owner => owner.Acceptance,
+            async (owner, token) =>
+            {
+                if (!owner.IsRegistered || owner.Affiliation == "firm_staff")
+                    return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.NotFound,
+                        "The tenant workforce member was not found."));
+                generation = owner.PersonLinkGeneration;
+                return Result<FirstResponseDescriptor>.Success((await NativeContent.FreezeUnitAsync(content,
+                    request.TenantId, token).ConfigureAwait(false)).Response);
+            }, (owner, frozen) => owner.RequestPersonLink(operation, frozen, request.PersonId, generation)), context, ct).ConfigureAwait(false);
+        if (!accepted.IsSuccess)
+            return Result<UnitResult>.Failure(accepted.Error);
+        var selected = await reader.HydrateAsync(new Member(request.TenantId, request.UserId, selectedCommandId: request.CommandId), ct).ConfigureAwait(false);
+        if (selected.Acceptance.SelectedFact is MemberPersonLinkRefused)
+            return Result<UnitResult>.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The member is already linked or has another pending person admission."));
+        return await NativeContent.ResponseAsync<UnitResult>(content, request.TenantId, accepted, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Saves only the Person unlink; the conclusion reactor then releases the Member.</summary>
     public async ValueTask<Result<UnitResult>> UnlinkAsync(IRequestContext<UnlinkPersonFromMember> context, CancellationToken ct)
     {
         var request = context.Request;
@@ -96,24 +68,15 @@ public sealed class PersonMemberLinks(PersonMemberLinkAccess access, IAggregateR
         if (request.TenantId == Uuid.Empty || request.CommandId == Uuid.Empty || request.PersonId == Uuid.Empty || request.UserId == Uuid.Empty)
             return Invalid();
         var person = await reader.HydrateAsync(new Person(request.TenantId, request.PersonId, request.CommandId), ct).ConfigureAwait(false);
-        PersonMemberLink? link;
-        if (person.Acceptance.SelectedFact is PersonUnlinkedFromMember prior)
-            link = prior.Link;
-        else
-        {
-            var snapshot = await people.ReadAsync(person, ct).ConfigureAwait(false);
-            link = snapshot.View?.MemberLinks?.SingleOrDefault(value => value.UserId == request.UserId);
-        }
-        if (link is null || link.UserId != request.UserId)
-            return Result<UnitResult>.Failure(new RequestError(RequestErrorKind.NotFound, "The person member link was not found."));
-        var changed = await persons.UnlinkMemberAsync(context, link, ct).ConfigureAwait(false);
-        if (!changed.IsSuccess)
-            return changed;
-        person = await reader.HydrateAsync(new Person(request.TenantId, request.PersonId, request.CommandId), ct).ConfigureAwait(false);
-        if (person.Acceptance.SelectedFact is not PersonUnlinkedFromMember unlinked)
-            throw new InvalidOperationException("The accepted unlink has no exact Person source fact.");
-        var conclusion = await ConcludeAsync(context, request.TenantId, request.UserId, unlinked, true, ct).ConfigureAwait(false);
-        return conclusion.IsSuccess ? changed : Result<UnitResult>.Failure(conclusion.Error);
+        var link = person.Acceptance.SelectedFact is PersonUnlinkedFromMember prior
+            ? prior.Link
+            : person.MemberLinks.SingleOrDefault(value => value.UserId == request.UserId);
+        if (link is not null && link.UserId == request.UserId)
+            return await persons.UnlinkMemberAsync(context, link, ct).ConfigureAwait(false);
+        var member = await reader.HydrateAsync(new Member(request.TenantId, request.UserId), ct).ConfigureAwait(false);
+        return Result<UnitResult>.Failure(member.PendingPersonId == request.PersonId
+            ? new RequestError(RequestErrorKind.Conflict, "The person member link is still being applied. Try again shortly.", true)
+            : new RequestError(RequestErrorKind.NotFound, "The person member link was not found."));
     }
 
     public async ValueTask<Result> ConcludeAsync<T>(IRequestContext<T> context, Uuid tenant, Uuid user,

@@ -91,7 +91,7 @@ namespace Badger.Tests.Features.PolicyDistribution.Tests;
 [Trait("Category", "WebIntegration")]
 public sealed class CampaignTransportTests
 {
-    const string Base = "/api/v1/tenants/{tenant_id}/programs/{program_id}";
+    const string Base = "/v1";
 
     [Fact]
     public async Task ShouldDescribeCampaignRoutesAsIdentifiedPutOperationsGivenOpenApi()
@@ -102,7 +102,7 @@ public sealed class CampaignTransportTests
         var immediate = new[]
         {
             Base + "/training-requirements/{requirement_id}",
-            Base + "/training-requirements/revise-training-requirement/{command_id}",
+            Base + "/training-requirement-revisions/{command_id}",
             Base + "/policy-campaigns/{campaign_id}",
             Base + "/training-campaigns/{campaign_id}",
             Base + "/campaigns/{campaign_id}/reconciliations/{command_id}",
@@ -156,21 +156,21 @@ public sealed class CampaignTransportTests
         using var client = factory.CreateClient();
         var scope = await ArrangeAsync(factory, client);
         var requirementId = TrainingRequirementIdentity.IdFor(scope.Tenant, scope.Program, "TR-HTTP");
-        var define = $"{scope.ProgramPath}/training-requirements/{requirementId}";
-        const string body = """{"identifier":"tr-http","content":{"course_name":"Security Awareness","description":null,"audience_kind":"core_security","audience_teams":null,"delivery_source":"manual"}}""";
+        var define = $"/v1/training-requirements/{requirementId}";
+        var body = $$$"""{"program_id":"{{{scope.Program}}}","identifier":"tr-http","content":{"course_name":"Security Awareness","description":null,"audience_kind":"core_security","audience_teams":null,"delivery_source":"manual"}}""";
 
         // Act
-        using var defined = await client.PutAsync(define, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var defined = await client.ForTenant(scope.Tenant).PutAsync(define, Json(body), cancellationToken: TestContext.Current.CancellationToken);
         var definedText = await defined.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var revisePath = $"{scope.ProgramPath}/training-requirements/revise-training-requirement/{Guid.NewGuid()}";
-        var revise = $$$"""{"requirement_id":"{{{requirementId}}}","expected_version":1,"content":{"course_name":"Security Awareness v2","description":null,"audience_kind":"core_security","audience_teams":null,"delivery_source":"manual"}}""";
-        using var revised = await client.PutAsync(revisePath, Json(revise), cancellationToken: TestContext.Current.CancellationToken);
+        var revisePath = $"/v1/training-requirement-revisions/{Guid.NewGuid()}";
+        var revise = $$$"""{"program_id":"{{{scope.Program}}}","requirement_id":"{{{requirementId}}}","expected_version":1,"content":{"course_name":"Security Awareness v2","description":null,"audience_kind":"core_security","audience_teams":null,"delivery_source":"manual"}}""";
+        using var revised = await client.ForTenant(scope.Tenant).PutAsync(revisePath, Json(revise), cancellationToken: TestContext.Current.CancellationToken);
         var revisedText = await revised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var definedAgain = await client.PutAsync(define, Json(body), cancellationToken: TestContext.Current.CancellationToken);
-        using var revisedAgain = await client.PutAsync(revisePath, Json(revise), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync(define, Json(body.Replace("Annual", "Other", StringComparison.Ordinal)
+        using var definedAgain = await client.ForTenant(scope.Tenant).PutAsync(define, Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var revisedAgain = await client.ForTenant(scope.Tenant).PutAsync(revisePath, Json(revise), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.ForTenant(scope.Tenant).PutAsync(define, Json(body.Replace("Annual", "Other", StringComparison.Ordinal)
             .Replace("Security Awareness", "Changed", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var mismatched = await client.PutAsync($"{scope.ProgramPath}/training-requirements/{Guid.NewGuid()}",
+        using var mismatched = await client.ForTenant(scope.Tenant).PutAsync($"/v1/training-requirements/{Guid.NewGuid()}",
             Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -193,21 +193,21 @@ public sealed class CampaignTransportTests
         using var client = factory.CreateClient();
         var scope = await ArrangeAsync(factory, client);
         var campaign = await scope.LaunchAsync(factory);
-        var acknowledgementPath = $"{scope.ProgramPath}/campaigns/{campaign}/acknowledgements/{Guid.NewGuid()}";
-        var acknowledgement = $$"""{"person_id":"{{scope.Person}}","policy_version":1,"content_sha256":"{{CampaignHost.PolicySubject.ContentSha256}}","acknowledgement_text":"{{PolicyDistributionCampaign.DefaultAcknowledgementText}}","expected_campaign_revision":1}""";
+        var acknowledgementPath = $"/v1/campaigns/{campaign}/acknowledgements/{Guid.NewGuid()}";
+        var acknowledgement = $$"""{"program_id":"{{scope.Program}}","person_id":"{{scope.Person}}","policy_version":1,"content_sha256":"{{CampaignHost.PolicySubject.ContentSha256}}","acknowledgement_text":"{{PolicyDistributionCampaign.DefaultAcknowledgementText}}","expected_campaign_revision":1}""";
 
         // Act
-        using var accepted = await client.PutAsync(acknowledgementPath, Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
+        using var accepted = await client.ForTenant(scope.Tenant).PutAsync(acknowledgementPath, Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
         var acceptedText = await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var again = await client.PutAsync(acknowledgementPath, Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync(acknowledgementPath, Json(acknowledgement.Replace(
+        using var again = await client.ForTenant(scope.Tenant).PutAsync(acknowledgementPath, Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.ForTenant(scope.Tenant).PutAsync(acknowledgementPath, Json(acknowledgement.Replace(
             CampaignHost.PolicySubject.ContentSha256, new string('c', 64), StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        var closePath = $"{scope.ProgramPath}/campaigns/{campaign}/closure/{Guid.NewGuid()}";
-        const string close = """{"rationale":"Done","expected_revision":2}""";
-        using var closing = await client.PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
+        var closePath = $"/v1/campaigns/{campaign}/closure/{Guid.NewGuid()}";
+        var close = $$"""{"program_id":"{{scope.Program}}","rationale":"Done","expected_revision":2}""";
+        using var closing = await client.ForTenant(scope.Tenant).PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
         var closingText = await closing.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var closingAgain = await client.PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
-        using var late = await client.PutAsync($"{scope.ProgramPath}/campaigns/{campaign}/acknowledgements/{Guid.NewGuid()}",
+        using var closingAgain = await client.ForTenant(scope.Tenant).PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
+        using var late = await client.ForTenant(scope.Tenant).PutAsync($"/v1/campaigns/{campaign}/acknowledgements/{Guid.NewGuid()}",
             Json(acknowledgement), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -235,9 +235,9 @@ public sealed class CampaignTransportTests
         await ProgramManagementServices.SeedAsync(factory.Services, new PersonRules(tenant, person), item =>
         {
             Assert.True(item.Record("Campaign member", null, actor, DateTimeOffset.UtcNow).IsSuccess);
-            Assert.Null(item.CorrelateMembership(1, user, actor, DateTimeOffset.UtcNow));
             return Result.Success;
         });
+        await PersonLinkProcess.LinkAsync(factory.Services, tenant, person, user, TestContext.Current.CancellationToken);
         return new Arranged(tenant, program, person, member, actor);
     }
 
@@ -274,8 +274,6 @@ public sealed class CampaignTransportTests
 
     sealed record Arranged(Uuid Tenant, Uuid Program, Uuid Person, Uuid Member, ActorReference Actor)
     {
-        public string ProgramPath => $"/api/v1/tenants/{Tenant}/programs/{Program}";
-
         public async Task<Uuid> LaunchAsync(WebApplicationFactory<Program> factory)
         {
             var campaign = Uuid.CreateVersion4();

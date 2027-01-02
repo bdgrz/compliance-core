@@ -14,6 +14,7 @@ using Badger.Features.Tenants.Models;
 using Badger.Features.Tenants.Projections;
 using Badger.Features.Tenants.Readers;
 using Badger.Features.UserIdentities.Readers;
+using Badger.Host.Mcp;
 using Badger.Tests.E2E;
 using Badger.Tests.Features.Providers.Tests;
 using Cntryl.Portia;
@@ -37,9 +38,11 @@ public sealed class PlatformOperatorTransportTests
     public async Task ShouldPreservePerUserEpisodeGivenExactHttpOrMcpRetries(bool mcp)
     {
         // Arrange
-        await using var factory = Factory();
-        using var client = factory.CreateClient();
-        var actor = await LoginAndSeedAsync(factory, client);
+        await using var api = mcp ? null : Factory();
+        await using var tools = mcp ? McpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        var actor = mcp ? await SignInAndSeedAsync(services, client) : await LoginAndSeedAsync(services, client);
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var target = Uuid.CreateVersion4();
         var first = Uuid.CreateVersion4();
@@ -52,27 +55,38 @@ public sealed class PlatformOperatorTransportTests
         await SendAsync(first, 0, "Cover operations");
         await SendAsync(next, 2, "New coverage");
         await SendAsync(removal, 1, "Coverage ended", first);
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new PlatformOperator(target), TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
-        await foreach (var record in factory.Services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
+        await foreach (var record in services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
             facts.Add(record.Event);
-        await ProjectAsync(factory, actor, target);
-        using var response = await client.GetAsync("/api/v1/platform/operators?limit=1", cancellationToken: TestContext.Current.CancellationToken);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await ProjectAsync(services, actor, target);
+        var page = await ReadFirstPageAsync();
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(owner.IsActive);
         Assert.Equal(next, owner.GrantEpisodeId);
         Assert.Equal(3UL, owner.Version);
-        Assert.Single(document.RootElement.GetProperty("items").EnumerateArray());
-        Assert.Equal(JsonValueKind.String, document.RootElement.GetProperty("next_cursor").ValueKind);
+        Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.String, page.GetProperty("nextCursor").ValueKind);
         Assert.Collection(facts,
             fact => Assert.Equal(first, Assert.IsType<PlatformOperatorAccessGranted>(fact).OperationId),
             fact => Assert.Equal(first, Assert.IsType<PlatformOperatorAccessRevoked>(fact).GrantEpisodeId),
             fact => Assert.Equal(next, Assert.IsType<PlatformOperatorAccessGranted>(fact).OperationId));
+
+        async Task<JsonElement> ReadFirstPageAsync()
+        {
+            if (scenario is not null)
+            {
+                var snapshot = await scenario.When("bdgrz.platform.operator.list", new Dictionary<string, object?> { ["limit"] = 1 }).ExpectSuccess();
+                return Assert.IsType<JsonElement>(snapshot.StructuredJson).GetProperty("result");
+            }
+            using var response = await client.GetAsync("/v1/system/operators?limit=1");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return document.RootElement.Clone();
+        }
 
         async Task SendAsync(Uuid commandId, ulong revision, string reason, Uuid? assignment = null)
         {
@@ -92,7 +106,7 @@ public sealed class PlatformOperatorTransportTests
                 return;
             }
             using var result = await client.PutAsJsonAsync(
-                $"/api/v1/platform/{(assignment is null ? "operator-grants" : "operator-revocations")}/{commandId}", arguments);
+                $"/v1/system/{(assignment is null ? "operator-grants" : "operator-revocations")}/{commandId}", arguments);
             Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         }
     }
@@ -103,10 +117,10 @@ public sealed class PlatformOperatorTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        await LoginAndSeedAsync(factory, client);
+        await LoginAndSeedAsync(factory.Services, client);
         var target = Uuid.CreateVersion4();
         var operation = Uuid.CreateVersion4();
-        var path = $"/api/v1/platform/operator-grants/{operation}";
+        var path = $"/v1/system/operator-grants/{operation}";
         using var first = await client.PutAsJsonAsync(path, new { user_id = target, expected_revision = 0, reason = "First" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
@@ -131,9 +145,9 @@ public sealed class PlatformOperatorTransportTests
         var target = Uuid.CreateVersion4();
 
         // Act
-        using var list = await client.GetAsync("/api/v1/platform/operators", cancellationToken: TestContext.Current.CancellationToken);
-        using var state = await client.GetAsync($"/api/v1/platform/operators/{target}", cancellationToken: TestContext.Current.CancellationToken);
-        using var grant = await client.PutAsJsonAsync($"/api/v1/platform/operator-grants/{Uuid.CreateVersion4()}",
+        using var list = await client.GetAsync("/v1/system/operators", cancellationToken: TestContext.Current.CancellationToken);
+        using var state = await client.GetAsync($"/v1/system/operators/{target}", cancellationToken: TestContext.Current.CancellationToken);
+        using var grant = await client.PutAsJsonAsync($"/v1/system/operator-grants/{Uuid.CreateVersion4()}",
             new { user_id = target, expected_revision = 0, reason = "Unauthorized" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -157,13 +171,13 @@ public sealed class PlatformOperatorTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        await LoginAndSeedAsync(factory, client);
+        await LoginAndSeedAsync(factory.Services, client);
         var target = Uuid.CreateVersion4();
         using var body = new StringContent("{\"user_id\":\"" + target + "\",\"reason\":\"Cover operations\",\"expected_revision\":0" + duplicate + "}",
             Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/platform/operator-grants/{operationId}", body, cancellationToken: TestContext.Current.CancellationToken);
+        using var response = await client.PutAsync($"/v1/system/operator-grants/{operationId}", body, cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new PlatformOperator(target), TestContext.Current.CancellationToken);
 
@@ -180,9 +194,9 @@ public sealed class PlatformOperatorTransportTests
     public async Task ShouldRejectMissingOrInvalidTypedIdentityGivenMcpInput(string? commandId)
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAndSeedAsync(factory, client);
+        await SignInAndSeedAsync(factory.Services, client);
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var arguments = new Dictionary<string, object?>
         {
@@ -209,9 +223,11 @@ public sealed class PlatformOperatorTransportTests
     public async Task ShouldExposeOwnerRevisionGivenAuthorizedStateRead(bool mcp)
     {
         // Arrange
-        await using var factory = Factory();
-        using var client = factory.CreateClient();
-        var user = await LoginAndSeedAsync(factory, client);
+        await using var api = mcp ? null : Factory();
+        await using var tools = mcp ? McpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        var user = mcp ? await SignInAndSeedAsync(services, client) : await LoginAndSeedAsync(services, client);
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
 
         // Act
@@ -224,7 +240,7 @@ public sealed class PlatformOperatorTransportTests
         }
         else
         {
-            using var response = await client.GetAsync($"/api/v1/platform/operators/{user}", cancellationToken: TestContext.Current.CancellationToken);
+            using var response = await client.GetAsync($"/v1/system/operators/{user}", cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             state = document.RootElement.Clone();
@@ -242,9 +258,9 @@ public sealed class PlatformOperatorTransportTests
     public async Task ShouldRejectOperatorToolsGivenAuthenticatedNonOperator()
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await TenantInvitationTestSupport.LoginAsync(client, "not-an-operator-mcp@example.com");
+        await McpHostSession.SignInAsync(client, factory.Services, "not-an-operator-mcp");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var user = Uuid.CreateVersion4();
 
@@ -300,7 +316,7 @@ public sealed class PlatformOperatorTransportTests
         // Arrange
         await using var factory = Factory();
         using var client = factory.CreateClient();
-        var actor = await LoginAndSeedAsync(factory, client);
+        var actor = await LoginAndSeedAsync(factory.Services, client);
         var tenantId = Uuid.CreateVersion4();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -311,11 +327,11 @@ public sealed class PlatformOperatorTransportTests
         }
         var id = Uuid.CreateVersion4();
         var body = new Dictionary<string, object> { ["reason"] = "Platform decision", ["expected_revision"] = 2 };
-        var path = $"/api/v1/tenants/{tenantId}/suspensions/{id}";
+        var path = $"/v1/suspensions/{id}";
 
         // Act
-        using var first = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
-        using var replay = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenantId).PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var replay = await client.ForTenant(tenantId).PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
         await using var verification = factory.Services.CreateAsyncScope();
         var current = await verification.ServiceProvider.GetRequiredService<IAggregateReader>().HydrateAsync(new Tenant(tenantId), TestContext.Current.CancellationToken);
 
@@ -329,29 +345,46 @@ public sealed class PlatformOperatorTransportTests
     }
 
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPlatformUserDirectoryReader>();
-            services.AddSingleton<IPlatformUserDirectoryReader, ExistingUsers>();
-            services.RemoveAll<IPlatformOperatorAccess>();
-            services.AddScoped<IPlatformOperatorAccess, StoredOperatorAccess>();
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(Substitute));
 
-    static async Task<Uuid> LoginAndSeedAsync(WebApplicationFactory<Program> factory, HttpClient client)
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(Substitute));
+
+    static void Substitute(IServiceCollection services)
+    {
+        services.RemoveAll<IPlatformUserDirectoryReader>();
+        services.AddSingleton<IPlatformUserDirectoryReader, ExistingUsers>();
+        services.RemoveAll<IPlatformOperatorAccess>();
+        services.AddScoped<IPlatformOperatorAccess, StoredOperatorAccess>();
+    }
+
+    static async Task<Uuid> LoginAndSeedAsync(IServiceProvider services, HttpClient client)
     {
         var actor = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "operator-transport@example.com"), CultureInfo.InvariantCulture);
-        await using var scope = factory.Services.CreateAsyncScope();
+        await SeedOperatorAsync(services, actor);
+        return actor;
+    }
+
+    static async Task<Uuid> SignInAndSeedAsync(IServiceProvider services, HttpClient client)
+    {
+        var actor = await McpHostSession.SignInAsync(client, services, "operator-transport");
+        await SeedOperatorAsync(services, actor);
+        return actor;
+    }
+
+    static async Task SeedOperatorAsync(IServiceProvider services, Uuid actor)
+    {
+        await using var scope = services.CreateAsyncScope();
         var operation = Uuid.CreateVersion4();
         var owner = new PlatformOperator(actor, operation);
         Assert.True(owner.GrantBootstrap(operation, 0, Uuid.CreateVersion4(), new ActorAttribution("portia:system", "Portia")).IsSuccess);
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(owner,
             new RequestDispatchContext(RequestActor.System));
-        return actor;
     }
 
-    static async Task ProjectAsync(WebApplicationFactory<Program> factory, params Uuid[] users)
+    static async Task ProjectAsync(IServiceProvider services, params Uuid[] users)
     {
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var projection = scope.ServiceProvider.GetRequiredService<IPlatformOperatorDirectoryProjection>();
         var identity = new CheckpointIdentity("PlatformOperatorDirectory", EventStreamPattern.ForPattern("bdgrz", "platform-operators"));
         await using var batch = await projection.BeginAsync(new ProjectionBatchContext(identity, ProjectionCheckpoint.Start));

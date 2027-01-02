@@ -93,7 +93,6 @@ public sealed class AttestWorkforceManagementWallTests
     [Theory]
     [InlineData("person_record")]
     [InlineData("person_details")]
-    [InlineData("person_correlate")]
     [InlineData("relationship_record")]
     [InlineData("relationship_department")]
     [InlineData("identity_record")]
@@ -125,7 +124,6 @@ public sealed class AttestWorkforceManagementWallTests
     [Theory]
     [InlineData("person_record")]
     [InlineData("person_details")]
-    [InlineData("person_correlate")]
     [InlineData("relationship_record")]
     [InlineData("relationship_department")]
     [InlineData("identity_record")]
@@ -345,7 +343,6 @@ public sealed class AttestWorkforceManagementWallTests
         {
             "person_record" => SendAsync(new RecordPerson(Uuid.CreateVersion4(), TenantId, "Grace", "grace@example.com")),
             "person_details" => SendAsync(new ChangePersonDetails(Uuid.CreateVersion4(), TenantId, PersonId, 1, "Ada King", "ada@example.com")),
-            "person_correlate" => SendAsync(new CorrelatePersonMembership(Uuid.CreateVersion4(), TenantId, PersonId, 1, UserId)),
             "relationship_record" => SendAsync(new RecordWorkRelationship(TenantId, PersonId, "E-200", "employee",
                 "active", Today.AddYears(-1), Department: "Engineering")),
             "relationship_department" => BusAsync(new ChangeDepartment(TenantId, RelationshipId, 1, "Finance")),
@@ -369,7 +366,8 @@ public sealed class AttestWorkforceManagementWallTests
             var count = 0;
             await foreach (var record in Provider.GetRequiredService<IDomainEventReader>().ReadAsync(
                 EventStreamPattern.ForPattern(TenantId.ToString()), EventCursor.Start, CancellationToken.None))
-                if (record.Event is PersonRecorded or PersonRevised or PersonMembershipCorrelated or PersonRegistrationRecorded or PersonDetailsRevised or PersonDetailsChanged or PersonMembershipCorrelationRecorded or
+                if (record.Event is PersonRecorded or PersonRevised or PersonRegistrationRecorded or PersonDetailsRevised or PersonDetailsChanged or
+                    PersonLinkedToMember or PersonUnlinkedFromMember or MemberPersonLinkAdmitted or MemberPersonLinkRefused or
                     WorkRelationshipRecorded or WorkRelationshipRevised or WorkRelationshipStarted or WorkRelationshipLeaveStarted or
                     WorkRelationshipLeaveEnded or WorkRelationshipEnded or WorkRelationshipManagerChanged or WorkRelationshipDepartmentChanged or
                     WorkRelationshipSponsorChanged or WorkRelationshipDatesCorrected or ServiceIdentityRecorded or ServiceIdentityRevised or

@@ -30,7 +30,7 @@ using Badger.Features.Providers.Projections;
 namespace Badger.Features.AccessControl.Handlers;
 
 public sealed class RegisterMemberHandler(NativeOperationExecutor operations, IAggregateReader reader,
-    MemberAuthorityCleanup cleanup, IImmutableContentStore content, TimeProvider clock)
+    IImmutableContentStore content, TimeProvider clock)
     : IRequestHandler<RegisterMember>
 {
     const string CommandKind = "RegisterMember";
@@ -46,18 +46,8 @@ public sealed class RegisterMemberHandler(NativeOperationExecutor operations, IA
         if (actor is null)
             return Result.Failure(new RequestError(RequestErrorKind.Forbidden, "The caller identity is not recognized."));
 
-        var current = await reader.HydrateAsync(Hydrate(request), ct).ConfigureAwait(false);
         var provenance = Provenance(request, actor, clock.GetUtcNow());
         var binding = AcceptedOperationBinding.Of(provenance);
-        if (current.Acceptance.Decide(binding) == NativeAcceptanceDecision.None &&
-            current.IsDeprovisioned && !current.IsDeprovisionCleanupComplete)
-        {
-            var cleanupResult = await cleanup.CompleteAsync(context, current.TerminationProof ??
-                throw new InvalidOperationException("Retirement requires its source proof."), ct)
-                .ConfigureAwait(false);
-            if (!cleanupResult.IsSuccess)
-                return cleanupResult;
-        }
 
         var accepted = await operations.ExecuteAsync(new NativeOperation<Member>(binding, () => Hydrate(request),
             member => member.Acceptance,

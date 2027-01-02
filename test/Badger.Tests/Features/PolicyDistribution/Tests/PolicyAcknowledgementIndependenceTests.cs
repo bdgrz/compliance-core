@@ -231,7 +231,7 @@ public sealed class PolicyAcknowledgementIndependenceTests
     }
 
     [Fact]
-    public async Task ShouldPreserveCapturedCorrelationGivenLaterDurableRelinking()
+    public async Task ShouldPreserveCapturedLinksGivenLaterDurableRelinking()
     {
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
@@ -240,13 +240,8 @@ public sealed class PolicyAcknowledgementIndependenceTests
         var guard = scope.ServiceProvider.GetRequiredService<PolicyAcknowledgementRecorderGuard>();
         var captured = await guard.CaptureAsync(fixture.Source.TenantId, fixture.Source.MemberPersonId,
             TestContext.Current.CancellationToken);
-        await ProgramManagementServices.SeedAsync(fixture.Provider,
-            new PersonRules(fixture.Source.TenantId, fixture.Source.MemberPersonId), person =>
-            {
-                Assert.Null(person.CorrelateMembership(captured.Revision, null,
-                    ActorReference.ForSystemProcess("synthetic-person-source", "Synthetic source"), DateTimeOffset.UtcNow));
-                return Result.Success;
-            });
+        await PersonLinkProcess.UnlinkAsync(fixture.Provider, fixture.Source.TenantId, fixture.Source.MemberPersonId,
+            fixture.Source.MemberUserId, TestContext.Current.CancellationToken);
 
         // Act
         var original = await guard.EvaluateCapturedAsync(fixture.Source.TenantId, fixture.Source.MemberUserId, captured,
@@ -256,11 +251,40 @@ public sealed class PolicyAcknowledgementIndependenceTests
 
         // Assert
         Assert.True(original.IsSelf);
-        Assert.Equal(fixture.Source.MemberUserId, original.Person.CorrelatedUserId);
+        Assert.Equal([fixture.Source.MemberUserId], original.Person.LinkedUserIds);
         Assert.False(current.IsSelf);
         Assert.False(current.CanRecordProxy);
-        Assert.Null(current.Person.CorrelatedUserId);
+        Assert.Empty(current.Person.LinkedUserIds);
         Assert.True(current.Person.CommittedStreamPosition > original.Person.CommittedStreamPosition);
+    }
+
+    [Fact]
+    public async Task ShouldAcknowledgePersonallyGivenActorIsSecondLinkedMember()
+    {
+        // Arrange
+        await using var fixture = await Fixture.CreateAsync();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.Source.TenantId, fixture.Source.MemberPersonId,
+            fixture.Source.ManagerUserId, TestContext.Current.CancellationToken);
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var guard = scope.ServiceProvider.GetRequiredService<PolicyAcknowledgementRecorderGuard>();
+
+        // Act
+        var first = await guard.EvaluateAsync(fixture.Source.TenantId, fixture.Source.MemberUserId,
+            fixture.Source.MemberPersonId, TestContext.Current.CancellationToken);
+        var second = await guard.EvaluateAsync(fixture.Source.TenantId, fixture.Source.ManagerUserId,
+            fixture.Source.MemberPersonId, TestContext.Current.CancellationToken);
+        var other = await guard.EvaluateAsync(fixture.Source.TenantId, Uuid.CreateVersion4(),
+            fixture.Source.MemberPersonId, TestContext.Current.CancellationToken);
+        var result = await fixture.AcknowledgeAsync(fixture.Source.ManagerUserId, fixture.Source.MemberPersonId);
+
+        // Assert
+        Assert.True(first.IsSelf);
+        Assert.True(second.IsSelf);
+        Assert.False(second.CanRecordProxy);
+        Assert.False(other.IsSelf);
+        Assert.False(other.CanRecordProxy);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.False((await fixture.ParticipantAsync(fixture.Source.MemberPersonId)).Acknowledgement!.RecordedOnBehalf);
     }
 
     [Fact]

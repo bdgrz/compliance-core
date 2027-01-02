@@ -19,7 +19,6 @@ static class PersonHttp
 {
     public sealed record RecordBody(string DisplayName, string? WorkEmail = null, PersonalContactDetails? PersonalContact = null);
     public sealed record ChangeDetailsBody(long ExpectedRevision, string DisplayName, string? WorkEmail = null, PersonalContactDetails? PersonalContact = null);
-    public sealed record CorrelateBody(long ExpectedRevision, Uuid? UserId = null);
     public static async ValueTask<RecordPerson> BindRecordAsync(HttpContext context, CancellationToken ct)
     {
         using var document = await PortiaHttpBinding.ReadJsonBodyAsync(context, true, ct).ConfigureAwait(false);
@@ -45,18 +44,6 @@ static class PersonHttp
             PortiaHttpBinding.ReadBody<ChangePersonDetails, string>(body, options, 4, "DisplayName", "display_name", false, false, default!),
             PortiaHttpBinding.ReadBody<ChangePersonDetails, string?>(body, options, 5, "WorkEmail", "work_email", true, true, default),
             PortiaHttpBinding.ReadBody<ChangePersonDetails, PersonalContactDetails?>(body, options, 6, "PersonalContact", "personal_contact", true, true, default));
-    }
-    public static async ValueTask<CorrelatePersonMembership> BindCorrelateAsync(HttpContext context, CancellationToken ct)
-    {
-        using var document = await PortiaHttpBinding.ReadJsonBodyAsync(context, true, ct).ConfigureAwait(false);
-        var body = document.RootElement;
-        var tenant = Identity(context, body, "tenant_id");
-        var person = Identity(context, body, "person_id");
-        var command = Identity(context, body, "command_id");
-        var options = PortiaHttpBinding.GetJsonOptions(context);
-        return new CorrelatePersonMembership(command, tenant, person,
-            PortiaHttpBinding.ReadBody<CorrelatePersonMembership, long>(body, options, 3, "ExpectedRevision", "expected_revision", false, false, default),
-            PortiaHttpBinding.ReadBody<CorrelatePersonMembership, Uuid?>(body, options, 4, "UserId", "user_id", true, true, default));
     }
     static Uuid Identity(HttpContext context, JsonElement body, string name)
     {

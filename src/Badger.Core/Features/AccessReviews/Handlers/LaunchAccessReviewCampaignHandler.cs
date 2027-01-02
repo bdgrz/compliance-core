@@ -203,7 +203,7 @@ public sealed class LaunchAccessReviewCampaignHandler(NativeOperationExecutor op
 
         var reviewers = new List<AccessReviewerView>();
         var items = new List<AccessReviewItemView>();
-        var correlated = new Dictionary<Uuid, Uuid?>();
+        var linked = new Dictionary<Uuid, IReadOnlyList<Uuid>>();
         foreach (var assignment in request.Assignments)
         {
             if (assignment.ReviewerMemberId == Uuid.Empty)
@@ -230,11 +230,11 @@ public sealed class LaunchAccessReviewCampaignHandler(NativeOperationExecutor op
                     accepted.Header.SystemInstanceId, ct).ConfigureAwait(false))
                 return Fail(RequestErrorKind.Validation,
                     "Each reviewer must be an active tenant member who can read the program queue and every assigned restricted system.");
-            var owner = await sources.AccessOwnerMemberAsync(request.TenantId, accepted.Header.ApplicationId, ct)
+            var owner = await sources.AccessOwnerMembersAsync(request.TenantId, accepted.Header.ApplicationId, ct)
                 .ConfigureAwait(false);
             if (!owner.IsSuccess)
                 return Result<Frozen>.Failure(owner.Error);
-            var delegated = owner.Value != assignment.ReviewerMemberId;
+            var delegated = !owner.Value.Contains(assignment.ReviewerMemberId);
             if (delegated && !AccessReviewVocabulary.IsBoundedText(assignment.DelegationReason, 2000))
                 return Fail(RequestErrorKind.Validation,
                     "A reviewer other than the application's access owner is a delegate and requires a delegation reason.");
@@ -255,12 +255,13 @@ public sealed class LaunchAccessReviewCampaignHandler(NativeOperationExecutor op
                 var personId = classification?.Classification == AccessReviewVocabulary.Human
                     ? classification.PersonId
                     : null;
-                Uuid? userId = null;
+                IReadOnlyList<Uuid> userIds = [];
                 if (personId is { } id)
                 {
-                    if (!correlated.TryGetValue(id, out userId))
-                        correlated[id] = userId = (await reader.HydrateAsync(new Person(request.TenantId, id), ct)
-                            .ConfigureAwait(false)).CorrelatedUserId;
+                    if (!linked.TryGetValue(id, out var current))
+                        linked[id] = current = (await reader.HydrateAsync(new Person(request.TenantId, id), ct)
+                            .ConfigureAwait(false)).LinkedUserIds;
+                    userIds = current;
                 }
 
                 var explained = variance.FirstOrDefault(item => item.ProviderSubjectId == row.ProviderSubjectId &&
@@ -269,7 +270,7 @@ public sealed class LaunchAccessReviewCampaignHandler(NativeOperationExecutor op
                     accepted.Population.Id, accepted.Snapshot.Id, accepted.Header.SystemInstanceId,
                     assignment.ReviewerMemberId, row.ProviderSubjectId, principal.PrincipalKind,
                     principal.DisplayName, classification?.Classification ?? AccessReviewVocabulary.Unclassified,
-                    personId, userId, row.ProviderEntitlementId, entitlement.EntitlementKind, entitlement.DisplayName,
+                    personId, userIds, row.ProviderEntitlementId, entitlement.EntitlementKind, entitlement.DisplayName,
                     explained?.Privileged == true, explained?.Category ?? AccessVarianceEvaluator.Unexpected,
                     row.Paths, row.ExpiresAt));
             }

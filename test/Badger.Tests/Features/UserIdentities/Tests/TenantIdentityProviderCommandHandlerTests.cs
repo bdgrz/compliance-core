@@ -342,8 +342,8 @@ public sealed class TenantIdentityProviderCommandHandlerTests
         var context = new Cntryl.Portia.RequestContext<TestTenantIdentityProvider>(
             new TestTenantIdentityProvider(host.TenantId, host.ProviderId, 1, "system-check"),
             new RequestDispatchContext(RequestActor.System, new HttpInvocation("PUT",
-                "/api/v1/tenants/test/identity-providers/test/tests/key",
-                "/api/v1/tenants/test/identity-providers/test/tests/key", "identity-provider-test")));
+                "/v1/identity-providers/test/tests/key",
+                "/v1/identity-providers/test/tests/key", "identity-provider-test")));
 
         // Act
         var result = await host.Test.HandleAsync(context, CancellationToken.None);

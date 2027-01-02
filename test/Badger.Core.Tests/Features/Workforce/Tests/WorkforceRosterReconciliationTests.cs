@@ -35,7 +35,7 @@ public sealed class WorkforceRosterReconciliationTests
     static readonly ActorReference Author = ActorReference.ForMember(Uuid.CreateVersion4(), "Author");
 
     [Fact]
-    public void ShouldReportNothingGivenCorrelatedActiveRoster()
+    public void ShouldReportNothingGivenLinkedActiveRoster()
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
@@ -52,7 +52,7 @@ public sealed class WorkforceRosterReconciliationTests
     }
 
     [Fact]
-    public void ShouldReportNothingGivenDeprovisionedCorrelatedAndUnrosteredMembers()
+    public void ShouldReportNothingGivenDeprovisionedLinkedAndUnrosteredMembers()
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
@@ -80,7 +80,7 @@ public sealed class WorkforceRosterReconciliationTests
         var unrosteredUser = Uuid.CreateVersion4();
         var departedUser = Uuid.CreateVersion4();
         var firmUser = Uuid.CreateVersion4();
-        var missing = Person(tenantId, "Mia", "shared@example.com", null);
+        var missing = Person(tenantId, "Mia", "shared@example.com");
         var twinA = Person(tenantId, "Tom A", null, sharedUser);
         var twinB = Person(tenantId, "Tom B", "SHARED@example.com", sharedUser);
         var leaver = Person(tenantId, "Lee", null, leaverUser);
@@ -115,11 +115,11 @@ public sealed class WorkforceRosterReconciliationTests
         [
             "access_only:member_not_on_roster",
             "conflicting:ended_worker_retains_access",
-            "duplicate:member_correlated_to_several_people",
+            "duplicate:member_linked_to_several_people",
             "duplicate:shared_work_email",
             "missing:no_work_relationship",
-            "stale:correlated_member_missing",
             "stale:end_date_passed",
+            "stale:linked_member_missing",
             "stale:start_date_passed",
         ], reasons);
         Assert.All(observations, item => Assert.Equal("open", item.Status));
@@ -135,6 +135,26 @@ public sealed class WorkforceRosterReconciliationTests
             again.Select(item => item.ObservationId).Order());
         Assert.Equal(observations.Count,
             observations.Select(item => item.ObservationId).Distinct().Count());
+    }
+
+    [Fact]
+    public void ShouldReportEveryRetainedMemberGivenEndedWorkerWithSeveralLinks()
+    {
+        // Arrange
+        var tenantId = Uuid.CreateVersion4();
+        var first = Uuid.CreateVersion4();
+        var second = Uuid.CreateVersion4();
+        var leaver = Person(tenantId, "Lee", null, first, second);
+
+        // Act
+        var observations = WorkforceRosterReconciliation.Evaluate(tenantId, [leaver],
+            [Relationship(tenantId, leaver.PersonId, "E-1", "ended")],
+            [Member(tenantId, first), Member(tenantId, second)], Today);
+
+        // Assert
+        Assert.All(observations, item => Assert.Equal("ended_worker_retains_access", item.Reason));
+        Assert.Equal(new[] { first, second }.OrderBy(id => id.ToString(), StringComparer.Ordinal),
+            observations.SelectMany(item => item.UserIds).OrderBy(id => id.ToString(), StringComparer.Ordinal));
     }
 
     [Fact]
@@ -158,8 +178,9 @@ public sealed class WorkforceRosterReconciliationTests
         Assert.NotEqual(first.ObservationId, later.ObservationId);
     }
 
-    static PersonView Person(Uuid tenantId, string name, string? email, Uuid? userId) =>
-        new(tenantId, Uuid.CreateVersion4(), 1, name, email, "manual", Author, Now, userId);
+    static PersonView Person(Uuid tenantId, string name, string? email, params Uuid?[] userIds) =>
+        new(tenantId, Uuid.CreateVersion4(), 1, name, email, "manual", Author, Now,
+            MemberLinks: [.. userIds.OfType<Uuid>().Select(userId => PersonLinks.For(tenantId, userId))]);
 
     static WorkRelationshipView Relationship(Uuid tenantId, Uuid personId, string workerId,
         string status, DateOnly? startDate = null, DateOnly? endDate = null) =>

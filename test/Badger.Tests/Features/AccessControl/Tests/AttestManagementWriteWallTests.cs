@@ -367,6 +367,7 @@ public sealed class AttestManagementWriteWallTests
         services.AddSingleton<IEventStore>(new InMemoryEventStore());
         services.AddSingleton<IKvClient>(new InMemoryKvClient());
         services.AddSingleton<ITenantActivity>(new ActiveTenant());
+        services.AddSingleton<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
         services.AddSingleton<ITenantMembershipDirectoryReader>(new Memberships(affiliation, member, suspended, deprovisioned, wrongTenantMembership));
         services.AddSingleton<IAccessGrantPermissionAuthorizer>(new PermissionBackedAccessGrantPermissionAuthorizer(
             new RecordingPermissionAuthorizer(permitted)));

@@ -69,41 +69,45 @@ using Badger.Features.AccessControl.Events;
 using Badger.Features.Exports.Commands;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Tests;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.AccessControl.Tests;
 
 [Trait("Category", "WebIntegration")]
 public sealed class TeamMemberTransportTests
 {
-    const string OperationId = "b4eb443f-94d4-4ca6-aec8-06d7946ff1da";
-    const string AnotherId = "dc97120d-631c-4aa7-ae05-ecf9e5d18791";
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ShouldReplayCompletedResponseAndAppendOnceGivenHttpOrMcpRetries(bool mcp)
     {
         // Arrange
-        await using var factory = Factory();
-        using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await using var api = mcp ? null : Factory();
+        await using var tools = mcp ? McpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        if (mcp)
+            await McpHostSession.SignInAsync(client, services, "team-member-transport");
+        else
+            await LoginAsync(client);
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var tenant = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
         var member = RbacIds.Member(tenant, UserId);
-        var episode = await RegisterAsync(factory, tenant);
-        var assignment = Uuid.CreateVersion4();
-        var removal = Uuid.CreateVersion4();
+        var episode = await RegisterAsync(services, tenant);
+        await DefineTeamAsync(services, tenant, team);
+        var assignment = new AssignTeamMember(tenant, team, member, episode, 0, 0).OperationId;
+        var removal = new RemoveTeamMember(tenant, team, member, episode, 1, 1).OperationId;
         await SendAsync(assignment, false, 0, 0);
         await SendAsync(removal, true, 1, 1);
 
         // Act
         await SendAsync(assignment, false, 0, 0);
         await SendAsync(removal, true, 1, 1);
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new TeamMember(tenant, team, member), TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
-        await foreach (var record in factory.Services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
+        await foreach (var record in services.GetRequiredService<IEventStore>().ReadAsync(owner.Stream, 0))
             facts.Add(record.Event);
 
         // Assert
@@ -113,7 +117,7 @@ public sealed class TeamMemberTransportTests
             fact => Assert.Equal(assignment, Assert.IsType<TeamMemberAssigned>(fact).CommandId),
             fact => Assert.Equal(removal, Assert.IsType<TeamMemberRemoved>(fact).CommandId));
 
-        async Task SendAsync(Uuid commandId, bool remove, long revision, long generation)
+        async Task SendAsync(Uuid operationId, bool remove, long revision, long generation)
         {
             if (scenario is not null)
             {
@@ -122,7 +126,6 @@ public sealed class TeamMemberTransportTests
                     ["tenant_id"] = tenant.ToString(),
                     ["team_id"] = team.ToString(),
                     ["member_id"] = member.ToString(),
-                    ["command_id"] = commandId.ToString(),
                     ["member_episode_id"] = episode.ToString(),
                     ["expected_assignment_revision"] = revision,
                     ["expected_assignment_generation"] = generation,
@@ -131,19 +134,19 @@ public sealed class TeamMemberTransportTests
                     .ExpectSuccess();
                 return;
             }
-            using var response = await client.PutAsJsonAsync(remove
-                    ? $"/api/v1/tenants/{tenant}/members/{member}/team-removals/{commandId}"
-                    : $"/api/v1/tenants/{tenant}/teams/{team}/members/{member}/{commandId}",
-                new
+            var path = $"/v1/teams/{team}/members/{member}";
+            using var response = remove
+                ? await client.ForTenant(tenant).DeleteAsync($"{path}?member_episode_id={episode}" +
+                    $"&expected_assignment_revision={revision}&expected_assignment_generation={generation}")
+                : await client.ForTenant(tenant).PutAsJsonAsync(path, new
                 {
-                    team_id = team,
                     member_episode_id = episode,
                     expected_assignment_revision = revision,
                     expected_assignment_generation = generation,
                 });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            Assert.Equal(commandId.ToString(), document.RootElement.GetProperty("operation_id").GetString());
+            Assert.Equal(operationId.ToString(), document.RootElement.GetProperty("operation_id").GetString());
             Assert.Equal("completed", document.RootElement.GetProperty("state").GetString());
         }
     }
@@ -152,13 +155,13 @@ public sealed class TeamMemberTransportTests
     [InlineData("", "", HttpStatusCode.NotFound)]
     [InlineData("malformed", "", HttpStatusCode.BadRequest)]
     [InlineData("00000000-0000-0000-0000-000000000000", "", HttpStatusCode.BadRequest)]
-    [InlineData(OperationId, "", HttpStatusCode.OK)]
-    [InlineData(OperationId, ",\"command_id\":\"" + OperationId + "\"", HttpStatusCode.OK)]
-    [InlineData(OperationId, ",\"command_id\":\"" + AnotherId + "\"", HttpStatusCode.BadRequest)]
-    [InlineData(OperationId, ",\"command_id\":null", HttpStatusCode.BadRequest)]
-    [InlineData(OperationId, ",\"command_id\":\"malformed\"", HttpStatusCode.BadRequest)]
+    [InlineData("{member}", "", HttpStatusCode.OK)]
+    [InlineData("{member}", ",\"member_id\":\"{member}\"", HttpStatusCode.OK)]
+    [InlineData("{member}", ",\"member_id\":\"dc97120d-631c-4aa7-ae05-ecf9e5d18791\"", HttpStatusCode.BadRequest)]
+    [InlineData("{member}", ",\"member_id\":null", HttpStatusCode.BadRequest)]
+    [InlineData("{member}", ",\"member_id\":\"malformed\"", HttpStatusCode.BadRequest)]
     public async Task ShouldValidateRequiredRouteIdentityGivenAnAuthorizedHttpAssignment(
-        string operationId, string duplicate, HttpStatusCode expected)
+        string identity, string duplicate, HttpStatusCode expected)
     {
         // Arrange
         await using var factory = Factory();
@@ -167,14 +170,17 @@ public sealed class TeamMemberTransportTests
         var tenant = Uuid.CreateVersion4();
         var team = Uuid.CreateVersion4();
         var member = RbacIds.Member(tenant, UserId);
-        var episode = await RegisterAsync(factory, tenant);
+        var episode = await RegisterAsync(factory.Services, tenant);
+        await DefineTeamAsync(factory.Services, tenant, team);
+        var routed = identity.Replace("{member}", member.ToString(), StringComparison.Ordinal);
         using var body = new StringContent("{\"member_episode_id\":\"" + episode +
-            "\",\"expected_assignment_revision\":0,\"expected_assignment_generation\":0" + duplicate + "}",
+            "\",\"expected_assignment_revision\":0,\"expected_assignment_generation\":0" +
+            duplicate.Replace("{member}", member.ToString(), StringComparison.Ordinal) + "}",
             Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await client.PutAsync(
-            $"/api/v1/tenants/{tenant}/teams/{team}/members/{member}/{operationId}", body, cancellationToken: TestContext.Current.CancellationToken);
+        using var response = await client.ForTenant(tenant).PutAsync(
+            $"/v1/teams/{team}/members/{routed}", body, cancellationToken: TestContext.Current.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var owner = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
             .HydrateAsync(new TeamMember(tenant, team, member), TestContext.Current.CancellationToken);
@@ -192,15 +198,19 @@ public sealed class TeamMemberTransportTests
         using var client = factory.CreateClient();
         await LoginAsync(client);
         var tenant = Uuid.CreateVersion4();
-        var path = $"/api/v1/tenants/{tenant}/teams/{Uuid.CreateVersion4()}/members/{RbacIds.Member(tenant, UserId)}";
+        var member = RbacIds.Member(tenant, UserId);
+        var path = $"/v1/teams/{Uuid.CreateVersion4()}/members/{member}";
 
         // Act
-        using var post = await client.PostAsJsonAsync(path, new { }, cancellationToken: TestContext.Current.CancellationToken);
-        using var delete = await client.DeleteAsync(path, cancellationToken: TestContext.Current.CancellationToken);
+        using var post = await client.ForTenant(tenant).PostAsJsonAsync(path, new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var assign = await client.ForTenant(tenant).PutAsJsonAsync($"{path}/{Uuid.CreateVersion4()}", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var remove = await client.ForTenant(tenant).PutAsJsonAsync(
+            $"/v1/members/{member}/team-removals/{Uuid.CreateVersion4()}", new { }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, assign.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode);
     }
 
     [Theory]
@@ -209,25 +219,24 @@ public sealed class TeamMemberTransportTests
     [InlineData("bdgrz.rbac.team-member.assign", "00000000-0000-0000-0000-000000000000")]
     [InlineData("bdgrz.rbac.team-member.remove", null)]
     [InlineData("bdgrz.rbac.team-member.remove", "malformed")]
-    public async Task ShouldRejectMissingOrInvalidTypedIdentityGivenMcpInput(string tool, string? commandId)
+    public async Task ShouldRejectMissingOrInvalidTypedIdentityGivenMcpInput(string tool, string? memberId)
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await McpHostSession.SignInAsync(client, factory.Services, "team-member-transport");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var tenant = Uuid.CreateVersion4();
         var arguments = new Dictionary<string, object?>
         {
             ["tenant_id"] = tenant.ToString(),
             ["team_id"] = Uuid.CreateVersion4().ToString(),
-            ["member_id"] = RbacIds.Member(tenant, UserId).ToString(),
             ["member_episode_id"] = Uuid.CreateVersion4().ToString(),
             ["expected_assignment_revision"] = 0,
             ["expected_assignment_generation"] = 0,
         };
-        if (commandId is not null)
-            arguments["command_id"] = commandId;
+        if (memberId is not null)
+            arguments["member_id"] = memberId;
 
         // Act
         var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
@@ -235,16 +244,20 @@ public sealed class TeamMemberTransportTests
 
         // Assert
         var listed = Assert.Single(tools, item => item.Name == tool);
-        Assert.Contains("command_id", listed.InputSchema.GetProperty("required").EnumerateArray().Select(item => item.GetString()));
+        var required = listed.InputSchema.GetProperty("required").EnumerateArray().Select(item => item.GetString()).ToArray();
+        Assert.Contains("team_id", required);
+        Assert.Contains("member_id", required);
+        Assert.Contains("member_episode_id", required);
+        Assert.DoesNotContain("command_id", listed.InputSchema.GetProperty("properties").EnumerateObject().Select(item => item.Name));
         Assert.True(result.IsError);
     }
 
     static readonly Uuid UserId = Uuid.Parse("a1f455d2-fb10-4f28-a157-23e18e706e71", System.Globalization.CultureInfo.InvariantCulture);
 
-    static async Task<Uuid> RegisterAsync(WebApplicationFactory<Program> factory, Uuid tenant)
+    static async Task<Uuid> RegisterAsync(IServiceProvider services, Uuid tenant)
     {
         var episode = Uuid.CreateVersion4();
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(
             new Member(tenant, UserId), member => AggregateOutcome.CommitOnSuccess(member.Register(commandId: episode)),
             new RequestDispatchContext(RequestActor.System), CancellationToken.None);
@@ -252,17 +265,31 @@ public sealed class TeamMemberTransportTests
         return episode;
     }
 
+    static async Task DefineTeamAsync(IServiceProvider services, Uuid tenant, Uuid team)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(
+            new Team(tenant, team), item => AggregateOutcome.CommitOnSuccess(item.Define("Reviewers")),
+            new RequestDispatchContext(RequestActor.System), CancellationToken.None);
+        Assert.True(result.IsSuccess);
+    }
+
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPermissionAuthorizer>();
-            services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static void AllowEveryPermission(IServiceCollection services)
+    {
+        services.RemoveAll<IPermissionAuthorizer>();
+        services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
+    }
 
     static async Task LoginAsync(HttpClient client)
     {
         using var body = new StringContent("{\"email_address\":\"team-member-transport@example.com\"}", Encoding.UTF8, "application/json");
-        using var response = await client.PostAsync("/api/v1/developer-user-sessions", body);
+        using var response = await client.PostAsync("/v1/developer-user-sessions", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

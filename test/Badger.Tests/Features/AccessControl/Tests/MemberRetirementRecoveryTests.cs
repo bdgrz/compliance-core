@@ -124,7 +124,7 @@ public sealed class MemberRetirementRecoveryTests
         await fixture.RetireAsync();
 
         // Act
-        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus));
+        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus, fixture.Store));
         var member = await fixture.MemberAsync(episode);
         var removed = Assert.Single((await fixture.RecordsAsync("rbac-team-members"))
             .Select(record => record.Event).OfType<TeamMemberRemoved>());
@@ -168,7 +168,7 @@ public sealed class MemberRetirementRecoveryTests
         await fixture.GrantAsync(grant, episode);
         await fixture.RetireAsync();
         store.Armed = true;
-        var reactor = new MemberRetirementReactor(fixture.Bus);
+        var reactor = new MemberRetirementReactor(fixture.Bus, fixture.Store);
 
         // Act
         var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(reactor));
@@ -196,7 +196,7 @@ public sealed class MemberRetirementRecoveryTests
         await using var fixture = new Fixture();
         var oldEpisode = await fixture.RegisterAsync();
         await fixture.RetireAsync();
-        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus));
+        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus, fixture.Store));
         var newEpisode = await fixture.RegisterAsync();
         var currentTeam = Uuid.CreateVersion4();
         var lateTeam = Uuid.CreateVersion4();
@@ -308,33 +308,35 @@ public sealed class MemberRetirementRecoveryTests
     }
 
     [Fact]
-    public async Task ShouldRecoverWithoutOpeningANewEpisodeGivenAnUnknownCoverageCheckpointOutcome()
+    public async Task ShouldKeepMembershipClosedWithoutSavingAnotherOwnerGivenCompletionBeforeRelationshipsClose()
     {
         // Arrange
-        var cuts = new InterruptedCoverageStore();
-        await using var fixture = new Fixture(cuts: cuts);
+        await using var fixture = new Fixture();
         var episode = await fixture.RegisterAsync();
-        await fixture.AssignAsync(Uuid.CreateVersion4(), episode);
+        var team = Uuid.CreateVersion4();
+        await fixture.AssignAsync(team, episode);
         await fixture.RetireAsync();
-        var reactor = new MemberRetirementReactor(fixture.Bus);
+        var proof = (await fixture.MemberAsync(episode)).TerminationProof!;
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(reactor));
-        Assert.IsType<IOException>(failure.InnerException);
-        Assert.Null(failure.Error);
-        var interrupted = await fixture.MemberAsync(episode);
-        var admission = interrupted.Register();
-        await fixture.RunAsync(reactor);
+        var result = await fixture.Bus.SendAsync(MemberRetirementEffects.Complete(proof), RequestActor.System,
+            TestContext.Current.CancellationToken);
+        var member = await fixture.MemberAsync(episode);
+        var admission = member.PrepareRegister();
 
         // Assert
+        Assert.False(result.IsSuccess);
+        Assert.True(result.Error!.IsTransient);
+        Assert.False(member.SelectedCleanupCompleted);
         Assert.False(admission.IsSuccess);
-        Assert.False(interrupted.SelectedCleanupCompleted);
-        Assert.True((await fixture.MemberAsync(episode)).SelectedCleanupCompleted);
-        Assert.Single(await fixture.RecordsAsync("rbac-team-members"), record => record.Event is TeamMemberRemoved);
+        Assert.True(admission.Error!.IsTransient);
+        Assert.True((await fixture.AssignmentAsync(team)).IsAssigned);
+        Assert.DoesNotContain(await fixture.RecordsAsync("rbac-members"),
+            record => record.Event is MemberDeprovisionCleanupCompleted);
     }
 
     [Fact]
-    public async Task ShouldReconcileAnAssignmentBeyondTheSavedCutGivenItCommitsDuringDiscovery()
+    public async Task ShouldCloseALateAssignmentOnRetryGivenItCommitsDuringDiscovery()
     {
         // Arrange
         var store = new AppendAfterSnapshotStore();
@@ -343,9 +345,33 @@ public sealed class MemberRetirementRecoveryTests
         await fixture.RetireAsync();
         var lateTeam = Uuid.CreateVersion4();
         store.AppendAfterSnapshot = () => fixture.AssignAsync(lateTeam, episode);
+        var reactor = new MemberRetirementReactor(fixture.Bus, fixture.Store);
 
         // Act
-        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => fixture.RunAsync(reactor));
+        var pending = await fixture.MemberAsync(episode);
+        await fixture.RunAsync(reactor);
+
+        // Assert
+        Assert.True(Assert.IsType<RequestError>(failure.Error).IsTransient);
+        Assert.False(pending.SelectedCleanupCompleted);
+        Assert.True((await fixture.MemberAsync(episode)).SelectedCleanupCompleted);
+        Assert.False((await fixture.AssignmentAsync(lateTeam)).IsAssigned);
+    }
+
+    [Fact]
+    public async Task ShouldReconcileALateAssignmentGivenItCommitsAfterTheFinalCheck()
+    {
+        // Arrange
+        var store = new AppendAfterSnapshotStore { SnapshotsBeforeAppend = 1 };
+        await using var fixture = new Fixture(store);
+        var episode = await fixture.RegisterAsync();
+        await fixture.RetireAsync();
+        var lateTeam = Uuid.CreateVersion4();
+        store.AppendAfterSnapshot = () => fixture.AssignAsync(lateTeam, episode);
+
+        // Act
+        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus, fixture.Store));
         var pending = await fixture.AssignmentAsync(lateTeam);
         await fixture.RunAsync(new RetiredTeamAssignmentReactor(fixture.Bus, fixture.Reader));
 
@@ -364,7 +390,7 @@ public sealed class MemberRetirementRecoveryTests
         var serializer = serializers.GetRequiredService<IDomainEventSerializer>();
         var episode = await fixture.RegisterAsync();
         await fixture.RetireAsync();
-        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus));
+        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus, fixture.Store));
         var original = await fixture.MemberAsync(episode);
         var restored = (await fixture.RecordsAsync("rbac-members"))
             .Select(record => serializer.Deserialize(serializer.Serialize(record.Event))).ToArray();
@@ -439,7 +465,7 @@ public sealed class MemberRetirementRecoveryTests
         await fixture.RetireAsync();
 
         // Act
-        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus));
+        await fixture.RunAsync(new MemberRetirementReactor(fixture.Bus, fixture.Store));
         var records = await fixture.RecordsAsync("rbac-team-members");
 
         // Assert
@@ -451,14 +477,12 @@ public sealed class MemberRetirementRecoveryTests
     {
         readonly ServiceProvider _provider;
         readonly AsyncServiceScope _scope;
-        public Fixture(IEventStore? store = null, IProjectionCheckpointStore? cuts = null)
+        public Fixture(IEventStore? store = null)
         {
             Store = store ?? new InMemoryEventStore();
-            Cuts = cuts ?? new InMemoryProjectionCheckpointStore();
             var services = new ServiceCollection();
             services.AddSingleton(Store);
             services.AddSingleton<IDomainEventReader>(Store);
-            services.AddSingleton(Cuts);
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<MemberAuthorityCleanup>();
             services.AddPortia().AddRequestHandler<CompleteMemberRetirementHandler>()
@@ -470,7 +494,7 @@ public sealed class MemberRetirementRecoveryTests
             Bus = _scope.ServiceProvider.GetRequiredService<IRequestBus>();
         }
         public IEventStore Store { get; }
-        public IProjectionCheckpointStore Cuts { get; }
+        IProjectionCheckpointStore Cuts { get; } = new InMemoryProjectionCheckpointStore();
         public IAggregateReader Reader { get; }
         public IRequestBus Bus { get; }
         public ValueTask<Member> MemberAsync(Uuid episode) => Reader.HydrateAsync(new Member(TenantId, UserId, episode), TestContext.Current.CancellationToken);
@@ -557,40 +581,11 @@ public sealed class MemberRetirementRecoveryTests
         }
     }
 
-    sealed class InterruptedCoverageStore : IProjectionCheckpointStore, IConditionalProjectionCheckpointStore
-    {
-        readonly InMemoryProjectionCheckpointStore _inner = new();
-        bool _failed;
-        public ValueTask<ProjectionCheckpoint> LoadAsync(CheckpointIdentity identity, CancellationToken ct = default) =>
-            _inner.LoadAsync(identity, ct);
-        public async ValueTask SaveAsync(CheckpointIdentity identity, ProjectionCheckpoint checkpoint,
-            CancellationToken ct = default)
-        {
-            await _inner.SaveAsync(identity, checkpoint, ct);
-            FailOnce(identity);
-        }
-
-        public async ValueTask SaveAsync(CheckpointIdentity identity, ProjectionCheckpoint expected,
-            ProjectionCheckpoint checkpoint, CancellationToken ct = default)
-        {
-            await ((IConditionalProjectionCheckpointStore)_inner).SaveAsync(identity, expected, checkpoint, ct);
-            FailOnce(identity);
-        }
-
-        void FailOnce(CheckpointIdentity identity)
-        {
-            if (!_failed && identity.ComponentName.StartsWith("MemberRetirementCoverage:", StringComparison.Ordinal))
-            {
-                _failed = true;
-                throw new IOException("The coverage checkpoint outcome is unknown.");
-            }
-        }
-    }
-
     sealed class AppendAfterSnapshotStore : IEventStore
     {
         readonly InMemoryEventStore _inner = new();
         public Func<Task>? AppendAfterSnapshot { get; set; }
+        public int SnapshotsBeforeAppend { get; set; }
         public IAsyncEnumerable<DomainEventRecord> ReadAsync(EventStreamAddress stream, ulong offset, CancellationToken ct) =>
             _inner.ReadAsync(stream, offset, ct);
         public async IAsyncEnumerable<DomainEventRecord> ReadAsync(EventStreamPattern pattern, EventCursor cursor,
@@ -599,7 +594,7 @@ public sealed class MemberRetirementRecoveryTests
             await foreach (var record in _inner.ReadAsync(pattern, cursor, ct))
                 yield return record;
             if (pattern == EventStreamPattern.ForPattern(TenantId.ToString(), "rbac-team-members") &&
-                AppendAfterSnapshot is { } append)
+                AppendAfterSnapshot is { } append && SnapshotsBeforeAppend-- == 0)
             {
                 AppendAfterSnapshot = null;
                 await append();

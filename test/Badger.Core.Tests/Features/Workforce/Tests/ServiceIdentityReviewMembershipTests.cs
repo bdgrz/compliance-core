@@ -180,12 +180,14 @@ public sealed class ServiceIdentityReviewMembershipTests
             var author = ActorReference.ForMember(RbacIds.Member(Tenant, User), "Owner");
             if (ownerKind == "person")
             {
-                DomainEvent[] facts =
+                // The owner also holds another member link, so the review must match any link and not one chosen link.
+                List<DomainEvent> facts =
                 [
                     DomainEventSeed.Attach(new PersonRecorded(Tenant, ownerId, "Owner", null, author, Now), ownerId, 1),
-                    DomainEventSeed.Attach(new PersonMembershipCorrelated(Tenant, ownerId, 2,
-                        lead ? Uuid.CreateVersion4() : User, author, Now), ownerId, 2),
+                    PersonLinks.Linked(Tenant, ownerId, Uuid.CreateVersion4(), 2, author, Now),
                 ];
+                if (!lead)
+                    facts.Add(PersonLinks.Linked(Tenant, ownerId, User, 3, author, Now));
                 await _events.AppendAsync(new Person(Tenant, ownerId).Stream, 0, facts);
             }
             else

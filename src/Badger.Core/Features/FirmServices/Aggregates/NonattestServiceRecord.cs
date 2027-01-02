@@ -4,7 +4,6 @@ using Badger.Features.FirmServices.Events;
 using Badger.Features.FirmServices.Models;
 using Badger.Features.Kernel.Services;
 using RecordNonattestServiceRequest = Badger.Features.FirmServices.Commands.RecordFirmNonattestService;
-using NonattestServiceRecordedEvent = Badger.Features.FirmServices.Events.FirmNonattestServiceRecorded;
 namespace Badger.Features.FirmServices.Aggregates;
 
 /// <summary>One independently corrected advisory service; voiding preserves all recorded facts.</summary>
@@ -27,7 +26,7 @@ public sealed class NonattestServiceRecord : Aggregate
         _tenantId = tenantId;
         _selectedCommandId = selectedCommandId;
         _selectedRevision = selectedRevision;
-        On<NonattestServiceRecordedEvent>(Apply);
+        On<FirmNonattestServiceRecorded>(Apply);
         On<NonattestServiceRevised>(Apply);
         On<NonattestServiceVoided>(Apply);
     }
@@ -47,7 +46,7 @@ public sealed class NonattestServiceRecord : Aggregate
             return Error(RequestErrorKind.Conflict, "The nonattest service identity is already recorded.");
         if (!ValidTerms(request.Terms))
             return Error(RequestErrorKind.Validation, "A known advisory service kind and ordered dates are required.");
-        RaiseEvent(new NonattestServiceRecordedEvent(_tenantId, Id, 1, request.Terms,
+        RaiseEvent(new FirmNonattestServiceRecorded(_tenantId, Id, 1, request.Terms,
             new(request.CommandId, request.ExpectedRevision, digest, actorUserId, occurredAt)));
         return Result<NonattestServiceRecordView>.Success(View!);
     }
@@ -117,7 +116,7 @@ public sealed class NonattestServiceRecord : Aggregate
             ? Result<NonattestServiceRecordView>.Success(_selectedView!)
             : Error(RequestErrorKind.Conflict, "The command identity already records another actor or intent.");
 
-    void Apply(NonattestServiceRecordedEvent fact)
+    void Apply(FirmNonattestServiceRecorded fact)
     {
         View = new(_tenantId, Id, fact.Revision, fact.Terms, false, null,
             fact.Receipt.ActorUserId, fact.Receipt.OccurredAt);

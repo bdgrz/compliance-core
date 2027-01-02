@@ -84,7 +84,7 @@ public sealed class IndependenceAssignmentBoundaryTests
 
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var engagementId = Uuid.CreateVersion4();
-        var engagementPath = $"/api/v1/tenants/{Tenant}/service-engagements/{engagementId}";
+        var engagementPath = $"/v1/service-engagements/{engagementId}";
         var created = await bus.DispatchAsync(new CreateServiceEngagement(Tenant, engagementId, 0,
             new ServiceEngagementDraftContent("advisory", "Synthetic scope", new DateOnly(2026, 1, 1), null,
                 newLead.StaffMemberId)), new RequestDispatchContext(actor,

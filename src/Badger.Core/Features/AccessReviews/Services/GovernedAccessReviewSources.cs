@@ -76,7 +76,7 @@ public sealed class GovernedAccessReviewSources(IPersonDirectoryReader people,
             : Result<ServiceIdentityView>.Failure(evaluated.Error);
     }
 
-    public async ValueTask<Result<Uuid?>> AccessOwnerMemberAsync(Uuid tenantId, Uuid applicationId,
+    public async ValueTask<Result<IReadOnlyList<Uuid>>> AccessOwnerMembersAsync(Uuid tenantId, Uuid applicationId,
         CancellationToken ct = default)
     {
         var source = await reader.HydrateApplicationAsync(tenantId, applicationId, ct)
@@ -84,16 +84,14 @@ public sealed class GovernedAccessReviewSources(IPersonDirectoryReader people,
         var application = await applications.GetAsync(tenantId, applicationId, ct).ConfigureAwait(false);
         if (!source.IsCreated || (application is not null &&
             (application.TenantId != tenantId || application.ApplicationId != applicationId)))
-            return Result<Uuid?>.Failure(new RequestError(RequestErrorKind.NotFound,
+            return Result<IReadOnlyList<Uuid>>.Failure(new RequestError(RequestErrorKind.NotFound,
                 "The application was not found."));
         if (application is null || application.Revision < source.Revision)
-            return Result<Uuid?>.Failure(new RequestError(RequestErrorKind.Conflict,
+            return Result<IReadOnlyList<Uuid>>.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The application projection has not reached the source revision.", isTransient: true));
         if (application.AccessOwnerPersonId is not { } ownerId)
-            return Result<Uuid?>.Success(null);
+            return Result<IReadOnlyList<Uuid>>.Success([]);
         var owner = await reader.HydrateAsync(new Person(tenantId, ownerId), ct).ConfigureAwait(false);
-        return Result<Uuid?>.Success(owner.CorrelatedUserId is { } userId
-            ? RbacIds.Member(tenantId, userId)
-            : null);
+        return Result<IReadOnlyList<Uuid>>.Success(owner.LinkedMemberIds);
     }
 }

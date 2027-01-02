@@ -87,14 +87,14 @@ public sealed class PersonDetailsChangeTests
         // Arrange
         var rules = Recorded();
         var user = Uuid.CreateVersion4();
-        Assert.Null(rules.CorrelateMembership(1, user, Author, Now));
+        Assert.Null(rules.LinkMember(PersonLinks.For(Tenant, user), Author, Now));
 
         // Act
         var failure = rules.ChangeDetails(2, "Grace", "grace@example.com", null, Author, Now);
 
         // Assert
         Assert.Null(failure);
-        Assert.Equal(user, rules.CorrelatedUserId);
+        Assert.True(rules.Current!.IsLinkedTo(user));
         Assert.Equal(3, rules.Revision);
     }
 

@@ -29,6 +29,7 @@ using Cntryl.Portia.Testing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.AccessControl.Tests;
 
 [Trait("Category", "WebIntegration")]
@@ -45,13 +46,13 @@ public sealed class FirmStaffTransportTests
         var user = Uuid.CreateVersion4();
 
         // Act
-        using var first = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
+        using var first = await client.PutAsync($"/v1/system/firm-staff/{staff}",
             Body(user, "attest"), cancellationToken: TestContext.Current.CancellationToken);
         var firstText = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var retried = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
+        using var retried = await client.PutAsync($"/v1/system/firm-staff/{staff}",
             Body(user, "attest"), cancellationToken: TestContext.Current.CancellationToken);
         var retryText = await retried.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
+        using var changed = await client.PutAsync($"/v1/system/firm-staff/{staff}",
             Body(user, "advisory"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -77,7 +78,7 @@ public sealed class FirmStaffTransportTests
         await LoginAndSeedAsync(factory, client);
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
+        using var response = await client.PutAsync($"/v1/system/firm-staff/{staff}",
             Body(Uuid.CreateVersion4(), "attest"), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -92,22 +93,22 @@ public sealed class FirmStaffTransportTests
         using var client = factory.CreateClient();
         await LoginAndSeedAsync(factory, client);
         var staff = Uuid.CreateVersion4();
-        using var accepted = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/register-firm-staff",
+        using var accepted = await client.PutAsync($"/v1/system/firm-staff/{staff}",
             Body(Uuid.CreateVersion4(), "attest"), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         await FirmStaffFacts.RunProcessAsync(factory.Services, staff);
         var command = Uuid.CreateVersion4();
-        var path = $"/api/v1/platform/firm-staff/{staff}/set-firm-staff-status/{command}";
+        var path = $"/v1/system/firm-staff-status-changes/{command}";
 
         // Act
-        using var first = await client.PutAsync(path, Status(false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.PutAsync(path, Status(staff, false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
         using var later = await client.PutAsync(
-            $"/api/v1/platform/firm-staff/{staff}/set-firm-staff-status/{Uuid.CreateVersion4()}",
-            Status(true, "Synthetic reactivation", 2), cancellationToken: TestContext.Current.CancellationToken);
-        using var retried = await client.PutAsync(path, Status(false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync(path, Status(false, "Another reason", 1), cancellationToken: TestContext.Current.CancellationToken);
-        using var oldRoute = await client.PutAsync($"/api/v1/platform/firm-staff/{staff}/status/{command}",
-            Status(false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
+            $"/v1/system/firm-staff-status-changes/{Uuid.CreateVersion4()}",
+            Status(staff, true, "Synthetic reactivation", 2), cancellationToken: TestContext.Current.CancellationToken);
+        using var retried = await client.PutAsync(path, Status(staff, false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var changed = await client.PutAsync(path, Status(staff, false, "Another reason", 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldRoute = await client.PutAsync($"/v1/system/firm-staff/{staff}/status/{command}",
+            Status(staff, false, "Synthetic deactivation", 1), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -125,9 +126,10 @@ public sealed class FirmStaffTransportTests
     public async Task ShouldExposeRequiredIdentitiesGivenMcpTools()
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAndSeedAsync(factory, client);
+        await SeedOperatorAsync(factory.Services,
+            await McpHostSession.SignInAsync(client, factory.Services, "firm-staff-transport"));
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var staff = Uuid.CreateVersion4();
 
@@ -165,22 +167,33 @@ public sealed class FirmStaffTransportTests
         practice + "\",\"source_reference\":\"Synthetic staff source\",\"expected_revision\":0}", Encoding.UTF8,
         "application/json");
 
-    static StringContent Status(bool active, string reason, int revision) => new("{\"is_active\":" +
+    static StringContent Status(Uuid staff, bool active, string reason, int revision) => new(
+        "{\"staff_member_id\":\"" + staff + "\",\"is_active\":" +
         (active ? "true" : "false") + ",\"reason\":\"" + reason + "\",\"expected_revision\":" +
         revision.ToString(CultureInfo.InvariantCulture) + "}", Encoding.UTF8, "application/json");
 
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPlatformUserDirectoryReader>();
-            services.AddSingleton<IPlatformUserDirectoryReader, ExistingUsers>();
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(RecognizeEveryUser));
+
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(RecognizeEveryUser));
+
+    static void RecognizeEveryUser(IServiceCollection services)
+    {
+        services.RemoveAll<IPlatformUserDirectoryReader>();
+        services.AddSingleton<IPlatformUserDirectoryReader, ExistingUsers>();
+    }
 
     static async Task LoginAndSeedAsync(WebApplicationFactory<Program> factory, HttpClient client)
     {
         var actor = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "firm-staff-transport@example.com"),
             CultureInfo.InvariantCulture);
-        await using var scope = factory.Services.CreateAsyncScope();
+        await SeedOperatorAsync(factory.Services, actor);
+    }
+
+    static async Task SeedOperatorAsync(IServiceProvider services, Uuid actor)
+    {
+        await using var scope = services.CreateAsyncScope();
         var operation = Uuid.CreateVersion4();
         var context = new RequestDispatchContext(RequestActor.System);
         Assert.True((await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(

@@ -259,7 +259,7 @@ public sealed class Member : Aggregate
                 "Guest membership requires a finite end date and at least one program; other affiliations have no guest terms."));
         if (_isDeprovisioned && !_isDeprovisionCleanupComplete)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "Membership authority cleanup must finish before a new invitation can take effect."));
+                "Membership authority cleanup must finish before a new invitation can take effect.", isTransient: true));
         if (_isRegistered)
             return Result.Failure(LiveEpisodeConflict);
         return Result.Success;

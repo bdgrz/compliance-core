@@ -53,7 +53,6 @@ public sealed class PersonRules
     string? _initialWorkEmail;
     PersonalContactDetails? _initialPersonalContact;
     PersonalContactDetails? _personalContact;
-    Uuid? _correlatedUserId;
     public PersonRules(Uuid tenantId, Uuid personId, PersonView? current = null)
     {
         _tenantId = tenantId;
@@ -61,7 +60,6 @@ public sealed class PersonRules
         Current = current;
         _created = current is not null;
         _revision = current?.Revision ?? 0;
-        _correlatedUserId = current?.CorrelatedUserId;
         _personalContact = current?.PersonalContact;
         _initialDisplayName = current?.DisplayName;
         _initialWorkEmail = current?.WorkEmail;
@@ -72,7 +70,7 @@ public sealed class PersonRules
     public EventStreamAddress Stream => new(_tenantId.ToString(), "people", Id.ToString());
     public bool IsCreated => _created;
     public long Revision => _revision;
-    public Uuid? CorrelatedUserId => _correlatedUserId;
+    public IReadOnlyList<PersonMemberLink> MemberLinks => Current?.MemberLinks ?? [];
     public PersonView? Current { get; private set; }
     public IReadOnlyList<DomainEvent> PendingEvents => _pending;
     public bool HasChanges => _pending.Count != 0 || _memberLinksChanged;
@@ -106,19 +104,6 @@ public sealed class PersonRules
                     DisplayName = ev.DisplayName,
                     WorkEmail = ev.WorkEmail,
                     PersonalContact = ev.PersonalContact,
-                    LastChangedBy = ev.Actor,
-                    LastChangedAt = ev.ChangedAt
-                };
-                break;
-            case PersonMembershipCorrelated ev:
-                if (Current is null)
-                    throw new InvalidOperationException("The person correlation has no creation.");
-                _revision = ev.Revision;
-                _correlatedUserId = ev.UserId;
-                Current = Current with
-                {
-                    Revision = ev.Revision,
-                    CorrelatedUserId = ev.UserId,
                     LastChangedBy = ev.Actor,
                     LastChangedAt = ev.ChangedAt
                 };
@@ -185,26 +170,6 @@ public sealed class PersonRules
             current.PersonalContact == Normalize(personalContact))
             return CommandFailure.StateConflict("The person details already match; no change was recorded.");
         return Revise(expectedRevision, displayName, workEmail, personalContact, actor, changedAt);
-    }
-
-    /// <summary>
-    ///     Links this person to one platform member, or clears the link. Re-stating the current link
-    ///     succeeds without a new revision. The link never grants or revokes platform access.
-    /// </summary>
-    public CommandFailure? CorrelateMembership(long expectedRevision, Uuid? userId,
-        ActorReference actor, DateTimeOffset changedAt)
-    {
-        if (!_created)
-            return CommandFailure.MissingRecord("The person was not found.");
-        if (userId == Uuid.Empty)
-            return CommandFailure.InvalidContent("A correlated platform member ID cannot be empty.");
-        if (expectedRevision != _revision)
-            return CommandFailure.ForVersion(VersionedRecordRules.StaleRevision("person", _revision));
-        if (userId == _correlatedUserId)
-            return null;
-        RaiseEvent(new PersonMembershipCorrelated(_tenantId, Id, _revision + 1, userId, actor,
-            changedAt));
-        return null;
     }
 
     public CommandFailure? LinkMember(PersonMemberLink link, ActorReference actor, DateTimeOffset changedAt)

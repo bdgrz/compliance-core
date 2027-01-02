@@ -132,57 +132,13 @@ public sealed class PersonTests
     }
 
     [Fact]
-    public void ShouldCorrelateAndClearMembershipGivenCurrentRevision()
-    {
-        // Arrange
-        var person = new PersonRules(TenantId, Uuid.CreateVersion4());
-        Assert.True(person.Record("Ada Lovelace", null, Author, Now).IsSuccess);
-        var userId = Uuid.CreateVersion4();
-
-        // Act
-        var linked = person.CorrelateMembership(1, userId, Author, Now);
-        var unchanged = person.CorrelateMembership(2, userId, Author, Now);
-        var cleared = person.CorrelateMembership(2, null, Author, Now);
-
-        // Assert
-        Assert.Null(linked);
-        Assert.Null(unchanged);
-        Assert.Null(cleared);
-        Assert.Equal(3, person.Revision);
-        Assert.Null(person.CorrelatedUserId);
-        var events = person.PendingEvents
-            .OfType<PersonMembershipCorrelated>().ToList();
-        Assert.Equal([userId, (Uuid?)null], events.Select(ev => ev.UserId));
-        Assert.Equal([2L, 3L], events.Select(ev => ev.Revision));
-        Assert.All(events, ev => Assert.Equal(Author, ev.Actor));
-    }
-
-    [Fact]
-    public void ShouldRejectCorrelationGivenStaleRevisionOrMissingPerson()
-    {
-        // Arrange
-        var person = new PersonRules(TenantId, Uuid.CreateVersion4());
-        Assert.True(person.Record("Ada Lovelace", null, Author, Now).IsSuccess);
-        var absent = new PersonRules(TenantId, Uuid.CreateVersion4());
-
-        // Act
-        var stale = person.CorrelateMembership(5, Uuid.CreateVersion4(), Author, Now);
-        var missing = absent.CorrelateMembership(1, Uuid.CreateVersion4(), Author, Now);
-
-        // Assert
-        Assert.Equal(CommandFailureCode.VersionConflict, Assert.IsType<CommandFailure>(stale).Code);
-        Assert.Equal(CommandFailureCode.MissingRecord, Assert.IsType<CommandFailure>(missing).Code);
-        Assert.Equal(1, person.Revision);
-    }
-
-    [Fact]
     public void ShouldReturnOriginalRegistrationGivenCreationRetriedAfterLaterFacts()
     {
         // Arrange
         var person = new PersonRules(TenantId, Uuid.CreateVersion4());
         Assert.True(person.Record("Ada Lovelace", "ada@example.com", Author, Now).IsSuccess);
         Assert.Null(person.Revise(1, "Ada King", "ada@example.com", Author, Now.AddMinutes(1)));
-        Assert.Null(person.CorrelateMembership(2, Uuid.CreateVersion4(), Author, Now.AddMinutes(2)));
+        Assert.Null(person.LinkMember(PersonLinks.For(TenantId, Uuid.CreateVersion4()), Author, Now.AddMinutes(2)));
 
         // Act
         var retry = person.Record("Ada Lovelace", "ada@example.com", Author, Now.AddMinutes(3));
@@ -192,19 +148,18 @@ public sealed class PersonTests
         Assert.True(retry.IsSuccess);
         Assert.Equal(person.Id, retry.Value.PersonId);
         Assert.Equal(RequestErrorKind.Conflict, Assert.IsType<RequestError>(changed.Error).Kind);
-        Assert.Equal(3, person.PendingEvents.Count);
+        Assert.Equal(2, person.PendingEvents.Count);
         Assert.Equal(3, person.Revision);
     }
 
     [Fact]
-    public void ShouldRestoreRevisionAndCorrelationGivenValidHistoryReplay()
+    public void ShouldRestoreRevisionGivenValidHistoryReplay()
     {
         // Arrange
         var source = new PersonRules(TenantId, Uuid.CreateVersion4());
-        var userId = Uuid.CreateVersion4();
         Assert.True(source.Record("Ada Lovelace", null, Author, Now).IsSuccess);
         Assert.Null(source.Revise(1, "Ada King", "ada@example.com", Author, Now.AddMinutes(1)));
-        Assert.Null(source.CorrelateMembership(2, userId, Author, Now.AddMinutes(2)));
+        Assert.Null(source.Revise(2, "Ada K. King", "ada@example.com", Author, Now.AddMinutes(2)));
         var replayed = new PersonRules(TenantId, source.Id);
 
         // Act
@@ -215,22 +170,21 @@ public sealed class PersonTests
 
         // Assert
         Assert.True(replayed.IsCreated);
-        Assert.Equal((Uuid?)userId, replayed.CorrelatedUserId);
         Assert.Equal(CommandFailureCode.VersionConflict, Assert.IsType<CommandFailure>(stale).Code);
         Assert.Null(current);
         Assert.Equal(4, replayed.Revision);
-        Assert.Equal((Uuid?)userId, replayed.Current!.CorrelatedUserId);
+        Assert.Equal("Ada Byron", replayed.Current!.DisplayName);
     }
 
     [Fact]
-    public void ShouldKeepCorrelationAndPersonalContactGivenRevisionWithoutContact()
+    public void ShouldKeepMemberLinkAndPersonalContactGivenRevisionWithoutContact()
     {
         // Arrange
         var person = new PersonRules(TenantId, Uuid.CreateVersion4());
         var contact = new PersonalContactDetails("ada.personal@example.com", "+1 202 555 0147");
         var userId = Uuid.CreateVersion4();
         Assert.True(person.Record("Ada Lovelace", null, contact, Author, Now).IsSuccess);
-        Assert.Null(person.CorrelateMembership(1, userId, Author, Now.AddMinutes(1)));
+        Assert.Null(person.LinkMember(PersonLinks.For(TenantId, userId), Author, Now.AddMinutes(1)));
 
         // Act
         var revised = person.Revise(2, "Ada King", "ada@example.com", Author, Now.AddMinutes(2));
@@ -239,56 +193,19 @@ public sealed class PersonTests
         Assert.Null(revised);
         Assert.Equal(3, person.Revision);
         Assert.Equal(contact, person.Current!.PersonalContact);
-        Assert.Equal((Uuid?)userId, person.Current.CorrelatedUserId);
+        Assert.True(person.Current.IsLinkedTo(userId));
         Assert.Equal("Ada King", person.Current.DisplayName);
     }
 
     [Fact]
-    public void ShouldReplaceCorrelationGivenDifferentUserAtCurrentRevision()
-    {
-        // Arrange
-        var person = new PersonRules(TenantId, Uuid.CreateVersion4());
-        var first = Uuid.CreateVersion4();
-        var second = Uuid.CreateVersion4();
-        Assert.True(person.Record("Ada Lovelace", null, Author, Now).IsSuccess);
-        Assert.Null(person.CorrelateMembership(1, first, Author, Now));
-
-        // Act
-        var replaced = person.CorrelateMembership(2, second, Author, Now.AddMinutes(1));
-
-        // Assert
-        Assert.Null(replaced);
-        Assert.Equal((Uuid?)second, person.CorrelatedUserId);
-        Assert.Equal(3, person.Revision);
-        Assert.Equal([first, second],
-            person.PendingEvents.OfType<PersonMembershipCorrelated>().Select(ev => ev.UserId!.Value));
-    }
-
-    [Fact]
-    public void ShouldAppendNothingGivenClearOfNeverCorrelatedPerson()
+    public void ShouldAppendNothingGivenInvalidLinkOrRevision()
     {
         // Arrange
         var person = new PersonRules(TenantId, Uuid.CreateVersion4());
         Assert.True(person.Record("Ada Lovelace", null, Author, Now).IsSuccess);
 
         // Act
-        var cleared = person.CorrelateMembership(1, null, Author, Now.AddMinutes(1));
-
-        // Assert
-        Assert.Null(cleared);
-        Assert.Equal(1, person.Revision);
-        Assert.Single(person.PendingEvents);
-    }
-
-    [Fact]
-    public void ShouldAppendNothingGivenEmptyCorrelationOrInvalidRevision()
-    {
-        // Arrange
-        var person = new PersonRules(TenantId, Uuid.CreateVersion4());
-        Assert.True(person.Record("Ada Lovelace", null, Author, Now).IsSuccess);
-
-        // Act
-        var empty = person.CorrelateMembership(1, Uuid.Empty, Author, Now.AddMinutes(1));
+        var empty = person.LinkMember(PersonLinks.For(TenantId, Uuid.Empty), Author, Now.AddMinutes(1));
         var invalid = person.Revise(1, " ", null, Author, Now.AddMinutes(1));
         var badEmail = person.Revise(1, "Ada", "no-at-sign", Author, Now.AddMinutes(1));
 

@@ -37,12 +37,13 @@ namespace Badger.Features.Workforce.Aggregates;
 public sealed class Person : Aggregate
 {
     bool _emitting;
+    readonly List<PersonMemberLink> _memberLinks = [];
     public Person(Uuid tenantId, Uuid personId, Uuid selectedLogicalId = default)
         : base(personId, new EventStreamAddress(tenantId.ToString(), "people", personId.ToString()))
     {
         TenantId = tenantId;
         Acceptance = new NativeAcceptance(selectedLogicalId);
-        On<PersonRecorded>(fact => Header = new PersonHeader(TenantId, Id, 1, null,
+        On<PersonRecorded>(fact => Header = new PersonHeader(TenantId, Id, 1,
             PersonContent.ValuesSha256(fact.DisplayName, fact.WorkEmail, fact.PersonalContact), fact.Actor, fact.ChangedAt));
         On<PersonRevised>(fact => Header = Header! with
         {
@@ -51,19 +52,19 @@ public sealed class Person : Aggregate
             LastChangedBy = fact.Actor,
             LastChangedAt = fact.ChangedAt,
         });
-        On<PersonMembershipCorrelated>(fact => Header = Header! with
-        {
-            Revision = fact.Revision,
-            CorrelatedUserId = fact.UserId,
-            LastChangedBy = fact.Actor,
-            LastChangedAt = fact.ChangedAt,
-        });
         On<PersonRegistrationRecorded>(ObserveNative);
         On<PersonDetailsRevised>(ObserveNative);
         On<PersonDetailsChanged>(ObserveNative);
-        On<PersonMembershipCorrelationRecorded>(ObserveNative);
-        On<PersonLinkedToMember>(ObserveNative);
-        On<PersonUnlinkedFromMember>(ObserveNative);
+        On<PersonLinkedToMember>(fact =>
+        {
+            ObserveNative(fact);
+            _memberLinks.Add(fact.Link);
+        });
+        On<PersonUnlinkedFromMember>(fact =>
+        {
+            ObserveNative(fact);
+            _ = _memberLinks.Remove(fact.Link);
+        });
     }
     public Uuid TenantId { get; }
     public NativeAcceptance Acceptance { get; }
@@ -71,7 +72,11 @@ public sealed class Person : Aggregate
     public ImmutableContentRef? CurrentContent { get; private set; }
     public bool IsCreated => Header is not null;
     public long Revision => Header?.Revision ?? 0;
-    public Uuid? CorrelatedUserId => Header?.CorrelatedUserId;
+    /// <summary>Every current member link. A person can hold several, so callers match any of them.</summary>
+    public IReadOnlyList<PersonMemberLink> MemberLinks => _memberLinks;
+    public IReadOnlyList<Uuid> LinkedUserIds => Sorted(_memberLinks.Select(static link => link.UserId));
+    public IReadOnlyList<Uuid> LinkedMemberIds => Sorted(_memberLinks.Select(static link => link.MemberId));
+    public bool IsLinkedTo(Uuid userId) => userId != Uuid.Empty && _memberLinks.Exists(link => link.UserId == userId);
     internal NativeReplayCommitment ReplayCut { get; } = new();
     public Result Append(PersonPrepared prepared, OperationProvenance operation, ImmutableContentRef frozen,
         VerifiedSourceProof<MemberPersonLinkAdmitted>? admission = null)
@@ -104,6 +109,7 @@ public sealed class Person : Aggregate
         CurrentContent = value.Content;
         Acceptance.Observe(value);
     }
+    static Uuid[] Sorted(IEnumerable<Uuid> ids) => [.. ids.OrderBy(static id => id.ToString(), StringComparer.Ordinal)];
     protected override void Apply(DomainEvent ev)
     {
         if (!ev.Metadata.IsAudit)

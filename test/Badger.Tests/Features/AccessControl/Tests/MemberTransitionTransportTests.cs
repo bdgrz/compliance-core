@@ -71,6 +71,7 @@ using Badger.Features.SourceFacts.Readers;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Workforce.Models;
 using Badger.Tests;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.AccessControl.Tests;
 
 [Trait("Category", "WebIntegration")]
@@ -93,9 +94,9 @@ public sealed class MemberTransitionTransportTests
         var episode = await RegisterAsync(factory, tenant, user, suspended: route == "reinstate");
         var path = route switch
         {
-            "suspend" => $"/api/v1/tenants/{tenant}/members/{user}/suspensions/{OperationId}",
-            "deprovision" => $"/api/v1/tenants/{tenant}/members/{user}/deprovisioning/{OperationId}",
-            _ => $"/api/v1/tenants/{tenant}/members/by-user/{user}/reinstatements/{OperationId}",
+            "suspend" => $"/v1/members/{user}/suspensions/{OperationId}",
+            "deprovision" => $"/v1/members/{user}/deprovisioning/{OperationId}",
+            _ => $"/v1/members/by-user/{user}/reinstatements/{OperationId}",
         };
         var revision = route == "reinstate" ? 2 : 1;
         object body = route == "reinstate"
@@ -103,9 +104,9 @@ public sealed class MemberTransitionTransportTests
             : new { reason = "Access is no longer required.", member_episode_id = episode, expected_member_revision = revision };
 
         // Act
-        using var first = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenant).PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
         var firstBody = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var retry = await client.PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await client.ForTenant(tenant).PutAsJsonAsync(path, body, cancellationToken: TestContext.Current.CancellationToken);
         var retryBody = await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var facts = await GuardFactsAsync(factory, tenant);
 
@@ -134,8 +135,7 @@ public sealed class MemberTransitionTransportTests
         var episode = await RegisterAsync(factory, tenant, user, suspended: false);
 
         // Act
-        using var response = await client.PutAsJsonAsync(
-            $"/api/v1/tenants/{tenant}/members/{user}/suspensions/{commandId}",
+        using var response = await client.ForTenant(tenant).PutAsJsonAsync($"/v1/members/{user}/suspensions/{commandId}",
             new { reason = "Access is no longer required.", member_episode_id = episode, expected_member_revision = 1 }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -154,9 +154,9 @@ public sealed class MemberTransitionTransportTests
         var user = Uuid.CreateVersion4();
 
         // Act
-        using var suspend = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/members/{user}/suspensions", new { }, cancellationToken: TestContext.Current.CancellationToken);
-        using var reinstate = await client.DeleteAsync($"/api/v1/tenants/{tenant}/members/{user}/suspensions", cancellationToken: TestContext.Current.CancellationToken);
-        using var deprovision = await client.PostAsJsonAsync($"/api/v1/tenants/{tenant}/members/{user}/deprovisioning", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var suspend = await client.ForTenant(tenant).PostAsJsonAsync($"/v1/members/{user}/suspensions", new { }, cancellationToken: TestContext.Current.CancellationToken);
+        using var reinstate = await client.ForTenant(tenant).DeleteAsync($"/v1/members/{user}/suspensions", cancellationToken: TestContext.Current.CancellationToken);
+        using var deprovision = await client.ForTenant(tenant).PostAsJsonAsync($"/v1/members/{user}/deprovisioning", new { }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, suspend.StatusCode);
@@ -170,9 +170,9 @@ public sealed class MemberTransitionTransportTests
     public async Task ShouldRequireTypedIdentityGivenMcpMemberTransitionTool(string tool)
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await McpHostSession.SignInAsync(client, factory.Services, "member-transition-transport");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
         // Act
@@ -219,16 +219,21 @@ public sealed class MemberTransitionTransportTests
     }
 
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPermissionAuthorizer>();
-            services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static void AllowEveryPermission(IServiceCollection services)
+    {
+        services.RemoveAll<IPermissionAuthorizer>();
+        services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
+    }
 
     static async Task LoginAsync(HttpClient client)
     {
         using var body = new StringContent("{\"email_address\":\"member-transition-transport@example.com\"}", Encoding.UTF8, "application/json");
-        using var response = await client.PostAsync("/api/v1/developer-user-sessions", body);
+        using var response = await client.PostAsync("/v1/developer-user-sessions", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

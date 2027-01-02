@@ -41,7 +41,7 @@ public interface IAccessReviewSources
     ValueTask<Result<ServiceIdentityView>> GetServiceIdentityAsync(Uuid tenantId,
         Uuid serviceIdentityId, CancellationToken ct = default);
 
-    /// <summary>The member correlated with the application's access owner, if any.</summary>
-    ValueTask<Result<Uuid?>> AccessOwnerMemberAsync(Uuid tenantId, Uuid applicationId,
+    /// <summary>Every member linked to the application's access owner; empty without an owner or a link.</summary>
+    ValueTask<Result<IReadOnlyList<Uuid>>> AccessOwnerMembersAsync(Uuid tenantId, Uuid applicationId,
         CancellationToken ct = default);
 }

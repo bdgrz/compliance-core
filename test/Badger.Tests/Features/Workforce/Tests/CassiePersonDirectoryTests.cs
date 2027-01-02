@@ -61,6 +61,7 @@ using Badger.Tests.Features.Work.Tests;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Workforce.Aggregates;
+using Badger.Features.Workforce.Commands;
 using Badger.Features.Workforce.Events;
 namespace Badger.Tests.Features.Workforce.Tests;
 
@@ -71,49 +72,33 @@ public sealed class CassiePersonDirectoryTests
     static readonly DateTimeOffset Now = new(2026, 9, 26, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task ShouldUseOnlyUniqueTenantCorrelationGivenNameChangesAndUnlinking()
+    public async Task ShouldNameMemberOnlyWhileLinkedGivenNameChangeAndUnlinking()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
-        await using var directory = new CassiePersonDirectory(database.Database);
-        var tenantId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var first = Recorded(tenantId, "Ada");
-        var second = Recorded(tenantId, "Other person");
-        var actor = first.Actor;
+        await using var fixture = await AttestWorkforceManagementWallTests.Fixture.CreateAsync();
+        var user = Uuid.CreateVersion4();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, user,
+            TestContext.Current.CancellationToken);
+        await fixture.CatchUpAsync();
+        var linked = await MemberNameAsync(fixture, fixture.TenantId, user);
+        var foreign = await MemberNameAsync(fixture, Uuid.CreateVersion4(), user);
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
-        {
-            await directory.ApplyAsync(first, TestContext.Current.CancellationToken);
-            await directory.ApplyAsync(second, TestContext.Current.CancellationToken);
-            await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, first.PersonId,
-                2, userId, actor, Now), TestContext.Current.CancellationToken);
-            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
-        }
+        var changed = await fixture.BusAsync(new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId,
+            fixture.PersonId, 2, "Ada King", "ada@example.com"));
+        await fixture.CatchUpAsync();
+        var renamed = await MemberNameAsync(fixture, fixture.TenantId, user);
+        await PersonLinkProcess.UnlinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, user,
+            TestContext.Current.CancellationToken);
+        await fixture.CatchUpAsync();
+        var unlinked = await MemberNameAsync(fixture, fixture.TenantId, user);
 
         // Assert
-        Assert.Equal("Ada", await directory.ReadAsync(tenantId, userId, TestContext.Current.CancellationToken));
-        Assert.Null(await directory.ReadAsync(Uuid.CreateVersion4(), userId, TestContext.Current.CancellationToken));
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
-        {
-            await directory.ApplyAsync(new PersonRevised(tenantId, first.PersonId, 3,
-                "Ada King", null, actor, Now), TestContext.Current.CancellationToken);
-            await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, second.PersonId,
-                2, userId, actor, Now), TestContext.Current.CancellationToken);
-            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
-        }
-        Assert.Null(await directory.ReadAsync(tenantId, userId, TestContext.Current.CancellationToken));
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
-        {
-            await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, second.PersonId,
-                3, null, actor, Now), TestContext.Current.CancellationToken);
-            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
-        }
-        Assert.Equal("Ada King", await directory.ReadAsync(tenantId, userId, TestContext.Current.CancellationToken));
+        Assert.True(changed.IsSuccess, changed.Error?.Message);
+        Assert.Equal("Ada", linked);
+        Assert.Null(foreign);
+        Assert.Equal("Ada King", renamed);
+        Assert.Null(unlinked);
     }
 
     [Fact]
@@ -181,34 +166,40 @@ public sealed class CassiePersonDirectoryTests
     }
 
     [Fact]
-    public async Task ShouldProjectMembershipCorrelationAndKeepItAcrossRevisionGivenRecordedPerson()
+    public async Task ShouldProjectEveryMemberLinkAcrossRevisionGivenSeveralLinks()
     {
         // Arrange
-        await using var database = await CassieRepositoryTestDatabase.OpenAsync(CassieWorkforceSchema.Statements, ct: TestContext.Current.CancellationToken);
-        await using var directory = new CassiePersonDirectory(database.Database);
-        var tenantId = Uuid.CreateVersion4();
-        var recorded = Recorded(tenantId, "Ada Lovelace");
-        var editor = ActorReference.ForMember(Uuid.CreateVersion4(), "Editor");
-        var userId = Uuid.CreateVersion4();
+        await using var fixture = await AttestWorkforceManagementWallTests.Fixture.CreateAsync();
+        var first = Uuid.CreateVersion4();
+        var second = Uuid.CreateVersion4();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, first,
+            TestContext.Current.CancellationToken);
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, fixture.PersonId, second,
+            TestContext.Current.CancellationToken);
+        var changed = await fixture.BusAsync(new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId,
+            fixture.PersonId, 3, "Ada King", "ada@example.com"));
+        Assert.True(changed.IsSuccess, changed.Error?.Message);
 
         // Act
-        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(
-                         Identity(tenantId), ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
-        {
-            await directory.ApplyAsync(recorded, TestContext.Current.CancellationToken);
-            await directory.ApplyAsync(new PersonMembershipCorrelated(tenantId, recorded.PersonId, 2,
-                userId, editor, Now.AddMinutes(1)), TestContext.Current.CancellationToken);
-            await directory.ApplyAsync(new PersonRevised(tenantId, recorded.PersonId, 3, "Ada King",
-                null, editor, Now.AddMinutes(2)), TestContext.Current.CancellationToken);
-            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
-        }
-        var current = await directory.GetAsync(tenantId, recorded.PersonId, TestContext.Current.CancellationToken);
+        await fixture.CatchUpAsync();
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var current = await scope.ServiceProvider.GetRequiredService<CassiePersonDirectory>()
+            .GetAsync(fixture.TenantId, fixture.PersonId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(current);
-        Assert.Equal(3, current.Revision);
-        Assert.Equal(userId, current.CorrelatedUserId);
-        Assert.Equal(editor, current.LastChangedBy);
+        Assert.Equal(4, current.Revision);
+        Assert.Equal("Ada King", current.DisplayName);
+        Assert.True(current.IsLinkedTo(first));
+        Assert.True(current.IsLinkedTo(second));
+        Assert.Equal(2, current.MemberLinks!.Count);
+    }
+
+    static async Task<string?> MemberNameAsync(AttestWorkforceManagementWallTests.Fixture fixture, Uuid tenant, Uuid user)
+    {
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IPersonMemberDisplayReader>()
+            .ReadAsync(tenant, user, TestContext.Current.CancellationToken);
     }
 
     [Fact]

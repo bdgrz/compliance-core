@@ -84,6 +84,27 @@ public sealed class PersonMemberLinkNativeTests
         Assert.IsType<PersonUnlinkedFromMember>((await PersonFactsAsync(fixture))[^1]);
     }
 
+    [Fact]
+    public async Task ShouldKeepMemberLinkGivenLaterNamedDetailsChange()
+    {
+        // Arrange
+        await using var fixture = await AttestWorkforceManagementWallTests.Fixture.CreateAsync();
+        var admission = await AdmissionAsync(fixture);
+        Assert.True((await LinkAsync(fixture, admission)).IsSuccess);
+
+        // Act
+        var changed = await fixture.BusAsync(new ChangePersonDetails(Uuid.CreateVersion4(), fixture.TenantId,
+            fixture.PersonId, 2, "Ada King", "ada@example.com"));
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        var snapshot = await scope.ServiceProvider.GetRequiredService<PersonReader>().ReadAsync(fixture.TenantId,
+            fixture.PersonId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(changed.IsSuccess, changed.Error?.Message);
+        Assert.Equal("Ada King", snapshot.View!.DisplayName);
+        Assert.Equal(admission.Facts.MemberId, Assert.Single(snapshot.View.MemberLinks!).MemberId);
+    }
+
     static async Task<VerifiedSourceProof<MemberPersonLinkAdmitted>> AdmissionAsync(AttestWorkforceManagementWallTests.Fixture fixture)
     {
         var user = Uuid.CreateVersion4();
@@ -111,7 +132,7 @@ public sealed class PersonMemberLinkNativeTests
     {
         await using var scope = fixture.Provider.CreateAsyncScope();
         var request = new LinkPersonToMember(admission.Facts.LinkId, fixture.TenantId, fixture.PersonId, admission.Facts.UserId);
-        return await scope.ServiceProvider.GetRequiredService<PersonOperations>().LinkMemberAsync(Context(fixture, request),
+        return await scope.ServiceProvider.GetRequiredService<PersonOperations>().ApplyMemberLinkAsync(Context(fixture, request),
             admission, CancellationToken.None);
     }
 

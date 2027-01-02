@@ -67,7 +67,7 @@ public sealed class PersonNativeHttpTests
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
-        var route = fixture.Route(person);
+        var route = Fixture.Route(person);
         const string json = "{\"display_name\":\"Grace\",\"work_email\":\"grace@example.com\"}";
 
         // Act
@@ -85,29 +85,25 @@ public sealed class PersonNativeHttpTests
         Assert.Equal(1UL, (await fixture.OwnerAsync(person)).Version);
     }
 
-    [Theory]
-    [InlineData("details")]
-    [InlineData("correlation")]
-    public async Task ShouldReturnOriginalTypedUnit200GivenConsumedRevisionAndLaterPersonChange(string kind)
+    [Fact]
+    public async Task ShouldReturnOriginalTypedUnit200GivenConsumedRevisionAndLaterPersonChange()
     {
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
-        using var created = await fixture.PutAsync(fixture.Route(person), "{\"display_name\":\"Grace\"}");
+        using var created = await fixture.PutAsync(Fixture.Route(person), "{\"display_name\":\"Grace\"}");
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var route = kind == "details" ? fixture.Route(person) + $"/detail-changes/{Uuid.CreateVersion4()}" :
-            fixture.Route(person) + $"/membership-correlations/{Uuid.CreateVersion4()}";
-        var json = kind == "details" ? "{\"expected_revision\":1,\"display_name\":\"Grace Hopper\"}" :
-            $$"""{"expected_revision":1,"user_id":"{{fixture.UserId}}"}""";
-        using var first = await fixture.MutateAsync(kind, route, json);
+        var route = Fixture.Route(person) + $"/detail-changes/{Uuid.CreateVersion4()}";
+        const string json = "{\"expected_revision\":1,\"display_name\":\"Grace Hopper\"}";
+        using var first = await fixture.MutateAsync("details", route, json);
         var original = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(first.StatusCode == HttpStatusCode.OK, original);
-        using var later = await fixture.MutateAsync("details", fixture.Route(person) + $"/detail-changes/{Uuid.CreateVersion4()}",
+        using var later = await fixture.MutateAsync("details", Fixture.Route(person) + $"/detail-changes/{Uuid.CreateVersion4()}",
             "{\"expected_revision\":2,\"display_name\":\"Rear Admiral Grace Hopper\"}");
         Assert.True(later.StatusCode == HttpStatusCode.OK, await later.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
-        using var retry = await fixture.MutateAsync(kind, route, json);
+        using var retry = await fixture.MutateAsync("details", route, json);
         var replay = await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
@@ -126,11 +122,11 @@ public sealed class PersonNativeHttpTests
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
-        using var created = await fixture.PutAsync(fixture.Route(person), "{\"display_name\":\"Grace\"}");
+        using var created = await fixture.PutAsync(Fixture.Route(person), "{\"display_name\":\"Grace\"}");
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
-        using var result = await fixture.PutAsync(fixture.Route(person) + $"/revisions/{Uuid.CreateVersion4()}",
+        using var result = await fixture.PutAsync(Fixture.Route(person) + $"/revisions/{Uuid.CreateVersion4()}",
             "{\"expected_revision\":1,\"display_name\":\"Grace Hopper\"}");
 
         // Assert
@@ -147,9 +143,12 @@ public sealed class PersonNativeHttpTests
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
-        using var created = await fixture.PutAsync(fixture.Route(person), "{\"display_name\":\"Grace\"}");
+        using var created = await fixture.PutAsync(Fixture.Route(person), "{\"display_name\":\"Grace\"}");
         Assert.True(created.StatusCode == HttpStatusCode.OK, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        await using var mcp = await McpScenario.ConnectAsync(fixture.Client, new Uri(fixture.Client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
+        await using var tooling = ProviderHttpMcpTests.CreateMcpFactory().WithWebHostBuilder(fixture.Configure);
+        using var client = tooling.CreateClient();
+        await fixture.JoinAsync(await McpHostSession.SignInAsync(client, tooling.Services, "person-native-mcp-client"));
+        await using var mcp = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var arguments = new Dictionary<string, object?>
         {
             ["command_id"] = Uuid.CreateVersion4().ToString(),
@@ -182,14 +181,14 @@ public sealed class PersonNativeHttpTests
         // Arrange
         await using var fixture = await Fixture.CreateAsync();
         var person = Uuid.CreateVersion4();
-        var route = fixture.Route(person);
+        var route = Fixture.Route(person);
         const string json = "{\"display_name\":\"Grace\"}";
         using var accepted = await fixture.PutAsync(route, json);
         Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         // Act
         using var conflict = await fixture.PutAsync(route, $$"""{"person_id":"{{Uuid.CreateVersion4()}}","display_name":"Grace"}""");
-        using var missing = await fixture.PutAsync($"/api/v1/tenants/{fixture.TenantId}/people", json);
+        using var missing = await fixture.PutAsync("/v1/people", json);
         fixture.Permissions.Allowed = false;
         using var denied = await fixture.PutAsync(route, json);
 
@@ -202,6 +201,7 @@ public sealed class PersonNativeHttpTests
 
     sealed class Fixture : IAsyncDisposable
     {
+        readonly InMemoryEventStore _events = new();
         public Uuid TenantId { get; } = Uuid.CreateVersion4();
         public Uuid UserId { get; private set; }
         public AttestWorkforceManagementWallTests.Permissions Permissions { get; } = new();
@@ -210,29 +210,33 @@ public sealed class PersonNativeHttpTests
         public static async Task<Fixture> CreateAsync()
         {
             var fixture = new Fixture();
-            var events = new InMemoryEventStore();
-            fixture.Factory = ProviderHttpMcpTests.CreateFactory().WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            fixture.Factory = ProviderHttpMcpTests.CreateFactory().WithWebHostBuilder(fixture.Configure);
+            fixture.Client = fixture.Factory.CreateClient();
+            await fixture.JoinAsync(Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(fixture.Client, "person-native-client@example.test"), CultureInfo.InvariantCulture));
+            return fixture;
+        }
+        public Task JoinAsync(Uuid userId)
+        {
+            UserId = userId;
+            return ProgramManagementServices.SeedAsync(Factory.Services, new Member(TenantId, userId), member => member.Register());
+        }
+        public void Configure(IWebHostBuilder builder) => builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IEventStore>();
                 services.RemoveAll<IDomainEventReader>();
-                services.AddSingleton<IEventStore>(events);
-                services.AddSingleton<IDomainEventReader>(events);
+                services.AddSingleton<IEventStore>(_events);
+                services.AddSingleton<IDomainEventReader>(_events);
                 services.RemoveAll<IPermissionAuthorizer>();
-                services.AddSingleton<IPermissionAuthorizer>(fixture.Permissions);
+                services.AddSingleton<IPermissionAuthorizer>(Permissions);
                 services.RemoveAll<ITenantActivity>();
                 services.AddSingleton<ITenantActivity, ActiveTenant>();
                 services.RemoveAll<ITenantMembershipDirectoryReader>();
-                services.AddSingleton<ITenantMembershipDirectoryReader>(new Memberships(fixture));
-            }));
-            fixture.Client = fixture.Factory.CreateClient();
-            fixture.UserId = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(fixture.Client, "person-native-client@example.test"), CultureInfo.InvariantCulture);
-            await ProgramManagementServices.SeedAsync(fixture.Factory.Services, new Member(fixture.TenantId, fixture.UserId), member => member.Register());
-            return fixture;
-        }
-        public string Route(Uuid person) => $"/api/v1/tenants/{TenantId}/people/{person}";
-        public Task<HttpResponseMessage> PutAsync(string route, string json) => Client.PutAsync(route, new StringContent(json, Encoding.UTF8, "application/json"));
+                services.AddSingleton<ITenantMembershipDirectoryReader>(new Memberships(this));
+            });
+        public static string Route(Uuid person) => $"/v1/people/{person}";
+        public Task<HttpResponseMessage> PutAsync(string route, string json) => Client.ForTenant(TenantId).PutAsync(route, new StringContent(json, Encoding.UTF8, "application/json"));
         public Task<HttpResponseMessage> MutateAsync(string kind, string route, string json) => kind == "details"
-            ? Client.PostAsync(route, new StringContent(json, Encoding.UTF8, "application/json"))
+            ? Client.ForTenant(TenantId).PostAsync(route, new StringContent(json, Encoding.UTF8, "application/json"))
             : PutAsync(route, json);
         public async Task<Person> OwnerAsync(Uuid id)
         {

@@ -1,7 +1,4 @@
 using Badger.Tests.Testing;
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json.Serialization;
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.AspNetCore.Hosting;
@@ -93,6 +90,7 @@ using Badger.Features.Tenants.Authorizers;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Features.Work.Commands;
 using Badger.Tests;
+using Badger.Host.Mcp;
 namespace Badger.Tests.Features.AccessControl.Tests;
 
 /// <summary>
@@ -115,17 +113,12 @@ public sealed class RbacMcpScenarioTests
         await using var factory = CreateFactory();
         using var client = factory.CreateClient();
 
+        await McpHostSession.SignInAsync(client, factory.Services, "mcp-caller");
+
         // Act
-        using var login = await client.PostAsJsonAsync(
-            "/api/v1/developer-user-sessions",
-            new RegistrationDocument("mcp-caller@example.com"),
-            CancellationToken.None);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
 
+        // Assert
         _ = await scenario.ListTools(TestContext.Current.CancellationToken).ExpectExactly(
             "bdgrz.boundary.create",
             "bdgrz.boundary.draft.revise",
@@ -357,11 +350,9 @@ public sealed class RbacMcpScenarioTests
             "bdgrz.rbac.role-permission.remove",
             "bdgrz.rbac.role-permission.list",
             "bdgrz.rbac.team-role.assign",
-            "bdgrz.rbac.team-role.list", "bdgrz.rbac.team-role.remove",
+            "bdgrz.rbac.team-role.list",
+            "bdgrz.rbac.team-role.remove",
             "bdgrz.rbac.role-team.list",
-            "bdgrz.access-grant.issue",
-            "bdgrz.access-grant.revoke",
-            "bdgrz.access-grant.list",
             "bdgrz.responsibilities.conflicts.preview",
             "bdgrz.responsibilities.list",
             "bdgrz.tenant-membership.list-mine",
@@ -454,7 +445,6 @@ public sealed class RbacMcpScenarioTests
             "bdgrz.workforce.person.get",
             "bdgrz.workforce.person.list",
             "bdgrz.workforce.observation.list",
-            "bdgrz.workforce.person.correlate-membership",
             "bdgrz.workforce.reconciliation.list",
             "bdgrz.workforce.source.record",
             "bdgrz.workforce.source.get",
@@ -468,40 +458,7 @@ public sealed class RbacMcpScenarioTests
             "bdgrz.workforce.service-identity.retire",
             "bdgrz.workforce.service-identity.get",
             "bdgrz.workforce.service-identity.list",
-            "bdgrz.application_import.omission.get",
-            "bdgrz.application_import.omission.preview",
-            "bdgrz.control.evaluation.plan.define",
-            "bdgrz.control.evaluation.plan.version.get",
-            "bdgrz.control.evaluation.plan.versions.list",
-            "bdgrz.evidence.artifact.metadata.get",
-            "bdgrz.evidence.redaction.get",
-            "bdgrz.evidence.redaction.prepare",
-            "bdgrz.firm-staff.assignable.list",
-            "bdgrz.firm-staff.list",
-            "bdgrz.firm-staff.register",
-            "bdgrz.firm-staff.status.set",
-            "bdgrz.independence.client-rules.get",
-            "bdgrz.independence.evaluate",
-            "bdgrz.independence.history.get",
-            "bdgrz.independence.rules.list",
-            "bdgrz.independence.rules.revise",
-            "bdgrz.independence.service.record",
-            "bdgrz.provider.coverage_gap.get",
-            "bdgrz.provider.coverage_gap.record",
-            "bdgrz.provider.coverage_gaps.list",
-            "bdgrz.service-engagement.acceptance-history.get",
-            "bdgrz.service-engagement.acceptance.get",
             "bdgrz.service-engagement.actual-staff.revoke",
-            "bdgrz.service-engagement.amend",
-            "bdgrz.service-engagement.close",
-            "bdgrz.service-engagement.create",
-            "bdgrz.service-engagement.get",
-            "bdgrz.service-engagement.history.get",
-            "bdgrz.service-engagement.list",
-            "bdgrz.service-engagement.management-acknowledgements.get",
-            "bdgrz.service-engagement.staff.propose",
-            "bdgrz.service-engagement.staff.withdraw",
-            "bdgrz.tenant.offboard",
             "bdgrz.advisor-collaboration.get-advisor-request",
             "bdgrz.advisor-collaboration.get-shared-source",
             "bdgrz.advisor-collaboration.list-advisor-feedback",
@@ -527,7 +484,39 @@ public sealed class RbacMcpScenarioTests
             "bdgrz.methodology-templates.start-methodology-template-draft",
             "bdgrz.waiver.get",
             "bdgrz.waiver.request",
-            "bdgrz.work.digest.dispatch.status.get");
+            "bdgrz.work.digest.dispatch.status.get",
+            "bdgrz.criteria.edition-disclosure.set",
+            "bdgrz.criteria.edition-field.set",
+            "bdgrz.criteria.edition-value.operation.get",
+            "bdgrz.criteria.edition.draft",
+            "bdgrz.criteria.edition.draft.abandon",
+            "bdgrz.criteria.edition.draft.cancel",
+            "bdgrz.criteria.edition.draft.get",
+            "bdgrz.criteria.edition.initial-label.choose",
+            "bdgrz.criteria.edition.publication.begin",
+            "bdgrz.criteria.edition.rename.begin",
+            "bdgrz.criteria.edition.rename.cancel",
+            "bdgrz.criteria.entry.change.propose",
+            "bdgrz.criteria.entry.summary.correct",
+            "bdgrz.criteria.operation.get",
+            "bdgrz.criteria.runtime.disclosures.list",
+            "bdgrz.criteria.runtime.edition.get",
+            "bdgrz.criteria.runtime.editions.list",
+            "bdgrz.criteria.runtime.entries.list",
+            "bdgrz.criteria.runtime.entry.get",
+            "bdgrz.evidence.support.get",
+            "bdgrz.evidence.support.withdraw",
+            "bdgrz.evidence.supports.list",
+            "bdgrz.platform.operator.state.get",
+            "bdgrz.platform.primary.designate",
+            "bdgrz.platform.primary.release",
+            "bdgrz.rbac.designate-primary-org-admin",
+            "bdgrz.rbac.primary-org-admins.get",
+            "bdgrz.rbac.release-primary-org-admin",
+            "bdgrz.rbac.role.rename",
+            "bdgrz.tenant.member.deprovision",
+            "bdgrz.workforce.person.member.link",
+            "bdgrz.workforce.person.member.unlink");
         var tools = await scenario.ListTools(TestContext.Current.CancellationToken);
         Assert.True(Assert.Single(tools, tool =>
             tool.Name == "bdgrz.access_review.responsibility.reassign").Idempotent);
@@ -576,11 +565,6 @@ public sealed class RbacMcpScenarioTests
             "bdgrz.application_import.execute" or "bdgrz.application_import.apply_effect");
         Assert.True(Assert.Single(tools, tool =>
             tool.Name == "bdgrz.responsibilities.conflicts.preview").ReadOnly);
-        Assert.True(Assert.Single(tools, tool =>
-            tool.Name == "bdgrz.access-grant.issue").Idempotent);
-        var revokeGrant = Assert.Single(tools, tool => tool.Name == "bdgrz.access-grant.revoke");
-        Assert.True(revokeGrant.Destructive);
-        Assert.True(Assert.Single(tools, tool => tool.Name == "bdgrz.access-grant.list").ReadOnly);
         Assert.True(Assert.Single(tools, tool =>
             tool.Name == "bdgrz.responsibilities.list").ReadOnly);
         Assert.True(Assert.Single(tools, tool =>
@@ -717,6 +701,7 @@ public sealed class RbacMcpScenarioTests
 
         var registration = new Dictionary<string, object?>
         {
+            ["tenant_id"] = Uuid.CreateVersion4().ToString(),
             ["name"] = "MCP organization",
             ["slug"] = $"mcp-tenant-{Guid.NewGuid():N}"[..24],
         };
@@ -751,8 +736,8 @@ public sealed class RbacMcpScenarioTests
                 }, TestContext.Current.CancellationToken).ExpectFailure();
     }
 
-    static WebApplicationFactory<Program> CreateFactory() =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    static WebApplicationFactory<McpProgram> CreateFactory() =>
+        new WebApplicationFactory<McpProgram>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("BDGRZ_DEVELOPER_AUTH", "true");
@@ -768,9 +753,6 @@ public sealed class RbacMcpScenarioTests
                 services.AddSingleton<IPermissionAuthorizer, DenyAllPermissionAuthorizer>();
             });
         });
-
-    sealed record RegistrationDocument(
-        [property: JsonPropertyName("email_address")] string EmailAddress);
 
     sealed class DenyAllPermissionAuthorizer : IPermissionAuthorizer
     {

@@ -54,10 +54,13 @@ using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Workforce.Models;
 namespace Badger.Features.AccessControl.Handlers;
 
-/// <summary>Assigns an episode-bound team relationship directly; primary continuity belongs to Member and PrimaryOrgAdmins.</summary>
+/// <summary>
+///     Assigns an episode-bound team relationship directly; primary continuity belongs to Member and PrimaryOrgAdmins.
+///     An assignment that outlives its membership episode is closed by the retirement reactors, and until then it
+///     confers nothing because authority requires the member's current episode.
+/// </summary>
 public sealed class AssignTeamMemberHandler(NativeOperationExecutor operations,
-    IAggregateReader reader, MemberAuthorityCleanup cleanup,
-    IImmutableContentStore content, TimeProvider clock)
+    IAggregateReader reader, IImmutableContentStore content, TimeProvider clock)
     : IRequestHandler<AssignTeamMember, AdministratorTransitionResponse>
 {
     const string CommandKind = "AssignTeamMember";
@@ -81,53 +84,15 @@ public sealed class AssignTeamMemberHandler(NativeOperationExecutor operations,
             .ConfigureAwait(false);
         var provenance = Provenance(request, actor, clock.GetUtcNow());
         var binding = AcceptedOperationBinding.Of(provenance);
-        var prior = await reader.HydrateAsync(Owner(request, request.OperationId), ct).ConfigureAwait(false);
-        var decision = prior.Acceptance.Decide(binding);
-        var replay = decision != NativeAcceptanceDecision.None;
         var episodeId = request.MemberEpisodeId == Uuid.Empty ? member.MembershipEpisodeId : request.MemberEpisodeId;
-
-        if (!replay && prior.IsAssigned && prior.MembershipEpisodeId != member.MembershipEpisodeId)
-        {
-            var settled = await cleanup.ReconcileTeamAssignmentAsync(context, request, prior.MembershipEpisodeId,
-                prior.AssignmentEventId, prior.AssignmentPosition, ct).ConfigureAwait(false);
-            if (!settled.IsSuccess)
-                return Result<AdministratorTransitionResponse>.Failure(settled.Error!);
-        }
 
         var accepted = await operations.ExecuteAsync(new NativeOperation<TeamMember>(binding,
             () => Owner(request, request.OperationId), owner => owner.Acceptance,
             (owner, token) => PrepareAsync(owner, request, member, episodeId, provenance.AcceptedAt, token),
             (TeamMember owner, ImmutableContentRef response) => owner.Assign(provenance, response, episodeId, request.ExpectedAssignmentRevision,
                 request.ExpectedAssignmentGeneration)), context, ct).ConfigureAwait(false);
-        var result = await TeamMemberResponses.ReadAsync(content, request.TenantId.ToString(), accepted, ct)
+        return await TeamMemberResponses.ReadAsync(content, request.TenantId.ToString(), accepted, ct)
             .ConfigureAwait(false);
-        if (!result.IsSuccess || accepted.Value is not AcceptedAppendResult.Committed)
-            return result;
-
-        return await VerifyMemberEpisodeAsync(context, request, episodeId, result, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    ///     After the assignment commits the member must still be on the episode it was bound to; otherwise the
-    ///     assignment is a retired relationship and is compensated.
-    /// </summary>
-    async ValueTask<Result<AdministratorTransitionResponse>> VerifyMemberEpisodeAsync(
-        IRequestContext<AssignTeamMember> context, AssignTeamMember request, Uuid episodeId,
-        Result<AdministratorTransitionResponse> done, CancellationToken ct)
-    {
-        var currentMember = await reader.HydrateAsync(Member.ForVerification(request.TenantId,
-            request.MemberId), ct).ConfigureAwait(false);
-        if (currentMember.IsRegistered && currentMember.MembershipEpisodeId == episodeId)
-            return done;
-
-        var assignment = await reader.HydrateAsync(Owner(request, Uuid.Empty), ct).ConfigureAwait(false);
-        var compensated = await cleanup.ReconcileTeamAssignmentAsync(context, request, episodeId,
-            assignment.AssignmentEventId, assignment.AssignmentPosition, ct).ConfigureAwait(false);
-        if (!compensated.IsSuccess)
-            return Result<AdministratorTransitionResponse>.Failure(compensated.Error!);
-        // The assignment was accepted before its episode ended. Cleanup closes that relationship;
-        // it must not replace the frozen acceptance with a different response on the first attempt.
-        return done;
     }
 
     async ValueTask<Result<FirstResponseDescriptor>> PrepareAsync(TeamMember owner, AssignTeamMember request, Member member,
@@ -139,6 +104,12 @@ public sealed class AssignTeamMemberHandler(NativeOperationExecutor operations,
         if (member.MembershipEpisodeId != episodeId)
             return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The member is on a different membership episode."));
+        if (member.Affiliation == "guest" && request.TeamId == BuiltInRbac.AdministratorsTeamId(request.TenantId))
+            return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Forbidden,
+                "A guest cannot be on the Administrators team."));
+        if (!(await reader.HydrateAsync(new Team(request.TenantId, request.TeamId), ct).ConfigureAwait(false)).IsActive)
+            return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.NotFound,
+                "The team was not found.", isTransient: BuiltInRbac.IsBuiltInTeam(request.TenantId, request.TeamId)));
         var prepared = owner.PrepareAssign(episodeId, request.ExpectedAssignmentRevision,
             request.ExpectedAssignmentGeneration);
         if (!prepared.IsSuccess)

@@ -107,9 +107,9 @@ public sealed class TenantManagerGuardTests
         Assert.Equal(ProcessState.Completed, (await host.DriveAsync(retired.Value!.OperationId)).State);
         var proof = (await host.MemberAsync(target)).TerminationProof!;
         var cleanup = new MemberAuthorityCleanup(host.Reader, host.Provider.GetRequiredService<IAggregateExecutor>(),
-            host.Events, new InMemoryProjectionCheckpointStore(), TimeProvider.System);
-        Assert.True((await cleanup.CompleteAsync(new RequestDispatchContext(RequestActor.System), proof,
-            CancellationToken.None)).IsSuccess);
+            host.Events, TimeProvider.System);
+        Assert.True((await MemberRetirementRun.FinishAsync(cleanup, host.Events, proof,
+            TestContext.Current.CancellationToken)).IsSuccess);
         await host.SeedAsync(new Member(host.TenantId, target.UserId), member => member.Register());
         var before = (await host.GuardFactsAsync()).Count;
 

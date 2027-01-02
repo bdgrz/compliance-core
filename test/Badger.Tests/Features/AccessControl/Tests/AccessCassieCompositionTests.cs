@@ -119,7 +119,7 @@ public sealed class AccessCassieCompositionTests
             Assert.Equal(WorkloadScope.PerTenant, registration.Scope);
             var store = Store(fixture.Services, name);
             var checkpoint = await RunProjectorAsync(fixture, name, new TenantId(tenant.ToString()));
-            var identity = new CheckpointIdentity(name, EventStreamPattern.ForTenant());
+            var identity = new CheckpointIdentity(name, EventStreamPattern.ForPattern(tenant.ToString()));
             Assert.NotEqual(ProjectionCheckpoint.Start, checkpoint);
             Assert.Equal(checkpoint, await store.LoadCheckpointAsync(identity));
             Assert.Equal(checkpoint, await RunProjectorAsync(fixture, name, new TenantId(tenant.ToString())));

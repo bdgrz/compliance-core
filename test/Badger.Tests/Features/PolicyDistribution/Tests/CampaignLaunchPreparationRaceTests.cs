@@ -55,7 +55,7 @@ public sealed class CampaignLaunchPreparationRaceTests
             1, snapshotId, host.Today.AddDays(30), "Review exact policy");
         var context = new Cntryl.Portia.RequestContext<LaunchPolicyCampaign>(request,
             new RequestDispatchContext(ProgramManagementServices.Actor(host.Manager), new HttpInvocation("POST",
-                "/api/v1/programs/test/policy-campaigns", "/api/v1/programs/test/policy-campaigns", "campaign-race")));
+                "/v1/policy-campaigns", "/v1/policy-campaigns", "campaign-race")));
         var audience = new RosterAudience(new Dictionary<Uuid, RosterMatch>
         {
             [host.OfflinePerson] = new(host.OfflinePerson, "Included person", "employee", null, new DateOnly(2025, 1, 1)),

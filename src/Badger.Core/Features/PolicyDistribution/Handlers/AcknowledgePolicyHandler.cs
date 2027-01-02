@@ -53,7 +53,7 @@ using Badger.Features.SystemDescription.Aggregates;
 namespace Badger.Features.PolicyDistribution.Handlers;
 
 /// <summary>
-///     Admits a personal acknowledgement on the campaign. A workforce person correlated to the acting member
+///     Admits a personal acknowledgement on the campaign. A workforce person linked to the acting member
 ///     acknowledges for themselves; a person without a membership may have it recorded by a program manager,
 ///     attributed separately as performer and recorder. HTTP-only. The campaign admits the complete result at the
 ///     expected campaign revision; the participant applies it afterwards.
@@ -88,11 +88,11 @@ sealed class AcknowledgePolicyHandler(CampaignSource campaigns, IAccessGrantPerm
             return NotInAudience();
         // Authorize before consulting the audience, so a member acting for someone else learns
         // nothing about who is in it or who holds a membership.
-        var self = person.CorrelatedUserId == actor.UserId;
+        var self = person.IsLinkedTo(actor.UserId);
         if (!self && !await permissions.IsAllowedAsync(request.TenantId, actor.UserId, actor.MemberId,
                 request.ProgramId, IProgramScopedRequest.ManagementPermission, ct).ConfigureAwait(false))
             return NotInAudience();
-        if (!self && person.CorrelatedUserId is not null)
+        if (!self && person.HasLinkedMember)
             return await RefuseActorAsync("A member must acknowledge a policy personally.").ConfigureAwait(false);
         var eligibility = await recorderGuard.EvaluateCapturedAsync(request.TenantId, actor.UserId, person, ct)
             .ConfigureAwait(false);
@@ -114,7 +114,7 @@ sealed class AcknowledgePolicyHandler(CampaignSource campaigns, IAccessGrantPerm
             // This request cannot execute or replay. Preserve the existing private 404/403 distinction for a new root.
             if (source.Value.Acceptance.SelectedFact is null)
             {
-                var state = await campaigns.StateOfAsync(source.Value, ct).ConfigureAwait(false);
+                var state = await campaigns.AdmissionStateOfAsync(source.Value, ct).ConfigureAwait(false);
                 if (!state.IsSuccess)
                     return Result<OperationAcceptedResponse>.Failure(state.Error!);
                 if (state.Value.Roster.FindActive(request.PersonId) is null)

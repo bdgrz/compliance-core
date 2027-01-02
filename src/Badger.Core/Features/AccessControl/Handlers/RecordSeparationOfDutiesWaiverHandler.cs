@@ -22,7 +22,11 @@ using Badger.Features.Tenants.Readers;
 using Badger.Execution;
 namespace Badger.Features.AccessControl.Handlers;
 
-public sealed class RecordSeparationOfDutiesWaiverHandler(IAggregateExecutor executor,
+/// <summary>
+///     Records a waiver under the request identity. A waiver that is already recorded answers from its own terms, so a
+///     retry is never refused because the beneficiary changed since.
+/// </summary>
+public sealed class RecordSeparationOfDutiesWaiverHandler(IAggregateExecutor executor, IAggregateReader reader,
     ITenantMembershipDirectoryReader memberships, TimeProvider clock)
     : IRequestHandler<RecordSeparationOfDutiesWaiver, PortiaCreateOutcome<SeparationOfDutiesWaiverView>>
 {
@@ -30,15 +34,14 @@ public sealed class RecordSeparationOfDutiesWaiverHandler(IAggregateExecutor exe
         IRequestContext<RecordSeparationOfDutiesWaiver> context, CancellationToken ct)
     {
         var request = context.Request;
-        var beneficiary = await memberships.GetAsync(request.TenantId.ToString(),
-            request.BeneficiaryUserId, ct).ConfigureAwait(false);
-        if (beneficiary is null || beneficiary.IsSuspended || beneficiary.IsDeprovisioned ||
-            beneficiary.Affiliation == "firm_staff")
-            return Result<PortiaCreateOutcome<SeparationOfDutiesWaiverView>>.Failure(new RequestError(
-                RequestErrorKind.Validation, "The waiver beneficiary must be an active tenant member."));
         if (!UserIdentityClaims.TryGetBdgrzSubject(context.Actor, out var requesterUserId))
             return Result<PortiaCreateOutcome<SeparationOfDutiesWaiverView>>.Failure(new RequestError(
                 RequestErrorKind.Unauthorized, "Waiver administration requires a Bdgrz user identity."));
+        var recorded = await reader.HydrateAsync(new SeparationOfDutiesWaiver(request.TenantId, context.RequestId), ct)
+            .ConfigureAwait(false);
+        if (!recorded.IsRecorded && !await IsEligibleBeneficiaryAsync(request, ct).ConfigureAwait(false))
+            return Result<PortiaCreateOutcome<SeparationOfDutiesWaiverView>>.Failure(new RequestError(
+                RequestErrorKind.Validation, "The waiver beneficiary must be an active tenant member."));
         var requesterMemberId = RbacIds.Member(request.TenantId, requesterUserId);
         var now = clock.GetUtcNow();
         var created = false;
@@ -62,5 +65,17 @@ public sealed class RecordSeparationOfDutiesWaiverHandler(IAggregateExecutor exe
                         }, failure.Message!)));
             }, context, ct).ConfigureAwait(false);
         return PortiaCreateOutcomes.From(result, created);
+    }
+
+    /// <summary>A missing directory row is not evidence of absence, so the member itself answers in that case.</summary>
+    async ValueTask<bool> IsEligibleBeneficiaryAsync(RecordSeparationOfDutiesWaiver request, CancellationToken ct)
+    {
+        if (await memberships.GetAsync(request.TenantId.ToString(), request.BeneficiaryUserId, ct)
+                .ConfigureAwait(false) is { } beneficiary)
+            return !beneficiary.IsSuspended && !beneficiary.IsDeprovisioned && beneficiary.Affiliation != "firm_staff";
+        var member = await reader.HydrateAsync(Member.ForVerification(request.TenantId,
+            RbacIds.Member(request.TenantId, request.BeneficiaryUserId)), ct).ConfigureAwait(false);
+        return member.Affiliation != "firm_staff" &&
+               member.IsAccessEligibleOn(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
     }
 }

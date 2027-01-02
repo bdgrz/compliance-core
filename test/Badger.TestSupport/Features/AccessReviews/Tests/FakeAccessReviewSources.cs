@@ -16,6 +16,9 @@ sealed class FakeAccessReviewSources : IAccessReviewSources
     public Dictionary<Uuid, ServiceIdentityView> Identities { get; } = [];
     public Uuid? AccessOwner { get; set; }
 
+    /// <summary>Every member linked to the access owner, when a test needs more than one.</summary>
+    public IReadOnlyList<Uuid>? AccessOwners { get; set; }
+
     public ValueTask<Result<IReadOnlyList<PersonView>>> ListPeopleAsync(Uuid tenantId,
         CancellationToken ct = default) =>
         ValueTask.FromResult(Result<IReadOnlyList<PersonView>>.Success(People));
@@ -32,7 +35,7 @@ sealed class FakeAccessReviewSources : IAccessReviewSources
             : Result<ServiceIdentityView>.Failure(new RequestError(RequestErrorKind.NotFound,
                 "The service identity was not found.")));
 
-    public ValueTask<Result<Uuid?>> AccessOwnerMemberAsync(Uuid tenantId, Uuid applicationId,
+    public ValueTask<Result<IReadOnlyList<Uuid>>> AccessOwnerMembersAsync(Uuid tenantId, Uuid applicationId,
         CancellationToken ct = default) =>
-        ValueTask.FromResult(Result<Uuid?>.Success(AccessOwner));
+        ValueTask.FromResult(Result<IReadOnlyList<Uuid>>.Success(AccessOwners ?? (AccessOwner is { } owner ? [owner] : [])));
 }

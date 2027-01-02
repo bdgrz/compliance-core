@@ -317,15 +317,14 @@ public sealed class PolicyCampaignHandlerTests
                 fixture.ManagerUserId]);
             var actor = ActorReference.ForMember(Uuid.CreateVersion4(), "Admin");
             var member = new PersonView(fixture.TenantId, fixture.MemberPersonId, 2, "Mia Member",
-                null, "manual", actor, Now, fixture.MemberUserId);
+                null, "manual", actor, Now, MemberLinks: [PersonLinks.For(fixture.TenantId, fixture.MemberUserId)]);
             var outsider = new PersonView(fixture.TenantId, fixture.NonMemberPersonId, 1,
                 "Nate Nonmember", null, "manual", actor, Now);
             await ProgramManagementServices.SeedAsync(provider,
                 new PersonRules(fixture.TenantId, fixture.MemberPersonId), person =>
-                {
-                    Assert.True(person.Record(member.DisplayName, null, actor, Now).IsSuccess);
-                    return Command(person.CorrelateMembership(1, fixture.MemberUserId, actor, Now));
-                });
+                    person.Record(member.DisplayName, null, actor, Now));
+            await PersonLinkProcess.LinkAsync(provider, fixture.TenantId, fixture.MemberPersonId, fixture.MemberUserId,
+                TestContext.Current.CancellationToken);
             var rows = WorkforceRosterSnapshotContent.Rows([member, outsider],
                 [Job(fixture.TenantId, member.PersonId, "E-1"),
                     Job(fixture.TenantId, outsider.PersonId, "E-2")]);
@@ -342,10 +341,6 @@ public sealed class PolicyCampaignHandlerTests
             new(tenantId, WorkRelationship.IdFor(tenantId, workerId), 1, personId, workerId,
                 "employee", "active", new DateOnly(2025, 1, 6), null, "Engineering", null, null,
                 false, "manual", ActorReference.ForMember(Uuid.CreateVersion4(), "Admin"), Now);
-
-        static Result Command(CommandFailure? failure) => failure is null
-            ? Result.Success
-            : Result.Failure(new RequestError(RequestErrorKind.Conflict, failure.Message!));
 
         /// <summary>Dispatches the personal request; a successful admission is applied to its participant at once.</summary>
         public async Task<Result<OperationAcceptedResponse>> AcknowledgeHttpAsync(AcknowledgePolicy request,

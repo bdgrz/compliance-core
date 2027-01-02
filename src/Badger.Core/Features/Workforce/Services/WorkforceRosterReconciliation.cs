@@ -71,25 +71,27 @@ public static class WorkforceRosterReconciliation
             var personJobs = jobs[person.PersonId].ToList();
             if (personJobs.Count == 0)
                 Add("missing", "no_work_relationship", person.PersonId.ToString(),
-                    [person.PersonId], [], Optional(person.CorrelatedUserId));
-            if (person.CorrelatedUserId is not { } userId)
-                continue;
-            if (!members.TryGetValue(userId, out var member))
-                Add("stale", "correlated_member_missing", $"{person.PersonId}:{userId}",
-                    [person.PersonId], [], [userId]);
-            else if (!member.IsSuspended && !member.IsDeprovisioned && personJobs.Count > 0 &&
-                     personJobs.All(static job => job.LifecycleStatus == "ended"))
-                Add("conflicting", "ended_worker_retains_access",
-                    $"{person.PersonId}:{userId}:{Versions(personJobs)}", [person.PersonId],
-                    personJobs.Select(static job => job.RelationshipId), [userId]);
+                    [person.PersonId], [], person.GetLinkedUserIds());
+            foreach (var userId in person.GetLinkedUserIds())
+            {
+                if (!members.TryGetValue(userId, out var member))
+                    Add("stale", "linked_member_missing", $"{person.PersonId}:{userId}",
+                        [person.PersonId], [], [userId]);
+                else if (!member.IsSuspended && !member.IsDeprovisioned && personJobs.Count > 0 &&
+                         personJobs.All(static job => job.LifecycleStatus == "ended"))
+                    Add("conflicting", "ended_worker_retains_access",
+                        $"{person.PersonId}:{userId}:{Versions(personJobs)}", [person.PersonId],
+                        personJobs.Select(static job => job.RelationshipId), [userId]);
+            }
         }
 
-        foreach (var shared in roster.Where(static person => person.CorrelatedUserId is not null)
-                     .GroupBy(static person => person.CorrelatedUserId!.Value)
+        foreach (var shared in roster.SelectMany(static person => person.GetLinkedUserIds()
+                         .Select(userId => (UserId: userId, person.PersonId)))
+                     .GroupBy(static link => link.UserId)
                      .Where(static group => group.Count() > 1))
         {
-            var ids = Sorted(shared.Select(static person => person.PersonId));
-            Add("duplicate", "member_correlated_to_several_people",
+            var ids = Sorted(shared.Select(static link => link.PersonId));
+            Add("duplicate", "member_linked_to_several_people",
                 $"{shared.Key}:{string.Join(',', ids)}", ids, [], [shared.Key]);
         }
 
@@ -111,11 +113,10 @@ public static class WorkforceRosterReconciliation
                     [job.PersonId], [job.RelationshipId], []);
         }
 
-        var correlated = roster.Select(static person => person.CorrelatedUserId)
-            .OfType<Uuid>().ToHashSet();
+        var linked = roster.SelectMany(static person => person.GetLinkedUserIds()).ToHashSet();
         foreach (var member in members.Values.Where(member => !member.IsSuspended &&
                      !member.IsDeprovisioned &&
-                     member.Affiliation != "firm_staff" && !correlated.Contains(member.UserId)))
+                     member.Affiliation != "firm_staff" && !linked.Contains(member.UserId)))
             Add("access_only", "member_not_on_roster", member.UserId.ToString(), [], [],
                 [member.UserId]);
 
@@ -125,8 +126,6 @@ public static class WorkforceRosterReconciliation
 
     static Uuid[] Sorted(IEnumerable<Uuid> ids) =>
         [.. ids.Distinct().OrderBy(static id => id.ToString(), StringComparer.Ordinal)];
-
-    static IEnumerable<Uuid> Optional(Uuid? id) => id is { } value ? [value] : [];
 
     static string Versions(IEnumerable<WorkRelationshipView> jobs) =>
         string.Join(',', jobs.OrderBy(static job => job.RelationshipId.ToString(),

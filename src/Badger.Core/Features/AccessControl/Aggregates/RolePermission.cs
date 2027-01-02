@@ -97,8 +97,13 @@ public sealed class RolePermission : Aggregate
         return Result.Success;
     }
 
+    /// <summary>
+    ///     Removes the current assignment. An accepted removal is confirmed against the assignment it removed, because
+    ///     that assignment is no longer current when the same request is sent again.
+    /// </summary>
     public Result Remove(Uuid commandId, ulong expectedRevision, ActorAttribution actor) =>
-        Remove(commandId, expectedRevision, AssignmentId ?? Uuid.Empty, actor);
+        Remove(commandId, expectedRevision,
+            (_selectedFact as RolePermissionRemoved)?.AssignmentId ?? AssignmentId ?? Uuid.Empty, actor);
 
     RequestError? Validate(Uuid commandId, ActorAttribution actor) =>
         commandId == Uuid.Empty || commandId != _selectedCommandId || actor is null ||

@@ -5,9 +5,8 @@ static class CassieWorkforceSchema
 {
     public static IReadOnlyList<string> Statements { get; } =
     [
-        "CREATE TABLE IF NOT EXISTS workforce_people (row_key TEXT PRIMARY KEY, projection_key TEXT NOT NULL, model_id TEXT NOT NULL, row_json TEXT NOT NULL, sort_key TEXT NOT NULL, correlated_user_id TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS workforce_people (row_key TEXT PRIMARY KEY, projection_key TEXT NOT NULL, model_id TEXT NOT NULL, row_json TEXT NOT NULL, sort_key TEXT NOT NULL)",
         "CREATE INDEX IF NOT EXISTS workforce_people_names ON workforce_people USING btree (projection_key, sort_key, model_id)",
-        "CREATE INDEX IF NOT EXISTS workforce_people_members ON workforce_people USING btree (projection_key, correlated_user_id, model_id)",
         "CREATE TABLE IF NOT EXISTS workforce_work_relationships (row_key TEXT PRIMARY KEY, projection_key TEXT NOT NULL, model_id TEXT NOT NULL, row_json TEXT NOT NULL, sort_key TEXT NOT NULL)",
         "CREATE INDEX IF NOT EXISTS workforce_relationship_workers ON workforce_work_relationships USING btree (projection_key, sort_key, model_id)",
         "CREATE TABLE IF NOT EXISTS workforce_service_identities (row_key TEXT PRIMARY KEY, projection_key TEXT NOT NULL, model_id TEXT NOT NULL, row_json TEXT NOT NULL, sort_key TEXT NOT NULL)",

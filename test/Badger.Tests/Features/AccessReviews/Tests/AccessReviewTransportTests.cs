@@ -78,7 +78,7 @@ namespace Badger.Tests.Features.AccessReviews.Tests;
 [Trait("Category", "WebIntegration")]
 public sealed class AccessReviewTransportTests
 {
-    const string Base = "/api/v1/tenants/{tenant_id}/access-review-campaigns";
+    const string Base = "/v1/access-review-campaigns";
 
     [Fact]
     public async Task ShouldDescribeCampaignAndItemRoutesAsIdentifiedPutOperationsGivenOpenApi()
@@ -137,8 +137,8 @@ public sealed class AccessReviewTransportTests
         var body = $$"""{"name":"Q3","instructions":"Review.","deadline":"2099-01-01T00:00:00Z","assignments":[{"population_id":"{{Uuid.CreateVersion4()}}","reviewer_member_id":"{{Uuid.CreateVersion4()}}"}],"program_id":"{{Uuid.CreateVersion4()}}","remediation_owner_member_id":"{{Uuid.CreateVersion4()}}"}""";
 
         // Act
-        using var launched = await client.PutAsync($"/api/v1/tenants/{tenant}/access-review-campaigns/{campaign}", Json(body), cancellationToken: TestContext.Current.CancellationToken);
-        using var oldRoute = await client.PostAsync($"/api/v1/tenants/{tenant}/access-review-campaigns", Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var launched = await client.ForTenant(tenant).PutAsync($"/v1/access-review-campaigns/{campaign}", Json(body), cancellationToken: TestContext.Current.CancellationToken);
+        using var oldRoute = await client.ForTenant(tenant).PostAsync("/v1/access-review-campaigns", Json(body), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, launched.StatusCode);
@@ -154,20 +154,20 @@ public sealed class AccessReviewTransportTests
         using var client = factory.CreateClient();
         var tenant = await LoginAsync(client);
         var (campaign, item) = (Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        var basePath = $"/api/v1/tenants/{tenant}/access-review-campaigns/{campaign}";
+        var basePath = $"/v1/access-review-campaigns/{campaign}";
 
         // Act
-        using var completion = await client.PutAsync($"{basePath}/completion/{Uuid.CreateVersion4()}",
+        using var completion = await client.ForTenant(tenant).PutAsync($"{basePath}/completion/{Uuid.CreateVersion4()}",
             Json("""{"expected_revision":1,"attestation":"Reviewed."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var decision = await client.PutAsync($"{basePath}/items/{item}/decisions/{Uuid.CreateVersion4()}",
+        using var decision = await client.ForTenant(tenant).PutAsync($"{basePath}/items/{item}/decisions/{Uuid.CreateVersion4()}",
             Json("""{"expected_revision":1,"decision":"keep","rationale":"Needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var change = await client.PutAsync($"{basePath}/items/{item}/remediation-changes/{Uuid.CreateVersion4()}",
+        using var change = await client.ForTenant(tenant).PutAsync($"{basePath}/items/{item}/remediation-changes/{Uuid.CreateVersion4()}",
             Json("""{"expected_revision":1,"reference":"T-1","description":"Done.","changed_at":"2026-01-01T00:00:00Z"}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var oldCompletion = await client.PostAsync($"{basePath}/completion",
+        using var oldCompletion = await client.ForTenant(tenant).PostAsync($"{basePath}/completion",
             Json("""{"expected_revision":1,"attestation":"Reviewed."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var oldDecision = await client.PostAsync($"{basePath}/items/{item}/decisions",
+        using var oldDecision = await client.ForTenant(tenant).PostAsync($"{basePath}/items/{item}/decisions",
             Json("""{"expected_revision":1,"decision":"keep","rationale":"Needed."}"""), cancellationToken: TestContext.Current.CancellationToken);
-        using var bulk = await client.PostAsync($"{basePath}/bulk-decisions",
+        using var bulk = await client.ForTenant(tenant).PostAsync($"{basePath}/bulk-decisions",
             Json("""{"item_ids":[],"decision":"keep","rationale":"Needed.","preview_token":"x"}"""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert

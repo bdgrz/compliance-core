@@ -227,9 +227,9 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         if (Uses.HasActiveUse)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "A campaign completion or a bulk decision holds this item; retry after it settles.", true));
-        return expectedRevision == _revision
-            ? Result.Success
-            : Result.Failure(VersionedRecordRules.StaleRevision("access review item", _revision).ToRequestError());
+        if (expectedRevision != _revision)
+            return Result.Failure(VersionedRecordRules.StaleRevision("access review item", _revision).ToRequestError());
+        return _verified ? VerifiedFailure() : Result.Success;
     }
 
     /// <summary>Materializes the item as a receiver fact; the caller proved it was not materialized.</summary>
@@ -251,7 +251,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         ImmutableContentRef intent, ImmutableContentRef firstResponse, ImmutableContentRef operationResult)
     {
         if (_verified)
-            return VerifiedDecisionFailure();
+            return VerifiedFailure();
         var prepared = PrepareRoot(operation);
         if (!prepared.IsSuccess)
             return prepared;
@@ -307,7 +307,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
     public Result PrepareBulkHold(Uuid decisionBatchId)
     {
         if (_verified)
-            return VerifiedDecisionFailure();
+            return VerifiedFailure();
         if (_opened is null)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The review item has not been materialized yet; retry shortly.", true));
@@ -349,7 +349,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
                 "A bulk decision is applied on the item's own stream."));
         var batchId = operation.RootOperationId;
         if (_verified)
-            return VerifiedDecisionFailure();
+            return VerifiedFailure();
         if (_opened is null || _closed || batchId != _selectedBatchId || IsFenced(batchId) ||
             Uses.Find(BulkKey(batchId)) is not { IsActive: true })
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
@@ -418,8 +418,8 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
             generation, intent, null, disposition, operation, null, null));
     }
 
-    static Result VerifiedDecisionFailure() => Result.Failure(new RequestError(RequestErrorKind.Conflict,
-        "A verified access review item cannot revise its decision."));
+    static Result VerifiedFailure() => Result.Failure(new RequestError(RequestErrorKind.Conflict,
+        "A verified access review item is final and cannot change."));
 
     Result PrepareRoot(OperationProvenance operation)
     {

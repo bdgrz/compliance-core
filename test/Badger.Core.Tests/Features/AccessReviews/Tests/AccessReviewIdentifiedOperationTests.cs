@@ -112,7 +112,8 @@ public sealed class AccessReviewIdentifiedOperationTests
         var (laterId, _) = await fixture.AcceptAsync(laterFacts, DateTimeOffset.UtcNow);
         var verification = fixture.Verification(campaignId, itemId, 4, laterId);
         var firstVerification = await fixture.SendAsync(fixture.ManagerUserId, verification);
-        await fixture.SendAsync(fixture.ManagerUserId, fixture.Change(campaignId, itemId, 5, "ticket-10", "Later."));
+        var changeAfterVerification = await fixture.As(fixture.ManagerUserId)
+            .When(fixture.Change(campaignId, itemId, 5, "ticket-10", "Later."), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
 
         // Act
         var changeAgain = await fixture.SendAsync(fixture.ManagerUserId, change);
@@ -123,7 +124,8 @@ public sealed class AccessReviewIdentifiedOperationTests
         Assert.Equal(Wire(firstChange), Wire(changeAgain));
         Assert.Equal(Wire(firstException), Wire(exceptionAgain));
         Assert.Equal(Wire(firstVerification), Wire(verificationAgain));
-        Assert.Equal(6, await fixture.ItemRevisionAsync(campaignId, itemId));
+        Assert.Equal(RequestErrorKind.Conflict, changeAfterVerification.Error?.Kind);
+        Assert.Equal(5, await fixture.ItemRevisionAsync(campaignId, itemId));
     }
 
     [Fact]

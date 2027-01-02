@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mail;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -37,6 +38,7 @@ using Badger.Features.Risks.Models;
 using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Rules;
 using Badger.Features.SystemDescription.Projections;
+using Badger.Features.Tenants.Contracts;
 using Badger.Features.Tenants.Models;
 using Badger.Features.Tenants.Processes;
 using Badger.Features.Tenants.Services;
@@ -171,7 +173,7 @@ public sealed class SmtpTenantInvitationDeliveryTests
         try
         {
             // Act
-            var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            var failure = await Assert.ThrowsAsync<TenantInvitationDeliveryException>(async () =>
                 await delivery.SendAsync(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
                     recipient, token, inbox.CancellationToken));
             await inbox.Completion;
@@ -180,6 +182,7 @@ public sealed class SmtpTenantInvitationDeliveryTests
             Assert.True(rejectedCertificate);
             Assert.Equal(1, inbox.StartTlsRequests);
             Assert.Empty(inbox.CompletedMessages);
+            Assert.Equal(TenantInvitationDeliveryAttempt.Rejected, failure.Result);
             Assert.Equal("Invitation delivery failed.", failure.Message);
             Assert.DoesNotContain(recipient, failure.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain(token, failure.ToString(), StringComparison.Ordinal);
@@ -203,14 +206,45 @@ public sealed class SmtpTenantInvitationDeliveryTests
         const string token = "private-invitation-token";
 
         // Act
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var failure = await Assert.ThrowsAsync<TenantInvitationDeliveryException>(async () =>
             await delivery.SendAsync(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
                 recipient, token, CancellationToken.None));
 
         // Assert
+        Assert.Equal(TenantInvitationDeliveryAttempt.Rejected, failure.Result);
         Assert.Equal("Invitation delivery failed.", failure.Message);
         Assert.DoesNotContain(recipient, failure.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(token, failure.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("permanent_reply", TenantInvitationDeliveryAttempt.Rejected)]
+    [InlineData("transient_reply", TenantInvitationDeliveryAttempt.Rejected)]
+    [InlineData("connection_refused", TenantInvitationDeliveryAttempt.Rejected)]
+    [InlineData("connection_reset", TenantInvitationDeliveryAttempt.Unknown)]
+    [InlineData("timeout", TenantInvitationDeliveryAttempt.Unknown)]
+    [InlineData("unexplained", TenantInvitationDeliveryAttempt.Unknown)]
+    public void ShouldCallDeliveryRejectedOnlyGivenProofTheRelayNeverAcceptedIt(string failure, string expected)
+    {
+        // Arrange
+        Exception exception = failure switch
+        {
+            "permanent_reply" => new SmtpException(SmtpStatusCode.MailboxUnavailable, "private reply"),
+            "transient_reply" => new SmtpException(SmtpStatusCode.ServiceNotAvailable, "private reply"),
+            "connection_refused" => new SmtpException("private reply",
+                new SocketException((int)SocketError.ConnectionRefused)),
+            "connection_reset" => new SmtpException("private reply",
+                new IOException("private reply", new SocketException((int)SocketError.ConnectionReset))),
+            "timeout" => new SmtpException(SmtpStatusCode.GeneralFailure, "private reply"),
+            _ => new InvalidOperationException("private reply"),
+        };
+
+        // Act
+        var classified = SmtpTenantInvitationDelivery.Classify(exception);
+
+        // Assert
+        Assert.Equal(expected, classified.Result);
+        Assert.DoesNotContain("private reply", classified.ToString(), StringComparison.Ordinal);
     }
 
     internal sealed record SmtpMessage(string Sender, string Recipient, string Data)

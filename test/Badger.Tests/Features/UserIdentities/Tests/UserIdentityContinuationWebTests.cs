@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Badger.Features.AccessControl.Models;
@@ -121,7 +120,7 @@ public sealed class UserIdentityContinuationWebTests
             "Bearer", Token("https://issuer.example/", "compliance-api",
                 ProviderSecret, "provider-subject"));
         using var continuationResponse = await client.PostAsJsonAsync(
-            "/api/v1/oidc-user-sessions", new { }, CancellationToken.None);
+            "/v1/oidc-user-sessions", new { }, CancellationToken.None);
         Assert.Equal(HttpStatusCode.OK, continuationResponse.StatusCode);
         var continuation = await continuationResponse.Content.ReadFromJsonAsync<LinkedIdentityDocument>(
             CancellationToken.None);
@@ -154,24 +153,18 @@ public sealed class UserIdentityContinuationWebTests
             builder.UseSetting("Compliance:Authentication:Audience", "compliance-api");
             builder.UseSetting("Compliance:Authentication:ClientId", "compliance-spa");
             builder.UseSetting("BDGRZ_SESSION_SIGNING_KEY", "bdgrz-test-session-signing-key-000001");
+            builder.UseSetting("Compliance:WorkDigest:ApplicationOrigin", "https://app.example");
+            builder.UseSetting("Compliance:WorkDigest:ClientWorkItemRouteTemplate",
+                "/tenants/{tenant_id}/{tenant_slug}/programs/{program_id}/work/{work_item_id}");
             builder.UseSetting("Fitz:Endpoint", "ws://127.0.0.1:4090/ws");
             builder.UseSetting("Fitz:ApplicationName", "compliance-registration-tests");
-            builder.ConfigureServices(services =>
-            {
-                var hostedServices = services
-                    .Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
-                    .ToArray();
-                foreach (var descriptor in hostedServices)
-                {
-                    services.Remove(descriptor);
-                }
-            });
+            builder.ConfigureServices(services => InMemoryWebHost.RemoveInfrastructure(services));
         });
         using var client = factory.CreateClient();
 
         // Act
         using var response = await client.PostAsJsonAsync(
-            "/api/v1/oidc-user-sessions",
+            "/v1/oidc-user-sessions",
             new RegistrationDocument("person@example.com"),
             CancellationToken.None);
 
@@ -279,15 +272,15 @@ public sealed class UserIdentityContinuationWebTests
 
         // Act
         using var start = await client.PutAsJsonAsync(
-            $"/api/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
+            $"/v1/identity-recovery/challenges/{Uuid.CreateVersion4()}",
             new RecoveryStartDocument("unknown@example.com"), CancellationToken.None);
         using var options = await client.PostAsJsonAsync(
-            "/api/v1/identity-recovery/options",
+            "/v1/identity-recovery/options",
             new RecoveryProofDocument("unknown@example.com", Uuid.CreateVersion4(), "proof"),
             CancellationToken.None);
         var challengeId = Uuid.CreateVersion4();
         using var complete = await client.PutAsJsonAsync(
-            $"/api/v1/identity-recovery/challenges/{challengeId}/completion",
+            $"/v1/identity-recovery/challenges/{challengeId}/completion",
             new RecoveryCompletionDocument("unknown@example.com", challengeId,
                 "proof", Uuid.CreateVersion4()), CancellationToken.None);
 
@@ -307,7 +300,7 @@ public sealed class UserIdentityContinuationWebTests
 
         // Act
         using var response = await client.PostAsJsonAsync(
-            "/api/v1/developer-user-sessions",
+            "/v1/developer-user-sessions",
             submission,
             CancellationToken.None);
         using var sessionResponse = await client.GetAsync("/auth/session", CancellationToken.None);
@@ -334,11 +327,11 @@ public sealed class UserIdentityContinuationWebTests
 
         // Act
         using var first = await firstClient.PostAsJsonAsync(
-            "/api/v1/developer-user-sessions",
+            "/v1/developer-user-sessions",
             new RegistrationDocument("person@example.com"),
             CancellationToken.None);
         using var second = await secondClient.PostAsJsonAsync(
-            "/api/v1/developer-user-sessions",
+            "/v1/developer-user-sessions",
             new RegistrationDocument(" PERSON@example.com "),
             CancellationToken.None);
         using var firstSessionResponse = await firstClient.GetAsync("/auth/session", CancellationToken.None);
@@ -373,7 +366,7 @@ public sealed class UserIdentityContinuationWebTests
         await using var factory = CreateFactory();
         using var client = factory.CreateClient();
         await client.PostAsJsonAsync(
-            "/api/v1/developer-user-sessions",
+            "/v1/developer-user-sessions",
             new RegistrationDocument("person@example.com"),
             CancellationToken.None);
 
@@ -398,7 +391,7 @@ public sealed class UserIdentityContinuationWebTests
 
         // Act
         using var invalid = await client.PostAsJsonAsync(
-            "/api/v1/developer-user-sessions",
+            "/v1/developer-user-sessions",
             new RegistrationDocument("not-an-email"),
             CancellationToken.None);
 
@@ -434,13 +427,14 @@ public sealed class UserIdentityContinuationWebTests
             builder.UseSetting("Compliance:Authentication:Audience", "compliance-api");
             builder.UseSetting("Compliance:Authentication:ClientId", "compliance-spa");
             builder.UseSetting("BDGRZ_SESSION_SIGNING_KEY", SessionSecret);
+            builder.UseSetting("Compliance:WorkDigest:ApplicationOrigin", "https://app.example");
+            builder.UseSetting("Compliance:WorkDigest:ClientWorkItemRouteTemplate",
+                "/tenants/{tenant_id}/{tenant_slug}/programs/{program_id}/work/{work_item_id}");
             builder.UseSetting("Fitz:Endpoint", "ws://127.0.0.1:4090/ws");
             builder.UseSetting("Fitz:ApplicationName", "compliance-link-tests");
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(item =>
-                             item.ServiceType == typeof(IHostedService)).ToArray())
-                    services.Remove(descriptor);
+                InMemoryWebHost.RemoveInfrastructure(services);
                 services.RemoveAll<IEventStore>();
                 services.AddSingleton<IEventStore, InMemoryEventStore>();
                 services.PostConfigure<JwtBearerOptions>("BdgrzResource0", options =>
@@ -463,7 +457,7 @@ public sealed class UserIdentityContinuationWebTests
         string? providerToken, string? sessionToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post,
-            "/api/v1/my/oidc-identity-links")
+            "/v1/my/oidc-identity-links")
         {
             Content = JsonContent.Create(new { }),
         };

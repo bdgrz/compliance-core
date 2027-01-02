@@ -92,16 +92,16 @@ public sealed class PolicyNativeHttpTests
         var policy = Policy.IdFor(fixture.Tenant, fixture.Program, identifier);
         var content = new PolicyContent("HTTP Policy", "Protect access", PolicyAudience.CoreSecurity,
             null, 12, "The complete policy body", null, "Security owner", []);
-        using var createBody = JsonBody(new { identifier, content });
+        using var createBody = JsonBody(new { program_id = fixture.Program.ToString(), identifier, content });
         using var created = await fixture.PutAsync($"/{policy}", createBody);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var command = Uuid.CreateVersion4();
         var path = $"/{policy}/draft/discards/{command}";
 
         // Act
-        using var firstBody = JsonBody(new { expected_revision = 1, rationale = "Remove the unused draft" });
+        using var firstBody = JsonBody(new { program_id = fixture.Program.ToString(), expected_revision = 1, rationale = "Remove the unused draft" });
         using var first = await fixture.PutAsync(path, firstBody);
-        using var retryBody = JsonBody(new { expected_revision = 1, rationale = "Remove the unused draft" });
+        using var retryBody = JsonBody(new { program_id = fixture.Program.ToString(), expected_revision = 1, rationale = "Remove the unused draft" });
         using var retry = await fixture.PutAsync(path, retryBody);
 
         // Assert
@@ -159,7 +159,7 @@ public sealed class PolicyNativeHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"policy-native@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
         }
@@ -177,7 +177,7 @@ public sealed class PolicyNativeHttpTests
         }
 
         public Task<HttpResponseMessage> PutAsync(string suffix, HttpContent body) =>
-            _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/policies{suffix}", body);
+            _client.ForTenant(Tenant).PutAsync($"/v1/policies{suffix}", body);
 
         public async ValueTask DisposeAsync()
         {

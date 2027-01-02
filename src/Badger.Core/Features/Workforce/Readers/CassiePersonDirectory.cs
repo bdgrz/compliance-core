@@ -20,25 +20,14 @@ sealed class CassiePersonDirectory(CassieProjectionDatabase database, PersonRead
     {
         if (tenantId == Uuid.Empty || userId == Uuid.Empty)
             return null;
-        if (members is not null)
-        {
-            var member = await members.HydrateAsync(new Member(tenantId, userId), ct).ConfigureAwait(false);
-            if (member.LinkedPersonId is { } personId)
-            {
-                var person = await GetAsync(tenantId, personId, ct).ConfigureAwait(false);
-                return person?.MemberLinks?.Any(value => value.UserId == userId && value.MemberId == member.Id &&
-                    value.Generation == member.PersonLinkGeneration) == true ? person.DisplayName : null;
-            }
-        }
-        await using var read = await OpenReadAsync(ct).ConfigureAwait(false);
-        await using var command = read.CreateCommand("SELECT row_json FROM workforce_people WHERE projection_key = @scope AND correlated_user_id = @user ORDER BY model_id LIMIT 2");
-        Bind(command, ("scope", LiveProjectionKey(tenantId)), ("user", userId.ToString()));
-        await using var rows = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await rows.ReadAsync(ct).ConfigureAwait(false))
+        if (members is null)
+            throw new InvalidOperationException("A member display name requires the authoritative member reader.");
+        var member = await members.HydrateAsync(new Member(tenantId, userId), ct).ConfigureAwait(false);
+        if (member.LinkedPersonId is not { } personId)
             return null;
-        var match = Deserialize(rows.GetString(0), ComplianceCoreJsonContext.Default.PersonView);
-        return !await rows.ReadAsync(ct).ConfigureAwait(false) && match.TenantId == tenantId && match.CorrelatedUserId == userId
-            ? match.DisplayName : null;
+        var person = await GetAsync(tenantId, personId, ct).ConfigureAwait(false);
+        return person?.MemberLinks?.Any(value => value.UserId == userId && value.MemberId == member.Id &&
+            value.Generation == member.PersonLinkGeneration) == true ? person.DisplayName : null;
     }
 
     public ValueTask<ProjectionCheckpoint> LoadCheckpointAsync(Uuid tenantId,
@@ -94,20 +83,6 @@ sealed class CassiePersonDirectory(CassieProjectionDatabase database, PersonRead
                     LastChangedAt = revised.ChangedAt,
                 }, ct).ConfigureAwait(false);
                 break;
-            case PersonMembershipCorrelated correlated:
-                var linked = await FindPersonAsync(correlated.PersonId, ct).ConfigureAwait(false);
-                if (linked is null || linked.TenantId != correlated.TenantId ||
-                    linked.Revision + 1 != correlated.Revision)
-                    throw new InvalidOperationException(
-                        "A person correlation cannot project before its predecessor.");
-                await ReplacePersonAsync(linked with
-                {
-                    Revision = correlated.Revision,
-                    CorrelatedUserId = correlated.UserId,
-                    LastChangedBy = correlated.Actor,
-                    LastChangedAt = correlated.ChangedAt,
-                }, ct).ConfigureAwait(false);
-                break;
         }
     }
 
@@ -127,9 +102,9 @@ sealed class CassiePersonDirectory(CassieProjectionDatabase database, PersonRead
 
     ValueTask InsertPersonAsync(PersonView row, CancellationToken ct) =>
         InsertRowAsync("workforce_people", row.TenantId, row.PersonId, row,
-            ComplianceCoreJsonContext.Default.PersonView, ct, ("sort_key", row.DisplayName.ToUpperInvariant()), ("correlated_user_id", row.CorrelatedUserId?.ToString() ?? string.Empty));
+            ComplianceCoreJsonContext.Default.PersonView, ct, ("sort_key", row.DisplayName.ToUpperInvariant()));
 
     ValueTask ReplacePersonAsync(PersonView row, CancellationToken ct) =>
         ReplaceRowAsync("workforce_people", row.TenantId, row.PersonId, row,
-            ComplianceCoreJsonContext.Default.PersonView, ct, ("sort_key", row.DisplayName.ToUpperInvariant()), ("correlated_user_id", row.CorrelatedUserId?.ToString() ?? string.Empty));
+            ComplianceCoreJsonContext.Default.PersonView, ct, ("sort_key", row.DisplayName.ToUpperInvariant()));
 }

@@ -51,6 +51,7 @@ using Badger.Tests.Features.Operations.Tests;
 using Badger.Tests.Features.Policies.Tests;
 using Badger.Tests.Features.PolicyDistribution.Tests;
 using Badger.Tests.Features.Programs.Tests;
+using Badger.Host.Mcp;
 using Badger.Tests.Features.Providers.Tests;
 using Badger.Tests.Features.Readiness.Tests;
 using Badger.Tests.Features.Remediation.Tests;
@@ -83,9 +84,14 @@ public sealed class TenantInvitationTransportTests
     public async Task ShouldReplayInvitationAndAppendOnceGivenHttpOrMcpRetries(bool mcp)
     {
         // Arrange
-        await using var factory = Factory();
-        using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await using var api = mcp ? null : Factory();
+        await using var tools = mcp ? McpFactory() : null;
+        var services = api?.Services ?? tools!.Services;
+        using var client = api?.CreateClient() ?? tools!.CreateClient();
+        if (mcp)
+            await McpHostSession.SignInAsync(client, services, "invitation-transport");
+        else
+            await LoginAsync(client);
         await using var scenario = mcp ? await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken) : null;
         var tenant = Uuid.CreateVersion4();
         var invitation = Uuid.CreateVersion4();
@@ -94,7 +100,7 @@ public sealed class TenantInvitationTransportTests
         // Act
         await SendAsync();
         var facts = new List<DomainEvent>();
-        await foreach (var record in factory.Services.GetRequiredService<IEventStore>()
+        await foreach (var record in services.GetRequiredService<IEventStore>()
                            .ReadAsync(new TenantInvitation(tenant, invitation).Stream, 0))
             facts.Add(record.Event);
 
@@ -117,7 +123,7 @@ public sealed class TenantInvitationTransportTests
                 return;
             }
 
-            using var response = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/member-invitations/{invitation}",
+            using var response = await client.ForTenant(tenant).PutAsJsonAsync($"/v1/member-invitations/{invitation}",
                 new { email_address = "transport@example.com", built_in_role = BuiltInRbac.ComplianceManagementRole });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
@@ -143,7 +149,7 @@ public sealed class TenantInvitationTransportTests
             BuiltInRbac.ComplianceManagementRole + "\"" + duplicate + "}", Encoding.UTF8, "application/json");
 
         // Act
-        using var response = await client.PutAsync($"/api/v1/tenants/{tenant}/member-invitations/{invitationId}", body, cancellationToken: TestContext.Current.CancellationToken);
+        using var response = await client.ForTenant(tenant).PutAsync($"/v1/member-invitations/{invitationId}", body, cancellationToken: TestContext.Current.CancellationToken);
         var facts = new List<DomainEvent>();
         if (Uuid.TryParse(invitationId, System.Globalization.CultureInfo.InvariantCulture, out var parsed) &&
             parsed != Uuid.Empty)
@@ -175,10 +181,10 @@ public sealed class TenantInvitationTransportTests
         await using var factory = Factory();
         using var client = factory.CreateClient();
         await LoginAsync(client);
-        var path = $"/api/v1/tenants/{Uuid.CreateVersion4()}/{collection}";
+        var path = $"/v1/{collection}";
 
         // Act
-        using var post = await client.PostAsJsonAsync(path, new { email_address = "retired@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
+        using var post = await client.ForTenant(Uuid.CreateVersion4()).PostAsJsonAsync(path, new { email_address = "retired@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(post.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, post.StatusCode.ToString());
@@ -193,9 +199,9 @@ public sealed class TenantInvitationTransportTests
         await LoginAsync(client);
 
         // Act
-        using var post = await client.PostAsJsonAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/invitations/acceptance",
+        using var post = await client.ForTenant(Uuid.CreateVersion4()).PostAsJsonAsync("/v1/invitations/acceptance",
             new { email_address = "retired@example.com", token = "token" }, cancellationToken: TestContext.Current.CancellationToken);
-        using var put = await client.PutAsJsonAsync($"/api/v1/tenants/{Uuid.CreateVersion4()}/invitations/acceptance",
+        using var put = await client.ForTenant(Uuid.CreateVersion4()).PutAsJsonAsync("/v1/invitations/acceptance",
             new { email_address = "retired@example.com", token = "token" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -214,8 +220,8 @@ public sealed class TenantInvitationTransportTests
         await LoginAsync(client);
 
         // Act
-        using var response = await client.PutAsJsonAsync(
-            $"/api/v1/tenants/{Uuid.CreateVersion4()}/invitations/{invitationId}/acceptance",
+        using var response = await client.ForTenant(Uuid.CreateVersion4()).PutAsJsonAsync(
+            $"/v1/invitations/{invitationId}/acceptance",
             new { email_address = "route@example.com", token = "token" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
@@ -232,9 +238,9 @@ public sealed class TenantInvitationTransportTests
     public async Task ShouldRejectMissingOrInvalidTypedIdentityGivenMcpInput(string tool, string? invitationId)
     {
         // Arrange
-        await using var factory = Factory();
+        await using var factory = McpFactory();
         using var client = factory.CreateClient();
-        await LoginAsync(client);
+        await McpHostSession.SignInAsync(client, factory.Services, "invitation-transport");
         await using var scenario = await McpScenario.ConnectAsync(client, new Uri(client.BaseAddress!, "/mcp"), TestContext.Current.CancellationToken);
         var arguments = new Dictionary<string, object?>
         {
@@ -259,17 +265,22 @@ public sealed class TenantInvitationTransportTests
     }
 
     static WebApplicationFactory<Program> Factory() => ProviderHttpMcpTests.CreateFactory()
-        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<IPermissionAuthorizer>();
-            services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
-        }));
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static WebApplicationFactory<McpProgram> McpFactory() => ProviderHttpMcpTests.CreateMcpFactory()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(AllowEveryPermission));
+
+    static void AllowEveryPermission(IServiceCollection services)
+    {
+        services.RemoveAll<IPermissionAuthorizer>();
+        services.AddSingleton<IPermissionAuthorizer>(new RecordingPermissionAuthorizer(true));
+    }
 
     static async Task LoginAsync(HttpClient client)
     {
         using var body = new StringContent("{\"email_address\":\"invitation-transport@example.com\"}", Encoding.UTF8,
             "application/json");
-        using var response = await client.PostAsync("/api/v1/developer-user-sessions", body);
+        using var response = await client.PostAsync("/v1/developer-user-sessions", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

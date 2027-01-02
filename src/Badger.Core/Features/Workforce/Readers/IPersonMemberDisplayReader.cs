@@ -5,7 +5,7 @@ using Badger.Features.Providers.Rules;
 using Badger.Features.UserIdentities.Models;
 namespace Badger.Features.Workforce.Readers;
 
-/// <summary>Only public display text from a unique explicit tenant-local correlation.</summary>
+/// <summary>Only public display text from a current tenant-local person member link.</summary>
 public interface IPersonMemberDisplayReader
 {
     ValueTask<string?> ReadAsync(Uuid tenantId, Uuid userId, CancellationToken ct = default);

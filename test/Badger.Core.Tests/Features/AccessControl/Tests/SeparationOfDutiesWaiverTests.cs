@@ -138,7 +138,10 @@ public sealed class SeparationOfDutiesWaiverTests
             "No alternate reviewer is available.", RequestedAt, RequestedAt.AddDays(1)));
 
         // Act
-        var replay = waiver.Record(Scope, BeneficiaryId, RequesterId, "Org Admin",
+        var replay = waiver.Record(Scope, BeneficiaryId, RequesterId, "Renamed Org Admin",
+            "No alternate reviewer is available.", RequestedAt.AddMinutes(1),
+            RequestedAt.AddDays(1));
+        var otherRequester = waiver.Record(Scope, BeneficiaryId, ApproverId, "Org Admin",
             "No alternate reviewer is available.", RequestedAt.AddMinutes(1),
             RequestedAt.AddDays(1));
         var changedTerms = waiver.Record(Scope with { Action = SeparationOfDutiesActions.Approve },
@@ -147,6 +150,8 @@ public sealed class SeparationOfDutiesWaiverTests
 
         // Assert
         Assert.Null(replay);
+        Assert.Equal("Org Admin", waiver.RequesterDisplay);
+        Assert.Equal(CommandFailureCode.StateConflict, otherRequester?.Code);
         Assert.Equal(CommandFailureCode.StateConflict, changedTerms?.Code);
         Assert.Single(new AggregateScenario<SeparationOfDutiesWaiver>(waiver).PendingEvents);
     }
