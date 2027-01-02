@@ -222,6 +222,30 @@ public sealed class CriteriaEditionValueOperationsTests
         Assert.Equal(1, writer.Executions);
     }
 
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(0, true)]
+    public async Task ShouldRefuseWithoutAnyFactGivenStaleRevisionOrAnotherPendingProposal(long expectedRevision, bool otherPending)
+    {
+        // Arrange
+        var request = Field() with { ExpectedRevision = expectedRevision };
+        var reader = new MemoryReader();
+        var writer = new MemoryExecutor(reader);
+        var operations = Create(reader, writer, new MemorySource(reader), new Head(true));
+        if (otherPending)
+            Assert.True((await operations.SetFieldAsync(Context(Field()), TestContext.Current.CancellationToken)).IsSuccess);
+        var before = writer.Executions;
+
+        // Act
+        var result = await operations.SetFieldAsync(Context(request), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.False(result.Error?.IsTransient);
+        Assert.Equal(before, writer.Executions);
+        Assert.Empty(reader.Read(CriteriaEditionValueOperation.AddressOf(Edition, "field", request.Field, null, null, request.OperationId)));
+    }
+
     [Fact]
     public async Task ShouldRejectCorrectionGivenItsOutcomeIsUnverified()
     {

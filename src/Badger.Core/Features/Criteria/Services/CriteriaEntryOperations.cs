@@ -188,9 +188,9 @@ public sealed class CriteriaEntryOperations(IAggregateReader aggregates, IAggreg
             _ => throw new InvalidOperationException("Unsupported criteria entry intent."),
         };
         if (!preflight.IsSuccess)
-            // Even an observed absent claim does not exclude an in-flight
-            // same-ID attempt that can claim immediately after the read.
-            return Pending(editionId, operationId);
+            // The entry's current head was qualified above, so this refusal is final for the observed state.
+            // Nothing later settles it, and a pending answer would never end.
+            return Result<CriteriaOperationReceipt>.Failure(preflight.Error!);
 
         // Structural and summary commands must first compete for one operation
         // identity. A no-change summary may not leave its ID available to a
@@ -225,9 +225,9 @@ public sealed class CriteriaEntryOperations(IAggregateReader aggregates, IAggreg
                 return AggregateOutcome.CommitOnSuccess(decision);
             }, context, ct).ConfigureAwait(false);
             if (!result.IsSuccess)
-                // The identity is now durable but no terminal outcome is. A
-                // concurrent target change must not masquerade as a completed refusal.
-                return Pending(editionId, operationId);
+                // A concurrent target change is transient and must not masquerade as a completed refusal.
+                return result.Error!.IsTransient ? Pending(editionId, operationId) :
+                    Result<CriteriaOperationReceipt>.Failure(result.Error);
         }
         catch (EventStreamConcurrencyException)
         {

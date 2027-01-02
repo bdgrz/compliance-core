@@ -231,7 +231,7 @@ public sealed class CriteriaEntryOperationsTests
     }
 
     [Fact]
-    public async Task ShouldKeepStateRefusalPendingGivenAConcurrentClaimMayStillWin()
+    public async Task ShouldRefuseProposalWithoutAnyFactGivenStaleRevision()
     {
         // Arrange
         var operationId = Uuid.CreateVersion4();
@@ -242,23 +242,12 @@ public sealed class CriteriaEntryOperationsTests
             new Receipts(), new Authority(), new Head(true), readiness: TestCriteriaAuthoringReadiness.Ready);
 
         // Act
-        var result = await operations.ProposeAsync(Context(request), CancellationToken.None);
-
-        // Another same-ID attempt can still claim after the absent read.
-        var intent = new CriterionChangeIntent(EditionId, DraftGeneration, request.Identifier, operationId,
-            request.ExpectedRevision, request.Action, request.Kind, request.Category, request.ParentIdentifier,
-            request.ParentIncarnationId, request.Summary);
-        var actor = new ActorAttribution(UserId.ToString(), "bdgrz");
-        var other = new CriteriaEntryOperation(EditionId, request.Identifier, operationId);
-        var admission = Authority.Evidence(CriteriaEntry.StreamFor(EditionId, request.Identifier).ToString(), operationId,
-            CriteriaEdition.BindAdmissionDigest(AuthoredIntentDigest.Compute(intent), 1));
-        Assert.True(other.Claim(intent, 1, actor, admission).IsSuccess);
-        aggregates.Append(other.Stream, new AggregateScenario<CriteriaEntryOperation>(other).PendingEvents);
+        var result = await operations.ProposeAsync(Context(request), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(result.IsSuccess);
-        Assert.Equal("pending", result.Value.Status);
-        Assert.IsType<CriterionEntryOperationClaimed>(Assert.Single(aggregates.Read(other.Stream)));
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.False(result.Error?.IsTransient);
+        Assert.Empty(aggregates.Read(CriteriaEntryOperation.AddressOf(EditionId, request.Identifier, operationId)));
         Assert.Equal(0, executor.Executions);
     }
 
@@ -541,7 +530,7 @@ public sealed class CriteriaEntryOperationsTests
     }
 
     [Fact]
-    public async Task ShouldKeepExistingClaimPendingGivenTargetChangedBeforeItsAppend()
+    public async Task ShouldRefuseExistingClaimGivenTargetChangedBeforeItsAppend()
     {
         // Arrange
         var operationId = Uuid.CreateVersion4();
@@ -574,8 +563,8 @@ public sealed class CriteriaEntryOperationsTests
         var changed = await operations.ProposeAsync(Context(request with { Summary = "Different." }), CancellationToken.None);
 
         // Assert
-        Assert.True(result.IsSuccess);
-        Assert.Equal("pending", result.Value.Status);
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.False(result.Error?.IsTransient);
         Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
         Assert.False(changed.Error?.IsTransient);
         Assert.Equal(0, executor.Executions);

@@ -117,7 +117,8 @@ public sealed class CriteriaEditionValueOperations(IAggregateReader aggregates, 
                 return Pending(intent);
             }
             if (observed.HasPendingChange || observed.Revision != intent.ExpectedRevision)
-                return Pending(intent);
+                return Refused(new RequestError(RequestErrorKind.Conflict,
+                    "The edition value changed or another proposal is pending. Reload it before proposing."));
 
             if (initial.Fact is null)
             {
@@ -131,7 +132,7 @@ public sealed class CriteriaEditionValueOperations(IAggregateReader aggregates, 
                     return AggregateOutcome.CommitOnSuccess(owner.Claim(intent, generation, actor, evidence));
                 }, context, ct).ConfigureAwait(false);
                 if (!claimResult.IsSuccess)
-                    return Pending(intent);
+                    return claimResult.Error!.IsTransient ? Pending(intent) : Refused(claimResult.Error);
                 initial = await ReadClaimAsync(claimOwner, ct).ConfigureAwait(false);
                 if (initial.Fact is null ||
                     !await freshHead.IsCurrentAsync(claimOwner.Stream, claimOwner.Id, initial.Next, ct).ConfigureAwait(false))
@@ -157,8 +158,8 @@ public sealed class CriteriaEditionValueOperations(IAggregateReader aggregates, 
                 return AggregateOutcome.CommitOnSuccess(owner.Propose(intent, generation, actor, evidence,
                     draft.Value.Request, claimFact));
             }, context, ct).ConfigureAwait(false);
-            _ = result;
-            return Pending(intent);
+            // A recorded proposal stays pending until the edition decides it; a refused one never gets that decision.
+            return result.IsSuccess || result.Error!.IsTransient ? Pending(intent) : Refused(result.Error);
         }
         catch (AccessAdmissionUnavailableException) { return Unavailable(); }
         catch (CriteriaSourceUnavailableException) { return Pending(intent); }
@@ -263,6 +264,7 @@ public sealed class CriteriaEditionValueOperations(IAggregateReader aggregates, 
         new(i.EditionId, i.TargetKind, i.Field, i.Category, i.Code, i.OperationId);
     static Result<CriteriaOperationReceipt> Pending(CriteriaEditionValueIntent i) =>
         Result<CriteriaOperationReceipt>.Success(new CriteriaOperationReceipt(i.EditionId, i.OperationId, "pending"));
+    static Result<CriteriaOperationReceipt> Refused(RequestError error) => Result<CriteriaOperationReceipt>.Failure(error);
     static Result<CriteriaOperationReceipt> Invalid() => Result<CriteriaOperationReceipt>.Failure(
         new RequestError(RequestErrorKind.Validation, "A bounded edition value and valid target are required."));
     static Result<CriteriaOperationReceipt> Forbidden() => Result<CriteriaOperationReceipt>.Failure(
