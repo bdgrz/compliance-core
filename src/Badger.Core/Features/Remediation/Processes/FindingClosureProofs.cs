@@ -59,7 +59,8 @@ static class FindingClosureProofs
         }
         catch (ImmutableContentIntegrityException exception)
         {
-            return Failure($"The admitted action manifest cannot be verified: {exception.Message}", false);
+            return Failure($"The admitted action manifest cannot be verified: {exception.Message}",
+                exception is ImmutableContentUnavailableException);
         }
 
         var proofs = new List<ClosureActionProof>();

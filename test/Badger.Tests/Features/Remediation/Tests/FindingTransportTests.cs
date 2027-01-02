@@ -92,7 +92,7 @@ namespace Badger.Tests.Features.Remediation.Tests;
 [Trait("Category", "WebIntegration")]
 public sealed class FindingTransportTests
 {
-    const string Base = "/api/v1/tenants/{tenant_id}/programs/{program_id}/findings/{finding_id}";
+    const string Base = "/v1/findings/{finding_id}";
 
     [Fact]
     public async Task ShouldDescribeFindingRoutesAsIdentifiedPutOperationsGivenOpenApi()
@@ -102,16 +102,18 @@ public sealed class FindingTransportTests
         using var client = factory.CreateClient();
         var immediate = new[]
         {
-            "/api/v1/tenants/{tenant_id}/programs/{program_id}/findings/{finding_id}",
+            "/v1/findings/{finding_id}",
             Base + "/revisions/{command_id}",
             Base + "/acceptances/{command_id}",
             Base + "/reopenings/{command_id}",
             Base + "/corrective-actions/{action_id}/completions/{command_id}",
+            "/v1/finding-closure-proposals/{command_id}",
+            "/v1/finding-closure-withdrawals/{command_id}",
         };
         var accepted = new[]
         {
-            Base + "/corrective-actions/{action_id}",
-            Base + "/closures/{command_id}",
+            "/v1/corrective-actions/{action_id}",
+            "/v1/finding-closure-reviews/{command_id}",
         };
 
         // Act
@@ -138,7 +140,7 @@ public sealed class FindingTransportTests
 
         foreach (var retired in new[]
                  {
-                     "/api/v1/tenants/{tenant_id}/programs/{program_id}/findings", Base + "/revisions",
+                     "/v1/findings", "/v1/corrective-actions", Base + "/revisions",
                      Base + "/corrective-actions", Base + "/acceptances", Base + "/closures", Base + "/reopenings",
                  })
             Assert.False(paths.TryGetProperty(retired, out var item) && item.TryGetProperty("post", out _), retired);
@@ -153,27 +155,40 @@ public sealed class FindingTransportTests
         using var reviewer = factory.CreateClient();
         var scope = await ArrangeAsync(factory, lead, reviewer);
         var findingId = Guid.NewGuid();
-        var findingPath = $"{scope.ProgramPath}/findings/{findingId}";
+        var findingPath = $"/v1/findings/{findingId}";
         var raise = scope.Raise();
         var actionId = Guid.NewGuid();
-        var actionPath = $"{findingPath}/corrective-actions/{actionId}";
-        var action = $$"""{"expected_finding_revision":1,"description":"Remove access.","owner_member_id":"{{scope.OwnerMember}}","due_on":"2027-01-15"}""";
-        var closePath = $"{findingPath}/closures/{Guid.NewGuid()}";
-        const string close = """{"expected_revision":2,"verification_rationale":"Verified.","resolution_evidence":[{"kind":"external","reference":"https://tickets.example/1"}],"rationale":"Closed."}""";
+        var actionPath = $"/v1/corrective-actions/{actionId}";
+        var action = $$"""{"program_id":"{{scope.Program}}","finding_id":"{{findingId}}","expected_finding_revision":1,"description":"Remove access.","owner_member_id":"{{scope.OwnerMember}}","due_on":"2027-01-15"}""";
+        var closePath = $"/v1/finding-closure-proposals/{Guid.NewGuid()}";
+        var close = JsonSerializer.Serialize(new
+        {
+            program_id = scope.Program.ToString(),
+            finding_id = findingId,
+            expected_revision = 2,
+            closure_id = Guid.NewGuid(),
+            previous_proposal_revision = 0,
+            terms = new
+            {
+                resolution_evidence = new[] { new { artifact_id = Guid.NewGuid(), content_sha256 = new string('a', 64) } },
+                verification_rationale = "Verified.",
+                rationale = "Closed.",
+            },
+        });
 
         // Act
-        using var raised = await lead.PutAsync(findingPath, Json(raise), cancellationToken: TestContext.Current.CancellationToken);
+        using var raised = await lead.ForTenant(scope.Tenant).PutAsync(findingPath, Json(raise), cancellationToken: TestContext.Current.CancellationToken);
         var raisedText = await raised.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var raisedAgain = await lead.PutAsync(findingPath, Json(raise), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedRaise = await lead.PutAsync(findingPath, Json(raise.Replace("Stale access", "Other", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var admitted = await lead.PutAsync(actionPath, Json(action), cancellationToken: TestContext.Current.CancellationToken);
+        using var raisedAgain = await lead.ForTenant(scope.Tenant).PutAsync(findingPath, Json(raise), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedRaise = await lead.ForTenant(scope.Tenant).PutAsync(findingPath, Json(raise.Replace("Stale access", "Other", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
+        using var admitted = await lead.ForTenant(scope.Tenant).PutAsync(actionPath, Json(action), cancellationToken: TestContext.Current.CancellationToken);
         var admittedText = await admitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var admittedAgain = await lead.PutAsync(actionPath, Json(action), cancellationToken: TestContext.Current.CancellationToken);
-        using var changedAction = await lead.PutAsync(actionPath,
+        using var admittedAgain = await lead.ForTenant(scope.Tenant).PutAsync(actionPath, Json(action), cancellationToken: TestContext.Current.CancellationToken);
+        using var changedAction = await lead.ForTenant(scope.Tenant).PutAsync(actionPath,
             Json(action.Replace("Remove access.", "Other.", StringComparison.Ordinal)), cancellationToken: TestContext.Current.CancellationToken);
-        using var closeBeforeWork = await reviewer.PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
-        using var read = await lead.GetAsync(findingPath, cancellationToken: TestContext.Current.CancellationToken);
-        using var list = await lead.GetAsync($"{scope.ProgramPath}/findings", cancellationToken: TestContext.Current.CancellationToken);
+        using var closeBeforeWork = await lead.ForTenant(scope.Tenant).PutAsync(closePath, Json(close), cancellationToken: TestContext.Current.CancellationToken);
+        using var read = await lead.ForTenant(scope.Tenant).GetAsync($"{findingPath}?program_id={scope.Program}", cancellationToken: TestContext.Current.CancellationToken);
+        using var list = await lead.ForTenant(scope.Tenant).GetAsync($"/v1/findings?program_id={scope.Program}", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, raised.StatusCode);
@@ -198,7 +213,7 @@ public sealed class FindingTransportTests
         Assert.Equal(2, owner.Revision);
         Assert.Null(owner.PendingClosure);
         await foreach (var fact in services.ServiceProvider.GetRequiredService<IDomainEventReader>().ReadAsync(owner.Stream, 0))
-            Assert.IsNotType<FindingClosureAccepted>(fact.Event);
+            Assert.False(fact.Event is FindingClosureProposed or FindingClosureAccepted);
     }
 
     static async Task<Scope> ArrangeAsync(WebApplicationFactory<Program> factory, HttpClient lead, HttpClient reviewer)
@@ -211,7 +226,7 @@ public sealed class FindingTransportTests
         var owner = RbacIds.Member(tenant, leadUser);
         await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, leadUser), member => member.Register());
         await ControlOperationTestSupport.SeedAsync(factory, new Member(tenant, reviewerUser), member => member.Register());
-        return new Scope($"/api/v1/tenants/{tenant}/programs/{program}", owner);
+        return new Scope(tenant, program, owner);
     }
 
     static StringContent Json(string value) => new(value, Encoding.UTF8, "application/json");
@@ -245,10 +260,11 @@ public sealed class FindingTransportTests
             });
         });
 
-    sealed record Scope(string ProgramPath, Uuid OwnerMember)
+    sealed record Scope(Uuid Tenant, Uuid Program, Uuid OwnerMember)
     {
         public string Raise() => JsonSerializer.Serialize(new
         {
+            program_id = Program.ToString(),
             source = new { kind = "manual", source_text = "Terminated users kept access." },
             title = "Stale access",
             description = "Two leavers retained access.",

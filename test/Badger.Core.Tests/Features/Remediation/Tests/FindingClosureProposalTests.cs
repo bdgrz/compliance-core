@@ -198,33 +198,6 @@ public sealed class FindingClosureProposalTests
     }
 
     [Fact]
-    public void ShouldRefuseLegacyCombinedCloseGivenNoReviewedProposal()
-    {
-        // Arrange
-        var action = Uuid.CreateVersion4();
-        var owner = Raised(action);
-        Assert.True(owner.AdmitAction(Op(owner, nameof(AddCorrectiveAction), Author, id: action),
-            NativeFacts.Ref(ChildAdmissionIntent.Schema), NativeFacts.Ref()).IsSuccess);
-        var source = new NativeFactReference(new CorrectiveAction(owner.TenantId, owner.ProgramId, owner.FindingId, action).Stream,
-            Uuid.CreateVersion4(), 2);
-        var report = FindingContent.Provenance(Uuid.CreateVersion5(source.EventId, nameof(RecordCorrectiveActionOutcome)),
-            nameof(RecordCorrectiveActionOutcome), owner.Stream, ActorReference.ForSystemProcess("report", "Report outcome"),
-            null, new string('a', 64), NativeFacts.Now) with
-        { FirstOwner = owner.Stream, CausationEventId = source.EventId };
-        Assert.True(owner.RecordActionOutcome(report, action, "completed", source, NativeFacts.Ref(SourceFactProofs.RequiredFactsSchema)).IsSuccess);
-        new AggregateScenario<FindingAggregate>(owner).Given();
-
-        // Act
-        var result = owner.AcceptClosure(Op(owner, nameof(CloseFinding), Reviewer), NativeFacts.Ref(), NativeFacts.Ref());
-
-        // Assert
-        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        Assert.Equal(0, owner.UnresolvedActionCount);
-        Assert.Null(owner.PendingClosure);
-        Assert.Empty(new AggregateScenario<FindingAggregate>(owner).PendingEvents);
-    }
-
-    [Fact]
     public void ShouldAllowFindingAuthorToReviewGivenTheyAuthoredNoClosureProposalRevision()
     {
         // Arrange

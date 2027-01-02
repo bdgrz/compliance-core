@@ -179,30 +179,11 @@ public sealed class FindingAggregateTests
         // Act
         var link = owner.LinkAcceptance(Op(owner, Uuid.CreateVersion4(), nameof(LinkFindingAcceptance), 1),
             NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref());
-        var close = owner.AcceptClosure(Op(owner, Uuid.CreateVersion4(), nameof(CloseFinding), owner.Revision),
-            NativeFacts.Ref(ClosureIntent.Schema), NativeFacts.Ref());
 
         // Assert
         Assert.True(link.IsSuccess);
-        Assert.Equal(RequestErrorKind.Conflict, close.Error?.Kind);
         Assert.Equal(0, owner.AdmittedCount);
         Assert.Equal(2, Pending(owner));
-    }
-
-    [Fact]
-    public void ShouldRefuseClosureGivenNoAdmittedAction()
-    {
-        // Arrange
-        var owner = Raised(out _);
-
-        // Act
-        var result = owner.AcceptClosure(Op(owner, Uuid.CreateVersion4(), nameof(CloseFinding), 1),
-            NativeFacts.Ref(ClosureIntent.Schema), NativeFacts.Ref());
-
-        // Assert
-        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
-        Assert.Null(owner.PendingClosure);
-        Assert.Equal(1, Pending(owner));
     }
 
     [Fact]

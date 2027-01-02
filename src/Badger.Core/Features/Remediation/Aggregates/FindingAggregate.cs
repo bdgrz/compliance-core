@@ -494,16 +494,6 @@ public sealed class FindingAggregate : Aggregate
         return Result.Success;
     }
 
-    /// <summary>Accepts a closure as the root native fact of its operation; it seals admission for the generation.</summary>
-    public Result AcceptClosure(OperationProvenance operation, ImmutableContentRef intent, ImmutableContentRef firstResponse)
-    {
-        ArgumentNullException.ThrowIfNull(operation);
-        ArgumentNullException.ThrowIfNull(intent);
-        if (!IsRecorded)
-            return Fail(CommandFailure.MissingRecord("The finding was not found."));
-        return Fail(CommandFailure.StateConflict("Finding closure requires a current proposal and its independent review."));
-    }
-
     /// <summary>Appends the closure of the pending operation; the caller proved every held action.</summary>
     public Result CompleteClosure(OperationProvenance operation, ImmutableContentRef closureContent,
         ImmutableContentRef actionCompletionProofs, ImmutableContentRef intent, ImmutableContentRef operationResult)

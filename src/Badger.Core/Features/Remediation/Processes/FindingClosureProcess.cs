@@ -94,9 +94,9 @@ static class FindingClosureProcess
             children = await ImmutableSelectionManifests.ReadAsync<AdmittedChild>(content, record.Key.Realm,
                 intent.AdmittedChildren, ct).ConfigureAwait(false);
         }
-        catch (ImmutableContentIntegrityException exception)
+        catch (ImmutableContentUnavailableException exception)
         {
-            throw new SourceFactVerificationException($"The frozen closure cannot be verified yet: {exception.Message}");
+            throw new SourceFactUnavailableException($"The frozen closure is not readable yet: {exception.Message}");
         }
 
         // A finding without planned actions has no use to hold or settle, so its per-action steps are skipped.
@@ -126,7 +126,7 @@ static class FindingClosureProcess
                     var held = await FindingClosureProofs.HeldAsync(reader, content, finding, intent, decision, tenant,
                         step.CommandId, ct).ConfigureAwait(false);
                     if (!held.IsSuccess)
-                        throw new SourceFactVerificationException(held.Error!.Message);
+                        throw new ProcessStepRefusedException(held.Error!);
                     var proofs = await FindingContent.WriteDeterministicAsync(content, tenant, step.CommandId,
                         FindingContent.ProofsSchema, held.Value!, ct).ConfigureAwait(false);
                     return new CompleteFindingClosure(step.CommandId, record.Source, finding.Stream, root, generation, null,
