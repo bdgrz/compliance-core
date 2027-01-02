@@ -6,6 +6,9 @@ using Cntryl.Portia.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Commands;
+using Badger.Features.AccessControl.Aggregates;
+using Badger.Features.AccessControl.Handlers;
 using Badger.Features.AccessControl.Processes;
 using Badger.Features.AccessControl.Rules;
 using Badger.Features.AccessControl.Services;
@@ -109,6 +112,7 @@ sealed class TenantInvitationHost : IAsyncDisposable
         services.AddSingleton<ISourceFactResolver>(provider =>
             new EventStoreSourceFactResolver(provider.GetRequiredService<IDomainEventReader>()));
         services.AddScoped<NativeOperationExecutor>();
+        services.AddScoped<MemberAuthorityCleanup>();
         services.AddScoped<ProcessDriver>();
         services.AddScoped<ProcessRootReaction>();
         services.AddScoped<TenantInvitationAdmission>();
@@ -116,6 +120,7 @@ sealed class TenantInvitationHost : IAsyncDisposable
         services.AddScoped<TenantInvitationDeliverySupport>();
         services.AddSingleton<IProgramResourceScopeResolver>(new KnownPrograms(this));
         services.AddPortia()
+            .AddRequestHandler<RegisterMemberHandler>()
             .AddRequestHandler<InviteOrganizationMemberHandler>()
             .AddRequestHandler<InviteGuestConsultantHandler>()
             .AddRequestHandler<AcceptTenantInvitationHandler>()
@@ -160,6 +165,34 @@ sealed class TenantInvitationHost : IAsyncDisposable
         return await new InviteOrganizationMemberHandler(scope.ServiceProvider.GetRequiredService<TenantInvitationAdmission>())
             .HandleAsync(new RequestContext<InviteOrganizationMember>(new InviteOrganizationMember(invitationId,
                 tenantId ?? TenantId, email, role), Caller(inviter ?? Inviter)), CancellationToken.None);
+    }
+
+    public async Task SeedCurrentMemberAsync(Uuid userId, string email)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var executor = scope.ServiceProvider.GetRequiredService<IAggregateExecutor>();
+        var reserved = await executor.ExecuteAsync(new EmailAddress(email),
+            address => AggregateOutcome.CommitOnSuccess(address.Reserve(userId)),
+            new RequestDispatchContext(RequestActor.System), CancellationToken.None);
+        Assert.True(reserved.IsSuccess, reserved.Error?.Message);
+        var registration = await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
+            new RegisterMember(Uuid.CreateVersion4(), TenantId, userId), RequestActor.System,
+            CancellationToken.None);
+        Assert.True(registration.IsSuccess, registration.Error?.Message);
+    }
+
+    public async Task SuspendCurrentMemberAsync(Uuid userId)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var member = await services.GetRequiredService<IAggregateReader>()
+            .HydrateAsync(new Member(TenantId, userId), CancellationToken.None);
+        var request = new SuspendMember(Uuid.CreateVersion4(), TenantId, userId, "Test suspension.",
+            member.MembershipEpisodeId, (long)member.MemberRevision);
+        var result = await new SuspendMemberHandler(services.GetRequiredService<NativeOperationExecutor>(),
+            Content, Clock).HandleAsync(new RequestContext<SuspendMember>(request, Caller(Uuid.CreateVersion4())),
+            CancellationToken.None);
+        Assert.True(result.IsSuccess, result.Error?.Message);
     }
 
     public async Task<Result> InviteGuestAsync(Uuid invitationId, string email, IReadOnlyList<Uuid> programIds,

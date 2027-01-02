@@ -83,6 +83,28 @@ public sealed class TenantInvitationReactorTests
     readonly IImmutableContentStore _content = new FitzKvImmutableContentStore(
         new PersistenceKvClient(new InMemoryKvClient()));
 
+    Task RunScenarioAsync(ReactorScenario scenario, ILogger<TenantInvitationReactor>? logger = null,
+        TenantActivationPolicy? policy = null,
+        CancellationToken ct = default)
+    {
+        scenario.RespondByDefault<AdministratorTransitionResponse>(Result<AdministratorTransitionResponse>.Success(
+            new AdministratorTransitionResponse(Uuid.CreateVersion4(),
+                AdministratorTransitionResponseState.Completed, null, DateTimeOffset.UnixEpoch)));
+        return scenario.RunAsync<TenantInvitationReactor>(builder =>
+        {
+            builder.AddReactor<TenantInvitationReactor>(nameof(TenantInvitationReactor),
+                EventStreamPattern.ForTenant("tenant-invitations"));
+            builder.Services.AddLogging();
+            builder.Services.AddSingleton<IImmutableContentStore>(_content);
+            builder.Services.AddSingleton(logger ?? NullLogger<TenantInvitationReactor>.Instance);
+            if (policy is not null)
+                builder.Services.AddSingleton(policy);
+        }, ct);
+    }
+
+    static ReactorScenario Scenario(TenantInvitationAccepted accepted) =>
+        new ReactorScenario(new TenantId(accepted.TenantId.ToString())).Given(accepted);
+
     static TenantInvitationAccepted Accepted(Uuid tenantId, Uuid userId, string email, string affiliation,
         bool administrator = false, Uuid? invitationId = null, ImmutableContentRef? scope = null,
         DateOnly? guestExpiresOn = null, DateTimeOffset? acceptedAt = null, Uuid invitedBy = default,
@@ -106,28 +128,27 @@ public sealed class TenantInvitationReactorTests
         var invitationId = Uuid.CreateVersion4();
         var programIds = new[] { Uuid.CreateVersion4(), Uuid.CreateVersion4() };
         var scope = await _content.WriteJsonAsync(tenantId.ToString(), Uuid.CreateVersion4(), AcceptTenantInvitationHandler.GuestScopeSchema, (IReadOnlyList<Uuid>)programIds, ct: TestContext.Current.CancellationToken);
-        var scenario = new ReactorScenario().Given(Accepted(tenantId, userId, "guest@example.com", "guest",
+        var scenario = Scenario(Accepted(tenantId, userId, "guest@example.com", "guest",
             invitationId: invitationId, scope: scope, guestExpiresOn: new DateOnly(2026, 11, 30),
             acceptedAt: new DateTimeOffset(2026, 10, 18, 12, 0, 0, TimeSpan.Zero), invitedBy: invitedBy,
             display: "Org Admin"));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken);
 
         // Assert
-        var registration = Assert.Single(TypedReactionBus.Sent(scenario).OfType<RegisterMember>());
+        var registration = Assert.Single(scenario.SentRequests.OfType<RegisterMember>());
         Assert.Equal("guest", registration.Affiliation);
         Assert.Equal(new DateOnly(2026, 11, 30), registration.MembershipExpiresOn);
         Assert.NotNull(registration.ProgramIds);
         Assert.True(programIds.ToHashSet().SetEquals(registration.ProgramIds));
-        var viewer = Assert.Single(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
+        var viewer = Assert.Single(scenario.SentRequests.OfType<AssignTeamMember>());
         Assert.Equal(tenantId, viewer.TenantId);
         Assert.Equal(BuiltInRbac.ViewersTeamId(tenantId), viewer.TeamId);
         Assert.Equal(RbacIds.Member(tenantId, userId), viewer.MemberId);
         Assert.Equal(registration.CommandId, viewer.MemberEpisodeId);
-        Assert.Empty(TypedReactionBus.Sent(scenario).OfType<ProvisionGuestProgramAccess>());
-        Assert.Empty(TypedReactionBus.Sent(scenario).OfType<ActivateTenant>());
+        Assert.Empty(scenario.SentRequests.OfType<ProvisionGuestProgramAccess>());
+        Assert.Empty(scenario.SentRequests.OfType<ActivateTenant>());
     }
 
     [Fact]
@@ -136,38 +157,34 @@ public sealed class TenantInvitationReactorTests
         // Arrange
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario().Given(Accepted(tenantId, userId, "member@example.com", "client_personnel",
+        var scenario = Scenario(Accepted(tenantId, userId, "member@example.com", "client_personnel",
             role: BuiltInRbac.ComplianceManagementRole));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
 
         // Act
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
+        await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken);
 
         // Assert
-        var registration = Assert.Single(TypedReactionBus.Sent(scenario).OfType<RegisterMember>());
-        var assignment = Assert.Single(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
+        var registration = Assert.Single(scenario.SentRequests.OfType<RegisterMember>());
+        var assignment = Assert.Single(scenario.SentRequests.OfType<AssignTeamMember>());
         Assert.Equal(registration.CommandId, assignment.MemberEpisodeId);
         Assert.Equal(BuiltInRbac.TeamIdForRole(tenantId, BuiltInRbac.ComplianceManagementRole), assignment.TeamId);
         Assert.Equal(RbacIds.Member(tenantId, userId), assignment.MemberId);
     }
 
     [Fact]
-    public async Task ShouldAdmitAdministratorsTeamAssignmentToTheCurrentEpisodeGivenAlreadyLiveMember()
+    public async Task ShouldStopAdministratorEffectsGivenMemberAlreadyHasLiveEpisode()
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com", "client_personnel", true))
-            .RespondTo<RegisterMember>(Result.Failure(Member.LiveEpisodeConflict));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
+        var scenario = Scenario(Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com", "client_personnel", true));
+        scenario.RespondTo<RegisterMember>(Result.Failure(Member.LiveEpisodeConflict));
 
         // Act
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
+        await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken);
 
         // Assert
-        var assignment = Assert.Single(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
-        Assert.Equal(BuiltInRbac.AdministratorsTeamId(tenantId), assignment.TeamId);
-        Assert.Equal(Uuid.Empty, assignment.MemberEpisodeId);
+        Assert.Empty(scenario.SentRequests.OfType<AssignTeamMember>());
+        Assert.Empty(scenario.SentRequests.OfType<ActivateTenant>());
     }
 
     [Fact]
@@ -175,35 +192,26 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, userId, "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The first administrator is still being provisioned.", isTransient: true)));
-        var checkpoints = new InMemoryProjectionCheckpointStore();
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            NullLogger<TenantInvitationReactor>.Instance);
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var scenario = Scenario(accepted);
+        scenario.RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            "The first administrator is still being provisioned.", isTransient: true)));
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         // Act
-        var running = scenario.RunAsync(reactor, deadline.Token);
-        while (!TypedReactionBus.Sent(scenario).Any(request => request is ActivateTenant) &&
+        var running = RunScenarioAsync(scenario, ct: deadline.Token);
+        while (!scenario.SentRequests.Any(request => request is ActivateTenant) &&
                !running.IsCompleted)
             await Task.Delay(10, deadline.Token);
-        var identity = new CheckpointIdentity(nameof(TenantInvitationReactor), EventStreamPattern.ForTenant());
-        var beforeRecovery = await checkpoints.LoadAsync(identity, deadline.Token);
-        TypedReactionBus.Succeed<ActivateTenant>(scenario);
+        scenario.RespondTo<ActivateTenant>(Result.Success);
         var remainedPending = !running.IsCompleted;
         if (remainedPending)
             await running;
-        var afterRecovery = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(remainedPending, "A transient conflict must keep the reactor active for recovery.");
-        Assert.Equal(ProjectionCheckpoint.Start, beforeRecovery);
-        Assert.NotEqual(ProjectionCheckpoint.Start, afterRecovery);
-        Assert.Equal(2, TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant));
+        Assert.Equal(2, scenario.SentRequests.Count(request => request is ActivateTenant));
     }
 
     [Fact]
@@ -211,35 +219,29 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, userId, "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The first administrator is still being provisioned.", isTransient: true)));
-        var checkpoints = new InMemoryProjectionCheckpointStore();
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            NullLogger<TenantInvitationReactor>.Instance);
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var scenario = Scenario(accepted);
+        scenario.RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            "The first administrator is still being provisioned.", isTransient: true)));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         // Act
-        var running = scenario.RunAsync(reactor, cancellation.Token);
-        while (!TypedReactionBus.Sent(scenario).Any(request => request is ActivateTenant) &&
+        var running = RunScenarioAsync(scenario, ct: cancellation.Token);
+        while (!scenario.SentRequests.Any(request => request is ActivateTenant) &&
                !running.IsCompleted)
             await Task.Delay(10, cancellation.Token);
-        var identity = new CheckpointIdentity(nameof(TenantInvitationReactor), EventStreamPattern.ForTenant());
         cancellation.Cancel();
         var canceled = await Record.ExceptionAsync(() => running);
-        var checkpointAfterCancellation = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
-        TypedReactionBus.Succeed<ActivateTenant>(scenario);
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
-        var checkpointAfterReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
+        var replay = Scenario(accepted);
+        await RunScenarioAsync(replay, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.IsAssignableFrom<OperationCanceledException>(canceled);
-        Assert.Equal(ProjectionCheckpoint.Start, checkpointAfterCancellation);
-        Assert.NotEqual(ProjectionCheckpoint.Start, checkpointAfterReplay);
-        Assert.Equal(2, TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant));
+        Assert.Equal(2, scenario.SentRequests.Count(request => request is ActivateTenant) +
+            replay.SentRequests.Count(request => request is ActivateTenant));
+        Assert.Equal(Assert.Single(scenario.SentRequests.OfType<RegisterMember>()).CommandId,
+            Assert.Single(replay.SentRequests.OfType<RegisterMember>()).CommandId);
     }
 
     [Fact]
@@ -247,63 +249,56 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, userId, "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The first administrator is still being provisioned.", isTransient: true)));
-        var checkpoints = new InMemoryProjectionCheckpointStore();
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var scenario = Scenario(accepted);
+        scenario.RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            "The first administrator is still being provisioned.", isTransient: true)));
         using var logs = new CapturingLoggerProvider();
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(logs));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            loggerFactory.CreateLogger<TenantInvitationReactor>());
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var policy = new TenantActivationPolicy();
 
         // Act
         var started = Stopwatch.GetTimestamp();
         var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () =>
-            await scenario.RunAsync(reactor, deadline.Token));
+            await RunScenarioAsync(scenario, loggerFactory.CreateLogger<TenantInvitationReactor>(), policy,
+                deadline.Token));
         var elapsed = Stopwatch.GetElapsedTime(started);
-        var identity = new CheckpointIdentity(nameof(TenantInvitationReactor), EventStreamPattern.ForTenant());
-        var checkpointBeforeReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
-        TypedReactionBus.Succeed<ActivateTenant>(scenario);
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
-        var checkpointAfterReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
+        var replay = Scenario(accepted);
+        await RunScenarioAsync(replay, loggerFactory.CreateLogger<TenantInvitationReactor>(), policy,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(Assert.IsType<RequestError>(failure.Error).IsTransient);
         Assert.Null(failure.InnerException);
         Assert.True(elapsed >= TimeSpan.FromSeconds(8),
             "A transient activation must retry for the bounded local window before durable replay.");
-        Assert.Equal(ProjectionCheckpoint.Start, checkpointBeforeReplay);
-        Assert.NotEqual(ProjectionCheckpoint.Start, checkpointAfterReplay);
-        Assert.True(TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant) > 1);
+        Assert.True(scenario.SentRequests.Count(request => request is ActivateTenant) > 1);
+        Assert.Equal(Assert.Single(scenario.SentRequests.OfType<RegisterMember>()).CommandId,
+            Assert.Single(replay.SentRequests.OfType<RegisterMember>()).CommandId);
         Assert.Contains(logs.Records, record => record.EventName == "LogActivationDeferred" &&
             string.Equals(record.Value("TenantId")?.ToString(), tenantId.ToString(),
                 StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task ShouldContinueWithTeamAssignmentGivenAcceptedInvitationForAlreadyLiveMember()
+    public async Task ShouldStopTeamAssignmentGivenAcceptedInvitationForAlreadyLiveMember()
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
         var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, userId, "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<RegisterMember>(Result.Failure(Member.LiveEpisodeConflict));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            NullLogger<TenantInvitationReactor>.Instance);
+        var scenario = Scenario(Accepted(tenantId, userId, "admin@example.com",
+                "client_personnel", administrator: true));
+        scenario.RespondTo<RegisterMember>(Result.Failure(Member.LiveEpisodeConflict));
 
         // Act
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
+        await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Single(TypedReactionBus.Sent(scenario).OfType<RegisterMember>());
-        var assignment = Assert.Single(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
-        Assert.Equal(BuiltInRbac.AdministratorsTeamId(tenantId), assignment.TeamId);
+        Assert.Single(scenario.SentRequests.OfType<RegisterMember>());
+        Assert.Empty(scenario.SentRequests.OfType<AssignTeamMember>());
+        Assert.Empty(scenario.SentRequests.OfType<ActivateTenant>());
     }
 
     [Fact]
@@ -311,16 +306,17 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
-                "client_personnel", administrator: true));
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var firstPass = Scenario(accepted);
+        var replay = Scenario(accepted);
 
         // Act
-        await scenario.RunAsync(new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance), ct: TestContext.Current.CancellationToken);
-        await scenario.RunAsync(new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance), ct: TestContext.Current.CancellationToken);
+        await RunScenarioAsync(firstPass, ct: TestContext.Current.CancellationToken);
+        await RunScenarioAsync(replay, ct: TestContext.Current.CancellationToken);
 
         // Assert
-        var assignments = TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>().ToArray();
+        var assignments = firstPass.SentRequests.Concat(replay.SentRequests).OfType<AssignTeamMember>().ToArray();
         Assert.Equal(2, assignments.Length);
         Assert.Equal(assignments[0], assignments[1]);
         Assert.NotEqual(Uuid.Empty, assignments[0].OperationId);
@@ -330,39 +326,36 @@ public sealed class TenantInvitationReactorTests
     public async Task ShouldContinueWithActivationGivenAdministratorAlreadyOnTeam()
     {
         // Arrange
-        var scenario = new ReactorScenario()
-            .Given(Accepted(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "admin@example.com",
+        var scenario = Scenario(Accepted(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "admin@example.com",
                 "client_personnel", administrator: true));
-        TypedReactionBus.FailWith<AssignTeamMember>(scenario, TeamMember.AlreadyAssignedConflict);
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
+        scenario.RespondTo<AssignTeamMember, AdministratorTransitionResponse>(Result<AdministratorTransitionResponse>.Failure(TeamMember.AlreadyAssignedConflict));
 
         // Act
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Single(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
-        Assert.Single(TypedReactionBus.Sent(scenario).OfType<ActivateTenant>());
+        Assert.Single(scenario.SentRequests.OfType<AssignTeamMember>());
+        Assert.Single(scenario.SentRequests.OfType<ActivateTenant>());
     }
 
     [Fact]
     public async Task ShouldFailReactionGivenAssignmentConflictOtherThanAlreadyAssigned()
     {
         // Arrange
-        var scenario = new ReactorScenario()
-            .Given(Accepted(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "admin@example.com",
+        var scenario = Scenario(Accepted(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "admin@example.com",
                 "client_personnel", administrator: true));
-        TypedReactionBus.FailWith<AssignTeamMember>(scenario, new RequestError(RequestErrorKind.Conflict,
-            "The team assignment changed since it was read.", false));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance);
+        scenario.RespondTo<AssignTeamMember, AdministratorTransitionResponse>(
+            Result<AdministratorTransitionResponse>.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The team assignment changed since it was read.", false)));
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken));
+        var failure = await Record.ExceptionAsync(async () => await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken));
 
         // Assert
         var processorFailure = Assert.IsType<ProcessorFailureException>(failure);
         Assert.Equal(RequestErrorKind.Conflict, Assert.IsType<RequestError>(processorFailure.Error).Kind);
         Assert.Null(processorFailure.InnerException);
-        Assert.Empty(TypedReactionBus.Sent(scenario).OfType<ActivateTenant>());
+        Assert.Empty(scenario.SentRequests.OfType<ActivateTenant>());
     }
 
     [Fact]
@@ -370,22 +363,19 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<RegisterMember>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "Membership authority cleanup must finish before a new invitation can take effect.", false)));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            NullLogger<TenantInvitationReactor>.Instance);
+        var scenario = Scenario(Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+                "client_personnel", administrator: true));
+        scenario.RespondTo<RegisterMember>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            "Membership authority cleanup must finish before a new invitation can take effect.", false)));
 
         // Act
-        var failure = await Record.ExceptionAsync(async () => await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken));
+        var failure = await Record.ExceptionAsync(async () => await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken));
 
         // Assert
         var processorFailure = Assert.IsType<ProcessorFailureException>(failure);
         Assert.Equal(RequestErrorKind.Conflict, Assert.IsType<RequestError>(processorFailure.Error).Kind);
         Assert.Null(processorFailure.InnerException);
-        Assert.Empty(TypedReactionBus.Sent(scenario).OfType<AssignTeamMember>());
+        Assert.Empty(scenario.SentRequests.OfType<AssignTeamMember>());
     }
 
     [Fact]
@@ -393,70 +383,67 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, userId, "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "Membership and permission projections are not ready.")));
-        var checkpoints = new InMemoryProjectionCheckpointStore();
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            NullLogger<TenantInvitationReactor>.Instance);
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var scenario = Scenario(accepted);
+        scenario.RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            "Membership and permission projections are not ready.")));
+        var policy = new TenantActivationPolicy();
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
-        var identity = new CheckpointIdentity(nameof(TenantInvitationReactor), EventStreamPattern.ForTenant());
-        var firstPassAttempts = TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant);
-        var checkpointAfterFailure = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
-        TypedReactionBus.Succeed<ActivateTenant>(scenario);
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
-        var checkpointAfterReplay = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await RunScenarioAsync(
+            scenario, policy: policy, ct: TestContext.Current.CancellationToken));
+        var firstPassAttempts = scenario.SentRequests.Count(request => request is ActivateTenant);
+        var replay = Scenario(accepted);
+        await RunScenarioAsync(replay, policy: policy, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(Assert.IsType<RequestError>(failure.Error).IsTransient);
         Assert.Null(failure.InnerException);
         Assert.Equal(1, firstPassAttempts);
-        Assert.Equal(ProjectionCheckpoint.Start, checkpointAfterFailure);
-        Assert.NotEqual(ProjectionCheckpoint.Start, checkpointAfterReplay);
-        Assert.Equal(2, TypedReactionBus.Sent(scenario).Count(request => request is RegisterMember));
-        Assert.Single(TypedReactionBus.Sent(scenario).OfType<RegisterMember>().Select(request => request.CommandId).Distinct());
-        Assert.Equal(2, TypedReactionBus.Sent(scenario).Count(request => request is AssignTeamMember));
-        Assert.Equal(2, TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant));
+        var sent = scenario.SentRequests.Concat(replay.SentRequests).ToArray();
+        Assert.Equal(2, sent.Count(request => request is RegisterMember));
+        Assert.Single(sent.OfType<RegisterMember>().Select(request => request.CommandId).Distinct());
+        Assert.Equal(2, sent.Count(request => request is AssignTeamMember));
+        Assert.Equal(2, sent.Count(request => request is ActivateTenant));
     }
     [Fact]
     public async Task ShouldAbandonActivationObservablyGivenPermanentFailureBudgetExhausted()
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, userId, "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The first administrator must be client personnel.")));
-        var checkpoints = new InMemoryProjectionCheckpointStore();
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var scenario = Scenario(accepted);
+        var activationError = new RequestError(RequestErrorKind.Conflict,
+            "The first administrator must be client personnel.");
+        scenario.RespondTo<ActivateTenant>(Result.Failure(activationError));
         using var logs = new CapturingLoggerProvider();
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(logs));
         var policy = new TenantActivationPolicy(TimeSpan.FromMilliseconds(50), permanentFailureLimit: 3);
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content,
-            loggerFactory.CreateLogger<TenantInvitationReactor>(), policy);
 
         // Act
-        var firstFailure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken));
-        var identity = new CheckpointIdentity(nameof(TenantInvitationReactor), EventStreamPattern.ForTenant());
-        var secondFailure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken));
-        var checkpointBeforeBudget = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
-        await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken);
-        var checkpointAfterBudget = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
+        var firstFailure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await RunScenarioAsync(
+            scenario, loggerFactory.CreateLogger<TenantInvitationReactor>(), policy,
+            TestContext.Current.CancellationToken));
+        var secondPass = Scenario(accepted);
+        secondPass.RespondTo<ActivateTenant>(Result.Failure(activationError));
+        var secondFailure = await Assert.ThrowsAsync<ProcessorFailureException>(async () => await RunScenarioAsync(
+            secondPass, loggerFactory.CreateLogger<TenantInvitationReactor>(), policy,
+            TestContext.Current.CancellationToken));
+        var thirdPass = Scenario(accepted);
+        thirdPass.RespondTo<ActivateTenant>(Result.Failure(activationError));
+        await RunScenarioAsync(thirdPass, loggerFactory.CreateLogger<TenantInvitationReactor>(), policy,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(Assert.IsType<RequestError>(firstFailure.Error).IsTransient);
         Assert.False(Assert.IsType<RequestError>(secondFailure.Error).IsTransient);
         Assert.Null(firstFailure.InnerException);
         Assert.Null(secondFailure.InnerException);
-        Assert.Equal(ProjectionCheckpoint.Start, checkpointBeforeBudget);
-        Assert.NotEqual(ProjectionCheckpoint.Start, checkpointAfterBudget);
-        Assert.Equal(3, TypedReactionBus.Sent(scenario).Count(request => request is ActivateTenant));
+        Assert.Equal(3, scenario.SentRequests.Count(request => request is ActivateTenant) +
+            secondPass.SentRequests.Count(request => request is ActivateTenant) +
+            thirdPass.SentRequests.Count(request => request is ActivateTenant));
         Assert.Contains(logs.Records, record => record.EventName == "LogActivationAbandoned" &&
             record.Level == LogLevel.Error &&
             string.Equals(record.Value("TenantId")?.ToString(), tenantId.ToString(),
@@ -468,27 +455,30 @@ public sealed class TenantInvitationReactorTests
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
-        var scenario = new ReactorScenario()
-            .Given(Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
-                "client_personnel", administrator: true))
-            .RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The first administrator is still being provisioned.", isTransient: true)));
-        var reactor = new TenantInvitationReactor(TypedReactionBus.For(scenario), _content, NullLogger<TenantInvitationReactor>.Instance,
-            new TenantActivationPolicy(TimeSpan.FromMilliseconds(100), permanentFailureLimit: 1));
+        var accepted = Accepted(tenantId, Uuid.CreateVersion4(), "admin@example.com",
+            "client_personnel", administrator: true);
+        var policy = new TenantActivationPolicy(TimeSpan.FromMilliseconds(100), permanentFailureLimit: 1);
 
         // Act
         var started = Stopwatch.GetTimestamp();
         var failures = 0;
+        var activationAttempts = 0;
         for (var pass = 0; pass < 30; pass++)
         {
-            if (await Record.ExceptionAsync(async () => await scenario.RunAsync(reactor, ct: TestContext.Current.CancellationToken)) is
+            var scenario = Scenario(accepted);
+            scenario.RespondTo<ActivateTenant>(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The first administrator is still being provisioned.", isTransient: true)));
+            if (await Record.ExceptionAsync(async () => await RunScenarioAsync(scenario, policy: policy,
+                    ct: TestContext.Current.CancellationToken)) is
                 ProcessorFailureException { Error: { IsTransient: true }, InnerException: null })
                 failures++;
+            activationAttempts += scenario.SentRequests.Count(request => request is ActivateTenant);
         }
         var elapsed = Stopwatch.GetElapsedTime(started);
 
         // Assert
         Assert.Equal(30, failures);
+        Assert.True(activationAttempts >= 30);
         Assert.True(elapsed < TimeSpan.FromSeconds(20), $"Thirty short passes took {elapsed}.");
     }
 

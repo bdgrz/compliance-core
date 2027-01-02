@@ -80,15 +80,16 @@ public sealed partial class TenantInvitationReactor(IRequestBus bus,
             guestExpiresOn = expiresOn;
         }
 
-        // A user re-invited while already a live member keeps that episode; the owner reports the exact
-        // live-episode conflict and the rest of the acceptance (grants, teams, activation) still applies. The
-        // registration id is the episode id, so a replay binds the team assignments to the episode it registered.
+        // Member is the authoritative owner of episode admission. If its refusal arrives after the invitation
+        // acceptance committed, stop all downstream authority effects; never assign an empty or prior episode.
         var registration = MemberRegistrationEffects.Register(accepted.Metadata.EventId, accepted.TenantId,
             accepted.UserId, accepted.Affiliation, guestExpiresOn, guestPrograms);
         var registered = await bus.SendAsync(registration, context, ct).ConfigureAwait(false);
-        if (!registered.IsSuccess && registered.Error != Member.LiveEpisodeConflict)
+        if (!registered.IsSuccess && registered.Error == Member.LiveEpisodeConflict)
+            return Result.Success;
+        if (!registered.IsSuccess)
             throw new ReactionCommandFailedException(registered.Error);
-        var episodeId = registered.IsSuccess ? registration.CommandId : Uuid.Empty;
+        var episodeId = registration.CommandId;
         if (guestPrograms is not null)
         {
             var assigned = await AssignAsync(context, BuiltInRbac.ViewersTeamId(accepted.TenantId),

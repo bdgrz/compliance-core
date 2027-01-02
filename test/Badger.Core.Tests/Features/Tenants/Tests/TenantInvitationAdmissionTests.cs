@@ -106,6 +106,84 @@ public sealed class TenantInvitationAdmissionTests
     }
 
     [Fact]
+    public async Task ShouldRefuseInvitationGivenCurrentMembershipEpisode()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var userId = Uuid.CreateVersion4();
+        await host.SeedCurrentMemberAsync(userId, Email);
+        var invitationId = Uuid.CreateVersion4();
+
+        // Act
+        var result = await host.InviteMemberAsync(invitationId, Email);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(await host.InvitationFactsAsync(invitationId));
+        Assert.Empty(await host.MailboxFactsAsync(Email));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseInvitationGivenSuspendedMembershipEpisode()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var userId = Uuid.CreateVersion4();
+        await host.SeedCurrentMemberAsync(userId, Email);
+        await host.SuspendCurrentMemberAsync(userId);
+        var invitationId = Uuid.CreateVersion4();
+
+        // Act
+        var result = await host.InviteMemberAsync(invitationId, Email);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(await host.InvitationFactsAsync(invitationId));
+        Assert.Empty(await host.MailboxFactsAsync(Email));
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAcceptanceGivenMemberBecameLiveAfterInvitation()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+        await host.SeedCurrentMemberAsync(userId, Email);
+
+        // Act
+        var result = await host.AcceptAsync(invitationId, Email, token, userId);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAccepted>());
+        Assert.Equal(invitationId, (await host.MailboxAsync(Email)).Holder);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAcceptanceGivenMemberBecameSuspendedAfterInvitation()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+        await host.SeedCurrentMemberAsync(userId, Email);
+        await host.SuspendCurrentMemberAsync(userId);
+
+        // Act
+        var result = await host.AcceptAsync(invitationId, Email, token, userId);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAccepted>());
+        Assert.Equal(invitationId, (await host.MailboxAsync(Email)).Holder);
+    }
+
+    [Fact]
     public async Task ShouldAppendNothingGivenExactInvitationRetry()
     {
         // Arrange

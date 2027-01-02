@@ -92,6 +92,13 @@ public sealed class TenantInvitationAdmission(NativeOperationExecutor operations
             var prepared = current.PrepareInvite(terms, hash, expiresAt, now);
             if (!prepared.IsSuccess)
                 return prepared;
+            var address = await reader.HydrateAsync(new EmailAddress(normalized), ct).ConfigureAwait(false);
+            if (address.Owner is { } userId)
+            {
+                var member = await reader.HydrateAsync(new Member(tenantId, userId), ct).ConfigureAwait(false);
+                if (member.HasLiveEpisode)
+                    return Result.Failure(Member.LiveEpisodeConflict);
+            }
             var claimed = await mailboxes.AcquireAsync(context, tenantId, normalized, invitationId, ct)
                 .ConfigureAwait(false);
             if (!claimed.IsSuccess)

@@ -96,6 +96,8 @@ public sealed class Member : Aggregate
     public long PersonLinkGeneration => _personLinkGeneration;
     public MemberPersonLinkAdmitted? PersonLinkAdmission => _personLinkAdmission;
     public bool IsRegistered => _isRegistered;
+    /// <summary>Whether the member still owns a registered episode, including a suspended episode.</summary>
+    public bool HasLiveEpisode => _isRegistered && !_isDeprovisioned;
     public string? Affiliation => _affiliation;
     public DateOnly? MembershipExpiresOn => _membershipExpiresOn;
     public IReadOnlyList<Uuid> GuestProgramIds => _guestProgramIds.ToArray();

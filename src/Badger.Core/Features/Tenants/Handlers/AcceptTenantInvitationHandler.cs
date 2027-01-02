@@ -87,9 +87,18 @@ public sealed class AcceptTenantInvitationHandler(NativeOperationExecutor operat
         var realm = request.TenantId.ToString();
 
         var current = await reader.HydrateAsync(Hydrate(request, logicalId), ct).ConfigureAwait(false);
+        var isNewAcceptance = current.Acceptance.Decide(binding) == NativeAcceptanceDecision.None;
+        if (isNewAcceptance)
+        {
+            var prepared = current.PrepareAccept(userId, normalized, request.Token, now);
+            if (!prepared.IsSuccess)
+                return prepared;
+            var member = await reader.HydrateAsync(new Member(request.TenantId, userId), ct).ConfigureAwait(false);
+            if (member.HasLiveEpisode)
+                return Failure(RequestErrorKind.Conflict, "This user already has a live membership episode.");
+        }
         ImmutableContentRef? scope = null;
-        if (current.Acceptance.Decide(binding) == NativeAcceptanceDecision.None &&
-            current.GuestProgramIdsManifest is { } offered)
+        if (isNewAcceptance && current.GuestProgramIdsManifest is { } offered)
         {
             var programIds = await content.ReadJsonAsync<IReadOnlyList<Uuid>>(realm, offered, ct).ConfigureAwait(false);
             scope = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), GuestScopeSchema, programIds, ct)
