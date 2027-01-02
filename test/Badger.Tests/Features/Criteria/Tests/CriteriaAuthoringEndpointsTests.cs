@@ -26,7 +26,7 @@ public sealed class CriteriaAuthoringEndpointsTests
             ("PUT", "/v1/system/criteria-editions/{edition_id}/draft-cancellations/{operation_id}", typeof(CancelCriteriaEditionDraftRequest)),
             ("PUT", "/v1/system/criteria-editions/{edition_id}/rename-operations/{operation_id}", typeof(BeginCriteriaEditionRename)),
             ("PUT", "/v1/system/criteria-editions/{edition_id}/rename-cancellations/{operation_id}", typeof(CancelCriteriaEditionRename)),
-            ("PUT", "/v1/system/criteria-editions/{edition_id}/abandon-operations/{operation_id}", typeof(AbandonCriteriaEditionDraft)),
+            ("PUT", "/v1/system/criteria-edition-abandonments/{operation_id}", typeof(AbandonCriteriaEditionDraft)),
             ("PUT", "/v1/system/criteria-editions/{edition_id}/publication-attempts/{attempt_id}", typeof(BeginCriteriaPublication)),
             ("PUT", "/v1/system/criteria-change-operations/{operation_id}", typeof(ProposeCriterionChange)),
             ("PUT", "/v1/system/criteria-summary-corrections/{operation_id}", typeof(CorrectCriterionSummary)),

@@ -33,7 +33,7 @@ public static class CriteriaAuthoringEndpoints
                 "/v1/system/criteria-editions/{edition_id}/rename-cancellations/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<AbandonCriteriaEditionDraft, CriteriaOperationReceipt>(
-                "/v1/system/criteria-editions/{edition_id}/abandon-operations/{operation_id}")
+                "/v1/system/criteria-edition-abandonments/{operation_id}")
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser).WithTags("Criteria authoring");
         endpoints.MapPortiaPut<BeginCriteriaPublication, CriteriaOperationReceipt>(
                 "/v1/system/criteria-editions/{edition_id}/publication-attempts/{attempt_id}")
