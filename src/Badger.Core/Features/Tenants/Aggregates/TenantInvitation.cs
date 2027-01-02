@@ -77,6 +77,12 @@ public sealed class TenantInvitation : Aggregate
     /// <summary>Lifetime of an invitation token.</summary>
     public static TimeSpan Lifetime { get; } = TimeSpan.FromDays(7);
 
+    /// <summary>Reason recorded when Member refuses a reserved acceptance due to a live episode.</summary>
+    public const string MemberLiveEpisodeReason = "member_live_episode";
+
+    /// <summary>Stream position of the accepted fact after invitation creation and acceptance reservation.</summary>
+    public const ulong AcceptanceWithReservationVersion = 3;
+
     readonly Uuid _tenantId;
     readonly Uuid _invitationId;
     string? _emailAddress;
@@ -94,6 +100,8 @@ public sealed class TenantInvitation : Aggregate
     bool _created;
     bool _accepted;
     Uuid _acceptedUserId;
+    TenantInvitationAcceptanceStarted? _acceptanceStarted;
+    TenantInvitationAcceptanceRefused? _acceptanceRefused;
 
     /// <summary>Opens the invitation owner; <paramref name="selectedLogicalId" /> selects the operation to resolve for a retry.</summary>
     public TenantInvitation(Uuid tenantId, Uuid invitationId, Uuid selectedLogicalId = default)
@@ -103,6 +111,8 @@ public sealed class TenantInvitation : Aggregate
         _invitationId = invitationId;
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<TenantMemberInvited>(invited => ApplyInvitation(invited));
+        On<TenantInvitationAcceptanceStarted>(started => ApplyAcceptanceStarted(started));
+        On<TenantInvitationAcceptanceRefused>(refused => ApplyAcceptanceRefused(refused));
         On<TenantInvitationAccepted>(accepted => ApplyAcceptance(accepted));
     }
 
@@ -111,6 +121,8 @@ public sealed class TenantInvitation : Aggregate
 
     public bool IsCreated => _created;
     public bool IsAccepted => _accepted;
+    public bool IsAcceptanceRefused => _acceptanceRefused is not null;
+    public TenantInvitationAcceptanceStarted? AcceptanceStarted => _acceptanceStarted;
     public Uuid AcceptedUserId => _acceptedUserId;
     public string? EmailAddress => _emailAddress;
     public string? Affiliation => _affiliation;
@@ -202,15 +214,20 @@ public sealed class TenantInvitation : Aggregate
             return Failure(RequestErrorKind.Validation, "A valid invitation token is required.");
         if (_accepted)
             return Failure(RequestErrorKind.Forbidden, "The invitation belongs to another user.");
+        if (_acceptanceRefused is not null)
+            return Failure(RequestErrorKind.Conflict, "The invitation acceptance was refused.");
         if (userId == Uuid.Empty || string.IsNullOrWhiteSpace(token))
             return Failure(RequestErrorKind.Validation, "A valid invitation token is required.");
+        if (_acceptanceStarted is { } started && started.UserId != userId)
+            return Failure(RequestErrorKind.Conflict, "The invitation acceptance is reserved for another user.");
         if (!EmailAddresses.TryNormalize(emailAddress, out var normalized) || normalized != _emailAddress)
-            return Failure(RequestErrorKind.Validation, "The invitation token is invalid.");
-        if (now >= _expiresAt)
+            return Failure(_acceptanceStarted is null ? RequestErrorKind.Validation : RequestErrorKind.Conflict,
+                "The invitation token is invalid.");
+        if (_acceptanceStarted is null && now >= _expiresAt)
             return Failure(RequestErrorKind.Validation, "The invitation has expired.");
-        if (_invitedAt != default && now < _invitedAt)
+        if (_acceptanceStarted is null && _invitedAt != default && now < _invitedAt)
             return Failure(RequestErrorKind.Validation, "An invitation cannot be accepted before it was issued.");
-        if (_affiliation == "guest" && _guestExpiresOn is { } guestExpiresOn &&
+        if (_acceptanceStarted is null && _affiliation == "guest" && _guestExpiresOn is { } guestExpiresOn &&
             DateOnly.FromDateTime(now.UtcDateTime) > guestExpiresOn)
             return Failure(RequestErrorKind.Validation, "The guest membership has expired.");
 
@@ -219,6 +236,45 @@ public sealed class TenantInvitation : Aggregate
         return CryptographicOperations.FixedTimeEquals(suppliedHash, expectedHash)
             ? Result.Success
             : Failure(RequestErrorKind.Validation, "The invitation token is invalid.");
+    }
+
+    /// <summary>
+    ///     Reserves the invitation for one user before Member decides episode admission. An exact retry observes the
+    ///     same reservation and appends nothing; another user cannot take over the invitation.
+    /// </summary>
+    public Result StartAcceptance(Uuid userId, string emailAddress, string token, DateTimeOffset now,
+        ImmutableContentRef? acceptedGuestProgramIdsManifest)
+    {
+        var prepared = PrepareAccept(userId, emailAddress, token, now);
+        if (!prepared.IsSuccess)
+            return prepared;
+        if (!SameScope(_guestProgramIdsManifest, acceptedGuestProgramIdsManifest))
+            return Failure(RequestErrorKind.Conflict, "The accepted guest scope differs from the offer.");
+        if (_acceptanceStarted is { } current)
+            return current.UserId == userId && SameScope(current.AcceptedGuestProgramIdsManifest,
+                    acceptedGuestProgramIdsManifest)
+                ? Result.Success
+                : Failure(RequestErrorKind.Conflict, "The invitation acceptance is reserved with different terms.");
+
+        RaiseEvent(new TenantInvitationAcceptanceStarted(_tenantId, _invitationId, userId, now,
+            acceptedGuestProgramIdsManifest));
+        return Result.Success;
+    }
+
+    /// <summary>Records the authoritative Member refusal for a reserved acceptance.</summary>
+    public Result RefuseAcceptance(Uuid userId, string reason, DateTimeOffset now)
+    {
+        if (now == default || userId == Uuid.Empty || reason != MemberLiveEpisodeReason)
+            return Failure(RequestErrorKind.Validation, "A valid Member refusal is required.");
+        if (_accepted || _acceptanceStarted is null || _acceptanceStarted.UserId != userId)
+            return Failure(RequestErrorKind.Conflict, "A matching pending invitation acceptance is required.");
+        if (_acceptanceRefused is { } refused)
+            return refused.UserId == userId && refused.Reason == reason
+                ? Result.Success
+                : Failure(RequestErrorKind.Conflict, "The invitation acceptance has a different refusal.");
+
+        RaiseEvent(new TenantInvitationAcceptanceRefused(_tenantId, _invitationId, userId, _emailAddress!, reason));
+        return Result.Success;
     }
 
     /// <summary>
@@ -268,10 +324,14 @@ public sealed class TenantInvitation : Aggregate
 
     void ApplyAcceptance(TenantInvitationAccepted accepted)
     {
-        if (!_created || _accepted || accepted.TenantId != _tenantId || accepted.InvitationId != _invitationId ||
+        if (!_created || _accepted || _acceptanceRefused is not null || accepted.TenantId != _tenantId || accepted.InvitationId != _invitationId ||
             accepted.UserId == Uuid.Empty || accepted.Operation is null || accepted.Operation.Owner != Stream ||
             accepted.Operation.LogicalId != TenantInvitationIds.AcceptanceOf(_invitationId))
             throw new InvalidOperationException("An invitation acceptance must identify its pending owner and its own operation.");
+        if (_acceptanceStarted is { } started &&
+            (started.UserId != accepted.UserId || started.StartedAt != accepted.AcceptedAt ||
+             !SameScope(started.AcceptedGuestProgramIdsManifest, accepted.GuestProgramIdsManifest)))
+            throw new InvalidOperationException("An invitation acceptance must complete its exact reserved user, time and scope.");
         if (accepted.AcceptedAt >= _expiresAt ||
             _guestExpiresOn is { } guestEnd && DateOnly.FromDateTime(accepted.AcceptedAt.UtcDateTime) > guestEnd)
             throw new InvalidOperationException("An invitation acceptance cannot be recorded after the invitation or guest membership expired.");
@@ -285,6 +345,27 @@ public sealed class TenantInvitation : Aggregate
         Acceptance.Observe(accepted);
         _accepted = true;
         _acceptedUserId = accepted.UserId;
+    }
+
+    void ApplyAcceptanceStarted(TenantInvitationAcceptanceStarted started)
+    {
+        if (!_created || _accepted || _acceptanceStarted is not null || _acceptanceRefused is not null ||
+            started.TenantId != _tenantId || started.InvitationId != _invitationId || started.UserId == Uuid.Empty ||
+            started.StartedAt < _invitedAt || started.StartedAt >= _expiresAt ||
+            _guestExpiresOn is { } guestEnd && DateOnly.FromDateTime(started.StartedAt.UtcDateTime) > guestEnd ||
+            !SameScope(_guestProgramIdsManifest, started.AcceptedGuestProgramIdsManifest))
+            throw new InvalidOperationException("An invitation acceptance reservation must preserve its live offer and exact scope.");
+        _acceptanceStarted = started;
+    }
+
+    void ApplyAcceptanceRefused(TenantInvitationAcceptanceRefused refused)
+    {
+        if (!_created || _accepted || _acceptanceStarted is null || _acceptanceRefused is not null ||
+            refused.TenantId != _tenantId || refused.InvitationId != _invitationId ||
+            refused.UserId != _acceptanceStarted.UserId || refused.EmailAddress != _emailAddress ||
+            refused.Reason != MemberLiveEpisodeReason)
+            throw new InvalidOperationException("An invitation acceptance refusal must resolve its reserved user.");
+        _acceptanceRefused = refused;
     }
 
     // The accepted manifest is separate content under its own schema; equal scope means equal bytes and digest.

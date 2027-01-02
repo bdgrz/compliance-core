@@ -66,6 +66,15 @@ public sealed class RegisterMemberHandler(NativeOperationExecutor operations, IA
                 request.MembershipExpiresOn, request.ProgramIds)), context, ct).ConfigureAwait(false);
         if (!accepted.IsSuccess)
             return Result.Failure(accepted.Error!);
+        if (accepted.Value is AcceptedAppendResult.Conflict)
+        {
+            var currentAfterConflict = await reader.HydrateAsync(Hydrate(request), ct).ConfigureAwait(false);
+            var currentDecision = currentAfterConflict.Acceptance.Decide(binding);
+            if (currentDecision == NativeAcceptanceDecision.Replayed)
+                return Result.Success;
+            if (currentDecision == NativeAcceptanceDecision.None && currentAfterConflict.HasLiveEpisode)
+                return Result.Failure(Member.LiveEpisodeConflict);
+        }
         return accepted.Value switch
         {
             AcceptedAppendResult.Committed or AcceptedAppendResult.Replayed => Result.Success,

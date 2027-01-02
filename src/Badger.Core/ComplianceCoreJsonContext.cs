@@ -2146,6 +2146,8 @@ namespace Badger;
 [JsonSerializable(typeof(MemberAccessGrantPath))]
 [JsonSerializable(typeof(AcceptTenantInvitation))]
 [JsonSerializable(typeof(TenantMemberInvited))]
+[JsonSerializable(typeof(TenantInvitationAcceptanceStarted))]
+[JsonSerializable(typeof(TenantInvitationAcceptanceRefused))]
 [JsonSerializable(typeof(TenantInvitationMailboxClaimed))]
 [JsonSerializable(typeof(TenantInvitationMailboxReleased))]
 [JsonSerializable(typeof(TenantInvitationAcceptanceIntent))]

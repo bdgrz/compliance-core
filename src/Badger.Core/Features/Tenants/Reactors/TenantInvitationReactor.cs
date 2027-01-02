@@ -45,6 +45,7 @@ using Badger.Features.Examinations.Aggregates;
 using Badger.Features.Providers.Projections;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Tenants.Events;
+using Badger.Features.Tenants.Aggregates;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Features.Content.Persistence;
 namespace Badger.Features.Tenants.Reactors;
@@ -54,6 +55,8 @@ public sealed partial class TenantInvitationReactor(IRequestBus bus,
     : IReactor,
       IReactorHandler<TenantInvitationAccepted>
 {
+    public const string WorkloadName = "TenantInvitation";
+
     readonly TenantActivationPolicy _policy = policy ?? TenantActivationPolicy.Default;
 
     public ValueTask<Result> HandleAsync(IReactorContext<TenantInvitationAccepted> context, CancellationToken ct) =>
@@ -82,8 +85,11 @@ public sealed partial class TenantInvitationReactor(IRequestBus bus,
 
         // Member is the authoritative owner of episode admission. If its refusal arrives after the invitation
         // acceptance committed, stop all downstream authority effects; never assign an empty or prior episode.
-        var registration = MemberRegistrationEffects.Register(accepted.Metadata.EventId, accepted.TenantId,
-            accepted.UserId, accepted.Affiliation, guestExpiresOn, guestPrograms);
+        var registration = accepted.Metadata.AggregateVersion == TenantInvitation.AcceptanceWithReservationVersion
+            ? new RegisterMember(TenantInvitationIds.MemberRegistrationOf(accepted.InvitationId, accepted.TenantId,
+                accepted.UserId), accepted.TenantId, accepted.UserId, accepted.Affiliation, guestExpiresOn, guestPrograms)
+            : MemberRegistrationEffects.Register(accepted.Metadata.EventId, accepted.TenantId, accepted.UserId,
+                accepted.Affiliation, guestExpiresOn, guestPrograms);
         var registered = await bus.SendAsync(registration, context, ct).ConfigureAwait(false);
         if (!registered.IsSuccess && registered.Error == Member.LiveEpisodeConflict)
             return Result.Success;

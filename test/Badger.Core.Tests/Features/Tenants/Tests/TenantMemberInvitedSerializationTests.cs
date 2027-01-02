@@ -103,6 +103,31 @@ public sealed class TenantMemberInvitedSerializationTests
     }
 
     [Fact]
+    public void ShouldPreserveReservedAcceptanceAndRefusalGivenEventRoundTrip()
+    {
+        // Arrange
+        var tenantId = Uuid.CreateVersion4();
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        var scope = TenantInvitationFacts.Scope(AcceptTenantInvitationHandler.GuestScopeSchema);
+        var started = new TenantInvitationAcceptanceStarted(tenantId, invitationId, userId, At, scope);
+        var refused = new TenantInvitationAcceptanceRefused(tenantId, invitationId, userId, "guest@example.com",
+            TenantInvitation.MemberLiveEpisodeReason);
+
+        // Act
+        var startedBack = JsonSerializer.Deserialize(JsonSerializer.Serialize(started,
+            ComplianceCoreJsonContext.Default.TenantInvitationAcceptanceStarted),
+            ComplianceCoreJsonContext.Default.TenantInvitationAcceptanceStarted);
+        var refusedBack = JsonSerializer.Deserialize(JsonSerializer.Serialize(refused,
+            ComplianceCoreJsonContext.Default.TenantInvitationAcceptanceRefused),
+            ComplianceCoreJsonContext.Default.TenantInvitationAcceptanceRefused);
+
+        // Assert
+        Assert.Equal(started, startedBack);
+        Assert.Equal(refused, refusedBack);
+    }
+
+    [Fact]
     public void ShouldRoundTripMailboxFactsGivenClaimAndRelease()
     {
         // Arrange

@@ -1,0 +1,31 @@
+{
+  "model": "jev-latest",
+  "state": {
+    "invariant": "TenantInvitation may record accepted only after Member admits a new live episode for the verified invitee. Member owns and serializes live episode admission; TenantInvitation owns the offer, token, and one acceptance lifecycle.",
+    "protocol": "TenantInvitation first commits AcceptanceStarted(user, started_at, frozen_guest_scope). That fact atomically reserves one user and anchors the original on-time acceptance. A retry verifies the same token and user, then dispatches RegisterMember. Its command ID is deterministic from invitation_id, tenant_id, and user_id; its actor is the fixed system process reactor:TenantInvitation. Member success or exact replay permits TenantInvitationAccepted. A definitive Member.LiveEpisodeConflict records TenantInvitationAcceptanceRefused and releases exactly this invitation's mailbox generation. Other failures leave AcceptanceStarted pending. A different user cannot take over a reserved invitation.",
+    "recovery": "If Member commits RegisterMember and the process stops before TenantInvitationAccepted, retry reads AcceptanceStarted and sends the same Member command ID as the same actor. Member returns its accepted replay, then the invitation can append accepted once. If another registration becomes live after preflight, Member's owner refuses the command and no accepted event can be written.",
+    "history": "Current aggregate ordering is invitation at position 1, optional AcceptanceStarted at position 2, then terminal accepted at position 3 or terminal refused at position 3. Accepted invitations cannot append another domain event. Previously deployed accepted histories have invitation at position 1 and accepted at position 2. The reactor uses the invitation-derived registration ID for accepted position 3 and preserves the old accepted-event-derived registration ID for position 2. The streams are not transactionally atomic."
+  },
+  "questions": {
+    "member_gate": {
+      "type": "noul",
+      "instructions": "Can TenantInvitationAccepted commit after the authoritative Member RegisterMember command has returned Member.LiveEpisodeConflict?"
+    },
+    "stable_retry": {
+      "type": "noul",
+      "instructions": "If Member registration committed but invitation acceptance did not, does the same deterministic command ID and same actor let retry recover Member's exact accepted outcome without creating another episode?"
+    },
+    "single_user": {
+      "type": "noul",
+      "instructions": "After AcceptanceStarted commits for user A, can a different user B complete acceptance on the same invitation stream?"
+    },
+    "version_marker": {
+      "type": "noul",
+      "instructions": "Given the stated stream ordering and no other appendable events after AcceptanceStarted, does accepted at aggregate version 3 uniquely identify the new reserved-acceptance protocol while legacy accepted facts remain at version 2?"
+    },
+    "no_global_transaction": {
+      "type": "noul",
+      "instructions": "Does this design provide one atomic transaction across TenantInvitation, Member, and mailbox streams?"
+    }
+  }
+}

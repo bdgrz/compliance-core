@@ -68,6 +68,7 @@ using Badger.Features.Tenants.Authorizers;
 using Badger.Features.Tenants.Commands;
 using Badger.Features.Tenants.Events;
 using Badger.Features.Tenants.Handlers;
+using Badger.Features.Tenants.Reactors;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Features.Work.Authorizers;
 using Badger.Features.Workforce.Models;
@@ -181,6 +182,15 @@ sealed class TenantInvitationHost : IAsyncDisposable
         Assert.True(registration.IsSuccess, registration.Error?.Message);
     }
 
+    public async Task ReserveEmailAddressAsync(Uuid userId, string email)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var reserved = await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(
+            new EmailAddress(email), address => AggregateOutcome.CommitOnSuccess(address.Reserve(userId)),
+            new RequestDispatchContext(RequestActor.System), CancellationToken.None);
+        Assert.True(reserved.IsSuccess, reserved.Error?.Message);
+    }
+
     public async Task SuspendCurrentMemberAsync(Uuid userId)
     {
         await using var scope = Provider.CreateAsyncScope();
@@ -206,14 +216,37 @@ sealed class TenantInvitationHost : IAsyncDisposable
     }
 
     public async Task<Result> AcceptAsync(Uuid invitationId, string email, string token, Uuid userId,
-        Uuid? tenantId = null)
+        Uuid? tenantId = null, Func<Task>? afterMemberAdmissionRead = null)
     {
         await using var scope = Provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
+        var reader = services.GetRequiredService<IAggregateReader>();
+        if (afterMemberAdmissionRead is not null)
+            reader = new MemberAdmissionRaceReader(reader, (_, _) => new ValueTask(afterMemberAdmissionRead()));
         return await new AcceptTenantInvitationHandler(services.GetRequiredService<NativeOperationExecutor>(),
-            services.GetRequiredService<IAggregateReader>(), services.GetRequiredService<TenantInvitationMailboxes>(),
+            reader, services.GetRequiredService<IAggregateExecutor>(), services.GetRequiredService<IRequestBus>(),
+            services.GetRequiredService<TenantInvitationMailboxes>(),
             Content, Clock).HandleAsync(new RequestContext<AcceptTenantInvitation>(new AcceptTenantInvitation(
             invitationId, tenantId ?? TenantId, email, token), Caller(userId)), CancellationToken.None);
+    }
+
+    public async Task<Result> StartAcceptanceAsync(Uuid invitationId, string email, string token, Uuid userId)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IAggregateExecutor>().ExecuteAsync(
+            new TenantInvitation(TenantId, invitationId),
+            invitation => AggregateOutcome.CommitOnSuccess(invitation.StartAcceptance(userId, email, token,
+                Clock.GetUtcNow(), null)), new RequestDispatchContext(Caller(userId)), CancellationToken.None);
+    }
+
+    public async Task<Result> RegisterReservedMemberAsync(Uuid invitationId, Uuid userId)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var command = new RegisterMember(TenantInvitationIds.MemberRegistrationOf(invitationId, TenantId, userId),
+            TenantId, userId);
+        var actor = RequestActor.CreateSystem($"reactor:{TenantInvitationReactor.WorkloadName}", "bdgrz.system");
+        return await scope.ServiceProvider.GetRequiredService<IRequestBus>()
+            .SendAsync(command, actor, CancellationToken.None);
     }
 
     /// <summary>The user who authors invitations unless a test names another.</summary>
@@ -250,6 +283,8 @@ sealed class TenantInvitationHost : IAsyncDisposable
 
     public Task<List<DomainEvent>> InvitationFactsAsync(Uuid invitationId) =>
         FactsAsync(new TenantInvitation(TenantId, invitationId).Stream);
+
+    public Task<List<DomainEvent>> MemberFactsAsync(Uuid userId) => FactsAsync(new Member(TenantId, userId).Stream);
 
     public Task<List<DomainEvent>> MailboxFactsAsync(string email) =>
         FactsAsync(new TenantInvitationMailboxClaim(TenantId, email).Stream);
@@ -329,6 +364,21 @@ sealed class TenantInvitationHost : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => Provider.DisposeAsync();
+
+    sealed class MemberAdmissionRaceReader(IAggregateReader inner,
+        Func<Uuid, CancellationToken, ValueTask> afterRead) : IAggregateReader
+    {
+        int _triggered;
+
+        public async ValueTask<TAggregate> HydrateAsync<TAggregate>(TAggregate aggregate,
+            CancellationToken ct = default) where TAggregate : Aggregate
+        {
+            var hydrated = await inner.HydrateAsync(aggregate, ct).ConfigureAwait(false);
+            if (hydrated is Member member && Interlocked.Exchange(ref _triggered, 1) == 0)
+                await afterRead(member.UserId, ct).ConfigureAwait(false);
+            return hydrated;
+        }
+    }
 
     sealed class KnownPrograms(TenantInvitationHost host) : IProgramResourceScopeResolver
     {

@@ -56,6 +56,15 @@ sealed class FitzTenantInvitationDirectory(IKvClient client)
                         current, current with { AcceptedUserId = accepted.UserId }, ct)
                         .ConfigureAwait(false);
                 break;
+            case TenantInvitationAcceptanceRefused refused:
+                var invitation = await TenantInvitationDirectorySchema.Directory.GetAsync(Transaction,
+                    refused.EmailAddress, ct).ConfigureAwait(false);
+                if (invitation is null || invitation.TenantId != refused.TenantId)
+                    throw new InvalidOperationException("An invitation acceptance refusal cannot precede its invitation.");
+                if (invitation.InvitationId == refused.InvitationId)
+                    await TenantInvitationDirectorySchema.Directory.ReplaceAsync(Transaction, invitation,
+                        invitation with { AcceptanceRefused = true }, ct).ConfigureAwait(false);
+                break;
         }
     }
 

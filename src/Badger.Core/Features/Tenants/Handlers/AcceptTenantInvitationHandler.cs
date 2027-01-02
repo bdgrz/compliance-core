@@ -47,6 +47,7 @@ using Badger.Features.Tenants.Authorizers;
 using Badger.Features.Tenants.Commands;
 using Badger.Features.Tenants.Events;
 using Badger.Features.Tenants.Models;
+using Badger.Features.Tenants.Reactors;
 using Badger.Features.UserIdentities.Aggregates;
 using Badger.Features.Work.Authorizers;
 namespace Badger.Features.Tenants.Handlers;
@@ -59,8 +60,8 @@ namespace Badger.Features.Tenants.Handlers;
 ///     release is returned so that the same retry completes it.
 /// </summary>
 public sealed class AcceptTenantInvitationHandler(NativeOperationExecutor operations, IAggregateReader reader,
-    TenantInvitationMailboxes mailboxes, IImmutableContentStore content, TimeProvider clock)
-    : IRequestHandler<AcceptTenantInvitation>
+    IAggregateExecutor executor, IRequestBus bus, TenantInvitationMailboxes mailboxes,
+    IImmutableContentStore content, TimeProvider clock) : IRequestHandler<AcceptTenantInvitation>
 {
     /// <summary>Schema of the complete guest program scope an acceptance freezes.</summary>
     public const string GuestScopeSchema = "TenantInvitationAccepted.GuestProgramIdsManifest.v1";
@@ -77,34 +78,73 @@ public sealed class AcceptTenantInvitationHandler(NativeOperationExecutor operat
             return Failure(RequestErrorKind.Validation, "Enter a valid email address.");
 
         var logicalId = TenantInvitationIds.AcceptanceOf(request.InvitationId);
-        var actor = RegisterMemberHandler.ActorOf(context.Actor)!;
-        var owner = new TenantInvitation(request.TenantId, request.InvitationId).Stream;
         var now = clock.GetUtcNow();
-        var provenance = new OperationProvenance(logicalId, logicalId, null, nameof(AcceptTenantInvitation), actor,
-            owner, "initial", null, AuthoredIntentDigest.Compute(new TenantInvitationAcceptanceIntent(
-                request.InvitationId, request.TenantId, normalized)), now, owner, owner);
+        var current = await reader.HydrateAsync(Hydrate(request, logicalId), ct).ConfigureAwait(false);
+        var acceptedAt = current.AcceptanceStarted?.StartedAt ?? now;
+        var provenance = Provenance(request, context.Actor, normalized, acceptedAt, logicalId);
         var binding = AcceptedOperationBinding.Of(provenance);
         var realm = request.TenantId.ToString();
+        var decision = current.Acceptance.Decide(binding);
+        if (decision == NativeAcceptanceDecision.Conflict)
+            return Failure(RequestErrorKind.Conflict, "The invitation acceptance conflicts with its recorded outcome.");
 
-        var current = await reader.HydrateAsync(Hydrate(request, logicalId), ct).ConfigureAwait(false);
-        var isNewAcceptance = current.Acceptance.Decide(binding) == NativeAcceptanceDecision.None;
-        if (isNewAcceptance)
+        if (decision != NativeAcceptanceDecision.Replayed)
         {
+            if (current.IsAcceptanceRefused)
+            {
+                var released = await ReleaseRefusedAsync(context, request.TenantId, current, ct).ConfigureAwait(false);
+                return released.IsSuccess
+                    ? Failure(RequestErrorKind.Conflict, "The invitation acceptance was refused.")
+                    : released;
+            }
+
             var prepared = current.PrepareAccept(userId, normalized, request.Token, now);
             if (!prepared.IsSuccess)
                 return prepared;
-            var member = await reader.HydrateAsync(new Member(request.TenantId, userId), ct).ConfigureAwait(false);
-            if (member.HasLiveEpisode)
-                return Failure(RequestErrorKind.Conflict, "This user already has a live membership episode.");
-        }
-        ImmutableContentRef? scope = null;
-        if (isNewAcceptance && current.GuestProgramIdsManifest is { } offered)
-        {
-            var programIds = await content.ReadJsonAsync<IReadOnlyList<Uuid>>(realm, offered, ct).ConfigureAwait(false);
-            scope = await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), GuestScopeSchema, programIds, ct)
-                .ConfigureAwait(false);
+
+            if (current.AcceptanceStarted is null)
+            {
+                var member = await reader.HydrateAsync(new Member(request.TenantId, userId), ct)
+                    .ConfigureAwait(false);
+                if (member.HasLiveEpisode)
+                    return Failure(RequestErrorKind.Conflict, "This user already has a live membership episode.");
+                var scope = await FreezeGuestScopeAsync(current, request.TenantId, ct).ConfigureAwait(false);
+                var reserved = await EnsureAcceptanceStartedAsync(context, request, userId, normalized, now, scope, ct)
+                    .ConfigureAwait(false);
+                if (!reserved.IsSuccess)
+                    return Result.Failure(reserved.Error!);
+                current = reserved.Value!;
+                acceptedAt = current.AcceptanceStarted!.StartedAt;
+                provenance = Provenance(request, context.Actor, normalized, acceptedAt, logicalId);
+                binding = AcceptedOperationBinding.Of(provenance);
+            }
+
+            var acceptanceStarted = current.AcceptanceStarted ??
+                throw new InvalidOperationException("An invitation acceptance must be durably reserved before Member admission.");
+            if (acceptanceStarted.UserId != userId)
+                return Failure(RequestErrorKind.Conflict, "The invitation acceptance is reserved for another user.");
+            var guestPrograms = acceptanceStarted.AcceptedGuestProgramIdsManifest is { } manifest
+                ? await content.ReadJsonAsync<IReadOnlyList<Uuid>>(realm, manifest, ct).ConfigureAwait(false)
+                : null;
+            var registration = new RegisterMember(TenantInvitationIds.MemberRegistrationOf(request.InvitationId,
+                request.TenantId, userId), request.TenantId, userId, current.Affiliation!, current.GuestExpiresOn,
+                guestPrograms);
+            var registrationActor = RequestActor.CreateSystem($"reactor:{TenantInvitationReactor.WorkloadName}",
+                "bdgrz.system");
+            var registered = await bus.SendAsync(registration, registrationActor, ct).ConfigureAwait(false);
+            if (!registered.IsSuccess && registered.Error == Member.LiveEpisodeConflict)
+            {
+                var refused = await RecordMemberRefusalAsync(context, request, userId, ct).ConfigureAwait(false);
+                if (!refused.IsSuccess)
+                    return refused;
+                var released = await ReleaseRefusedAsync(context, request.TenantId, current, ct).ConfigureAwait(false);
+                return released.IsSuccess ? registered : released;
+            }
+            if (!registered.IsSuccess)
+                return registered;
         }
 
+        var scopeManifest = current.AcceptanceStarted?.AcceptedGuestProgramIdsManifest;
         var response = await TenantInvitationResponses.FreezeUnitAsync(content, realm, logicalId, ct)
             .ConfigureAwait(false);
         var accepted = await operations.ExecuteAsync(new NativeOperation<TenantInvitation>(binding,
@@ -117,15 +157,85 @@ public sealed class AcceptTenantInvitationHandler(NativeOperationExecutor operat
                     : Result<FirstResponseDescriptor>.Failure(prepared.Error!);
             },
             (TenantInvitation invitation, ImmutableContentRef frozen) => invitation.Accept(provenance, frozen, userId,
-                normalized, request.Token, now, scope)), context, ct).ConfigureAwait(false);
+                normalized, request.Token, acceptedAt, scopeManifest)), context, ct).ConfigureAwait(false);
         var result = TenantInvitationResponses.Of(accepted);
         if (!result.IsSuccess)
             return result;
 
-        // The acceptance is durable; the claim of exactly this invitation and generation can now be released.
-        // The invitation's own facts, not the request, name the mailbox and generation.
         return await mailboxes.ReleaseAsync(context, request.TenantId, current.EmailAddress!, request.InvitationId,
             current.MailboxGeneration, TenantInvitationMailboxClaim.AcceptedReason, ct).ConfigureAwait(false);
+    }
+
+    async ValueTask<Result<TenantInvitation>> EnsureAcceptanceStartedAsync(IExecutionContext context,
+        AcceptTenantInvitation request, Uuid userId, string emailAddress, DateTimeOffset now,
+        ImmutableContentRef? acceptedGuestProgramIdsManifest, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var result = await executor.ExecuteAsync(new TenantInvitation(request.TenantId, request.InvitationId),
+                    invitation => AggregateOutcome.CommitOnSuccess(invitation.StartAcceptance(userId, emailAddress,
+                        request.Token, now, acceptedGuestProgramIdsManifest)), context, ct).ConfigureAwait(false);
+                if (!result.IsSuccess)
+                    return Result<TenantInvitation>.Failure(result.Error!);
+                var current = await reader.HydrateAsync(new TenantInvitation(request.TenantId, request.InvitationId), ct)
+                    .ConfigureAwait(false);
+                return current.AcceptanceStarted is { } started && started.UserId == userId
+                    ? Result<TenantInvitation>.Success(current)
+                    : Result<TenantInvitation>.Failure(new RequestError(RequestErrorKind.Conflict,
+                        "The invitation acceptance is reserved for another user."));
+            }
+            catch (EventStreamConcurrencyException) when (attempt < 4)
+            {
+                // A competing acceptance reserved first; reload and decide against its committed owner.
+            }
+        }
+    }
+
+    async ValueTask<Result> RecordMemberRefusalAsync(IExecutionContext context,
+        AcceptTenantInvitation request, Uuid userId, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await executor.ExecuteAsync(new TenantInvitation(request.TenantId, request.InvitationId),
+                    invitation => AggregateOutcome.CommitOnSuccess(invitation.RefuseAcceptance(userId,
+                        TenantInvitation.MemberLiveEpisodeReason, clock.GetUtcNow())), context, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (EventStreamConcurrencyException) when (attempt < 4)
+            {
+                // A duplicate completion or acceptance append won; reload and resolve the committed outcome.
+            }
+        }
+    }
+
+    ValueTask<Result> ReleaseRefusedAsync(IExecutionContext context, Uuid tenantId, TenantInvitation invitation,
+        CancellationToken ct) =>
+        mailboxes.ReleaseAsync(context, tenantId, invitation.EmailAddress!, invitation.Id,
+            invitation.MailboxGeneration, TenantInvitationMailboxClaim.RefusedReason, ct);
+
+    async ValueTask<ImmutableContentRef?> FreezeGuestScopeAsync(TenantInvitation invitation, Uuid tenantId,
+        CancellationToken ct)
+    {
+        if (invitation.GuestProgramIdsManifest is not { } offered)
+            return null;
+        var realm = tenantId.ToString();
+        var programIds = await content.ReadJsonAsync<IReadOnlyList<Uuid>>(realm, offered, ct).ConfigureAwait(false);
+        return await content.WriteJsonAsync(realm, Uuid.CreateVersion4(), GuestScopeSchema, programIds, ct)
+            .ConfigureAwait(false);
+    }
+
+    static OperationProvenance Provenance(AcceptTenantInvitation request, System.Security.Claims.ClaimsPrincipal actor,
+        string normalizedEmailAddress, DateTimeOffset acceptedAt, Uuid logicalId)
+    {
+        var actorReference = RegisterMemberHandler.ActorOf(actor)!;
+        var owner = new TenantInvitation(request.TenantId, request.InvitationId).Stream;
+        return new OperationProvenance(logicalId, logicalId, null, nameof(AcceptTenantInvitation), actorReference,
+            owner, "initial", null, AuthoredIntentDigest.Compute(new TenantInvitationAcceptanceIntent(
+                request.InvitationId, request.TenantId, normalizedEmailAddress)), acceptedAt, owner, owner);
     }
 
     static TenantInvitation Hydrate(AcceptTenantInvitation request, Uuid logicalId) =>

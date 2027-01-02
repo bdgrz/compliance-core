@@ -65,7 +65,7 @@ public static class TenantsPortiaExtensions
             .AddRequestHandler<RejectTenantSlugSurrenderHandler>()
             .AddRequestAuthorizer<TenantLifecycleReactionAuthorizer>()
             .AddReactor<TenantRegistrationReactor>("TenantRegistration", EventStreamPattern.ForPattern("bdgrz", "tenants"))
-            .AddReactor<TenantInvitationReactor>("TenantInvitation", EventStreamPattern.ForTenant("tenant-invitations"), options =>
+            .AddReactor<TenantInvitationReactor>(TenantInvitationReactor.WorkloadName, EventStreamPattern.ForTenant("tenant-invitations"), options =>
             {
                 options.MaximumFailureDelay = TimeSpan.FromSeconds(2);
                 options.FailureAttemptLimit = TenantActivationPolicy.WorkloadFailureAttemptLimit;

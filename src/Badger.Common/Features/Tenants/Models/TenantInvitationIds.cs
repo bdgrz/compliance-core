@@ -19,6 +19,10 @@ public static class TenantInvitationIds
     public static Uuid AcceptanceOf(Uuid invitationId) =>
         Uuid.CreateVersion5(AcceptanceNamespace, "acceptance\n" + invitationId.ToString());
 
+    /// <summary>The logical Member registration id for one invitation's acceptance handoff.</summary>
+    public static Uuid MemberRegistrationOf(Uuid invitationId, Uuid tenantId, Uuid userId) =>
+        Uuid.CreateVersion5(AcceptanceNamespace, "member-registration\n" + invitationId + "\n" + tenantId + "\n" + userId);
+
     /// <summary>
     ///     The invitation id of the first administrator a tenant registration designates. A tenant is registered once,
     ///     so the registration reaction and any caller that must find the invitation derive the same id.

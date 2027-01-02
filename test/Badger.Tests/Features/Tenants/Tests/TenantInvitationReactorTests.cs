@@ -92,7 +92,7 @@ public sealed class TenantInvitationReactorTests
                 AdministratorTransitionResponseState.Completed, null, DateTimeOffset.UnixEpoch)));
         return scenario.RunAsync<TenantInvitationReactor>(builder =>
         {
-            builder.AddReactor<TenantInvitationReactor>(nameof(TenantInvitationReactor),
+            builder.AddReactor<TenantInvitationReactor>(TenantInvitationReactor.WorkloadName,
                 EventStreamPattern.ForTenant("tenant-invitations"));
             builder.Services.AddLogging();
             builder.Services.AddSingleton<IImmutableContentStore>(_content);
@@ -169,6 +169,28 @@ public sealed class TenantInvitationReactorTests
         Assert.Equal(registration.CommandId, assignment.MemberEpisodeId);
         Assert.Equal(BuiltInRbac.TeamIdForRole(tenantId, BuiltInRbac.ComplianceManagementRole), assignment.TeamId);
         Assert.Equal(RbacIds.Member(tenantId, userId), assignment.MemberId);
+    }
+
+    [Fact]
+    public async Task ShouldReplayReservedMemberRegistrationGivenAcceptedFactAtReservationVersion()
+    {
+        // Arrange
+        var tenantId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        var invitationId = Uuid.CreateVersion4();
+        var accepted = Accepted(tenantId, userId, "member@example.com", "client_personnel",
+            invitationId: invitationId);
+        accepted.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), invitationId,
+            TenantInvitation.AcceptanceWithReservationVersion, TenantInvitationFacts.At, null, null, false));
+        var scenario = Scenario(accepted);
+
+        // Act
+        await RunScenarioAsync(scenario, ct: TestContext.Current.CancellationToken);
+        var registration = Assert.Single(scenario.SentRequests.OfType<RegisterMember>());
+
+        // Assert
+        Assert.Equal(TenantInvitationIds.MemberRegistrationOf(invitationId, tenantId, userId),
+            registration.CommandId);
     }
 
     [Fact]

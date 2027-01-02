@@ -67,6 +67,9 @@ public sealed class TenantInvitationMailboxClaim : Aggregate
     /// <summary>The release reason recorded when the invitation was accepted.</summary>
     public const string AcceptedReason = "accepted";
 
+    /// <summary>The release reason recorded when Member refuses the reserved acceptance.</summary>
+    public const string RefusedReason = "acceptance_refused";
+
     /// <summary>The release reason recorded when a later invitation superseded an unusable holder.</summary>
     public const string SupersededReason = "superseded";
 

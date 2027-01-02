@@ -116,7 +116,7 @@ public sealed class TenantInvitationMailboxes(IAggregateReader reader, IAggregat
         var holder = await reader.HydrateAsync(new TenantInvitation(tenantId, claim.Holder), ct).ConfigureAwait(false);
         if (!holder.IsCreated)
             return now >= claim.ClaimedAt + UnpublishedLease;
-        if (holder.IsAccepted || holder.IsExpiredAt(now))
+        if (holder.IsAccepted || holder.IsAcceptanceRefused || holder.IsExpiredAt(now))
             return true;
         var delivery = await deliveries.ReadAsync(tenantId, claim.Holder, ct).ConfigureAwait(false);
         return delivery?.Status == TenantInvitationDeliveryRecord.Failed;

@@ -1,0 +1,29 @@
+{
+  "model": "jev-1.14.0",
+  "answers": {
+    "member_gate": {
+      "type": "noul",
+      "noul": 0.04
+    },
+    "stable_retry": {
+      "type": "noul",
+      "noul": 0.88
+    },
+    "single_user": {
+      "type": "noul",
+      "noul": 0.06
+    },
+    "version_marker": {
+      "type": "noul",
+      "noul": 0.74
+    },
+    "no_global_transaction": {
+      "type": "noul",
+      "noul": 0.04
+    }
+  },
+  "usage": {
+    "input_tokens": 850,
+    "output_tokens": 90
+  }
+}

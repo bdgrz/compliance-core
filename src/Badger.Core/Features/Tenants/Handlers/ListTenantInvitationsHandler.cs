@@ -94,8 +94,8 @@ public sealed class ListTenantInvitationsHandler(ITenantInvitationDirectoryReade
     async ValueTask<TenantInvitationView> ToViewAsync(TenantInvitationDirectoryEntry entry,
         DateTimeOffset now, CancellationToken ct)
     {
-        var status = now >= entry.ExpiresAt ? "expired" : "pending";
-        if (entry.AcceptedUserId is { } userId)
+        var status = entry.AcceptanceRefused ? "refused" : now >= entry.ExpiresAt ? "expired" : "pending";
+        if (!entry.AcceptanceRefused && entry.AcceptedUserId is { } userId)
         {
             status = "accepted_pending_activation";
             // Invitation activation is complete once registration projects. Suspension
@@ -106,7 +106,7 @@ public sealed class ListTenantInvitationsHandler(ITenantInvitationDirectoryReade
                 member.UserId == userId)
                 status = "active";
         }
-        if (entry.GuestExpiresOn is { } guestExpiresOn &&
+        if (!entry.AcceptanceRefused && entry.GuestExpiresOn is { } guestExpiresOn &&
             DateOnly.FromDateTime(now.UtcDateTime) > guestExpiresOn)
             status = "expired";
         var delivery = await deliveries.ReadAsync(entry.TenantId, entry.InvitationId, ct).ConfigureAwait(false);

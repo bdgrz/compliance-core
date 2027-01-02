@@ -3,6 +3,7 @@ using Badger.Tests.Testing;
 using Cntryl.Portia;
 using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.AccessControl.Services;
+using Badger.Features.AccessControl.Events;
 using Badger.Features.AdvisorCollaboration.Processes;
 using Badger.Features.Applications.Models;
 using Badger.Features.AuditPopulations.Models;
@@ -159,7 +160,177 @@ public sealed class TenantInvitationAdmissionTests
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Empty((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAccepted>());
+        Assert.Empty((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAcceptanceStarted>());
         Assert.Equal(invitationId, (await host.MailboxAsync(Email)).Holder);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseAcceptanceGivenMemberBecomesLiveAfterAdmissionRead()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+
+        // Act
+        var result = await host.AcceptAsync(invitationId, Email, token, userId,
+            afterMemberAdmissionRead: () => host.SeedCurrentMemberAsync(userId, Email));
+        var invitationFacts = await host.InvitationFactsAsync(invitationId);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(invitationFacts.OfType<TenantInvitationAccepted>());
+        Assert.Single(invitationFacts.OfType<TenantInvitationAcceptanceStarted>());
+        var refusal = Assert.Single(invitationFacts.OfType<TenantInvitationAcceptanceRefused>());
+        Assert.Equal(userId, refusal.UserId);
+        Assert.Equal(TenantInvitation.MemberLiveEpisodeReason, refusal.Reason);
+        Assert.Equal(Uuid.Empty, (await host.MailboxAsync(Email)).Holder);
+        var retry = await host.AcceptAsync(invitationId, Email, token, userId);
+        Assert.Equal(RequestErrorKind.Conflict, retry.Error?.Kind);
+        Assert.Single((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAcceptanceRefused>());
+    }
+
+    [Fact]
+    public async Task ShouldResumeAcceptanceGivenMemberCommittedBeforeInvitationAcceptance()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+        Assert.True((await host.StartAcceptanceAsync(invitationId, Email, token, userId)).IsSuccess);
+        var started = Assert.Single((await host.InvitationFactsAsync(invitationId))
+            .OfType<TenantInvitationAcceptanceStarted>());
+        Assert.True((await host.RegisterReservedMemberAsync(invitationId, userId)).IsSuccess);
+        host.Clock.Advance(TenantInvitation.Lifetime + TimeSpan.FromHours(1));
+
+        // Act
+        var result = await host.AcceptAsync(invitationId, Email, token, userId);
+        var invitationFacts = await host.InvitationFactsAsync(invitationId);
+        var accepted = Assert.Single(invitationFacts.OfType<TenantInvitationAccepted>());
+        var registered = Assert.Single((await host.MemberFactsAsync(userId)).OfType<MemberRegistered>());
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(started.StartedAt, accepted.AcceptedAt);
+        Assert.Equal(TenantInvitation.AcceptanceWithReservationVersion, accepted.Metadata.AggregateVersion);
+        Assert.Equal(TenantInvitationIds.MemberRegistrationOf(invitationId, host.TenantId, userId),
+            registered.Operation.LogicalId);
+        Assert.Equal("system", registered.Operation.Actor.Id);
+        Assert.Single(invitationFacts.OfType<TenantInvitationAcceptanceStarted>());
+        Assert.Equal(Uuid.Empty, (await host.MailboxAsync(Email)).Holder);
+    }
+
+    [Fact]
+    public async Task ShouldKeepAcceptanceReservedGivenAnotherUserRetriesBeforeMemberAdmission()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var reservedUserId = Uuid.CreateVersion4();
+        var otherUserId = Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+        Assert.True((await host.StartAcceptanceAsync(invitationId, Email, token, reservedUserId)).IsSuccess);
+
+        // Act
+        var result = await host.AcceptAsync(invitationId, Email, token, otherUserId);
+        var invitationFacts = await host.InvitationFactsAsync(invitationId);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Equal(reservedUserId,
+            Assert.Single(invitationFacts.OfType<TenantInvitationAcceptanceStarted>()).UserId);
+        Assert.Empty(invitationFacts.OfType<TenantInvitationAccepted>());
+        Assert.Empty(await host.MemberFactsAsync(otherUserId));
+    }
+
+    [Fact]
+    public async Task ShouldCommitOneAcceptanceGivenCompetingUsersAppendAtTheSameTime()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var firstUserId = Uuid.CreateVersion4();
+        var secondUserId = Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+        var arrivals = 0;
+        var bothRead = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task HoldUntilBothAdmissionReadsFinish()
+        {
+            if (Interlocked.Increment(ref arrivals) == 2)
+                bothRead.TrySetResult(true);
+            await bothRead.Task;
+        }
+
+        // Act
+        var results = await Task.WhenAll(
+            host.AcceptAsync(invitationId, Email, token, firstUserId,
+                afterMemberAdmissionRead: HoldUntilBothAdmissionReadsFinish),
+            host.AcceptAsync(invitationId, Email, token, secondUserId,
+                afterMemberAdmissionRead: HoldUntilBothAdmissionReadsFinish));
+        var invitationFacts = await host.InvitationFactsAsync(invitationId);
+        var accepted = Assert.Single(invitationFacts.OfType<TenantInvitationAccepted>());
+        var winner = results[0].IsSuccess ? firstUserId : secondUserId;
+
+        // Assert
+        Assert.Single(results, result => result.IsSuccess);
+        Assert.Single(results, result => result.Error?.Kind == RequestErrorKind.Conflict);
+        Assert.Equal(winner, accepted.UserId);
+        Assert.Single(invitationFacts.OfType<TenantInvitationAcceptanceStarted>());
+        Assert.Single((await host.MemberFactsAsync(winner)).OfType<MemberRegistered>());
+        Assert.Empty(await host.MemberFactsAsync(winner == firstUserId ? secondUserId : firstUserId));
+    }
+
+    [Fact]
+    public async Task ShouldAdmitOnlyOneLiveEpisodeGivenCrossInvitationAcceptanceRace()
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var userId = Uuid.CreateVersion4();
+        var firstEmail = "first.member@example.com";
+        var secondEmail = "second.member@example.com";
+        var firstInvitationId = Uuid.CreateVersion4();
+        var secondInvitationId = Uuid.CreateVersion4();
+        await host.ReserveEmailAddressAsync(userId, firstEmail);
+        await host.ReserveEmailAddressAsync(userId, secondEmail);
+        Assert.True((await host.InviteMemberAsync(firstInvitationId, firstEmail)).IsSuccess);
+        Assert.True((await host.InviteMemberAsync(secondInvitationId, secondEmail)).IsSuccess);
+        var firstToken = await host.TokenOfAsync(firstInvitationId);
+        var secondToken = await host.TokenOfAsync(secondInvitationId);
+        var arrivals = 0;
+        var bothRead = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task HoldUntilBothAdmissionReadsFinish()
+        {
+            if (Interlocked.Increment(ref arrivals) == 2)
+                bothRead.TrySetResult(true);
+            await bothRead.Task;
+        }
+
+        // Act
+        var results = await Task.WhenAll(
+            host.AcceptAsync(firstInvitationId, firstEmail, firstToken, userId,
+                afterMemberAdmissionRead: HoldUntilBothAdmissionReadsFinish),
+            host.AcceptAsync(secondInvitationId, secondEmail, secondToken, userId,
+                afterMemberAdmissionRead: HoldUntilBothAdmissionReadsFinish));
+        var winningIndex = results[0].IsSuccess ? 0 : 1;
+        var losingInvitationId = winningIndex == 0 ? secondInvitationId : firstInvitationId;
+        var losingEmail = winningIndex == 0 ? secondEmail : firstEmail;
+        var losingToken = winningIndex == 0 ? secondToken : firstToken;
+        var retry = await host.AcceptAsync(losingInvitationId, losingEmail, losingToken, userId);
+
+        // Assert
+        Assert.Single(results, result => result.IsSuccess);
+        Assert.Single(results, result => result.Error?.Kind == RequestErrorKind.Conflict);
+        Assert.Equal(RequestErrorKind.Conflict, retry.Error?.Kind);
+        Assert.Single((await host.InvitationFactsAsync(firstInvitationId)).OfType<TenantInvitationAccepted>()
+            .Concat((await host.InvitationFactsAsync(secondInvitationId)).OfType<TenantInvitationAccepted>()));
+        Assert.Single((await host.InvitationFactsAsync(losingInvitationId)).OfType<TenantInvitationAcceptanceRefused>());
+        Assert.Single((await host.MemberFactsAsync(userId)).OfType<MemberRegistered>());
     }
 
     [Fact]
@@ -180,6 +351,7 @@ public sealed class TenantInvitationAdmissionTests
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Empty((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAccepted>());
+        Assert.Empty((await host.InvitationFactsAsync(invitationId)).OfType<TenantInvitationAcceptanceStarted>());
         Assert.Equal(invitationId, (await host.MailboxAsync(Email)).Holder);
     }
 

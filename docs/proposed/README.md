@@ -80,7 +80,7 @@ work.
 
 | Owner | Implementation status | Evidence |
 | --- | --- | --- |
-| Tenant and access-control composition | Partial: Core-owned feature registration and PA-22 issue/accept guards are in place; a cross-owner acceptance race remains | [Review](reviews/tenant-domain-streamlining.md), [platform access](contexts/platform-access.md) |
+| Tenant and access-control composition | Partial: Core-owned registration and the PA-22 durable acceptance handshake are in place; the full unit suite and hosted checks remain | [Review](reviews/tenant-domain-streamlining.md), [platform access](contexts/platform-access.md) |
 | Organization creation and primary administration | Implemented in source across API/MCP/write/read; 152 focused and 8 transport cases pass; native/full acceptance blocked | [Review](reviews/organization-bootstrap.md), [platform access](contexts/platform-access.md) |
 | Scoped team access | Partial: source-backed scoped permissions, custom roles, guest caps and public cutover; native/full acceptance and primary continuity remain | [Review](reviews/scoped-team-access.md) |
 | Program | Partial: all-present target-date ordering passes focused/native tests; full gate and canonical Program workflow remain | [Date invariant](reviews/program-target-date-ordering.md) |

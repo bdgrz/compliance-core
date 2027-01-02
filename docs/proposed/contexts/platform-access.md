@@ -148,10 +148,14 @@ retired permanently, so a former organization's slug can never be reused.
 
 ### TenantInvitation
 
-**Identity:** `TenantId` + normalized email address.
+**Identity:** tenant + invitation ID; a separate mailbox claim is keyed by tenant
+and normalized email address.
 
 **Invariant:** an email address has at most one pending invitation in an
-organization. The invitation holds its current offer and its history.
+organization. The invitation holds its current offer and its bounded acceptance
+history. An acceptance is reserved for one verified user before Member decides
+episode admission; only Member's committed registration permits acceptance. A
+live episode refusal is terminal for that offer and releases its mailbox claim.
 
 - An offer lives 7 days; expiry is computed, not recorded.
 - It is accepted only by a signed-in user whose verified email matches.
@@ -161,17 +165,22 @@ organization. The invitation holds its current offer and its history.
   list is not stored in an invitation event or this aggregate.
 - Inviting someone who has a current membership episode (active or suspended) is
   refused. A suspended member comes back by reinstatement, not invitation (PA-22).
+- If a member becomes live after the invitation preflight, Member's registration
+  refusal is recorded against the reserved acceptance. No accepted fact or
+  invitation authority effects follow that refusal (PA-22).
 
 | Command | Who | Accepts when | Emits |
 | --- | --- | --- | --- |
 | InviteMember | Org Admin | No pending offer; no current episode | MemberInvited |
 | RevokeInvitation | Org Admin | Offer pending | InvitationRevoked |
-| AcceptInvitation | The invited platform user | Pending, unexpired, verified email matches | InvitationAccepted |
+| AcceptInvitation | The invited platform user | Pending, unexpired, verified email matches; Member admits a new episode | AcceptanceStarted, then InvitationAccepted or AcceptanceRefused |
 
 | Event | Carries |
 | --- | --- |
 | MemberInvited | tenant, email, offer, affiliation, guest end date if any, invited by, expires at; selection is independently owned |
 | InvitationRevoked | tenant, email, offer, revoked by |
+| AcceptanceStarted | tenant, invitation, reserved user, original acceptance time, frozen guest scope |
+| AcceptanceRefused | tenant, invitation, reserved user, email, Member refusal reason |
 | InvitationAccepted | tenant, email, offer, user |
 
 ### Member

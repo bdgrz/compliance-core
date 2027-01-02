@@ -173,6 +173,40 @@ public sealed class TenantInvitationDirectoryTests
     }
 
     [Fact]
+    public async Task ShouldReportRefusedGivenMemberRefusedReservedAcceptance()
+    {
+        // Arrange
+        var directory = new FitzTenantInvitationDirectory(new InMemoryKvClient());
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        var aggregate = new TenantInvitation(TenantId, invitationId);
+        var scenario = new AggregateScenario<TenantInvitation>(aggregate);
+        Assert.True(aggregate.Invite(invitationId,
+            TenantInvitationFacts.Member("invitee@example.com", invitedBy: InvitedBy), "invite-token", Now).IsSuccess);
+        Assert.True(aggregate.StartAcceptance(userId, "invitee@example.com", "invite-token", Now, null).IsSuccess);
+        Assert.True(aggregate.RefuseAcceptance(userId, TenantInvitation.MemberLiveEpisodeReason, Now.AddMinutes(1)).IsSuccess);
+        var facts = scenario.PendingEvents;
+        var identity = new CheckpointIdentity("TenantInvitationDirectory",
+            EventStreamPattern.ForPattern(TenantId.ToString()));
+
+        // Act
+        await using (var batch = await directory.BeginAsync(
+            new ProjectionBatchContext(identity, ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+        {
+            foreach (var fact in facts)
+                await directory.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
+        }
+        var handler = Handler(directory, new FakeMembershipDirectory(), new FixedTimeProvider(Now));
+        var listed = await handler.HandleAsync(new RequestContext<ListTenantInvitations>(
+            new ListTenantInvitations(TenantId, EmailAddress: "invitee@example.com"), Actor()), CancellationToken.None);
+
+        // Assert
+        Assert.True(listed.IsSuccess, listed.Error?.Message);
+        Assert.Equal("refused", Assert.Single(listed.Value.Items).Status);
+    }
+
+    [Fact]
     public async Task ShouldBecomeActiveGivenMembershipWithoutCurrentRoleGrant()
     {
         // Arrange

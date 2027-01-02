@@ -27,4 +27,4 @@ namespace Badger.Features.Tenants.Models;
 public sealed record TenantInvitationDirectoryEntry(Uuid TenantId, Uuid InvitationId, string EmailAddress,
     string Affiliation, bool Administrator, string? BuiltInRole, DateTimeOffset ExpiresAt,
     Uuid InvitedBy, Uuid? AcceptedUserId, ImmutableContentRef? GuestProgramIdsManifest = null,
-    DateOnly? GuestExpiresOn = null);
+    DateOnly? GuestExpiresOn = null, bool AcceptanceRefused = false);
