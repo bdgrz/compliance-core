@@ -104,98 +104,44 @@ public sealed class RbacAggregateInvariantTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ShouldRejectForeignDefinitionGivenReplay(bool team)
-    {
-        // Arrange
-        var tenant = Uuid.CreateVersion4();
-        var id = Uuid.CreateVersion4();
-        var foreign = Uuid.CreateVersion4();
-        var role = new Role(tenant, id);
-        var group = new Team(tenant, id);
-        var roleFact = RbacFacts.RoleDefinedFact(tenant, id, "Reviewer") with { TenantId = foreign };
-        var teamFact = RbacFacts.TeamDefinedFact(tenant, id, "Reviewers") with { TenantId = foreign };
-
-        // Act
-        var error = Record.Exception(() =>
-        {
-            if (team)
-                new AggregateScenario<Team>(group).Given(DomainEventSeed.Attach(teamFact, id, 1));
-            else
-                new AggregateScenario<Role>(role).Given(DomainEventSeed.Attach(roleFact, id, 1));
-        });
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(error);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ShouldRejectRedefinitionGivenDeletedOwnerOnReplay(bool team)
+    public void ShouldRefuseRedefinitionWithoutFactGivenDeletedOwner(bool team)
     {
         // Arrange
         var tenant = Uuid.CreateVersion4();
         var id = Uuid.CreateVersion4();
         var role = new Role(tenant, id);
         var group = new Team(tenant, id);
+        var roles = new AggregateScenario<Role>(role).Given(
+            DomainEventSeed.Attach(RbacFacts.RoleDefinedFact(tenant, id, "First"), id, 1),
+            DomainEventSeed.Attach(RbacFacts.RoleDeletedFact(tenant, id), id, 2));
+        var teams = new AggregateScenario<Team>(group).Given(
+            DomainEventSeed.Attach(RbacFacts.TeamDefinedFact(tenant, id, "First"), id, 1),
+            DomainEventSeed.Attach(RbacFacts.TeamDeletedFact(tenant, id), id, 2));
 
         // Act
-        var error = Record.Exception(() =>
-        {
-            if (team)
-                new AggregateScenario<Team>(group).Given(DomainEventSeed.Attach(RbacFacts.TeamDefinedFact(tenant, id, "First"), id, 1),
-                    DomainEventSeed.Attach(RbacFacts.TeamDeletedFact(tenant, id), id, 2),
-                    DomainEventSeed.Attach(RbacFacts.TeamDefinedFact(tenant, id, "Second"), id, 3));
-            else
-                new AggregateScenario<Role>(role).Given(DomainEventSeed.Attach(RbacFacts.RoleDefinedFact(tenant, id, "First"), id, 1),
-                    DomainEventSeed.Attach(RbacFacts.RoleDeletedFact(tenant, id), id, 2),
-                    DomainEventSeed.Attach(RbacFacts.RoleDefinedFact(tenant, id, "Second"), id, 3));
-        });
+        var result = team
+            ? group.Define(RbacFacts.Provenance(group, "DefineTeam", id), TenantFacts.Response(), "Second")
+            : role.Define(RbacFacts.Provenance(role, "DefineRole", id), TenantFacts.Response(), "Second");
 
         // Assert
-        Assert.IsType<InvalidOperationException>(error);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ShouldRejectDeletionGivenBuiltInOwnerOnReplay(bool team)
-    {
-        // Arrange
-        var tenant = Uuid.CreateVersion4();
-        var id = team ? BuiltInRbac.AdministratorsTeamId(tenant) : BuiltInRbac.ViewerRoleId(tenant);
-        var role = new Role(tenant, id);
-        var group = new Team(tenant, id);
-
-        // Act
-        var error = Record.Exception(() =>
-        {
-            if (team)
-                new AggregateScenario<Team>(group).Given(DomainEventSeed.Attach(RbacFacts.TeamDefinedFact(tenant, id, "Built in"), id, 1),
-                    DomainEventSeed.Attach(RbacFacts.TeamDeletedFact(tenant, id), id, 2));
-            else
-                new AggregateScenario<Role>(role).Given(DomainEventSeed.Attach(RbacFacts.RoleDefinedFact(tenant, id, "Built in"), id, 1),
-                    DomainEventSeed.Attach(RbacFacts.RoleDeletedFact(tenant, id), id, 2));
-        });
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(roles.PendingEvents);
+        Assert.Empty(teams.PendingEvents);
     }
 
     [Fact]
-    public void ShouldRejectAssignmentGivenEmptyMembershipEpisodeOnReplay()
+    public void ShouldRefuseAssignmentWithoutFactGivenEmptyMembershipEpisode()
     {
         // Arrange
-        var tenant = Uuid.CreateVersion4();
-        var team = Uuid.CreateVersion4();
-        var member = Uuid.CreateVersion4();
-        var owner = new TeamMember(tenant, team, member);
-        var fact = TeamMemberFacts.Assigned(tenant, team, member) with { MembershipEpisodeId = Uuid.Empty };
+        var owner = new TeamMember(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        var scenario = new AggregateScenario<TeamMember>(owner);
 
         // Act
-        var error = Record.Exception(() => new AggregateScenario<TeamMember>(owner).Given(DomainEventSeed.Attach(fact, owner.Id, 1)));
+        var result = owner.Assign(RbacFacts.Provenance(owner, "AssignTeamMember", Uuid.CreateVersion4()),
+            TenantFacts.Response(), Uuid.Empty, 0, 0);
 
         // Assert
-        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Empty(scenario.PendingEvents);
     }
 }

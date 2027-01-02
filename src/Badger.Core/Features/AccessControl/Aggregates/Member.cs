@@ -144,28 +144,22 @@ public sealed class Member : Aggregate
         Acceptance = new NativeAcceptance(selectedCommandId);
         On<MemberMarkedPrimary>(ev =>
         {
-            RequirePrimaryIdentity(ev.TenantId, ev.MemberId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-
+            _userId = ev.UserId;
             _primaryDesignationId = ev.DesignationId;
             _primaryOutcomes.Add(ev.DesignationId, ev);
         });
         On<MemberPrimaryMarkRefused>(ev =>
         {
-            RequirePrimaryIdentity(ev.TenantId, ev.MemberId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-
+            _userId = ev.UserId;
             _primaryOutcomes.Add(ev.DesignationId, ev);
         });
         On<MemberPrimaryMarkRemoved>(ev =>
         {
-            RequirePrimaryIdentity(ev.TenantId, ev.MemberId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-
+            _userId = ev.UserId;
             _primaryDesignationId = Uuid.Empty;
         });
         On<MemberPersonLinkAdmitted>(fact =>
         {
-            RequireMemberIdentity(fact.TenantId, fact.MemberId, fact.UserId);
-            RequireOwnOperation(fact.Operation);
-
             _pendingPersonId = fact.PersonId;
             _personLinkGeneration = fact.Generation;
             _personLinkAdmission = fact;
@@ -173,25 +167,16 @@ public sealed class Member : Aggregate
         });
         On<MemberPersonLinkRefused>(fact =>
         {
-            RequireMemberIdentity(fact.TenantId, fact.MemberId, fact.UserId);
-            RequireOwnOperation(fact.Operation);
-
             Acceptance.Observe(fact);
         });
         On<MemberPersonLinkConfirmed>(fact =>
         {
-            RequirePersonConclusion(fact.TenantId, fact.MemberId, fact.UserId, fact.PersonId, fact.Link);
-            RequireOwnOperation(fact.Operation);
-
             _pendingPersonId = null;
             _linkedPersonId = fact.PersonId;
             Acceptance.Observe(fact);
         });
         On<MemberPersonLinkAdmissionCancelled>(fact =>
         {
-            RequirePersonConclusion(fact.TenantId, fact.MemberId, fact.UserId, fact.PersonId, fact.Link);
-            RequireOwnOperation(fact.Operation);
-
             _pendingPersonId = null;
             _personLinkGeneration = fact.Generation;
             _personLinkAdmission = null;
@@ -199,9 +184,6 @@ public sealed class Member : Aggregate
         });
         On<MemberPersonLinkReleased>(fact =>
         {
-            RequirePersonConclusion(fact.TenantId, fact.MemberId, fact.UserId, fact.PersonId, fact.Link);
-            RequireOwnOperation(fact.Operation);
-
             _pendingPersonId = null;
             _linkedPersonId = null;
             _personLinkGeneration = fact.Generation;
@@ -210,12 +192,6 @@ public sealed class Member : Aggregate
         });
         On<MemberRegistered>(registered =>
         {
-
-
-
-            var hasFiniteExpiry = registered.MembershipExpiresOn is { } expiresOn &&
-                                  expiresOn != DateOnly.MinValue && expiresOn != DateOnly.MaxValue;
-
             Acceptance.Observe(registered);
             _isRegistered = true;
             _affiliation = registered.Affiliation;
@@ -235,25 +211,17 @@ public sealed class Member : Aggregate
         });
         On<MemberSuspended>(suspended =>
         {
-
-            RequireOwnOperation(suspended.Operation);
-            RequireMemberIdentity(suspended.TenantId, suspended.MemberId, suspended.UserId);
             Acceptance.Observe(suspended);
             _isSuspended = true;
         });
         On<MemberReinstated>(reinstated =>
         {
-            RequireOwnOperation(reinstated.Operation);
-            RequireMemberIdentity(reinstated.TenantId, reinstated.MemberId, reinstated.UserId);
             Acceptance.Observe(reinstated);
             _isSuspended = false;
         });
         On<MemberDeprovisioned>(deprovisioned =>
         {
-
             Acceptance.Observe(deprovisioned);
-            RequireOwnOperation(deprovisioned.Operation);
-
             _isRegistered = false;
             _isSuspended = false;
             _isDeprovisioned = true;
@@ -268,7 +236,6 @@ public sealed class Member : Aggregate
         });
         On<MemberDeprovisionCleanupCompleted>(completed =>
         {
-
             _isDeprovisionCleanupComplete = true;
             if (_selectedTermination?.Metadata.EventId == completed.TerminationEventId)
                 _selectedCleanupCompleted = true;
@@ -627,39 +594,6 @@ public sealed class Member : Aggregate
                 "The member link operation has different intent.")),
             _ => (Result?)null,
         };
-    }
-
-    void RequirePersonConclusion(Uuid tenant, Uuid member, Uuid user, Uuid person, PersonMemberLink link)
-    {
-        RequireMemberIdentity(tenant, member, user);
-        if (_personLinkAdmission is not { } admission || person != admission.PersonId || link.UserId != user ||
-            link.MemberId != member || link.LinkId != admission.LinkId || link.Generation != _personLinkGeneration ||
-            link.AdmissionEventId != admission.Metadata.EventId)
-            throw new MemberHistoryIntegrityException("The person conclusion differs from the member's exact admitted binding.");
-    }
-
-    void RequireOwnOperation(OperationProvenance operation)
-    {
-        if (operation.LogicalId == Uuid.Empty || operation.Owner != Stream)
-            throw new MemberHistoryIntegrityException("A member lifecycle fact must accept its own logical operation on this owner.");
-    }
-
-    void RequireMemberIdentity(Uuid tenantId, Uuid memberId, Uuid userId)
-    {
-        if (tenantId != _tenantId || memberId != Id || userId == Uuid.Empty || userId != _userId)
-            throw new MemberHistoryIntegrityException("The member lifecycle fact must retain the exact tenant and user identity.");
-    }
-
-    void RequirePrimaryIdentity(Uuid tenantId, Uuid memberId, Uuid userId, Uuid episodeId, Uuid designationId)
-    {
-        if (tenantId != _tenantId || memberId != Id || userId == Uuid.Empty || RbacIds.Member(_tenantId, userId) != Id)
-            throw new MemberHistoryIntegrityException("A primary member fact must retain its canonical tenant and user identity.");
-        // A refused designation can be this stream's first fact, before any membership exists.
-        if (_userId == Uuid.Empty)
-            _userId = userId;
-        RequireMemberIdentity(tenantId, memberId, userId);
-        if (episodeId == Uuid.Empty || designationId == Uuid.Empty)
-            throw new MemberHistoryIntegrityException("A primary member fact requires its exact designation and membership episode.");
     }
 
     void EnsureUserIdentity()

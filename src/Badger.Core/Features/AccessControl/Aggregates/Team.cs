@@ -136,35 +136,16 @@ public sealed class Team : Aggregate
         return prepared;
     }
 
-    void Accept(DomainEvent fact, Uuid commandId, OperationProvenance operation)
-    {
-        OwnerProvenance.RequireOwn(this, commandId, operation);
-        Acceptance.Observe(fact);
-    }
-
     void AcceptDefinition(TeamDefined ev)
     {
-        RequireIdentity(ev.TenantId, ev.TeamId);
-        if (_isDefined)
-            throw new InvalidOperationException("A team can only be defined once.");
-        Accept(ev, ev.CommandId, ev.Operation);
+        Acceptance.Observe(ev);
         _isDefined = true;
     }
 
     void AcceptDeletion(TeamDeleted ev)
     {
-        RequireIdentity(ev.TenantId, ev.TeamId);
-        if (BuiltInRbac.IsBuiltInTeam(_tenantId, Id))
-            throw new InvalidOperationException("Built-in teams cannot be deleted.");
-        if (!_isDefined || _isDeleted)
-            throw new InvalidOperationException("Only an active team can be deleted.");
-        Accept(ev, ev.CommandId, ev.Operation);
+        Acceptance.Observe(ev);
         _isDeleted = true;
     }
 
-    void RequireIdentity(Uuid tenantId, Uuid teamId)
-    {
-        if (tenantId != _tenantId || teamId != Id)
-            throw new InvalidOperationException("A team fact must identify this tenant and team.");
-    }
 }

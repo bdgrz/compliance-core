@@ -245,19 +245,8 @@ public sealed class TeamMember : Aggregate
         return Result.Success;
     }
 
-    void RequireOwnOperation(Uuid commandId, OperationProvenance operation)
-    {
-        if (commandId == Uuid.Empty || operation.LogicalId != commandId || operation.Owner != Stream)
-            throw new InvalidOperationException(
-                "A team assignment fact must accept its own logical operation on this owner.");
-    }
-
     void AcceptAssignment(TeamMemberAssigned assigned)
     {
-        RequireIdentity(assigned.TenantId, assigned.TeamId, assigned.MemberId);
-        if (assigned.MembershipEpisodeId == Uuid.Empty)
-            throw new InvalidOperationException("A team assignment requires a membership episode.");
-        RequireOwnOperation(assigned.CommandId, assigned.Operation);
         Acceptance.Observe(assigned);
         _isAssigned = true;
         _assignmentGeneration++;
@@ -268,20 +257,10 @@ public sealed class TeamMember : Aggregate
 
     void AcceptRemoval(TeamMemberRemoved removed)
     {
-        RequireIdentity(removed.TenantId, removed.TeamId, removed.MemberId);
-        if (!_isAssigned || removed.MembershipEpisodeId != _membershipEpisodeId ||
-            removed.AssignmentEventId != _assignmentEventId)
-            throw new InvalidOperationException("A team removal must identify the current assignment.");
-        RequireOwnOperation(removed.CommandId, removed.Operation);
         Acceptance.Observe(removed);
         _isAssigned = false;
         _membershipEpisodeId = Uuid.Empty;
         _assignmentEventId = Uuid.Empty;
     }
 
-    void RequireIdentity(Uuid tenantId, Uuid teamId, Uuid memberId)
-    {
-        if (tenantId != _tenantId || teamId != _teamId || memberId != _memberId)
-            throw new InvalidOperationException("A team member fact must identify this tenant, team, and member.");
-    }
 }

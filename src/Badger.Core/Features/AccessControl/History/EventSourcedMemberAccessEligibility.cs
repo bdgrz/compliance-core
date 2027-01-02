@@ -22,15 +22,8 @@ sealed class EventSourcedMemberAccessEligibility(IAggregateReader reader,
     {
         if (tenantId == Uuid.Empty || userId == Uuid.Empty)
             return false;
-        try
-        {
-            var member = await reader.HydrateAsync(new Member(tenantId, userId), ct).ConfigureAwait(false);
-            return IsEligible(member);
-        }
-        catch (MemberHistoryIntegrityException)
-        {
-            return false;
-        }
+        var member = await reader.HydrateAsync(new Member(tenantId, userId), ct).ConfigureAwait(false);
+        return IsEligible(member);
     }
 
     public async ValueTask<Uuid?> GetMembershipEpisodeIdAsync(Uuid tenantId, Uuid memberId,
@@ -38,16 +31,9 @@ sealed class EventSourcedMemberAccessEligibility(IAggregateReader reader,
     {
         if (tenantId == Uuid.Empty || memberId == Uuid.Empty)
             return null;
-        try
-        {
-            var member = await reader.HydrateAsync(Member.ForVerification(tenantId, memberId), ct)
-                .ConfigureAwait(false);
-            return IsEligible(member) ? member.MembershipEpisodeId : null;
-        }
-        catch (MemberHistoryIntegrityException)
-        {
-            return null;
-        }
+        var member = await reader.HydrateAsync(Member.ForVerification(tenantId, memberId), ct)
+            .ConfigureAwait(false);
+        return IsEligible(member) ? member.MembershipEpisodeId : null;
     }
 
     bool IsEligible(Member member) => member.IsRegistered &&

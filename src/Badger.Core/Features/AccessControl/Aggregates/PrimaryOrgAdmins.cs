@@ -40,28 +40,21 @@ public sealed class PrimaryOrgAdmins : Aggregate
         _selectedCommandId = selectedCommandId;
         On<PrimaryOrgAdminDesignationRequested>(ev =>
         {
-            RequireIdentity(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-
             _seats.Add(ev.UserId, new(ev.UserId, ev.MembershipEpisodeId, ev.DesignationId, false));
             _requests.Add(ev.DesignationId, ev);
         });
         On<PrimaryOrgAdminDesignated>(ev =>
         {
-            RequirePending(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
             _seats[ev.UserId] = new(ev.UserId, ev.MembershipEpisodeId, ev.DesignationId, true);
             _outcomes.Add(ev.DesignationId, new(ev.UserId, ev.MembershipEpisodeId, null));
         });
         On<PrimaryOrgAdminDesignationRefused>(ev =>
         {
-            RequirePending(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-
             _seats.Remove(ev.UserId);
             _outcomes.Add(ev.DesignationId, new(ev.UserId, ev.MembershipEpisodeId, ev.Reason));
         });
         On<PrimaryOrgAdminReleased>(ev =>
         {
-            RequireIdentity(ev.TenantId, ev.UserId, ev.MembershipEpisodeId, ev.DesignationId);
-
             _seats.Remove(ev.UserId);
             _releases.Add(ev.CommandId, ev);
         });
@@ -127,19 +120,6 @@ public sealed class PrimaryOrgAdmins : Aggregate
 
     bool ValidIdentity(Uuid designationId, Uuid userId, Uuid episodeId) => _tenantId != Uuid.Empty &&
         designationId != Uuid.Empty && userId != Uuid.Empty && episodeId != Uuid.Empty;
-
-    void RequireIdentity(Uuid tenantId, Uuid userId, Uuid episodeId, Uuid designationId)
-    {
-        if (tenantId != _tenantId || !ValidIdentity(designationId, userId, episodeId))
-            throw new InvalidOperationException("A primary administrator fact must retain the exact tenant, user and membership episode.");
-    }
-
-    void RequirePending(Uuid tenantId, Uuid userId, Uuid episodeId, Uuid designationId)
-    {
-        RequireIdentity(tenantId, userId, episodeId, designationId);
-        if (!HasPending(userId, episodeId, designationId) || _outcomes.ContainsKey(designationId))
-            throw new InvalidOperationException("A primary designation outcome must answer its exact pending reservation once.");
-    }
 
     static bool ValidReason(string reason) => !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= 1000;
     static bool ValidActor(ActorAttribution actor) => actor is not null &&

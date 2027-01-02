@@ -69,21 +69,4 @@ public sealed class RoleRenameTests
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Empty(scenario.PendingEvents);
     }
-
-    [Fact]
-    public void ShouldRejectBuiltInRenameHistoryGivenImmutableRoleIdentity()
-    {
-        // Arrange
-        var tenantId = Uuid.CreateVersion4();
-        var roleId = BuiltInRbac.ComplianceManagementRoleId(tenantId);
-        var history = new AggregateScenario<Role>(new Role(tenantId, roleId))
-            .Given(DomainEventSeed.Attach(RbacFacts.RoleDefinedFact(tenantId, roleId, "Compliance Manager"), roleId, 1));
-        var renamed = DomainEventSeed.Attach(RbacFacts.RoleRenamedFact(tenantId, roleId,
-            BuiltInRbac.ComplianceManagementRoleName), roleId, 2);
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => history.Given(renamed));
-        Assert.Empty(history.PendingEvents);
-    }
 }

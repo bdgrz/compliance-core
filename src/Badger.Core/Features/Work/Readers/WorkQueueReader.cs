@@ -455,14 +455,7 @@ public sealed partial class WorkQueueReader(IAggregateReader reader, WorkAssignm
         var key = (holder, memberId);
         if (!_holds.TryGetValue(key, out var holds))
         {
-            try
-            {
-                holds = await authority.HoldsAsync(tenantId, holder, memberId, ct).ConfigureAwait(false);
-            }
-            catch (MemberHistoryIntegrityException)
-            {
-                holds = false;
-            }
+            holds = await authority.HoldsAsync(tenantId, holder, memberId, ct).ConfigureAwait(false);
             _holds[key] = holds;
         }
         return holds;
@@ -472,18 +465,11 @@ public sealed partial class WorkQueueReader(IAggregateReader reader, WorkAssignm
     {
         if (_teamOversight.TryGetValue(actor.MemberId, out var allowed))
             return allowed;
-        try
-        {
-            var member = await reader.HydrateAsync(Member.ForVerification(tenantId, actor.MemberId), ct)
-                .ConfigureAwait(false);
-            allowed = member.IsRegistered && !member.IsSuspended && !member.IsDeprovisioned &&
-                      member.Affiliation != "firm_staff" && member.UserId != Uuid.Empty &&
-                      member.UserId == actor.UserId && RbacIds.Member(tenantId, member.UserId) == actor.MemberId;
-        }
-        catch (MemberHistoryIntegrityException)
-        {
-            allowed = false;
-        }
+        var member = await reader.HydrateAsync(Member.ForVerification(tenantId, actor.MemberId), ct)
+            .ConfigureAwait(false);
+        allowed = member.IsRegistered && !member.IsSuspended && !member.IsDeprovisioned &&
+                  member.Affiliation != "firm_staff" && member.UserId != Uuid.Empty &&
+                  member.UserId == actor.UserId && RbacIds.Member(tenantId, member.UserId) == actor.MemberId;
         _teamOversight[actor.MemberId] = allowed;
         return allowed;
     }
@@ -492,15 +478,8 @@ public sealed partial class WorkQueueReader(IAggregateReader reader, WorkAssignm
     {
         if (!_active.TryGetValue(memberId, out var active))
         {
-            try
-            {
-                active = await authority.IsActiveAsync(tenantId,
-                    new OperatingHolder(OperatingAuthority.MemberHolder, memberId), ct).ConfigureAwait(false);
-            }
-            catch (MemberHistoryIntegrityException)
-            {
-                active = false;
-            }
+            active = await authority.IsActiveAsync(tenantId,
+                new OperatingHolder(OperatingAuthority.MemberHolder, memberId), ct).ConfigureAwait(false);
             _active[memberId] = active;
         }
         return active;
