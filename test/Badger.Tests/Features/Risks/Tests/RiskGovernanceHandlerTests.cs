@@ -119,6 +119,8 @@ public sealed class RiskGovernanceHandlerTests
         var fixture = await Fixture.CreateAsync("mitigate");
         await fixture.Scenario(fixture.AssessorUserId)
             .When(fixture.Residual(2), TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
+        Assert.Null((await ProgramManagementServices.HydrateAsync(fixture.Provider,
+            new RiskEvaluation(fixture.TenantId, fixture.RiskId))).LatestDecision);
         var proposed = await fixture.Scenario(fixture.AssessorUserId)
             .When(new ProposeRiskControlTreatment(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId,
                 fixture.RiskId, 0, fixture.ControlId, fixture.ControlVersionId,
@@ -127,11 +129,10 @@ public sealed class RiskGovernanceHandlerTests
 
         // Act
         await PersonalRiskSignoffTransportTests.HttpAsync(fixture.Provider, fixture.ApproverUserId, fixture.ReviewTreatment(proposed.Value.TreatmentId, "accept"));
-        var residual = await fixture.Scenario(fixture.AssessorUserId)
-            .When(fixture.Residual(2), TestContext.Current.CancellationToken).ExpectSuccess();
+        var residual = await fixture.RecordResidualAsync(2);
 
         // Assert
-        Assert.Equal(4, residual.Value.Score);
+        Assert.Equal(4, residual.Score);
         var governance = await fixture.GovernanceAsync();
         var treatment = Assert.Single(governance.ControlTreatments);
         Assert.Equal("accepted", treatment.Status);
@@ -164,7 +165,7 @@ public sealed class RiskGovernanceHandlerTests
     }
 
     [Fact]
-    public async Task ShouldDenyOwnerAcceptanceGivenCorrelatedPersonOwnerWithoutWaiver()
+    public async Task ShouldDenyOwnerAcceptanceGivenLinkedPersonOwnerWithoutWaiver()
     {
         // Arrange
         var fixture = await Fixture.CreateAsync("accept");
@@ -173,20 +174,47 @@ public sealed class RiskGovernanceHandlerTests
             .When(new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, fixture.RiskId, 0,
                 personId, "Owns the provider relationship."), TestContext.Current.CancellationToken)
             .ExpectSuccess();
-        var residual = await fixture.Scenario(fixture.AssessorUserId)
-            .When(fixture.Residual(2), TestContext.Current.CancellationToken).ExpectSuccess();
-        var waiverId = await fixture.SeedWaiverAsync(residual.Value.AssessmentId, 3);
+        var residual = await fixture.RecordResidualAsync(2);
+        var waiverId = await fixture.SeedWaiverAsync(residual.AssessmentId, 3);
 
         // Act
-        await fixture.AcceptHttpAsync(fixture.Accept(residual.Value.AssessmentId, null), fixture.ApproverUserId, RequestErrorKind.Forbidden);
-        var accepted = await fixture.AcceptHttpAsync(fixture.Accept(residual.Value.AssessmentId, waiverId), fixture.ApproverUserId);
+        await fixture.AcceptHttpAsync(fixture.Accept(residual.AssessmentId, null), fixture.ApproverUserId, RequestErrorKind.Forbidden);
+        var request = fixture.Accept(residual.AssessmentId, waiverId);
+        await fixture.AcceptHttpAsync(request, fixture.ApproverUserId);
+        var process = await RiskDecisionProcesses.RunAsync(fixture.Provider, fixture.TenantId, fixture.RiskId,
+            request.CommandId, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(waiverId, accepted.Value.SeparationOfDutiesWaiverId);
+        Assert.Equal(ProcessState.Completed, process.State);
+        var accepted = Assert.Single((await fixture.EvaluationAsync()).Acceptances);
+        Assert.Equal(waiverId, accepted.SeparationOfDutiesWaiverId);
         var owner = (await fixture.GovernanceAsync()).Owner!;
         Assert.Equal(personId, owner.PersonId);
-        Assert.Equal(RbacIds.Member(fixture.TenantId, fixture.ApproverUserId),
-            owner.CorrelatedMemberId);
+        Assert.Equal([RbacIds.Member(fixture.TenantId, fixture.ApproverUserId)], owner.LinkedMemberIds);
+    }
+
+    [Fact]
+    public async Task ShouldDenyOwnerAcceptanceWithoutFactGivenApproverLinkedAsSecondMemberAfterAssignment()
+    {
+        // Arrange
+        var fixture = await Fixture.CreateAsync("accept");
+        var personId = await fixture.SeedPersonAsync(Uuid.CreateVersion4());
+        await fixture.Scenario(fixture.AssessorUserId)
+            .When(new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, fixture.RiskId, 0,
+                personId, "Owns the provider relationship."), TestContext.Current.CancellationToken)
+            .ExpectSuccess();
+        await PersonLinkProcess.LinkAsync(fixture.Provider, fixture.TenantId, personId, fixture.ApproverUserId,
+            TestContext.Current.CancellationToken);
+        var residual = await fixture.RecordResidualAsync(2);
+        var before = await ProgramManagementServices.HydrateAsync(fixture.Provider, new RiskEvaluation(fixture.TenantId, fixture.RiskId));
+
+        // Act
+        await fixture.AcceptHttpAsync(fixture.Accept(residual.AssessmentId, null), fixture.ApproverUserId, RequestErrorKind.Forbidden);
+
+        // Assert
+        var after = await ProgramManagementServices.HydrateAsync(fixture.Provider, new RiskEvaluation(fixture.TenantId, fixture.RiskId));
+        Assert.Equal(before.CommittedStreamPosition, after.CommittedStreamPosition);
+        Assert.Empty((await fixture.EvaluationAsync()).Acceptances);
     }
 
     [Fact]
@@ -509,6 +537,17 @@ public sealed class RiskGovernanceHandlerTests
             var provider = ProgramManagementServices.Build(
                 new RecordingPermissionAuthorizer(allowed),
                 portia => portia.AddRequestHandler<RecordRiskAssessmentHandler>()
+                    .AddRequestHandler<RecordResidualRiskAssessmentHandler>()
+                    .AddRequestHandler<PublishRiskMethodVersionHandler>()
+                    .AddRequestHandler<CompleteRiskDecisionHandler>()
+                    .AddRequestHandler<CancelRiskDecisionHandler>()
+                    .AddRequestHandler<AuthorizeRiskMethodDecisionUseHandler>()
+                    .AddRequestHandler<SettleRiskMethodDecisionUseHandler>()
+                    .AddRequestHandler<AuthorizeRiskGovernanceDecisionUseHandler>()
+                    .AddRequestHandler<SettleRiskGovernanceDecisionUseHandler>()
+                    .AddRequestHandler<AuthorizeRiskTreatmentDecisionUseHandler>()
+                    .AddRequestHandler<SettleRiskTreatmentDecisionUseHandler>()
+                    .AddRequestAuthorizer<RiskDecisionReceiverAuthorizer>()
                     .AddRequestHandler<AcceptRiskHandler>()
                     .AddRequestHandler<AssignRiskOwnerHandler>()
                     .AddRequestHandler<ProposeRiskControlTreatmentHandler>()
@@ -546,6 +585,8 @@ public sealed class RiskGovernanceHandlerTests
                     services.AddSingleton<IKvClient>(client);
                     services.AddSingleton<IProcessRecordStore>(new FitzKvProcessRecordStore(client));
                     services.AddSingleton(RiskActionCompletionReviewProcess.Definition());
+                    services.AddSingleton(RiskDecisionProcess.Definition());
+                    services.AddScoped<RiskDecisionVerifier>();
                     services.AddSingleton<ProcessCatalog>();
                     services.AddScoped<ProcessDriver>();
                     services.AddScoped<RiskActionReviewVerifier>();
@@ -605,7 +646,7 @@ public sealed class RiskGovernanceHandlerTests
             return fixture;
         }
 
-        public async Task<Result<RiskAcceptanceView>> AcceptHttpAsync(AcceptRisk request, Uuid userId,
+        public async Task<Result<OperationAcceptedResponse>> AcceptHttpAsync(AcceptRisk request, Uuid userId,
             RequestErrorKind? expectedFailure = null)
         {
             await using var scope = Provider.CreateAsyncScope();
@@ -704,8 +745,21 @@ public sealed class RiskGovernanceHandlerTests
         public Task<RiskTreatmentAction> ActionAsync(Uuid actionId) => ProgramManagementServices.HydrateAsync(Provider,
             new RiskTreatmentAction(TenantId, ProgramId, RiskId, actionId));
 
-        public RecordRiskAssessment Residual(long revision) => new(Uuid.CreateVersion4(), TenantId, ProgramId, RiskId,
-            revision, 1, "residual", 2, 2, "After treatment.");
+        public RecordResidualRiskAssessment Residual(long revision) => new(Uuid.CreateVersion4(), TenantId, ProgramId,
+            RiskId, revision, 1, 2, 2, "After treatment.");
+
+        /// <summary>Requests a residual assessment and drives its decision process to the recorded assessment.</summary>
+        public async Task<RiskAssessmentView> RecordResidualAsync(long revision)
+        {
+            var request = Residual(revision);
+            await Scenario(AssessorUserId).When(request).ExpectSuccess();
+            var process = await RiskDecisionProcesses.RunAsync(Provider, TenantId, RiskId, request.CommandId);
+            Assert.Equal(ProcessState.Completed, process.State);
+            return (await EvaluationAsync()).Assessments.Single(item => item.AssessmentId == request.CommandId);
+        }
+
+        public async Task<RiskEvaluationView> EvaluationAsync() => (await ProgramManagementServices.HydrateAsync(Provider,
+            new RiskEvaluationRules(TenantId, RiskId))).ToView();
 
         public ReviewRiskControlTreatment ReviewTreatment(Uuid treatmentId, string outcome) =>
             new(Uuid.CreateVersion4(), TenantId, ProgramId, RiskId, treatmentId, 1, outcome, "Independently reviewed.");
@@ -721,15 +775,14 @@ public sealed class RiskGovernanceHandlerTests
             return result.Value;
         }
 
-        public async Task<Uuid> SeedPersonAsync(Uuid correlatedUserId)
+        public async Task<Uuid> SeedPersonAsync(Uuid linkedUserId)
         {
             var personId = Uuid.CreateVersion4();
             var admin = ActorReference.ForMember(Uuid.CreateVersion4(), "Admin");
             await ProgramManagementServices.SeedAsync(Provider, new PersonRules(TenantId, personId),
                 person => person.Record("Provider owner", null, admin, DateTimeOffset.UtcNow));
-            await ProgramManagementServices.SeedAsync(Provider, new PersonRules(TenantId, personId),
-                person => Command(person.CorrelateMembership(1, correlatedUserId, admin,
-                    DateTimeOffset.UtcNow)));
+            await PersonLinkProcess.LinkAsync(Provider, TenantId, personId, linkedUserId,
+                TestContext.Current.CancellationToken);
             return personId;
         }
 

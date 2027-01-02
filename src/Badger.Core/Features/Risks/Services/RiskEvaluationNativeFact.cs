@@ -30,6 +30,9 @@ namespace Badger.Features.Risks.Services;
 /// <summary>Validates one native source envelope without trusting its read or projection caller.</summary>
 static class RiskEvaluationNativeFact
 {
+    /// <summary>True when the fact recorded an earlier requested decision instead of accepting its own command.</summary>
+    public static bool Completes(IRiskEvaluationFact fact) => fact.Operation.LogicalId != fact.Operation.RootOperationId;
+
     public static IRiskEvaluationFact Require(DomainEvent value, bool committed = false)
     {
         if (value is not IRiskEvaluationFact fact || fact.Header is not { } header || fact.Operation is not { } op ||
@@ -44,12 +47,15 @@ static class RiskEvaluationNativeFact
             RiskAccepted => nameof(AcceptRisk),
             _ => string.Empty,
         };
+        var completes = Completes(fact);
+        if (completes && value is not RiskTreatmentChosen)
+            kind = nameof(CompleteRiskDecision);
         var schema = value is RiskAssessmentRecorded ? RiskEvaluationContent.AssessmentSchema :
             value is RiskTreatmentChosen ? RiskEvaluationContent.TreatmentSchema : RiskEvaluationContent.AcceptanceSchema;
         var stream = new EventStreamAddress(fact.TenantId.ToString(), RiskEvaluation.Area, fact.RiskId.ToString());
         if (kind.Length == 0 || !Reference(fact.ChangeContent, schema) || !Reference(fact.CurrentAuthorityContent, RiskEvaluationContent.AuthoritySchema) ||
-            !Reference(fact.FirstResponse, FirstResponses.Schema) || !Reference(fact.OperationResult, "mutation-result-content.v1") ||
-            op.LogicalId == Uuid.Empty || op.LogicalId != op.RootOperationId || op.CausationEventId is not null || op.CommandKind != kind ||
+            (completes ? fact.FirstResponse is not null : !Reference(fact.FirstResponse, FirstResponses.Schema)) || !Reference(fact.OperationResult, "mutation-result-content.v1") ||
+            op.LogicalId == Uuid.Empty || op.RootOperationId == Uuid.Empty || completes == op.CausationEventId is null || op.CommandKind != kind ||
             op.Owner != stream || op.FirstOwner != stream || op.AffectedOwner != stream || op.ExpectedRevisionOwner != stream ||
             op.Episode != fact.RiskId.ToString() || op.OriginalExpectedRevision != unchecked((ulong)(fact.Revision - 1)) ||
             op.Actor is not { Kind: "member" } actor || !Uuid.TryParse(actor.Id, out var member) || member == Uuid.Empty ||

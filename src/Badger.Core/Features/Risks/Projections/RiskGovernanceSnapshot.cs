@@ -53,8 +53,11 @@ public sealed class RiskGovernanceSnapshot(Uuid tenantId, Uuid programId,
     public RiskOwnerView? OwnerOf(Uuid riskId) => Record(riskId).Owner;
 
     /// <summary>Whether an independently accepted control treatment is in force.</summary>
-    public bool HasAcceptedControlTreatment(Uuid riskId) =>
-        Record(riskId).Treatments.Any(static treatment => treatment.Status == RiskStates.TreatmentAccepted);
+    public bool HasAcceptedControlTreatment(Uuid riskId) => AcceptedControlTreatment(riskId) is not null;
+
+    /// <summary>The first independently accepted control treatment in force, or null.</summary>
+    public RiskControlTreatmentView? AcceptedControlTreatment(Uuid riskId) =>
+        Record(riskId).Treatments.FirstOrDefault(static treatment => treatment.Status == RiskStates.TreatmentAccepted);
 
     /// <summary>The control treatment with this identity, or null.</summary>
     public RiskControlTreatmentView? FindTreatment(Uuid riskId, Uuid treatmentId) =>

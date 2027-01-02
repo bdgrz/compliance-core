@@ -58,6 +58,7 @@ using Badger.Features.Risks.Reactors;
 using Badger.Features.SourceFacts.Readers;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Workforce.Models;
+using Badger.Features.SourceUse.Contracts;
 namespace Badger.Features.Risks.Readers;
 
 /// <summary>
@@ -72,11 +73,12 @@ public sealed class RiskGovernanceReader(IAggregateReader reader, IDomainEventRe
     /// <summary>Reads the exact physical/native cut of a compact governance owner, with no lifetime state on that owner.</summary>
     public async Task<IReadOnlyList<DomainEvent>> ReadGovernanceFactsAsync(RiskGovernance owner, CancellationToken ct = default)
     {
-        var facts = await NativeOwnerHistory.ReadAsync<DomainEvent>(events, owner, ct).ConfigureAwait(false);
-        if (facts.Count != owner.Revision || facts.Count > 0 && (owner.Latest is null ||
+        var facts = (await NativeOwnerHistory.ReadAsync<DomainEvent>(events, owner, ct).ConfigureAwait(false))
+            .Where(static fact => fact is not ISourceUseFact).ToArray();
+        if (facts.Length != owner.Revision || facts.Length > 0 && (owner.Latest is null ||
             ContentDigest.Sha256(facts[^1], facts[^1].GetType()) != ContentDigest.Sha256(owner.Latest, owner.Latest.GetType())))
             throw new ImmutableContentIntegrityException("The risk governance history differs from its exact hydrated cut.");
-        for (var index = 0; index < facts.Count; index++)
+        for (var index = 0; index < facts.Length; index++)
         {
             var valid = facts[index] switch
             {
@@ -122,7 +124,7 @@ public sealed class RiskGovernanceReader(IAggregateReader reader, IDomainEventRe
     public async Task<RiskOwnerView> ReadOwnerAsync(RiskOwnerAssigned fact, CancellationToken ct = default)
     {
         var view = await FindingContent.ReadAsync<RiskOwnerView>(content, fact.TenantId, fact.OwnerContent, ct).ConfigureAwait(false);
-        if (view.PersonId == Uuid.Empty || view.CorrelatedMemberId == Uuid.Empty || RiskCommands.InvalidText(view.Rationale) ||
+        if (view.PersonId == Uuid.Empty || view.LinkedMemberIds is null || view.LinkedMemberIds.Contains(Uuid.Empty) || RiskCommands.InvalidText(view.Rationale) ||
             view.Rationale != view.Rationale.Trim() || view.AssignedBy != fact.Operation.Actor || view.AssignedAt != fact.Operation.AcceptedAt)
             throw new ImmutableContentIntegrityException("The risk owner body differs from its original native attribution.");
         return view;

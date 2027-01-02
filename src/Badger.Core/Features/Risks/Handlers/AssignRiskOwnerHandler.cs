@@ -82,18 +82,18 @@ public sealed class AssignRiskOwnerHandler(NativeOperationExecutor operations, I
                         if (request.PersonId == Uuid.Empty || RiskCommands.InvalidText(request.Rationale))
                             return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Validation,
                                 "A risk owner requires a workforce person and a rationale of at most 4000 characters."));
-                        var (exists, member) = await RiskOwnerResolution.ResolveAsync(reader, request.TenantId, request.PersonId, token).ConfigureAwait(false);
+                        var (exists, members) = await RiskOwnerResolution.ResolveAsync(reader, request.TenantId, request.PersonId, token).ConfigureAwait(false);
                         if (!exists)
                             return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Validation,
                                 "The risk owner must be a recorded workforce person in this organization."));
                         if (owner.Owner is { } current)
                         {
                             var existing = await FindingContent.ReadAsync<RiskOwnerView>(content, request.TenantId, current.OwnerContent, token).ConfigureAwait(false);
-                            if (existing.PersonId == request.PersonId && existing.CorrelatedMemberId == member)
+                            if (existing.PersonId == request.PersonId && existing.LinkedMemberIds.SequenceEqual(members))
                                 return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Conflict, "The person already owns the risk."));
                         }
                         ownerContent = await FindingContent.WriteAsync(content, request.TenantId, RiskContent.OwnerSchema,
-                            new RiskOwnerView(request.PersonId, member, request.Rationale.Trim(), provenance.Actor, provenance.AcceptedAt), token).ConfigureAwait(false);
+                            new RiskOwnerView(request.PersonId, members, request.Rationale.Trim(), provenance.Actor, provenance.AcceptedAt), token).ConfigureAwait(false);
                         var frozen = await RiskCommands.FreezeUnitAsync(content, request.TenantId, token).ConfigureAwait(false);
                         result = frozen.Result;
                         return Result<FirstResponseDescriptor>.Success(frozen.Response);

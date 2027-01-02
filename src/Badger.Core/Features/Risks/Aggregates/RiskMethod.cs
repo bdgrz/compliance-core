@@ -23,10 +23,13 @@ using Badger.Features.Tenants.Processes;
 using Badger.Features.UserIdentities.Models;
 using Badger.Features.Proofs.Models;
 using Badger.Features.Risks.Events;
+using Badger.Features.SourceUse.Contracts;
+using Badger.Features.SourceUse.Models;
+using Badger.Features.SourceUse.Services;
 namespace Badger.Features.Risks.Aggregates;
 
 /// <summary>Bounded command authority for one program's immutable publication line.</summary>
-public sealed class RiskMethod : Aggregate
+public sealed class RiskMethod : Aggregate, ISourceUseOwner
 {
     public const string Area = "risk-methods";
     public const string QualitativeFiveByFive = "qualitative_5x5";
@@ -39,17 +42,37 @@ public sealed class RiskMethod : Aggregate
     {
         (_tenant, _program) = (tenantId, programId);
         Acceptance = new NativeAcceptance(selectedLogicalId);
+        Uses = new SourceUseReservations(Stream);
         On<RiskMethodVersionPublished>(ApplyFact);
+        On<RiskMethodDecisionUseAuthorized>(granted =>
+        {
+            Acceptance.Observe(granted);
+            Uses.ApplyGranted(SourceUsePurpose.RiskDecision, granted);
+        });
+        On<RiskMethodDecisionUseSettled>(settled =>
+        {
+            Acceptance.Observe(settled);
+            Uses.ApplySettled(SourceUsePurpose.RiskDecision, settled);
+        });
     }
 
+    /// <summary>The risk decisions that hold this owner; while one does, no new version is published.</summary>
+    public SourceUseReservations Uses { get; }
     public NativeAcceptance Acceptance { get; }
     public RiskMethodVersionPublished? Latest { get; private set; }
     public long PublishedVersion => Latest?.PublishedVersion ?? 0;
     public static Uuid IdFor(Uuid tenantId, Uuid programId) => Uuid.CreateVersion5(tenantId, $"risk-method:{programId}");
 
-    public Result PreparePublish(long expectedVersion) => expectedVersion == PublishedVersion && expectedVersion < long.MaxValue
-        ? Result.Success : Result.Failure(new RequestError(RequestErrorKind.Conflict,
-            $"Reload the risk method before publishing. Current version: {PublishedVersion}."));
+    public Result PreparePublish(long expectedVersion)
+    {
+        if (expectedVersion != PublishedVersion || expectedVersion == long.MaxValue)
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                $"Reload the risk method before publishing. Current version: {PublishedVersion}."));
+        return Uses.HasActiveUse
+            ? Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "A pending risk decision relies on this method version; retry after it is recorded or refused.", true))
+            : Result.Success;
+    }
 
     public Result Append(OperationProvenance operation, ImmutableContentRef version, ImmutableContentRef first,
         ImmutableContentRef result)
@@ -61,6 +84,36 @@ public sealed class RiskMethod : Aggregate
             return prepared;
         RaiseEvent(new RiskMethodVersionPublished(_tenant, _program, PublishedVersion + 1, version, operation, first, result));
         return Result.Success;
+    }
+
+    /// <summary>Holds this owner's current state for a pending risk decision; the logical revision does not advance.</summary>
+    public Result AuthorizeDecisionUse(OperationProvenance operation, ImmutableContentRef intent, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A use is granted on the held owner stream."));
+        Uses.RequireForGrant(SourceUsePurpose.RiskDecision, operation, generation, Version, CommittedStreamPosition);
+        RaiseEvent(new RiskMethodDecisionUseAuthorized(Stream, PublishedVersion, generation, intent, operation, null, null));
+        return Result.Success;
+    }
+
+    /// <summary>Releases the use of a recorded or canceled risk decision, or fences it when it was never granted.</summary>
+    public Result SettleDecisionUse(OperationProvenance operation, ImmutableContentRef intent, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A use is settled on the held owner stream."));
+        Uses.RequireForAppend(SourceUsePurpose.RiskDecision, operation, generation, Version, CommittedStreamPosition);
+        RaiseEvent(new RiskMethodDecisionUseSettled(Stream, PublishedVersion, generation, intent, operation, null, null));
+        return Result.Success;
+    }
+
+    protected override void Apply(DomainEvent ev)
+    {
+        base.Apply(ev);
+        Uses.ObserveOwnerFact(ev);
     }
 
     void ApplyFact(RiskMethodVersionPublished fact)

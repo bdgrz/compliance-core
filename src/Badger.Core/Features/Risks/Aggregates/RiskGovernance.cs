@@ -49,6 +49,9 @@ using Badger.Features.Examinations.Aggregates;
 using Badger.Features.Proofs.Models;
 using Badger.Features.Risks.Commands;
 using Badger.Features.Risks.Events;
+using Badger.Features.SourceUse.Contracts;
+using Badger.Features.SourceUse.Models;
+using Badger.Features.SourceUse.Services;
 namespace Badger.Features.Risks.Aggregates;
 
 /// <summary>
@@ -57,7 +60,7 @@ namespace Badger.Features.Risks.Aggregates;
 ///     and no program-wide ledger revision or cap exists. Semantic trigger deduplication is verified outside this bounded
 ///     owner at an exact history cut, then fenced through append.
 /// </summary>
-public sealed class RiskGovernance : Aggregate
+public sealed class RiskGovernance : Aggregate, ISourceUseOwner
 {
     /// <summary>Stream area of every risk governance owner (the realm is the tenant).</summary>
     public const string Area = "risk-governance";
@@ -79,8 +82,19 @@ public sealed class RiskGovernance : Aggregate
     {
         (_tenantId, _programId, _riskId) = (tenantId, programId, riskId);
         Acceptance = new NativeAcceptance(selectedLogicalId);
+        Uses = new SourceUseReservations(Stream);
         On<RiskOwnerAssigned>(Apply);
         On<RiskReassessmentTriggered>(Apply);
+        On<RiskGovernanceDecisionUseAuthorized>(granted =>
+        {
+            Acceptance.Observe(granted);
+            Uses.ApplyGranted(SourceUsePurpose.RiskDecision, granted);
+        });
+        On<RiskGovernanceDecisionUseSettled>(settled =>
+        {
+            Acceptance.Observe(settled);
+            Uses.ApplySettled(SourceUsePurpose.RiskDecision, settled);
+        });
     }
 
     /// <summary>The identity of the governance of a risk.</summary>
@@ -94,6 +108,9 @@ public sealed class RiskGovernance : Aggregate
 
     /// <summary>The historical deterministic content convention, retained for source/test identity; new writes may use fresh verified blob ids.</summary>
     public static Uuid TriggerContentId(Uuid triggerId) => Uuid.CreateVersion5(triggerId, RiskContent.TriggerSchema);
+
+    /// <summary>The risk decisions that hold this owner; while one does, no owner is assigned and no trigger is raised.</summary>
+    public SourceUseReservations Uses { get; }
 
     /// <summary>Acceptance of the logical operation this hydration was selected for.</summary>
     public NativeAcceptance Acceptance { get; }
@@ -114,12 +131,12 @@ public sealed class RiskGovernance : Aggregate
     public Result PrepareAssignOwner(long expectedRevision) => expectedRevision != _revision
         ? Result.Failure(CommandFailure.ForVersion(VersionedRecordRules.StaleRevision("risk governance", _revision))
             .ToRequestError())
-        : Result.Success;
+        : Held();
 
     /// <summary>Fences a source-history decision against the exact command owner cut it observed.</summary>
     public Result PrepareTrigger(long expectedRevision, ulong expectedPhysicalPosition) =>
         expectedRevision == Revision && expectedPhysicalPosition == CommittedStreamPosition
-            ? Result.Success : Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            ? Held() : Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The exact risk governance cut changed; retry trigger admission.", true));
 
     /// <summary>Assigns the owner as the root native fact of its operation.</summary>
@@ -156,6 +173,41 @@ public sealed class RiskGovernance : Aggregate
             operation, firstResponse, operationResult));
         return Result.Success;
     }
+
+    /// <summary>Holds this owner's current state for a pending risk decision; the logical revision does not advance.</summary>
+    public Result AuthorizeDecisionUse(OperationProvenance operation, ImmutableContentRef intent, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A use is granted on the held owner stream."));
+        Uses.RequireForGrant(SourceUsePurpose.RiskDecision, operation, generation, Version, CommittedStreamPosition);
+        RaiseEvent(new RiskGovernanceDecisionUseAuthorized(Stream, _revision, generation, intent, operation, null, null));
+        return Result.Success;
+    }
+
+    /// <summary>Releases the use of a recorded or canceled risk decision, or fences it when it was never granted.</summary>
+    public Result SettleDecisionUse(OperationProvenance operation, ImmutableContentRef intent, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A use is settled on the held owner stream."));
+        Uses.RequireForAppend(SourceUsePurpose.RiskDecision, operation, generation, Version, CommittedStreamPosition);
+        RaiseEvent(new RiskGovernanceDecisionUseSettled(Stream, _revision, generation, intent, operation, null, null));
+        return Result.Success;
+    }
+
+    protected override void Apply(DomainEvent ev)
+    {
+        base.Apply(ev);
+        Uses.ObserveOwnerFact(ev);
+    }
+
+    Result Held() => Uses.HasActiveUse
+        ? Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            "A pending risk decision relies on this risk's owner and triggers; retry after it is recorded or refused.", true))
+        : Result.Success;
 
     void Apply(RiskOwnerAssigned ev)
     {

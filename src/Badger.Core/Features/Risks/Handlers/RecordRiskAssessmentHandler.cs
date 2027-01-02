@@ -5,9 +5,9 @@ using Badger.Features.Risks.Models;
 using Badger.Features.Risks.Readers;
 namespace Badger.Features.Risks.Handlers;
 
-public sealed class RecordRiskAssessmentHandler(RiskEvaluationOperations operations, RiskGovernanceReader governance)
+public sealed class RecordRiskAssessmentHandler(RiskEvaluationOperations operations)
     : IRequestHandler<RecordRiskAssessment, RiskAssessmentView>
 {
     public ValueTask<Result<RiskAssessmentView>> HandleAsync(IRequestContext<RecordRiskAssessment> context, CancellationToken ct) =>
-        operations.RecordAssessmentAsync(context, governance, ct);
+        operations.RecordAssessmentAsync(context, ct);
 }

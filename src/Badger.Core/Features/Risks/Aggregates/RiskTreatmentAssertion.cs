@@ -53,6 +53,9 @@ using Badger.Features.Providers.Projections;
 using Badger.Features.Risks.Commands;
 using Badger.Features.Risks.Events;
 using Badger.Features.SourceUse.Handlers;
+using Badger.Features.SourceUse.Contracts;
+using Badger.Features.SourceUse.Models;
+using Badger.Features.SourceUse.Services;
 namespace Badger.Features.Risks.Aggregates;
 
 /// <summary>
@@ -61,7 +64,7 @@ namespace Badger.Features.Risks.Aggregates;
 ///     retirement only retires the accepted treatment it names and never a newer successor. The logical revision counts
 ///     the facts of this line only, so lines of different risks or controls are independent owners.
 /// </summary>
-public sealed class RiskTreatmentAssertion : Aggregate
+public sealed class RiskTreatmentAssertion : Aggregate, ISourceUseOwner
 {
     /// <summary>Stream area of every control treatment assertion line (the realm is the tenant).</summary>
     public const string Area = "risk-control-treatments";
@@ -87,9 +90,11 @@ public sealed class RiskTreatmentAssertion : Aggregate
     {
         (_tenantId, _programId, _riskId, _controlId) = (tenantId, programId, riskId, controlId);
         Acceptance = new NativeAcceptance(selectedLogicalId);
+        Uses = new SourceUseReservations(Stream);
         On<RiskControlTreatmentProposed>(Apply);
         On<RiskControlTreatmentReviewed>(Apply);
         On<RiskControlTreatmentRetired>(Apply);
+        ObserveUses();
     }
 
     RiskTreatmentAssertion(Uuid tenant, Uuid program, Uuid risk, EventStreamAddress source, Uuid logical)
@@ -98,9 +103,11 @@ public sealed class RiskTreatmentAssertion : Aggregate
         (_tenantId, _programId, _riskId, _controlId) = (tenant, program, risk, Uuid.Empty);
         _replayOnly = true;
         Acceptance = new NativeAcceptance(logical);
+        Uses = new SourceUseReservations(Stream);
         On<RiskControlTreatmentProposed>(Apply);
         On<RiskControlTreatmentReviewed>(Apply);
         On<RiskControlTreatmentRetired>(Apply);
+        ObserveUses();
     }
 
     internal static RiskTreatmentAssertion ForAcceptedReplay(Uuid tenant, Uuid program, Uuid risk,
@@ -111,6 +118,9 @@ public sealed class RiskTreatmentAssertion : Aggregate
     /// <summary>The identity of the line of a risk and control.</summary>
     public static Uuid IdentityOf(Uuid tenantId, Uuid programId, Uuid riskId, Uuid controlId) =>
         AggregateIdentity.Create(OwnerType, tenantId, programId, riskId, controlId);
+
+    /// <summary>The risk decisions that hold this owner; while one does, the accepted treatment is not retired.</summary>
+    public SourceUseReservations Uses { get; }
 
     /// <summary>Acceptance of the logical operation this hydration was selected for.</summary>
     public NativeAcceptance Acceptance { get; }
@@ -157,8 +167,11 @@ public sealed class RiskTreatmentAssertion : Aggregate
             return Fail(CommandFailure.MissingRecord("The risk control treatment was not found."));
         if (expectedRevision != _revision)
             return Stale();
-        return line.Status != RiskStates.TreatmentAccepted
-            ? Fail(CommandFailure.StateConflict("Only an accepted control treatment assertion can be retired."))
+        if (line.Status != RiskStates.TreatmentAccepted)
+            return Fail(CommandFailure.StateConflict("Only an accepted control treatment assertion can be retired."));
+        return Uses.HasActiveUse
+            ? Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "A pending risk decision relies on this control treatment; retry after it is recorded or refused.", true))
             : Result.Success;
     }
 
@@ -208,6 +221,50 @@ public sealed class RiskTreatmentAssertion : Aggregate
         RaiseEvent(new RiskControlTreatmentRetired(_tenantId, _programId, _riskId, _revision + 1, treatmentId,
             rationale, retiredBy, retiredAt, operation, firstResponse, operationResult));
         return Result.Success;
+    }
+
+    /// <summary>Holds this owner's current state for a pending risk decision; the logical revision does not advance.</summary>
+    public Result AuthorizeDecisionUse(OperationProvenance operation, ImmutableContentRef intent, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A use is granted on the held owner stream."));
+        Uses.RequireForGrant(SourceUsePurpose.RiskDecision, operation, generation, Version, CommittedStreamPosition);
+        RaiseEvent(new RiskTreatmentDecisionUseAuthorized(Stream, _revision, generation, intent, operation, null, null));
+        return Result.Success;
+    }
+
+    /// <summary>Releases the use of a recorded or canceled risk decision, or fences it when it was never granted.</summary>
+    public Result SettleDecisionUse(OperationProvenance operation, ImmutableContentRef intent, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A use is settled on the held owner stream."));
+        Uses.RequireForAppend(SourceUsePurpose.RiskDecision, operation, generation, Version, CommittedStreamPosition);
+        RaiseEvent(new RiskTreatmentDecisionUseSettled(Stream, _revision, generation, intent, operation, null, null));
+        return Result.Success;
+    }
+
+    protected override void Apply(DomainEvent ev)
+    {
+        base.Apply(ev);
+        Uses.ObserveOwnerFact(ev);
+    }
+
+    void ObserveUses()
+    {
+        On<RiskTreatmentDecisionUseAuthorized>(granted =>
+        {
+            Acceptance.Observe(granted);
+            Uses.ApplyGranted(SourceUsePurpose.RiskDecision, granted);
+        });
+        On<RiskTreatmentDecisionUseSettled>(settled =>
+        {
+            Acceptance.Observe(settled);
+            Uses.ApplySettled(SourceUsePurpose.RiskDecision, settled);
+        });
     }
 
     void Apply(RiskControlTreatmentProposed ev)

@@ -4,8 +4,8 @@ namespace Badger.Features.Risks.Models;
 
 /// <summary>
 ///     The governed workforce person accountable for a risk. The person need not sign in;
-///     <c>CorrelatedMemberId</c> is the platform member the person was correlated with when the
-///     owner was assigned, used only for separation of duties and never as an access grant.
+///     <c>LinkedMemberIds</c> holds every platform member the person was linked to when the owner was
+///     assigned, used only for separation of duties and never as an access grant.
 /// </summary>
-public sealed record RiskOwnerView(Uuid PersonId, Uuid? CorrelatedMemberId, string Rationale,
+public sealed record RiskOwnerView(Uuid PersonId, IReadOnlyList<Uuid> LinkedMemberIds, string Rationale,
     ActorReference AssignedBy, DateTimeOffset AssignedAt);

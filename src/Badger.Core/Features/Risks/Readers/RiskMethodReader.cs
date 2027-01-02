@@ -52,11 +52,12 @@ public sealed class RiskMethodReader(IAggregateReader reader, IDomainEventReader
     public async Task<RiskMethodReadSnapshot> ReadAsync(Uuid tenant, Uuid program, CancellationToken ct = default)
     {
         var owner = await reader.HydrateAsync(new RiskMethod(tenant, program), ct).ConfigureAwait(false);
-        var facts = await NativeOwnerHistory.ReadAsync<RiskMethodVersionPublished>(events, owner, ct).ConfigureAwait(false);
-        if (facts.Count != owner.PublishedVersion || facts.Count > 0 &&
+        var facts = (await NativeOwnerHistory.ReadAsync<DomainEvent>(events, owner, ct).ConfigureAwait(false))
+            .OfType<RiskMethodVersionPublished>().ToArray();
+        if (facts.Length != owner.PublishedVersion || facts.Length > 0 &&
             (owner.Latest is not { } latest || ContentDigest.OfJson(facts[^1]) != ContentDigest.OfJson(latest)))
             throw new ImmutableContentIntegrityException("The method history differs from its exact hydrated current cut.");
-        var versions = new List<RiskMethodVersionView>(facts.Count);
+        var versions = new List<RiskMethodVersionView>(facts.Length);
         foreach (var fact in facts)
         {
             if (fact.TenantId != tenant || fact.ProgramId != program || fact.PublishedVersion != versions.Count + 1)

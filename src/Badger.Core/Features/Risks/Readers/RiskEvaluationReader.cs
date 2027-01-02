@@ -48,6 +48,7 @@ using Badger.Features.AccessControl.Aggregates;
 using Badger.Features.Risks.Aggregates;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Content.Persistence;
+using Badger.Features.Risks.Events;
 namespace Badger.Features.Risks.Readers;
 /// <summary>Reconstructs exact immutable evaluation history at one hydrated native owner cut.</summary>
 public sealed class RiskEvaluationReader(IAggregateReader reader, IDomainEventReader events, IImmutableContentStore content)
@@ -117,7 +118,7 @@ public sealed class RiskEvaluationReader(IAggregateReader reader, IDomainEventRe
                 throw new ImmutableContentIntegrityException("The evaluation source metadata does not advance independently in physical record order.");
             previousMetadataVersion = metadata.AggregateVersion;
             physicalOffset = checked(physicalOffset + 1);
-            if (metadata.IsAudit)
+            if (metadata.IsAudit || record.Event is RiskDecisionRequested or RiskDecisionCanceled)
                 continue;
             var fact = RiskEvaluationNativeFact.Require(record.Event, true);
             if (record.Stream != owner.Stream || fact.NativeSequence != sequence + 1 || fact.Revision != rules.Revision + 1 ||
@@ -125,7 +126,7 @@ public sealed class RiskEvaluationReader(IAggregateReader reader, IDomainEventRe
                 throw new ImmutableContentIntegrityException("The evaluation history has another native sequence or exact owner scope.");
             if (fact.NativeSequence > owner.NativeSequence)
                 break;
-            if (!logicalIds.Add(fact.Operation.LogicalId))
+            if (!logicalIds.Add(fact.Operation.RootOperationId))
                 throw new ImmutableContentIntegrityException("An evaluation logical command identity was accepted more than once.");
             var mutation = await RiskEvaluationContent.ReadMutationAsync(content, record.Event, ct).ConfigureAwait(false);
             var before = rules.ToView();
@@ -133,7 +134,7 @@ public sealed class RiskEvaluationReader(IAggregateReader reader, IDomainEventRe
             after.Apply(mutation);
             var frozen = new FrozenRiskEvaluationMutation(before, after.ToView(), fact.Header, fact.ChangeContent, fact.CurrentAuthorityContent,
                 mutation, fact.Operation.CommandKind);
-            if (!RiskEvaluationContent.InScope(mutation, fact.Header) || !RiskEvaluationContent.BindingMatches(mutation, fact.Operation) || !RiskEvaluationContent.Verify(frozen) || RiskEvaluationContent.LogicalId(mutation) != fact.Operation.LogicalId ||
+            if (!RiskEvaluationContent.InScope(mutation, fact.Header) || !RiskEvaluationContent.BindingMatches(mutation, fact.Operation) || !RiskEvaluationContent.Verify(frozen) || RiskEvaluationContent.LogicalId(mutation) != fact.Operation.RootOperationId ||
                 RiskEvaluationContent.Actor(mutation) != fact.Operation.Actor || RiskEvaluationContent.At(mutation) != fact.Operation.AcceptedAt ||
                 fact.CurrentAuthorityContent.Schema != RiskEvaluationContent.AuthoritySchema)
                 throw new ImmutableContentIntegrityException("The evaluation body differs from its exact native transition and actor.");

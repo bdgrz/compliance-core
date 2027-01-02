@@ -44,7 +44,7 @@ public sealed class RiskAssessmentIdentityTests
 
         // Act
         var result = await source.Operations().RecordAssessmentAsync(RiskEvaluationSourceFixture.Context(request, user),
-            new RiskGovernanceReader(source.Reader, source.Events, source.Content), CancellationToken.None);
+            CancellationToken.None);
 
         // Assert
         var original = Assert.IsType<Result<RiskAssessmentView>>(result);

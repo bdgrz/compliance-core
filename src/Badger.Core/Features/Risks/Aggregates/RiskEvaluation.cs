@@ -34,7 +34,11 @@ using Badger.Features.AccessControl.Aggregates;
 using Badger.Features.Proofs.Models;
 using Badger.Features.Risks.Events;
 namespace Badger.Features.Risks.Aggregates;
-/// <summary>One compact risk evaluation owner; immutable history is reconstructed outside command state.</summary>
+/// <summary>
+///     One compact risk evaluation owner; immutable history is reconstructed outside command state. A residual assessment
+///     or an acceptance relies on facts of other owners, so it is first admitted as a pending decision. While it is
+///     pending no other evaluation change is accepted, and only that decision can be recorded or canceled.
+/// </summary>
 public sealed class RiskEvaluation : Aggregate
 {
     public const string Area = "risk-evaluations";
@@ -50,7 +54,13 @@ public sealed class RiskEvaluation : Aggregate
     public RiskEvaluationAuthorityHeader? Header { get; private set; }
     public ImmutableContentRef? CurrentAuthority { get; private set; }
     public NativeAcceptance Acceptance { get; }
-    public RiskEvaluation(Uuid tenantId, Uuid riskId, Uuid selectedLogicalId = default)
+    /// <summary>The latest requested residual assessment or acceptance, with its outcome once it has one.</summary>
+    public RiskDecision? LatestDecision { get; private set; }
+    /// <summary>The decision this hydration was selected for, which may be older than the latest one.</summary>
+    public RiskDecision? SelectedDecision { get; private set; }
+    /// <summary>The requested decision that is neither recorded nor canceled.</summary>
+    public RiskDecision? PendingDecision => LatestDecision is { Outcome: null } pending ? pending : null;
+    public RiskEvaluation(Uuid tenantId, Uuid riskId, Uuid selectedLogicalId = default, Uuid selectedDecisionId = default)
         : base(riskId, new EventStreamAddress(tenantId.ToString(), Area, riskId.ToString()))
     {
         TenantId = tenantId;
@@ -58,6 +68,49 @@ public sealed class RiskEvaluation : Aggregate
         On<RiskAssessmentRecorded>(ApplyFact);
         On<RiskTreatmentChosen>(ApplyFact);
         On<RiskAccepted>(ApplyFact);
+        On<RiskDecisionRequested>(requested =>
+        {
+            Acceptance.Observe(requested);
+            LatestDecision = new RiskDecision(requested, null);
+            if (LatestDecision.DecisionId == selectedDecisionId)
+                SelectedDecision = LatestDecision;
+        });
+        On<RiskDecisionCanceled>(canceled =>
+        {
+            Acceptance.Observe(canceled);
+            End(canceled);
+        });
+    }
+    /// <summary>Checks that an evaluation change can be accepted now.</summary>
+    public Result PrepareChange() => PendingDecision is null
+        ? Result.Success
+        : Failure("A risk decision is still pending for this risk; retry after it is recorded or refused.", true);
+    /// <summary>Admits a residual assessment or an acceptance as the root native fact of its logical identity.</summary>
+    public Result RequestDecision(OperationProvenance operation, string decision, ImmutableContentRef intent,
+        ImmutableContentRef firstResponse)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream || operation.LogicalId == Uuid.Empty || operation.LogicalId != operation.RootOperationId ||
+            Header is not { } header || operation.OriginalExpectedRevision != (ulong)header.Revision)
+            return Failure("A risk decision is a root operation of its assessed risk at the current evaluation revision.");
+        var prepared = PrepareChange();
+        if (!prepared.IsSuccess)
+            return prepared;
+        RaiseEvent(new RiskDecisionRequested(TenantId, header.ProgramId, Id, decision, intent, operation, firstResponse, null));
+        return Result.Success;
+    }
+    /// <summary>Cancels the pending decision because a fact it relies on changed before it was held.</summary>
+    public Result CancelDecision(OperationProvenance operation, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (operation.Owner != Stream || PendingDecision is not { } pending || pending.DecisionId != operation.RootOperationId)
+            return Failure("Only the pending risk decision can be canceled.");
+        var requested = pending.Requested;
+        RaiseEvent(new RiskDecisionCanceled(TenantId, requested.ProgramId, Id, requested.Decision, reason, requested.Intent,
+            operation, null, null));
+        return Result.Success;
     }
     public Result Append(DomainEvent value, FrozenRiskEvaluationMutation frozen, long sequence, ulong physicalPosition)
     {
@@ -67,11 +120,13 @@ public sealed class RiskEvaluation : Aggregate
         try
         { fact = RiskEvaluationNativeFact.Require(value); }
         catch (ImmutableContentIntegrityException) { return Failure("The evaluation native provenance is invalid."); }
+        if (PendingDecision?.DecisionId != (RiskEvaluationNativeFact.Completes(fact) ? fact.Operation.RootOperationId : (Uuid?)null))
+            return Failure("The evaluation change is not the pending risk decision of this risk.", true);
         if (!RiskEvaluationContent.WellFormed(frozen.Mutation) || frozen.Before.TenantId != TenantId || frozen.Before.RiskId != Id ||
             (Header is null ? frozen.Before.Revision != 0 : RiskEvaluationContent.Header(frozen.Before) != Header) ||
             frozen.Header != fact.Header || frozen.Change != fact.ChangeContent || frozen.CurrentAuthority != fact.CurrentAuthorityContent ||
             frozen.CommandKind != fact.Operation.CommandKind ||
-            RiskEvaluationContent.LogicalId(frozen.Mutation) != fact.Operation.LogicalId ||
+            RiskEvaluationContent.LogicalId(frozen.Mutation) != fact.Operation.RootOperationId ||
             RiskEvaluationContent.Actor(frozen.Mutation) != fact.Operation.Actor || RiskEvaluationContent.At(frozen.Mutation) != fact.Operation.AcceptedAt ||
             !RiskEvaluationContent.InScope(frozen.Mutation, frozen.Header) || !RiskEvaluationContent.BindingMatches(frozen.Mutation, fact.Operation) ||
             !RiskEvaluationContent.Verify(frozen))
@@ -96,6 +151,15 @@ public sealed class RiskEvaluation : Aggregate
         CurrentAuthority = fact.CurrentAuthorityContent;
         NativeSequence = fact.NativeSequence;
         Acceptance.Observe(value);
+        if (RiskEvaluationNativeFact.Completes(fact))
+            End(value);
+    }
+    void End(DomainEvent outcome)
+    {
+        var ended = LatestDecision! with { Outcome = outcome };
+        if (SelectedDecision == LatestDecision)
+            SelectedDecision = ended;
+        LatestDecision = ended;
     }
     void Validate(DomainEvent value, IRiskEvaluationFact fact)
     {

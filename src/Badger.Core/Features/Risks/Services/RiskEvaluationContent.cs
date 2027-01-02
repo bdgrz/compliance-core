@@ -79,7 +79,7 @@ public static class RiskEvaluationContent
             _ => throw new ImmutableContentIntegrityException("The evaluation source has another exact change schema."),
         };
         if (!WellFormed(body) || !InScope(body, fact.Header) || !BindingMatches(body, fact.Operation) ||
-            LogicalId(body) != fact.Operation.LogicalId || Actor(body) != fact.Operation.Actor || At(body) != fact.Operation.AcceptedAt)
+            LogicalId(body) != fact.Operation.RootOperationId || Actor(body) != fact.Operation.Actor || At(body) != fact.Operation.AcceptedAt)
             throw new ImmutableContentIntegrityException("The evaluation immutable change has incomplete or mismatched native rule inputs.");
         return body;
     }
@@ -154,7 +154,7 @@ public static class RiskEvaluationContent
         _ => default,
     };
     public static DomainEvent Fact(FrozenRiskEvaluationMutation frozen, long sequence, OperationProvenance operation,
-        ImmutableContentRef first, ImmutableContentRef result) => frozen.Mutation switch
+        ImmutableContentRef? first, ImmutableContentRef result) => frozen.Mutation switch
         {
             RiskAssessmentRecordedBody => new RiskAssessmentRecorded(frozen.Header.TenantId, frozen.Header.ProgramId, frozen.Header.RiskId,
                 frozen.Header.Revision, sequence, frozen.Header, frozen.Change, frozen.CurrentAuthority, operation, first, result),

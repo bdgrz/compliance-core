@@ -87,32 +87,32 @@ public sealed class RiskTreatmentActionHttpTests
         await ProgramManagementServices.SeedAsync(provider, new Member(source.TenantId, user), member => member.Register());
         var worker = await source.SeedMemberAsync();
         var creation = source.AddAction(worker, [], 0);
-        var prefix = $"/api/v1/tenants/{source.TenantId}/programs/{source.ProgramId}/risks/{source.RiskId}/treatment-actions";
-        using var first = await PutAsync(client, $"{prefix}/{creation.ActionId}", JsonSerializer.Serialize(creation,
+        var creationRoute = $"/v1/risks/{source.RiskId}/treatment-actions/{creation.ActionId}";
+        using var first = await PutAsync(client, source.TenantId, creationRoute, JsonSerializer.Serialize(creation,
             ComplianceCoreJsonContext.Default.AddRiskTreatmentAction));
         var firstBytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         var revision = new ReviseRiskTreatmentAction(Uuid.CreateVersion4(), source.TenantId, source.ProgramId,
             source.RiskId, creation.ActionId, 1, "First revision", "Hardware keys", "Provider export",
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(60), worker.MemberId, []);
-        var route = $"{prefix}/revise-risk-treatment-action/{revision.CommandId}";
-        using var revised = await PutAsync(client, route, JsonSerializer.Serialize(revision,
+        var route = $"/v1/risk-treatment-action-revisions/{revision.CommandId}";
+        using var revised = await PutAsync(client, source.TenantId, route, JsonSerializer.Serialize(revision,
             ComplianceCoreJsonContext.Default.ReviseRiskTreatmentAction));
         var later = revision with { CommandId = Uuid.CreateVersion4(), ExpectedRevision = 2, Title = "Later revision" };
-        using var advanced = await PutAsync(client, $"{prefix}/revise-risk-treatment-action/{later.CommandId}",
+        using var advanced = await PutAsync(client, source.TenantId, $"/v1/risk-treatment-action-revisions/{later.CommandId}",
             JsonSerializer.Serialize(later, ComplianceCoreJsonContext.Default.ReviseRiskTreatmentAction));
 
         // Act
-        using var creationRetry = await PutAsync(client, $"{prefix}/{creation.ActionId}", JsonSerializer.Serialize(creation,
+        using var creationRetry = await PutAsync(client, source.TenantId, creationRoute, JsonSerializer.Serialize(creation,
             ComplianceCoreJsonContext.Default.AddRiskTreatmentAction));
-        using var revisionRetry = await PutAsync(client, route, JsonSerializer.Serialize(revision,
+        using var revisionRetry = await PutAsync(client, source.TenantId, route, JsonSerializer.Serialize(revision,
             ComplianceCoreJsonContext.Default.ReviseRiskTreatmentAction));
-        using var changed = await PutAsync(client, route, JsonSerializer.Serialize(revision with { Title = "Changed intent" },
+        using var changed = await PutAsync(client, source.TenantId, route, JsonSerializer.Serialize(revision with { Title = "Changed intent" },
             ComplianceCoreJsonContext.Default.ReviseRiskTreatmentAction));
         permissions.Allowed = false;
-        using var denied = await PutAsync(client, route, JsonSerializer.Serialize(revision,
+        using var denied = await PutAsync(client, source.TenantId, route, JsonSerializer.Serialize(revision,
             ComplianceCoreJsonContext.Default.ReviseRiskTreatmentAction));
         using var anonymous = factory.CreateClient();
-        using var unauthenticated = await PutAsync(anonymous, route, JsonSerializer.Serialize(revision,
+        using var unauthenticated = await PutAsync(anonymous, source.TenantId, route, JsonSerializer.Serialize(revision,
             ComplianceCoreJsonContext.Default.ReviseRiskTreatmentAction));
 
         // Assert
@@ -151,9 +151,9 @@ public sealed class RiskTreatmentActionHttpTests
             source.Submit(added.Value.ActionId, 1, [evidence]));
         await source.AssignReviewAsync(submitted.Value.SubmissionId, user);
         var review = source.ReviewAction(added.Value.ActionId, 2, RiskStates.Reject);
-        var route = $"/api/v1/tenants/{source.TenantId}/programs/{source.ProgramId}/risks/{source.RiskId}/treatment-actions/{review.ActionId}/completion-reviews/{review.CommandId}";
+        var route = $"/v1/risks/{source.RiskId}/treatment-actions/{review.ActionId}/completion-reviews/{review.CommandId}";
         var json = JsonSerializer.Serialize(review, ComplianceCoreJsonContext.Default.ReviewRiskTreatmentActionCompletion);
-        using var accepted = await PutAsync(client, route, json);
+        using var accepted = await PutAsync(client, source.TenantId, route, json);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         var bytes = await accepted.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         var admitted = (await source.ActionAsync(review.ActionId)).PendingReview!;
@@ -165,9 +165,9 @@ public sealed class RiskTreatmentActionHttpTests
         var before = await source.ActionAsync(review.ActionId);
 
         // Act
-        using var replay = await PutAsync(client, route, json);
+        using var replay = await PutAsync(client, source.TenantId, route, json);
         permissions.Allowed = false;
-        using var denied = await PutAsync(client, route, json);
+        using var denied = await PutAsync(client, source.TenantId, route, json);
 
         // Assert
         Assert.Equal(202, frozen.HttpStatus);
@@ -204,10 +204,10 @@ public sealed class RiskTreatmentActionHttpTests
             services.AddSingleton<IAccessGrantPermissionAuthorizer>(new PermissionBackedAccessGrantPermissionAuthorizer(permissions));
         }));
 
-    static async Task<HttpResponseMessage> PutAsync(HttpClient client, string route, string json)
+    static async Task<HttpResponseMessage> PutAsync(HttpClient client, Uuid tenant, string route, string json)
     {
         using var body = new StringContent(json, Encoding.UTF8, "application/json");
-        return await client.PutAsync(route, body);
+        return await client.ForTenant(tenant).PutAsync(route, body);
     }
 
     sealed class MutablePermissions : IPermissionAuthorizer

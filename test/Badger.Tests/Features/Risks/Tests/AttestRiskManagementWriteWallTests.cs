@@ -102,14 +102,14 @@ public sealed class AttestRiskManagementWriteWallTests
         // Arrange
         var source = await RiskGovernanceHandlerTests.Fixture.CreateAsync("accept");
         await using var sourceProvider = source.Provider;
-        var residual = await source.Scenario(source.AssessorUserId).When(source.Residual(2), TestContext.Current.CancellationToken).ExpectSuccess();
+        var residual = await source.RecordResidualAsync(2);
         await using var provider = await ComposeAsync(source);
         await AttestAssignmentHistoryFixture.SeedAsync(provider, source.TenantId, source.ApproverUserId);
         await using var scope = provider.CreateAsyncScope();
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
-            source.Accept(residual.Value.AssessmentId, null), Context(source.ApproverUserId), CancellationToken.None);
+            source.Accept(residual.AssessmentId, null), Context(source.ApproverUserId), CancellationToken.None);
         var retained = await ProgramManagementServices.HydrateAsync(provider,
             new RiskEvaluationRules(source.TenantId, source.RiskId));
 
@@ -149,20 +149,23 @@ public sealed class AttestRiskManagementWriteWallTests
         // Arrange
         var source = await RiskGovernanceHandlerTests.Fixture.CreateAsync("accept");
         await using var sourceProvider = source.Provider;
-        var residual = await source.Scenario(source.AssessorUserId).When(source.Residual(2), TestContext.Current.CancellationToken).ExpectSuccess();
+        var residual = await source.RecordResidualAsync(2);
         await using var provider = await ComposeAsync(source);
         await using var scope = provider.CreateAsyncScope();
         var context = Context(source.ApproverUserId);
+        var request = source.Accept(residual.AssessmentId, null);
 
         // Act
-        var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
-            source.Accept(residual.Value.AssessmentId, null), context, CancellationToken.None);
+        var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request, context,
+            CancellationToken.None);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        await RiskDecisionProcesses.RunAsync(source.Provider, source.TenantId, source.RiskId, request.CommandId,
+            TestContext.Current.CancellationToken);
         var retained = await ProgramManagementServices.HydrateAsync(provider,
             new RiskEvaluationRules(source.TenantId, source.RiskId));
 
         // Assert
-        Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(result.Value!.AcceptanceId, Assert.Single(retained.ToView().Acceptances).AcceptanceId);
+        Assert.Equal(request.CommandId, Assert.Single(retained.ToView().Acceptances).AcceptanceId);
     }
 
     [Theory]
@@ -173,7 +176,7 @@ public sealed class AttestRiskManagementWriteWallTests
         // Arrange
         var source = await RiskGovernanceHandlerTests.Fixture.CreateAsync("accept");
         await using var sourceProvider = source.Provider;
-        var residual = await source.Scenario(source.AssessorUserId).When(source.Residual(2), TestContext.Current.CancellationToken).ExpectSuccess();
+        var residual = await source.RecordResidualAsync(2);
         await using var provider = await ComposeAsync(source);
         await using var scope = provider.CreateAsyncScope();
         var context = new RequestDispatchContext(ProgramManagementServices.Actor(source.ApproverUserId),
@@ -181,7 +184,7 @@ public sealed class AttestRiskManagementWriteWallTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
-            source.Accept(residual.Value.AssessmentId, null), context, CancellationToken.None);
+            source.Accept(residual.AssessmentId, null), context, CancellationToken.None);
         var retained = await ProgramManagementServices.HydrateAsync(provider,
             new RiskEvaluationRules(source.TenantId, source.RiskId));
 

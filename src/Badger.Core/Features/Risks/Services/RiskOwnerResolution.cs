@@ -20,17 +20,15 @@ using Badger.Features.Risks.Aggregates;
 using Badger.Features.Workforce.Aggregates;
 namespace Badger.Features.Risks.Services;
 
-/// <summary>Resolves risk scope and the platform member a workforce person is correlated with.</summary>
+/// <summary>Resolves risk scope and every platform member a workforce person is linked to.</summary>
 static class RiskOwnerResolution
 {
-    public static async ValueTask<(bool Exists, Uuid? MemberId)> ResolveAsync(
+    public static async ValueTask<(bool Exists, IReadOnlyList<Uuid> MemberIds)> ResolveAsync(
         IAggregateReader reader, Uuid tenantId, Uuid personId, CancellationToken ct)
     {
         var person = await reader.HydrateAsync(new Person(tenantId, personId), ct)
             .ConfigureAwait(false);
-        return (person.IsCreated, person.CorrelatedUserId is { } userId
-            ? RbacIds.Member(tenantId, userId)
-            : null);
+        return (person.IsCreated, person.LinkedMemberIds);
     }
 
     public static async ValueTask<Result> RequireRiskAsync(IAggregateReader reader,

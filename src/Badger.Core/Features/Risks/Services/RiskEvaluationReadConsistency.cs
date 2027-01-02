@@ -45,7 +45,10 @@ public sealed class RiskEvaluationReadConsistency(IRiskEvaluationDirectoryReader
             var view = await directory.GetAsync(tenantId, riskId, ct).ConfigureAwait(false);
             return view is not null && view.TenantId == tenantId && view.ProgramId == programId &&
                    view.RiskId == riskId && view.Revision >= source.Revision
-                ? Result<RiskEvaluationView>.Success(source.ToView())
+                ? Result<RiskEvaluationView>.Success(source.ToView() with
+                {
+                    LatestDecision = source.Owner.LatestDecision?.ToView(),
+                })
                 : Result<RiskEvaluationView>.Failure(new RequestError(RequestErrorKind.Conflict,
                     "The risk evaluation projection has not reached the current source revision.",
                     isTransient: true));

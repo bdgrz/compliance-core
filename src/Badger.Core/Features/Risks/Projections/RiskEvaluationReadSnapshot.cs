@@ -18,5 +18,5 @@ public sealed record RiskEvaluationReadSnapshot(RiskEvaluation Owner, RiskEvalua
     public RiskAssessmentView? Latest(string phase) => Rules.Latest(phase);
     public RiskAssessmentView? FindAssessment(Uuid id) => Rules.FindAssessment(id);
     public RiskAcceptanceView? FindAcceptance(Uuid id) => Rules.FindAcceptance(id);
-    public RiskAccepted? AcceptanceFact(Uuid id) => Facts.OfType<RiskAccepted>().SingleOrDefault(value => value.Operation.LogicalId == id);
+    public RiskAccepted? AcceptanceFact(Uuid id) => Facts.OfType<RiskAccepted>().SingleOrDefault(value => value.Operation.RootOperationId == id);
 }

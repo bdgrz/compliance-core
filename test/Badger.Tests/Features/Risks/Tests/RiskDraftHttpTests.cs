@@ -129,7 +129,7 @@ public sealed class RiskDraftHttpTests
         using var created = await fixture.CreateAsync(new CreateRiskDraft(id, fixture.Tenant, fixture.Program, "R-MISSING-ID", "Title", "Scenario", "Effect"));
 
         // Act
-        using var missing = await fixture.PutBodyAsync($"/{id}/draft", "{\"expected_revision\":1,\"title\":\"Changed\",\"scenario\":\"Scenario\",\"potential_effect\":\"Effect\"}");
+        using var missing = await fixture.PutBodyAsync($"/{id}/draft", "{\"program_id\":\"" + fixture.Program + "\",\"expected_revision\":1,\"title\":\"Changed\",\"scenario\":\"Scenario\",\"potential_effect\":\"Effect\"}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -177,7 +177,7 @@ public sealed class RiskDraftHttpTests
         public async Task InitializeAsync()
         {
             using var loginBody = new StringContent("{\"email_address\":\"risk-native-http@example.com\"}", Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await using var scope = _factory.Services.CreateAsyncScope();
             var program = new ProgramRules(Tenant, Program);
@@ -192,7 +192,7 @@ public sealed class RiskDraftHttpTests
         public async Task<HttpResponseMessage> PutBodyAsync(string suffix, string json)
         {
             using var body = new StringContent(json, Encoding.UTF8, "application/json");
-            return await _client.PutAsync($"/api/v1/tenants/{Tenant}/programs/{Program}/risks{suffix}", body);
+            return await _client.ForTenant(Tenant).PutAsync($"/v1/risks{suffix}", body);
         }
         public async Task<int> CountAsync(Uuid risk)
         {

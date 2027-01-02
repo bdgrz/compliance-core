@@ -133,7 +133,7 @@ public sealed class RiskTreatmentAssertionNativeTests
             scope.ServiceProvider.GetRequiredService<Badger.Features.Independence.Contracts.ISeparationOfDutiesWaiverProofResolver>(), content, TimeProvider.System);
         var context = new Cntryl.Portia.RequestContext<ReviewRiskControlTreatment>(review,
             new RequestDispatchContext(ProgramManagementServices.Actor(fixture.ApproverUserId),
-                new HttpInvocation("PUT", "/api/v1/assertion-review", "/api/v1/assertion-review", "assertion-review")));
+                new HttpInvocation("PUT", "/v1/assertion-review", "/v1/assertion-review", "assertion-review")));
 
         // Act
         var replay = await handler.HandleAsync(context, CancellationToken.None);

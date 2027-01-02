@@ -46,15 +46,27 @@ using Badger.Features.Risks.Aggregates;
 using Badger.Features.Risks.Commands;
 using Badger.Features.Risks.Readers;
 using Badger.Features.UserIdentities.Handlers;
+using Badger.Features.AccessControl.Handlers;
+using Badger.Features.Remediation.Services;
+using Badger.Features.Risks.Contracts;
+using Badger.Features.Risks.Events;
+using Badger.Features.SourceUse.Models;
 namespace Badger.Features.Risks.Services;
 /// <summary>Native first-owner acceptance; exact retries are resolved before mutable source selection.</summary>
 public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvaluationReader evaluations,
     NativeOperationExecutor operations, IImmutableContentStore content, TimeProvider clock, RiskMethodReader methodSources)
 {
+    /// <summary>
+    ///     Records an inherent or target assessment. Both depend only on the evaluation and the named method version; a
+    ///     later method change raises a reassessment trigger that blocks the residual assessment.
+    /// </summary>
     public async ValueTask<Result<RiskAssessmentView>> RecordAssessmentAsync(IRequestContext<RecordRiskAssessment> context,
-        RiskGovernanceReader governanceReader, CancellationToken ct)
+        CancellationToken ct)
     {
         var request = context.Request;
+        if (request.Phase == RiskEvaluation.Residual)
+            return Result<RiskAssessmentView>.Failure(new RequestError(RequestErrorKind.Validation,
+                "Request a residual assessment through the residual assessments of the risk."));
         var actor = RiskActor.From(context.Actor, request.TenantId);
         return await ExecuteAsync<RecordRiskAssessment, RiskAssessmentView>(context, request.TenantId, request.ProgramId, request.RiskId,
             request.CommandId, request.ExpectedRevision, nameof(RecordRiskAssessment), actor,
@@ -66,16 +78,37 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
                 var methods = await methodSources.ReadAsync(request.TenantId, request.ProgramId, token).ConfigureAwait(false);
                 if (methods.Current is not { } method || method.Version != request.MethodVersion)
                     return Result.Failure(new RequestError(RequestErrorKind.Conflict, "Assessments must name the current risk method version."));
-                var governance = await governanceReader.ReadRiskAsync(request.TenantId, request.ProgramId, request.RiskId, token).ConfigureAwait(false);
+                return Outcome(snapshot.Rules.RecordAssessment(request.ProgramId, request.ExpectedRevision, request.CommandId, method,
+                    request.Phase, request.Likelihood, request.Impact, request.Rationale, actor.MemberId, actor.Display, at));
+            }, ct).ConfigureAwait(false);
+    }
+    /// <summary>
+    ///     Admits a residual assessment as a pending decision. <c>RiskDecisionProcess</c> records it once the risk method,
+    ///     the risk governance and, under mitigate, the accepted control treatment are held unchanged by their owners.
+    /// </summary>
+    public async ValueTask<Result<OperationAcceptedResponse>> RecordResidualAssessmentAsync(
+        IRequestContext<RecordResidualRiskAssessment> context, RiskGovernanceReader governanceReader, CancellationToken ct)
+    {
+        var request = context.Request;
+        var actor = RiskActor.From(context.Actor, request.TenantId);
+        var authored = new RecordRiskAssessment(request.CommandId, request.TenantId, request.ProgramId, request.RiskId,
+            request.ExpectedRevision, request.MethodVersion, RiskEvaluation.Residual, request.Likelihood, request.Impact, request.Rationale);
+        return await RequestDecisionAsync(context, request.TenantId, request.ProgramId, request.RiskId, request.CommandId,
+            request.ExpectedRevision, nameof(RecordResidualRiskAssessment), RiskDecision.ResidualAssessment,
+            AuthoredIntentDigest.Compute(authored), actor, governanceReader, (snapshot, method, governance, at, _) =>
+            {
+                if (method.Version != request.MethodVersion)
+                    return ValueTask.FromResult(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                        "Assessments must name the current risk method version.")));
                 var assessments = snapshot.ToView().Assessments;
-                if (request.Phase == RiskEvaluation.Residual && governance.OpenTriggers(request.RiskId, assessments)
+                if (governance.OpenTriggers(request.RiskId, assessments)
                     .Any(trigger => !assessments.Any(assessment => assessment.Phase == RiskEvaluation.Inherent &&
                         assessment.AssessedAt > trigger.RaisedAt)))
-                    return Result.Failure(new RequestError(RequestErrorKind.Conflict,
-                        "Record an inherent assessment after every outstanding reassessment requirement before residual scoring."));
-                return Outcome(snapshot.Rules.RecordAssessment(request.ProgramId, request.ExpectedRevision, request.CommandId, method,
-                    request.Phase, request.Likelihood, request.Impact, request.Rationale, actor.MemberId, actor.Display, at,
-                    governance.HasAcceptedControlTreatment(request.RiskId)));
+                    return ValueTask.FromResult(Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                        "Record an inherent assessment after every outstanding reassessment requirement before residual scoring.")));
+                return ValueTask.FromResult(Outcome(snapshot.Rules.RecordAssessment(request.ProgramId, request.ExpectedRevision,
+                    request.CommandId, method, RiskEvaluation.Residual, request.Likelihood, request.Impact, request.Rationale,
+                    actor.MemberId, actor.Display, at, governance.HasAcceptedControlTreatment(request.RiskId))));
             }, ct).ConfigureAwait(false);
     }
     public async ValueTask<Result> ChooseTreatmentAsync(IRequestContext<ChooseRiskTreatment> context, CancellationToken ct)
@@ -92,12 +125,16 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
             }, ct).ConfigureAwait(false);
         return result.IsSuccess ? Result.Success : Result.Failure(result.Error!);
     }
-    public async ValueTask<Result<RiskAcceptanceView>> AcceptAsync(IRequestContext<AcceptRisk> context,
+    /// <summary>
+    ///     Admits an acceptance as a pending decision. <c>RiskDecisionProcess</c> records it once the risk method with its
+    ///     appetite threshold and the risk governance with its owner are held unchanged by their owners.
+    /// </summary>
+    public async ValueTask<Result<OperationAcceptedResponse>> AcceptAsync(IRequestContext<AcceptRisk> context,
         IAccessGrantPermissionAuthorizer permissions, RiskGovernanceReader governanceReader,
         ISeparationOfDutiesWaiverProofResolver waivers, CancellationToken ct)
     {
         if (context.Invocation is not HttpInvocation || RequestActor.IsSystem(context.Actor) || !UserIdentityClaims.TryGetBdgrzSubject(context.Actor, out _))
-            return Result<RiskAcceptanceView>.Failure(new RequestError(RequestErrorKind.Forbidden, "Risk acceptance requires a personal HTTP invocation."));
+            return Result<OperationAcceptedResponse>.Failure(new RequestError(RequestErrorKind.Forbidden, "Risk acceptance requires a personal HTTP invocation."));
         var request = context.Request;
         var actor = RiskActor.From(context.Actor, request.TenantId);
         var permission = request.ApproverAuthority == "above_appetite"
@@ -105,26 +142,23 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
         var held = permission is not null && await permissions.IsAllowedAsync(request.TenantId, actor.UserId, actor.MemberId,
             request.ProgramId, permission, ct).ConfigureAwait(false);
         if (!held)
-            return Result<RiskAcceptanceView>.Failure(new RequestError(RequestErrorKind.Forbidden,
+            return Result<OperationAcceptedResponse>.Failure(new RequestError(RequestErrorKind.Forbidden,
                 "The current actor does not hold the requested risk acceptance authority."));
-        return await ExecuteAsync<AcceptRisk, RiskAcceptanceView>(context, request.TenantId, request.ProgramId, request.RiskId,
-            request.CommandId, request.ExpectedRevision, nameof(AcceptRisk), actor,
-            async (snapshot, at, token) =>
+        return await RequestDecisionAsync(context, request.TenantId, request.ProgramId, request.RiskId, request.CommandId,
+            request.ExpectedRevision, nameof(AcceptRisk), RiskDecision.Acceptance, AuthoredIntentDigest.Compute(request), actor,
+            governanceReader, async (snapshot, method, governance, at, token) =>
             {
-                var found = await RequireRiskAsync(request.TenantId, request.ProgramId, request.RiskId, token).ConfigureAwait(false);
-                if (!found.IsSuccess)
-                    return found;
-                if (snapshot.FindAssessment(request.ResidualAssessmentId) is not { Phase: RiskEvaluation.Residual } residual)
+                if (snapshot.FindAssessment(request.ResidualAssessmentId) is not { Phase: RiskEvaluation.Residual })
                     return Result.Failure(new RequestError(RequestErrorKind.Conflict, "Accept the current residual assessment."));
-                var methods = await methodSources.ReadAsync(request.TenantId, request.ProgramId, token).ConfigureAwait(false);
-                var method = methods.Current ?? throw new InvalidOperationException("Risk acceptance requires the current published method.");
-                var governance = await governanceReader.ReadRiskAsync(request.TenantId, request.ProgramId, request.RiskId, token).ConfigureAwait(false);
                 Uuid? ownerMemberId = null;
                 if (governance.OwnerOf(request.RiskId) is { } owner)
                 {
-                    var (_, currentMemberId) = await RiskOwnerResolution.ResolveAsync(reader, request.TenantId, owner.PersonId, token).ConfigureAwait(false);
-                    ownerMemberId = owner.CorrelatedMemberId == actor.MemberId || currentMemberId == actor.MemberId
-                        ? actor.MemberId : currentMemberId ?? owner.CorrelatedMemberId;
+                    var (_, currentMemberIds) = await RiskOwnerResolution.ResolveAsync(reader, request.TenantId, owner.PersonId, token).ConfigureAwait(false);
+                    // Any member recorded at assignment or linked now is the same person as the risk owner. The
+                    // acceptance names the owner's member only when exactly one is known.
+                    var ownerMemberIds = owner.LinkedMemberIds.Union(currentMemberIds).ToArray();
+                    ownerMemberId = ownerMemberIds.Contains(actor.MemberId) ? actor.MemberId
+                        : ownerMemberIds is [var only] ? only : null;
                 }
                 SeparationOfDutiesWaiverProof? waiver = null;
                 if (request.SeparationOfDutiesWaiverId is { } waiverId)
@@ -162,6 +196,9 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
                 {
                     if (owner.Revision != expected || owner.Header is not null && owner.ProgramId != program)
                         return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Conflict, "The evaluation requires its original expected revision and exact program."));
+                    var open = owner.PrepareChange();
+                    if (!open.IsSuccess)
+                        return Result<FirstResponseDescriptor>.Failure(open.Error!);
                     var snapshot = await evaluations.ReadAsync(owner, program, token).ConfigureAwait(false);
                     var before = snapshot.ToView();
                     var valid = await prepare(snapshot, provenance.AcceptedAt, token).ConfigureAwait(false);
@@ -171,7 +208,6 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
                     var response = frozen.Mutation switch
                     {
                         RiskAssessmentRecordedBody assessment => await NativeContent.FreezeAsync(content, tenant, RiskEvaluationContent.AssessmentResultSchema, assessment.Assessment, token).ConfigureAwait(false),
-                        RiskAcceptedBody acceptance => await NativeContent.FreezeAsync(content, tenant, RiskEvaluationContent.AcceptanceResultSchema, acceptance.Acceptance, token).ConfigureAwait(false),
                         _ => await NativeContent.FreezeUnitAsync(content, tenant, token).ConfigureAwait(false),
                     };
                     result = response.Result;
@@ -187,8 +223,7 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
                     AcceptedAppendResult.Replayed replayed => replayed.Response,
                     _ => null,
                 };
-                var schema = kind == nameof(RecordRiskAssessment) ? RiskEvaluationContent.AssessmentResultSchema :
-                    kind == nameof(AcceptRisk) ? RiskEvaluationContent.AcceptanceResultSchema : UnitResult.Schema;
+                var schema = kind == nameof(RecordRiskAssessment) ? RiskEvaluationContent.AssessmentResultSchema : UnitResult.Schema;
                 if (descriptor is not null && (descriptor.HttpStatus != 200 || descriptor.ContentType != ImmutableContentStoreExtensions.JsonMediaType ||
                     descriptor.ResultSchema != schema || descriptor.Body is not StandardResponseBody body || body.Content.Schema != schema))
                     throw new ImmutableContentIntegrityException("The evaluation original response has another exact result schema or HTTP representation.");
@@ -199,6 +234,106 @@ public sealed class RiskEvaluationOperations(IAggregateReader reader, RiskEvalua
         {
             return Result<TOut>.Failure(RiskEvaluationReadFailure.Of(error));
         }
+    }
+    async ValueTask<Result<OperationAcceptedResponse>> RequestDecisionAsync<TRequest>(IRequestContext<TRequest> context,
+        Uuid tenant, Uuid program, Uuid risk, Uuid command, long expected, string kind, string decision, string authoredIntent,
+        RiskActor actor, RiskGovernanceReader governanceReader,
+        Func<RiskEvaluationReadSnapshot, RiskMethodVersionView, RiskGovernanceSnapshot, DateTimeOffset, CancellationToken, ValueTask<Result>> decide,
+        CancellationToken ct) where TRequest : IRequestBase
+    {
+        if (tenant == Uuid.Empty || program == Uuid.Empty || risk == Uuid.Empty || command == Uuid.Empty || expected < 0 || actor.MemberId == Uuid.Empty)
+            return Result<OperationAcceptedResponse>.Failure(new RequestError(RequestErrorKind.Validation,
+                "A risk decision requires its typed identity and exact non-negative revision."));
+        var stream = new RiskEvaluation(tenant, risk).Stream;
+        var provenance = OwnerProvenance.For(new RiskEvaluation(tenant, risk), command, kind,
+            ActorReference.ForMember(actor.MemberId, actor.Display), risk.ToString(), (ulong)expected, authoredIntent,
+            clock.GetUtcNow()) with
+        { FirstOwner = stream };
+        try
+        {
+            ImmutableContentRef? intent = null;
+            var accepted = await operations.ExecuteAsync(new NativeOperation<RiskEvaluation>(AcceptedOperationBinding.Of(provenance),
+                () => new RiskEvaluation(tenant, risk, command), owner => owner.Acceptance,
+                async (owner, token) =>
+                {
+                    var found = await RequireRiskAsync(tenant, program, risk, token).ConfigureAwait(false);
+                    if (!found.IsSuccess)
+                        return Result<FirstResponseDescriptor>.Failure(found.Error!);
+                    if (owner.Revision != expected || owner.Header is not null && owner.ProgramId != program)
+                        return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Conflict,
+                            "The evaluation requires its original expected revision and exact program."));
+                    var open = owner.PrepareChange();
+                    if (!open.IsSuccess)
+                        return Result<FirstResponseDescriptor>.Failure(open.Error!);
+                    var frozen = await FreezeDecisionAsync(owner, program, provenance, governanceReader, decide, token).ConfigureAwait(false);
+                    if (!frozen.IsSuccess)
+                        return Result<FirstResponseDescriptor>.Failure(frozen.Error!);
+                    intent = frozen.Value;
+                    return Result<FirstResponseDescriptor>.Success(await FindingContent.AcceptedResponseAsync(content, tenant, command,
+                        RegisterFirmStaffHandler.StatusUrlTemplate, provenance.AcceptedAt, token).ConfigureAwait(false));
+                }, (owner, first) => owner.RequestDecision(provenance, decision, intent!, first)), context, ct).ConfigureAwait(false);
+            return await FindingContent.ResponseAsync<OperationAcceptedResponse>(content, tenant, accepted, ct).ConfigureAwait(false);
+        }
+        catch (ImmutableContentIntegrityException error)
+        {
+            return Result<OperationAcceptedResponse>.Failure(RiskEvaluationReadFailure.Of(error));
+        }
+    }
+    /// <summary>
+    ///     Decides against the current facts and freezes the result with the exact facts it relied on. A risk without an
+    ///     owner or trigger has no governance fact yet: its revision zero is still held, and the evaluation's own latest
+    ///     fact stands in as the content event.
+    /// </summary>
+    async ValueTask<Result<ImmutableContentRef>> FreezeDecisionAsync(RiskEvaluation owner, Uuid program, OperationProvenance provenance,
+        RiskGovernanceReader governanceReader,
+        Func<RiskEvaluationReadSnapshot, RiskMethodVersionView, RiskGovernanceSnapshot, DateTimeOffset, CancellationToken, ValueTask<Result>> decide,
+        CancellationToken ct)
+    {
+        var (tenant, risk) = (owner.TenantId, owner.Id);
+        var snapshot = await evaluations.ReadAsync(owner, program, ct).ConfigureAwait(false);
+        var methods = await methodSources.ReadAsync(tenant, program, ct).ConfigureAwait(false);
+        if (methods.Current is not { } method)
+            return Fail("Publish the risk method before deciding on a risk.");
+        var governance = await governanceReader.ReadRiskAsync(tenant, program, risk, ct).ConfigureAwait(false);
+        var governanceOwner = await reader.HydrateAsync(new RiskGovernance(tenant, program, risk), ct).ConfigureAwait(false);
+        if (governanceOwner.Revision != governance.RevisionOf(risk))
+            return Fail("The risk governance changed while the decision was prepared; retry.", true);
+        var decided = await decide(snapshot, method, governance, provenance.AcceptedAt, ct).ConfigureAwait(false);
+        if (!decided.IsSuccess)
+            return Result<ImmutableContentRef>.Failure(decided.Error!);
+        var mutation = snapshot.Rules.PendingChanges.Single();
+        var published = methods.Facts[^1];
+        var methodStream = new RiskMethod(tenant, program).Stream;
+        var (held, heldStream, heldContent) = governanceOwner.Latest switch
+        {
+            RiskOwnerAssigned assigned => ((DomainEvent)assigned, governanceOwner.Stream, assigned.OwnerContent),
+            RiskReassessmentTriggered triggered => (triggered, governanceOwner.Stream, triggered.TriggerContent),
+            _ => (snapshot.Facts[^1], owner.Stream, ((IRiskEvaluationFact)snapshot.Facts[^1]).ChangeContent),
+        };
+        var uses = new List<SourceUseRequirement>
+        {
+            new(methodStream, NativeFactReference.Of(methodStream, published), (ulong)published.PublishedVersion,
+                SourceUsePurpose.RiskDecision, published.Content),
+            new(governanceOwner.Stream, NativeFactReference.Of(heldStream, held), (ulong)governanceOwner.Revision,
+                SourceUsePurpose.RiskDecision, heldContent),
+        };
+        Uuid? controlId = null;
+        if (mutation is RiskAssessmentRecordedBody && snapshot.Treatment is { Kind: "mitigate" })
+        {
+            controlId = governance.AcceptedControlTreatment(risk)!.ControlId;
+            var line = await reader.HydrateAsync(new RiskTreatmentAssertion(tenant, program, risk, controlId.Value), ct).ConfigureAwait(false);
+            if (line.Accepted is not { Reviewed: { } reviewed } treatment)
+                return Fail("The accepted control treatment changed while the decision was prepared; retry.", true);
+            uses.Add(new SourceUseRequirement(line.Stream, NativeFactReference.Of(line.Stream, reviewed), (ulong)reviewed.Revision,
+                SourceUsePurpose.RiskDecision, treatment.Proposed.TreatmentContent));
+        }
+        var manifest = await content.WriteSelectionAsync(NativeContent.Realm(tenant), Uuid.CreateVersion4(), SourceUseRequirement.Schema,
+            uses, SelectionOrder.CanonicalKey, ct).ConfigureAwait(false);
+        return Result<ImmutableContentRef>.Success(await NativeContent.WriteAsync(content, tenant, RiskDecisionIntent.Schema,
+            new RiskDecisionIntent(FindingContent.Header(provenance, provenance.AcceptedAt), program, risk, controlId,
+                mutation as RiskAssessmentRecordedBody, mutation as RiskAcceptedBody, manifest), ct).ConfigureAwait(false));
+        static Result<ImmutableContentRef> Fail(string message, bool transient = false) =>
+            Result<ImmutableContentRef>.Failure(new RequestError(RequestErrorKind.Conflict, message, transient));
     }
     async ValueTask<Result> RequireRiskAsync(Uuid tenant, Uuid program, Uuid risk, CancellationToken ct)
     {

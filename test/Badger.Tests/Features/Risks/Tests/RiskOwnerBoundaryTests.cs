@@ -198,12 +198,14 @@ public sealed class RiskOwnerBoundaryTests
     }
 
     [Fact]
-    public async Task ShouldRecordPersonOwnerGivenCorrelatedMember()
+    public async Task ShouldRecordEveryLinkedMemberGivenPersonOwnerAssigned()
     {
         // Arrange
         var fixture = await RiskGovernanceHandlerTests.Fixture.CreateAsync("accept");
         await using var provider = fixture.Provider;
         var personId = await fixture.SeedPersonAsync(fixture.ApproverUserId);
+        var secondUserId = Uuid.CreateVersion4();
+        await PersonLinkProcess.LinkAsync(provider, fixture.TenantId, personId, secondUserId, TestContext.Current.CancellationToken);
         var request = new AssignRiskOwner(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, fixture.RiskId,
             0, personId, "Owns the service.");
 
@@ -226,7 +228,8 @@ public sealed class RiskOwnerBoundaryTests
         // Assert
         var view = (await fixture.GovernanceAsync()).Owner!;
         Assert.Equal(personId, view.PersonId);
-        Assert.Equal(RbacIds.Member(fixture.TenantId, fixture.ApproverUserId), view.CorrelatedMemberId);
+        Assert.Equal(new[] { fixture.ApproverUserId, secondUserId }.Select(user => RbacIds.Member(fixture.TenantId, user))
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal), view.LinkedMemberIds);
         await using var ownerScope = provider.CreateAsyncScope();
         Assert.IsType<RiskOwnerAssigned>(Assert.Single(await ownerScope.ServiceProvider.GetRequiredService<RiskGovernanceReader>()
             .ReadGovernanceFactsAsync(owner, TestContext.Current.CancellationToken)));
