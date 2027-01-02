@@ -81,18 +81,18 @@ public sealed class TenantSlug : Aggregate
         Acceptance = new NativeAcceptance(selectedCommandId);
         On<TenantSlugRegistered>(registered =>
         {
-            Accept(registered, registered.CommandId, registered.Operation);
+            Acceptance.Observe(registered);
             _tenantId = registered.TenantId;
         });
-        On<TenantSlugRegistrationRejected>(rejected => Accept(rejected, rejected.CommandId, rejected.Operation));
+        On<TenantSlugRegistrationRejected>(rejected => Acceptance.Observe(rejected));
         // A slug is permanently spent once surrendered, per the backlog's "a retired slug is never
         // assigned to another organization" rule. Keep the old owner for member-only redirects.
         On<TenantSlugSurrendered>(surrendered =>
         {
-            Accept(surrendered, surrendered.CommandId, surrendered.Operation);
+            Acceptance.Observe(surrendered);
             _retired = true;
         });
-        On<TenantSlugSurrenderRejected>(rejected => Accept(rejected, rejected.CommandId, rejected.Operation));
+        On<TenantSlugSurrenderRejected>(rejected => Acceptance.Observe(rejected));
     }
 
     /// <summary>
@@ -168,12 +168,6 @@ public sealed class TenantSlug : Aggregate
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A slug operation requires its own logical operation."));
         return prepared;
-    }
-
-    void Accept(DomainEvent fact, Uuid commandId, OperationProvenance operation)
-    {
-        OwnerProvenance.RequireOwn(this, commandId, operation);
-        Acceptance.Observe(fact);
     }
 
     static Uuid CreateId(string slug, bool allowReserved) =>

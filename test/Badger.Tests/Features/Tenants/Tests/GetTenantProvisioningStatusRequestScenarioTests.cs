@@ -4,6 +4,7 @@ using Badger;
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Badger.Features.Applications.Models;
 using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditPopulations.Models;
@@ -312,8 +313,8 @@ public sealed class GetTenantProvisioningStatusRequestScenarioTests
         var tenant = rejected ? RegisteredTenant(creatorId) : CompletedTenant(creatorId);
         if (rejected)
             Assert.True(tenant.RejectSlug("acme").IsSuccess);
-        var commands = new ReactorScenario();
-        await using var provider = BuildProvider(commands: TypedReactionBus.For(commands));
+        var dispatched = new List<IRequestBase>();
+        await using var provider = BuildProvider(dispatched: dispatched);
         await SaveAsync(provider, tenant);
         var before = await HistoryAsync(provider, tenant);
 
@@ -325,19 +326,18 @@ public sealed class GetTenantProvisioningStatusRequestScenarioTests
         // Assert
         Assert.Equal(first.Value, second.Value);
         Assert.Equal(before, after);
-        Assert.Empty(TypedReactionBus.Sent(commands));
+        Assert.Equal(2, dispatched.Count);
+        Assert.All(dispatched, request => Assert.IsType<GetTenantProvisioningStatus>(request));
     }
 
     static ServiceProvider BuildProvider(bool? projectedWorkspaceAccess = null, bool operatorAccess = false,
-        IRequestBus? commands = null)
+        List<IRequestBase>? dispatched = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(new InMemoryEventStore());
         services.AddPortia()
             .AddRequestHandler<GetTenantProvisioningStatusHandler>()
             .AddRequestAuthorizer<GetTenantProvisioningStatusAuthorizer>();
-        if (commands is not null)
-            services.AddSingleton(commands);
         if (projectedWorkspaceAccess is { } allowed)
         {
             var access = new ProjectedAccess(allowed);
@@ -349,6 +349,14 @@ public sealed class GetTenantProvisioningStatusRequestScenarioTests
             services.AddPortia()
                 .AddRequestHandler<GetTenantHandler>()
                 .AddRequestAuthorizer<GetTenantAuthorizer>();
+        }
+        if (dispatched is not null)
+        {
+            var bus = services.Last(descriptor => descriptor.ServiceType == typeof(IRequestBus));
+            services.Remove(bus);
+            services.Add(new ServiceDescriptor(typeof(IRequestBus), provider => new RecordingBus(
+                (IRequestBus)(bus.ImplementationInstance ?? bus.ImplementationFactory?.Invoke(provider) ??
+                    ActivatorUtilities.CreateInstance(provider, bus.ImplementationType!)), dispatched), bus.Lifetime));
         }
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
@@ -415,6 +423,37 @@ public sealed class GetTenantProvisioningStatusRequestScenarioTests
 
     static ClaimsPrincipal BdgrzActor(Uuid userId) => new(new ClaimsIdentity(
         [new Claim("iss", "bdgrz"), new Claim("sub", userId.ToString())], "BdgrzSession"));
+
+    /// <summary>Handles requests with the real bus and records every dispatch, including any sent by a handler.</summary>
+    sealed class RecordingBus(IRequestBus inner, List<IRequestBase> dispatched) : IRequestBus
+    {
+        public RequestDispatchContext CreateContext(ClaimsPrincipal actor, RequestMetadata? metadata = null) =>
+            inner.CreateContext(actor, metadata);
+
+        public ValueTask<Result> AuthorizeAsync(IRequestBase request, RequestDispatchContext context,
+            CancellationToken ct = default) => inner.AuthorizeAsync(request, context, ct);
+
+        public ValueTask<Result> DispatchAsync(IRequest request, RequestDispatchContext context,
+            CancellationToken ct = default)
+        {
+            dispatched.Add(request);
+            return inner.DispatchAsync(request, context, ct);
+        }
+
+        public ValueTask<Result<TOut>> DispatchAsync<TOut>(IRequest<TOut> request, RequestDispatchContext context,
+            CancellationToken ct = default)
+        {
+            dispatched.Add(request);
+            return inner.DispatchAsync(request, context, ct);
+        }
+
+        public IAsyncEnumerable<TOut> DispatchStreamAsync<TOut>(IStreamRequest<TOut> request,
+            RequestDispatchContext context, CancellationToken ct = default)
+        {
+            dispatched.Add(request);
+            return inner.DispatchStreamAsync(request, context, ct);
+        }
+    }
 
     sealed class ProjectedAccess(bool allowed) : ITenantMembershipDirectoryReader, ITenantActivity,
         IPermissionAuthorizer, ITenantDirectoryReader

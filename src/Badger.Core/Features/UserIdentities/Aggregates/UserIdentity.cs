@@ -441,7 +441,6 @@ public sealed class UserIdentity : Aggregate
         if (registered.Operation is { } operation)
             Acceptance.Observe(registered, operation);
 
-
         _isRegistered = true;
         _provider = registered.Provider;
         _identifier = registered.Identifier;
@@ -459,7 +458,6 @@ public sealed class UserIdentity : Aggregate
     {
         if (revoked.Operation is { } operation)
             Acceptance.Observe(revoked, operation);
-
 
         _isRevoked = true;
         _replacementIdentityId = revoked.ReplacementIdentityId;

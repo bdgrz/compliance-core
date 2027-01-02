@@ -36,18 +36,27 @@ namespace Badger.Execution;
 /// <summary>
 /// Prevents a newly reserved top-level route from shadowing an existing organization link.
 /// The event-sourced slug owner includes retired slugs, so a lagging projection cannot hide
-/// a collision during startup.
+/// a collision during startup. Portia connects the event store in its own started phase, so
+/// the check runs in that phase too, after the connection is open.
 /// </summary>
-public sealed class ReservedTenantRouteCollisionCheck(IServiceScopeFactory scopes) : IHostedService
+public sealed class ReservedTenantRouteCollisionCheck(IServiceScopeFactory scopes) : IHostedLifecycleService
 {
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public async Task StartedAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         await CheckAsync(scope.ServiceProvider.GetRequiredService<IAggregateReader>(),
             TenantSlugs.ReservedRouteSegments, cancellationToken).ConfigureAwait(false);
     }
 
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     internal static async Task CheckAsync(IAggregateReader reader, IEnumerable<string> routes,
         CancellationToken ct)

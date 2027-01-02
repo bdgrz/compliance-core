@@ -1,10 +1,13 @@
 using System.Globalization;
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
+using Badger.Features.AccessControl.Models;
+using Badger.Features.NativeOperations.Services;
 using Badger.Features.Tenants.Aggregates;
 using Badger.Features.Tenants.Commands;
 using Badger.Features.Tenants.Events;
 using Badger.Tests;
+using Badger.Tests.Testing;
 namespace Badger.Tests.Features.Tenants.Tests;
 
 /// <summary>The Tenant lifecycle state machine adopted by decision TENANT_Lifecycle (2026-10-29).</summary>
@@ -54,6 +57,43 @@ public sealed class TenantLifecycleStateMachineTests
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Equal(RequestErrorKind.Conflict, prepared.Error?.Kind);
         Assert.False(tenant.IsOffboarding);
+        Assert.Equal(before, scenario.PendingEvents.Count);
+    }
+
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("affected_owner")]
+    [InlineData("root")]
+    [InlineData("actor_kind")]
+    [InlineData("result_schema")]
+    public void ShouldRefuseLifecycleDecisionWithoutFactGivenOperationThatIsNotItsOwn(string variant)
+    {
+        // Arrange
+        var tenant = new Tenant(TenantId);
+        Assert.True(tenant.Register(OwnerUserId, "Acme", "acme").IsSuccess);
+        Assert.True(tenant.ConfirmSlug("acme").IsSuccess);
+        var scenario = new AggregateScenario<Tenant>(tenant);
+        var before = scenario.PendingEvents.Count;
+        var other = new Tenant(Uuid.CreateVersion4());
+        var own = OwnerProvenance.For(tenant, Uuid.CreateVersion4(), nameof(SuspendTenant),
+            ActorReference.ForPlatformOperator(OwnerUserId, "Operator"), "lifecycle", tenant.Revision,
+            new string('b', 64), At);
+        var operation = variant switch
+        {
+            "owner" => own with { Owner = other.Stream },
+            "affected_owner" => own with { AffectedOwner = other.Stream },
+            "root" => own with { RootOperationId = Uuid.CreateVersion4() },
+            "actor_kind" => own with { Actor = ActorReference.ForMember(OwnerUserId, "Member") },
+            _ => own,
+        };
+        var schema = variant == "result_schema" ? "test.v1" : "mutation-result-content.v1";
+
+        // Act
+        var result = tenant.ApplyLifecycle(operation, NativeFacts.Ref(), NativeFacts.Ref(schema), "Payment overdue");
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.False(tenant.IsSuspended);
         Assert.Equal(before, scenario.PendingEvents.Count);
     }
 

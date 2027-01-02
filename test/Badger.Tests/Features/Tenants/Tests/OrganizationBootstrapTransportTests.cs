@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -168,9 +169,7 @@ public sealed class OrganizationBootstrapTransportTests
         builder.UseSetting("Cassie:ConnectionString", "Host=127.0.0.1;Port=1;Database=postgres;Username=root;Password=test;SSL Mode=Disable");
         builder.ConfigureServices(services =>
         {
-            foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) &&
-                descriptor.ImplementationType?.Name is not ("ComplianceReadinessLifecycle" or "NativeFirstResponseEndpointValidation")).ToArray())
-                services.Remove(descriptor);
+            InMemoryWebHost.RemoveInfrastructure(services, "NativeFirstResponseEndpointValidation");
             var store = new InMemoryEventStore();
             services.RemoveAll<IEventStore>();
             services.RemoveAll<IDomainEventReader>();

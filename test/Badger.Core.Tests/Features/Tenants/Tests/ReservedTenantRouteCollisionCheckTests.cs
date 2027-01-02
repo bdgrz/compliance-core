@@ -68,10 +68,12 @@ public sealed class ReservedTenantRouteCollisionCheckTests
         // Act
         var hostedCheck = new ReservedTenantRouteCollisionCheck(
             provider.GetRequiredService<IServiceScopeFactory>());
+        // The event store is not connected until the started phase, so starting must not read it.
+        await hostedCheck.StartAsync(CancellationToken.None);
 
         // Assert
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => hostedCheck.StartAsync(CancellationToken.None));
+            () => hostedCheck.StartedAsync(CancellationToken.None));
 
         Assert.Contains("reserved top-level route 'login'", failure.Message, StringComparison.Ordinal);
     }

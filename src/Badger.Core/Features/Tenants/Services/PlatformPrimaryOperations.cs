@@ -19,15 +19,16 @@ public sealed class PlatformPrimaryOperations(IAggregateReader reader, IAggregat
         var request = context.Request;
         if (!Actor(context, out var user))
             return Forbidden();
-        if (request.UserId == Uuid.Empty || request.CommandId == Uuid.Empty)
+        if (request.UserId == Uuid.Empty || request.CommandId == Uuid.Empty || request.ExpectedRevision < 0)
             return Invalid();
+        var expectedRevision = (ulong)request.ExpectedRevision;
         try
         {
             var selected = await reader.HydrateAsync(new PrimaryPlatformOperators(request.CommandId), ct).ConfigureAwait(false);
             if (selected.SelectedCommand is { } prior)
             {
                 if (prior is not PrimaryPlatformOperatorSeatReserved reservation || reservation.Bootstrap && !reservation.InitialExistingGrant ||
-                    reservation.UserId != request.UserId || reservation.ExpectedRevision != request.ExpectedRevision ||
+                    reservation.UserId != request.UserId || reservation.ExpectedRevision != expectedRevision ||
                     reservation.ActorUserId != user || reservation.Actor != RbacOperationActor.From(context.Actor))
                     return Conflict();
                 return selected.SelectedOutcome switch
@@ -46,14 +47,14 @@ public sealed class PlatformPrimaryOperations(IAggregateReader reader, IAggregat
             {
                 var plan = AggregateIdentity.Create("PlatformDevelopmentGenesis", user);
                 var initial = await executor.ExecuteAsync(new PrimaryPlatformOperators(request.CommandId), owner =>
-                    AggregateOutcome.CommitOnSuccess(owner.ReserveInitialExisting(request.CommandId, request.ExpectedRevision,
+                    AggregateOutcome.CommitOnSuccess(owner.ReserveInitialExisting(request.CommandId, expectedRevision,
                         request.UserId, grant, plan, plan, user, RbacOperationActor.From(context.Actor))), context, ct).ConfigureAwait(false);
                 return initial.IsSuccess ? Pending() : initial;
             }
             if (!selected.IsBootstrapComplete)
                 return Pending();
             var result = await executor.ExecuteAsync(new PrimaryPlatformOperators(request.CommandId), owner =>
-                AggregateOutcome.CommitOnSuccess(owner.ReservePrimary(request.CommandId, request.ExpectedRevision,
+                AggregateOutcome.CommitOnSuccess(owner.ReservePrimary(request.CommandId, expectedRevision,
                     request.UserId, grant, user, RbacOperationActor.From(context.Actor))), context, ct).ConfigureAwait(false);
             return result.IsSuccess ? Pending() : result;
         }
@@ -67,15 +68,16 @@ public sealed class PlatformPrimaryOperations(IAggregateReader reader, IAggregat
         if (!Actor(context, out var user))
             return Forbidden();
         if (request.UserId == Uuid.Empty || request.CommandId == Uuid.Empty || request.Generation == 0 ||
-            string.IsNullOrWhiteSpace(request.Reason))
+            request.ExpectedRevision < 0 || string.IsNullOrWhiteSpace(request.Reason))
             return Invalid();
+        var expectedRevision = (ulong)request.ExpectedRevision;
         try
         {
             var selected = await reader.HydrateAsync(new PrimaryPlatformOperators(request.CommandId), ct).ConfigureAwait(false);
             if (selected.SelectedCommand is { } prior)
             {
                 if (prior is not PrimaryPlatformOperatorSeatReleased release || release.UserId != request.UserId ||
-                    release.Generation != request.Generation || release.ExpectedRevision != request.ExpectedRevision ||
+                    release.Generation != request.Generation || release.ExpectedRevision != expectedRevision ||
                     release.ActorUserId != user || release.Actor != RbacOperationActor.From(context.Actor) ||
                     release.Reason != request.Reason.Trim())
                     return Conflict();
@@ -84,7 +86,7 @@ public sealed class PlatformPrimaryOperations(IAggregateReader reader, IAggregat
             if (!selected.IsBootstrapComplete)
                 return Pending();
             var result = await executor.ExecuteAsync(new PrimaryPlatformOperators(request.CommandId), owner =>
-                AggregateOutcome.CommitOnSuccess(owner.Release(request.CommandId, request.ExpectedRevision, request.UserId,
+                AggregateOutcome.CommitOnSuccess(owner.Release(request.CommandId, expectedRevision, request.UserId,
                     request.Generation, user, RbacOperationActor.From(context.Actor), request.Reason)), context, ct).ConfigureAwait(false);
             return result.IsSuccess ? Pending() : result;
         }

@@ -286,6 +286,38 @@ public sealed class TenantInvitationAdmissionTests
         Assert.Empty(await host.MemberFactsAsync(winner == firstUserId ? secondUserId : firstUserId));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldResolveCommittedAcceptanceGivenCompetitorFinishesAfterAdmissionRead(bool sameUser)
+    {
+        // Arrange
+        await using var host = new TenantInvitationHost();
+        var invitationId = Uuid.CreateVersion4();
+        var winner = Uuid.CreateVersion4();
+        var caller = sameUser ? winner : Uuid.CreateVersion4();
+        Assert.True((await host.InviteMemberAsync(invitationId, Email)).IsSuccess);
+        var token = await host.TokenOfAsync(invitationId);
+        Result competing = default;
+
+        // Act
+        var result = await host.AcceptAsync(invitationId, Email, token, caller,
+            afterMemberAdmissionRead: async () =>
+                competing = await host.AcceptAsync(invitationId, Email, token, winner));
+        var invitationFacts = await host.InvitationFactsAsync(invitationId);
+
+        // Assert
+        Assert.True(competing.IsSuccess, competing.Error?.Message);
+        Assert.Equal(sameUser, result.IsSuccess);
+        Assert.Equal(sameUser ? (RequestErrorKind?)null : RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Equal(winner, Assert.Single(invitationFacts.OfType<TenantInvitationAccepted>()).UserId);
+        Assert.Single(invitationFacts.OfType<TenantInvitationAcceptanceStarted>());
+        Assert.Single((await host.MemberFactsAsync(winner)).OfType<MemberRegistered>());
+        if (!sameUser)
+            Assert.Empty(await host.MemberFactsAsync(caller));
+        Assert.Equal(Uuid.Empty, (await host.MailboxAsync(Email)).Holder);
+    }
+
     [Fact]
     public async Task ShouldAdmitOnlyOneLiveEpisodeGivenCrossInvitationAcceptanceRace()
     {

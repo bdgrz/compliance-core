@@ -112,7 +112,14 @@ public sealed class AcceptTenantInvitationHandler(NativeOperationExecutor operat
                 var reserved = await EnsureAcceptanceStartedAsync(context, request, userId, normalized, now, scope, ct)
                     .ConfigureAwait(false);
                 if (!reserved.IsSuccess)
-                    return Result.Failure(reserved.Error!);
+                {
+                    // A competing acceptance may have completed since the first read. An accepted invitation always
+                    // decides this logical operation, so handling it again replays it or conflicts.
+                    var latest = await reader.HydrateAsync(Hydrate(request, logicalId), ct).ConfigureAwait(false);
+                    return latest.IsAccepted
+                        ? await HandleAsync(context, ct).ConfigureAwait(false)
+                        : Result.Failure(reserved.Error!);
+                }
                 current = reserved.Value!;
                 acceptedAt = current.AcceptanceStarted!.StartedAt;
                 provenance = Provenance(request, context.Actor, normalized, acceptedAt, logicalId);

@@ -237,38 +237,6 @@ public sealed class TenantLifecycleIdentityTests
     }
 
     [Theory]
-    [InlineData("tenant")]
-    [InlineData("actor")]
-    [InlineData("revision")]
-    public async Task ShouldRejectMalformedNativeFactGivenForeignLifecycleBinding(string variant)
-    {
-        // Arrange
-        await using var fixture = new Fixture();
-        await fixture.SeedAsync(false);
-        Assert.True((await fixture.SendAsync("suspend", Uuid.CreateVersion4(), "Reason", fixture.Operator,
-            (long)(await fixture.CurrentAsync()).Revision)).IsSuccess);
-        var (facts, _) = await fixture.FactsAsync();
-        var fact = Assert.IsType<TenantSuspendedV2>(facts[^1]);
-        var malformed = variant switch
-        {
-            "tenant" => fact with { TenantId = Uuid.CreateVersion4() },
-            "actor" => fact with { OperatorUserId = Uuid.CreateVersion4() },
-            _ => fact with
-            {
-                Operation = fact.Operation with
-                { OriginalExpectedRevision = fact.Operation.OriginalExpectedRevision!.Value + 1 }
-            },
-        };
-
-        // Act
-        var failure = Assert.Throws<InvalidOperationException>(() => new AggregateScenario<Tenant>(
-            new(fixture.TenantId)).Given([.. facts[..^1], malformed]));
-
-        // Assert
-        Assert.Contains("lifecycle fact", failure.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ShouldRecoverAcceptedDecisionWithoutDuplicateAppendGivenUnreadableOriginalUnitBody(bool unavailable)

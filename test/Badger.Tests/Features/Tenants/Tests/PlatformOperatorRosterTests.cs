@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Badger.Features.AccessControl.Aggregates;
+using Badger.Features.AccessControl.Events;
 using Badger.Features.Tenants.Authorizers;
 using Badger.Features.Tenants.Commands;
 using Badger.Features.Tenants.Contracts;
@@ -51,12 +52,12 @@ public sealed class PlatformOperatorRosterTests
     public async Task ShouldDenyRetryBeforeResolvingAnAcceptedOperationGivenRevokedActor()
     {
         // Arrange
-        await using var provider = Services();
+        await using var provider = Services(developerAuthentication: false);
         var first = Uuid.CreateVersion4();
         var second = Uuid.CreateVersion4();
         var target = Uuid.CreateVersion4();
         var firstGrant = await SeedAsync(provider, first);
-        await SeedAsync(provider, second);
+        await CompleteBootstrapAsync(provider, second);
         await using var scope = provider.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var operation = new GrantPlatformOperator(target, "Coverage", Uuid.CreateVersion4(), 0);
@@ -108,12 +109,12 @@ public sealed class PlatformOperatorRosterTests
         Assert.Equal(0UL, absent.Value.OperatorRevision);
     }
 
-    static ServiceProvider Services()
+    static ServiceProvider Services(bool developerAuthentication = true)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IEventStore>(new InMemoryEventStore());
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(new PlatformOperatorAuthority([], developerAuthentication: true));
+        services.AddSingleton(new PlatformOperatorAuthority([], developerAuthentication));
         services.AddSingleton<IPlatformUserDirectoryReader, ExistingUsers>();
         services.AddScoped<IPlatformOperatorAccess, EventSourcedPlatformOperatorAccess>();
         services.AddScoped<PlatformOperatorOperations>();
@@ -133,6 +134,27 @@ public sealed class PlatformOperatorRosterTests
         await scope.ServiceProvider.GetRequiredService<IAggregateWriter>().SaveAsync(owner,
             new RequestDispatchContext(RequestActor.System));
         return operation;
+    }
+
+    /// <summary>Grants the user as the confirmed initial primary and completes the platform bootstrap.</summary>
+    static async Task CompleteBootstrapAsync(ServiceProvider provider, Uuid user)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        var system = new ActorAttribution("portia:system", "Portia");
+        var operation = Uuid.CreateVersion4();
+        var grant = Uuid.CreateVersion4();
+        var plan = Uuid.CreateVersion4();
+        var primaries = new PrimaryPlatformOperators(operation);
+        Assert.True(primaries.ReserveInitial(operation, 0, user, grant, plan, plan, system).IsSuccess);
+        var reservation = Assert.IsType<PrimaryPlatformOperatorSeatReserved>(primaries.SelectedCommand);
+        var owner = new PlatformOperator(user, operation);
+        Assert.True(owner.AcceptBootstrap(operation, 0, grant, plan, reservation.Generation,
+            reservation.Metadata.EventId, system).IsSuccess);
+        Assert.True(primaries.RecordTargetOutcome(owner.SelectedOutcome!).IsSuccess);
+        Assert.True(primaries.CompleteBootstrap(plan).IsSuccess);
+        var writer = scope.ServiceProvider.GetRequiredService<IAggregateWriter>();
+        await writer.SaveAsync(owner, new RequestDispatchContext(RequestActor.System));
+        await writer.SaveAsync(primaries, new RequestDispatchContext(RequestActor.System));
     }
 
     static ClaimsPrincipal Actor(Uuid userId) => new(new ClaimsIdentity(

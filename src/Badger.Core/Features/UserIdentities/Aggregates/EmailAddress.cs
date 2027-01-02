@@ -470,7 +470,6 @@ public sealed class EmailAddress : Aggregate
         CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(token)),
             Convert.FromHexString(_tokenHash!));
 
-
     void Apply(EmailAddressReserved reserved)
     {
         Acceptance.Observe(reserved);
@@ -521,10 +520,6 @@ public sealed class EmailAddress : Aggregate
     {
         Acceptance.Observe(completed);
         _address = completed.EmailAddress;
-        var claim = completed.ChallengeId == _recoveryChallengeId ? _currentClaim
-            : completed.ChallengeId == _selectedChallengeId ? _selectedClaim : null;
-
-
         if (completed.ChallengeId == _selectedChallengeId)
             _selectedCompleted = true;
 

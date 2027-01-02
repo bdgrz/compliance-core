@@ -59,7 +59,7 @@ public static class TenantSlugs
         "select", "tenants", "organizations", "new", "create", "account", "settings", "admin",
         "portfolio", "work", "my-work", "invitations", "invite", "help", "support", "docs",
         "status", "static", "assets", "www", "app",
-        "mcp", "developer-login", "teams", "roles",
+        "mcp", "developer-login", "teams", "roles", "v1",
     ];
 
     internal static IEnumerable<string> ReservedRouteSegments => ReservedRoutes;

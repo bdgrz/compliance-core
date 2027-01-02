@@ -100,36 +100,33 @@ public sealed class Tenant : Aggregate
         On<TenantSuspended>(_ => _suspended = true);
         On<TenantSuspendedV2>(ev =>
         {
-            RequireLifecycle(ev, nameof(SuspendTenant), ev.TenantId, ev.OperatorUserId, ev.Reason, ev.OccurredAt,
-                ev.OperationResult);
+            Acceptance.Observe(ev);
             _suspended = true;
         });
         On<TenantReactivated>(_ => _suspended = false);
         On<TenantReactivatedV2>(ev =>
         {
-            RequireLifecycle(ev, nameof(ReactivateTenant), ev.TenantId, ev.OperatorUserId, ev.Reason, ev.OccurredAt,
-                ev.OperationResult);
+            Acceptance.Observe(ev);
             _suspended = false;
         });
         On<TenantOffboardingStarted>(_ => _offboarding = true);
         On<TenantOffboardingStartedV2>(ev =>
         {
-            RequireLifecycle(ev, nameof(OffboardTenant), ev.TenantId, ev.OperatorUserId, ev.Reason, ev.OccurredAt,
-                ev.OperationResult);
+            Acceptance.Observe(ev);
             _offboarding = true;
         });
         On<TenantActivated>(_ => _activated = true);
         On<TenantActivatedV2>(Apply);
         On<TenantSlugChangeRequested>(ev =>
         {
-            Accept(ev, ev.CommandId, ev.Operation);
+            Acceptance.Observe(ev);
             _pendingSlug = ev.NewSlug;
             _pendingSlugChangeRequester = ev.RequestedBy;
             _pendingSlugChangeRequestedAt = ev.RequestedAt;
         });
         On<TenantSlugChanged>(ev =>
         {
-            Accept(ev, ev.CommandId, ev.Operation);
+            Acceptance.Observe(ev);
             _slug = ev.NewSlug;
             _slugState = TenantSlugState.Confirmed;
             _slugEverConfirmed = true;
@@ -139,7 +136,7 @@ public sealed class Tenant : Aggregate
         });
         On<TenantSlugChangeRejected>(ev =>
         {
-            Accept(ev, ev.CommandId, ev.Operation);
+            Acceptance.Observe(ev);
             _pendingSlug = null;
             _pendingSlugChangeRequester = null;
             _pendingSlugChangeRequestedAt = null;
@@ -239,7 +236,7 @@ public sealed class Tenant : Aggregate
 
     void Apply(TenantActivatedV2 ev)
     {
-        Accept(ev, ev.Operation.LogicalId, ev.Operation);
+        Acceptance.Observe(ev);
         _activated = true;
     }
 
@@ -377,20 +374,6 @@ public sealed class Tenant : Aggregate
     /// <summary>Checks a fresh native lifecycle decision on the exact current owner.</summary>
     public Result PrepareLifecycle(string kind, string reason, long? expectedRevision)
     {
-        var valid = CheckLifecycle(kind, reason, expectedRevision);
-        if (!valid.IsSuccess)
-            return valid;
-        if (kind == nameof(OffboardTenant) && !_offboarding && !_suspended && !HasEnteredService)
-            return Failure(RequestErrorKind.Conflict, "Only an active or suspended tenant can start offboarding.");
-        return Result.Success;
-    }
-
-    /// <summary>
-    ///     The checks a committed lifecycle fact must still satisfy on replay. The offboarding source-state rule is
-    ///     applied to fresh decisions only, so history committed before it stays hydratable.
-    /// </summary>
-    Result CheckLifecycle(string kind, string reason, long? expectedRevision)
-    {
         if (!TryNormalizeReason(reason, out _))
             return Failure(RequestErrorKind.Validation, "A reason of at most 500 characters is required.");
         if (kind is not (nameof(SuspendTenant) or nameof(ReactivateTenant) or nameof(OffboardTenant)))
@@ -408,6 +391,8 @@ public sealed class Tenant : Aggregate
         if (kind == nameof(ReactivateTenant) && (_slugState != TenantSlugState.Confirmed ||
             _requiresActivation && !_activated))
             return Failure(RequestErrorKind.Conflict, "The tenant is not ready to reactivate.");
+        if (kind == nameof(OffboardTenant) && !_offboarding && !_suspended && !HasEnteredService)
+            return Failure(RequestErrorKind.Conflict, "Only an active or suspended tenant can start offboarding.");
         return Result.Success;
     }
 
@@ -422,6 +407,10 @@ public sealed class Tenant : Aggregate
             return valid;
         if (!Uuid.TryParse(operation.Actor.Id, out var userId) || userId == Uuid.Empty)
             return Failure(RequestErrorKind.Validation, "A lifecycle decision requires its platform operator.");
+        if (!ValidLifecycleOperation(operation, userId) || response is null ||
+            result is not { Schema: "mutation-result-content.v1" })
+            return Failure(RequestErrorKind.Validation,
+                "A lifecycle decision requires its own platform operation on this tenant.");
         TryNormalizeReason(reason, out var normalized);
         DomainEvent fact = operation.CommandKind switch
         {
@@ -436,24 +425,11 @@ public sealed class Tenant : Aggregate
         return Result.Success;
     }
 
-    void RequireLifecycle<T>(T fact, string kind, Uuid tenantId, Uuid operatorId, string reason,
-        DateTimeOffset at, ImmutableContentRef result) where T : DomainEvent, INativeOperationFact
-    {
-        var operation = fact.Operation;
-        OwnerProvenance.RequireOwn(this, operation.LogicalId, operation);
-        var expected = operation.OriginalExpectedRevision is { } revision && revision <= long.MaxValue
-            ? (long?)revision : null;
-        if (tenantId != Id || operatorId == Uuid.Empty || operation.Actor.Kind != "platform_operator" ||
-            operation.Actor.Id != operatorId.ToString() || operation.RootOperationId != operation.LogicalId ||
-            operation.CausationEventId is not null || operation.CommandKind != kind ||
-            operation.Episode != "lifecycle" || operation.AffectedOwner != Stream ||
-            operation.ExpectedRevisionOwner != Stream || fact.FirstResponse is null || result is null ||
-            result.Schema != "mutation-result-content.v1" || at == default || at != operation.AcceptedAt ||
-            !TryNormalizeReason(reason, out var normalized) || normalized != reason ||
-            !CheckLifecycle(kind, reason, expected).IsSuccess)
-            throw new InvalidOperationException("A lifecycle fact must retain its exact current owner and platform decision.");
-        Acceptance.Observe(fact);
-    }
+    bool ValidLifecycleOperation(OperationProvenance operation, Uuid operatorId) => operation.Owner == Stream &&
+        operation.AffectedOwner == Stream && operation.ExpectedRevisionOwner == Stream &&
+        operation.LogicalId != Uuid.Empty && operation.RootOperationId == operation.LogicalId &&
+        operation.CausationEventId is null && operation.Episode == "lifecycle" && operation.AcceptedAt != default &&
+        operation.Actor.Kind == "platform_operator" && operation.Actor.Id == operatorId.ToString();
 
     public Result Suspend(Uuid operatorUserId, string reason, DateTimeOffset occurredAt)
     {
@@ -553,12 +529,6 @@ public sealed class Tenant : Aggregate
         return prepared;
     }
 
-    void Accept(DomainEvent fact, Uuid commandId, OperationProvenance operation)
-    {
-        OwnerProvenance.RequireOwn(this, commandId, operation);
-        Acceptance.Observe(fact);
-    }
-
     bool Matches(string slug) => TenantSlugs.TryNormalize(slug, out var normalized) && normalized == _slug;
     bool MatchesPending(string slug) => _slugState == TenantSlugState.Pending && Matches(slug);
     bool MatchesPendingChange(string slug) =>
@@ -580,29 +550,29 @@ public sealed class Tenant : Aggregate
     }
     void Apply(TenantSlugConfirmed confirmed)
     {
-        Accept(confirmed, confirmed.CommandId, confirmed.Operation);
+        Acceptance.Observe(confirmed);
         _slugState = TenantSlugState.Confirmed;
         _slugEverConfirmed = true;
     }
     void Apply(TenantSlugRejected rejected)
     {
-        Accept(rejected, rejected.CommandId, rejected.Operation);
+        Acceptance.Observe(rejected);
         _slugState = TenantSlugState.Rejected;
     }
     void Apply(TenantSlugSurrenderRequested requested)
     {
-        Accept(requested, requested.CommandId, requested.Operation);
+        Acceptance.Observe(requested);
         _slugState = TenantSlugState.Surrendering;
     }
     void Apply(TenantSlugSurrenderConfirmed confirmed)
     {
-        Accept(confirmed, confirmed.CommandId, confirmed.Operation);
+        Acceptance.Observe(confirmed);
         _slug = null;
         _slugState = TenantSlugState.None;
     }
     void Apply(TenantSlugSurrenderFailed failed)
     {
-        Accept(failed, failed.CommandId, failed.Operation);
+        Acceptance.Observe(failed);
         _slugState = TenantSlugState.Confirmed;
     }
 

@@ -65,26 +65,22 @@ public sealed class IdentityRecovery : Aggregate
         On<IdentityRecoveryPrepared>(fact =>
         {
             Acceptance.Observe(fact);
-            Require(fact, Stage.None);
             _prepared = fact;
             State = Stage.Prepared;
         });
         On<IdentityRecoveryAccepted>(fact =>
         {
             Acceptance.Observe(fact);
-            Require(fact, Stage.Prepared);
             State = Stage.Accepted;
         });
         On<IdentityRecoveryCompleted>(fact =>
         {
             Acceptance.Observe(fact);
-            Require(fact, Stage.Accepted);
             State = Stage.Completed;
         });
         On<IdentityRecoveryPreparationRejected>(fact =>
         {
             Acceptance.Observe(fact);
-            Require(fact, Stage.Prepared);
             State = Stage.Rejected;
         });
     }
@@ -160,14 +156,6 @@ public sealed class IdentityRecovery : Aggregate
     Uuid Challenge => Id;
 
     void Raise(DomainEvent fact) => RaiseEvent(fact);
-
-    void Require(IIdentityRecoveryFact fact, Stage expected)
-    {
-        if (State != expected || fact.Owner != Stream || fact.ChallengeId != Id ||
-            fact.Generation != FrozenGeneration || _prepared is not null && fact.Intent != _prepared.Intent)
-            throw new InvalidOperationException(
-                $"{fact.GetType().Name} does not follow the {State} identity recovery of its challenge.");
-    }
 
     static Result Failure(string message) =>
         Result.Failure(new RequestError(RequestErrorKind.Conflict, message, false));

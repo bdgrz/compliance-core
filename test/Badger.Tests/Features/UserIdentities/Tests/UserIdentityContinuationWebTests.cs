@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
@@ -414,15 +415,7 @@ public sealed class UserIdentityContinuationWebTests
             builder.UseSetting("Fitz:ApplicationName", "compliance-registration-tests");
             builder.ConfigureServices(services =>
             {
-                var brokerHostedServices = services
-                    .Where(descriptor =>
-                        descriptor.ServiceType == typeof(IHostedService) &&
-                        descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle")
-                    .ToArray();
-                foreach (var descriptor in brokerHostedServices)
-                {
-                    services.Remove(descriptor);
-                }
+                InMemoryWebHost.RemoveInfrastructure(services);
 
                 services.RemoveAll<IEventStore>();
                 services.AddSingleton<IEventStore, InMemoryEventStore>();
