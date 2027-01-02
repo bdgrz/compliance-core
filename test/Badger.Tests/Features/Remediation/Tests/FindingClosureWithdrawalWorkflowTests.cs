@@ -99,7 +99,7 @@ public sealed class FindingClosureWithdrawalWorkflowTests
         var withdrawn = await handler.HandleAsync(ProposeFindingClosureHandlerTests.Context(Withdraw(fixture, current), fixture.OwnerUserId), CancellationToken.None);
         Assert.True(withdrawn.IsSuccess, withdrawn.Error?.Message);
         var source = await WithdrawalSourceAsync(fixture, current.FindingId, scope.ServiceProvider);
-        var reactor = ActivatorUtilities.CreateInstance<FindingClosureWithdrawalReactor>(scope.ServiceProvider, new InMemoryProjectionCheckpointStore());
+        var reactor = ActivatorUtilities.CreateInstance<FindingClosureWithdrawalReactor>(scope.ServiceProvider);
         await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
 
         // Act
@@ -197,17 +197,19 @@ public sealed class FindingClosureWithdrawalWorkflowTests
         var changed = actual with { CanceledReview = null };
         changed.AttachMetadata(actual.Metadata);
         var altered = new DomainEventRecord(source.Stream, changed, source.ResourceOffset, source.NextCursor);
-        var reactor = ActivatorUtilities.CreateInstance<FindingClosureWithdrawalReactor>(scope.ServiceProvider, new InMemoryProjectionCheckpointStore());
+        var reactor = ActivatorUtilities.CreateInstance<FindingClosureWithdrawalReactor>(scope.ServiceProvider);
         await new ReactorScenario(new TenantId(fixture.TenantId.ToString())).RunAsync(reactor, TestContext.Current.CancellationToken);
         var before = await fixture.ActionAsync(current.FindingId, Assert.Single(current.CorrectiveActions).ActionId);
 
         // Act
-        var error = await Assert.ThrowsAsync<ReactionCommandFailedException>(async () =>
-            await reactor.HandleAsync(AdministratorTransitionHost.ReactionOf<FindingClosureWithdrawn>(altered), CancellationToken.None));
+        var result = await reactor.HandleAsync(AdministratorTransitionHost.ReactionOf<FindingClosureWithdrawn>(altered),
+            CancellationToken.None);
         var after = await fixture.ActionAsync(current.FindingId, Assert.Single(current.CorrectiveActions).ActionId);
 
         // Assert
-        Assert.False(error.Error.IsTransient);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
+        Assert.False(result.Error.IsTransient);
         Assert.Equal(before.Version, after.Version);
         Assert.True(after.Uses.HasActiveUse);
     }

@@ -19,7 +19,10 @@ sealed partial class FindingClosureWithdrawalReactor(IImmutableContentStore cont
     {
         var withdrawn = context.Trigger;
         var owner = new FindingAggregate(withdrawn.TenantId, withdrawn.ProgramId, withdrawn.FindingId);
-        await FindingReactorSources.VerifyAsync(sources, content, context, owner.Stream, ct).ConfigureAwait(false);
+        var sourceVerification = await FindingReactorSources.VerifyAsync(sources, content, context, owner.Stream, ct)
+            .ConfigureAwait(false);
+        if (!sourceVerification.IsSuccess)
+            return sourceVerification;
         if (withdrawn.CanceledReview is not { } review)
             return Result.Success;
         var source = NativeFactReference.Of(context.Source.Stream, withdrawn);
