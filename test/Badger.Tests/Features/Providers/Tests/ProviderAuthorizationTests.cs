@@ -177,7 +177,8 @@ public sealed class ProviderAuthorizationTests
         var scenario = new ReactorScenario().Given(ev);
 
         // Act
-        await scenario.RunAsync(new TenantRbacBootstrapReactor(TypedReactionBus.For(scenario)), TestContext.Current.CancellationToken);
+        await scenario.RunAsync(new TenantRbacBootstrapReactor(TypedReactionBus.For(scenario)), "TenantRbacBootstrap",
+            EventStreamPattern.ForPattern("bdgrz", "tenants"), TestContext.Current.CancellationToken);
 
         // Assert
         var grants = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>()

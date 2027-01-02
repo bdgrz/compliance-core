@@ -176,12 +176,11 @@ public sealed class AccessReviewInfrastructureTests
             new TenantRegistered(tenantId, Uuid.CreateVersion4(), "Acme", "acme"));
 
         // Act
-        await scenario.RunAsync<TenantRbacBootstrapReactor>(builder =>
-            builder.AddReactor<TenantRbacBootstrapReactor>("TenantRbacBootstrap",
-                EventStreamPattern.ForPattern("bdgrz", "tenants")), TestContext.Current.CancellationToken);
+        await scenario.RunAsync(new TenantRbacBootstrapReactor(TypedReactionBus.For(scenario)), "TenantRbacBootstrap",
+            EventStreamPattern.ForPattern("bdgrz", "tenants"), TestContext.Current.CancellationToken);
 
         // Assert
-        var grants = scenario.SentRequests.OfType<AssignRolePermission>()
+        var grants = TypedReactionBus.Sent(scenario).OfType<AssignRolePermission>()
             .Where(grant => grant.Permission == RbacPermissions.AccessReviewManage).ToArray();
         Assert.Equal(2, grants.Length);
         Assert.Equal(new[] { BuiltInRbac.TenantAdministrationRoleId(tenantId),

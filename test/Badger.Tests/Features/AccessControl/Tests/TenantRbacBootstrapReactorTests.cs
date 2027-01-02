@@ -497,12 +497,8 @@ public sealed class TenantRbacBootstrapReactorTests
     static CheckpointIdentity BootstrapIdentity => new("TenantRbacBootstrap", BootstrapPattern);
 
     static Task RunScenarioAsync(ReactorScenario scenario, CancellationToken cancellationToken) =>
-        scenario.RunAsync<TenantRbacBootstrapReactor>(builder =>
-        {
-            builder.AddReactor<TenantRbacBootstrapReactor>("TenantRbacBootstrap",
-                BootstrapPattern);
-            builder.Services.AddSingleton<IRequestBus>(TypedReactionBus.For(scenario));
-        }, cancellationToken);
+        scenario.RunAsync(new TenantRbacBootstrapReactor(TypedReactionBus.For(scenario)), "TenantRbacBootstrap",
+            BootstrapPattern, cancellationToken);
 
     static ApplicationFixture CreateProcessorFixture(InMemoryEventStore events, IRequestBus bus) =>
         new(builder =>
