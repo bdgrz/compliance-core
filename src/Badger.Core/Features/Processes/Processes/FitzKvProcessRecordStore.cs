@@ -55,13 +55,15 @@ namespace Badger.Features.Processes.Processes;
 /// Process records on <c>kv://bdgrz/processes/{processKind}-{shard}</c> (shard = first two hex characters of the
 /// root operation id, 256 per kind). Keys: <c>{realm}/p/{root}/{source}</c> holds the record;
 /// <c>due/{unixMs:D20}/{realm}/{root}/{source}</c>
-/// indexes non-terminal records by due time and is maintained in the same transaction. The route lock at BEGIN
+/// indexes non-terminal records by due time, and <c>quarantine/{realm}/{root}/{source}</c> indexes quarantined ones.
+/// Both are maintained in the same transaction. The route lock at BEGIN
 /// makes read-compare-write the CAS; a lost lock is retried from BEGIN.
 /// Payloads use verified 48 KiB chunks under a manifest, with a 16 MiB transaction budget. Payload, manifest and
 /// due-index changes commit together; a large record is never truncated to fit one frame.
 /// </summary>
-sealed class FitzKvProcessRecordStore(IKvClient client) : IProcessRecordStore
+sealed class FitzKvProcessRecordStore(IKvClient client) : IProcessRecordStore, IQuarantinedProcessReader
 {
+    const string QuarantinePrefix = "quarantine/";
     internal const int Attempts = 4;
     internal const int ChunkBytes = 48 * 1024;
     internal const int MaximumRecordBytes = 16 * 1024 * 1024;
@@ -89,8 +91,8 @@ sealed class FitzKvProcessRecordStore(IKvClient client) : IProcessRecordStore
 
             var stored = record with { Version = 1 };
             await WriteStoredAsync(tx, stored, 0, create: true, ct).ConfigureAwait(false);
-            if (!stored.IsTerminal)
-                await tx.InsertAsync(DueKey(stored), ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
+            if (IndexKey(stored) is { } index)
+                await tx.InsertAsync(index, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
             await tx.CommitAsync(KvDurability.Sync, ct).ConfigureAwait(false);
             return stored;
         });
@@ -111,10 +113,10 @@ sealed class FitzKvProcessRecordStore(IKvClient client) : IProcessRecordStore
                     $"Process {record.Key} is at version {current.Version}, not {expectedVersion}.");
             var stored = record with { Version = expectedVersion + 1 };
             await WriteStoredAsync(tx, stored, found.Chunks, create: false, ct).ConfigureAwait(false);
-            if (!current.IsTerminal)
-                await tx.DeleteAsync(DueKey(current), ct).ConfigureAwait(false);
-            if (!stored.IsTerminal)
-                await tx.PutAsync(DueKey(stored), ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
+            if (IndexKey(current) is { } previous)
+                await tx.DeleteAsync(previous, ct).ConfigureAwait(false);
+            if (IndexKey(stored) is { } index)
+                await tx.PutAsync(index, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
             await tx.CommitAsync(KvDurability.Sync, ct).ConfigureAwait(false);
             return stored;
         });
@@ -150,6 +152,50 @@ sealed class FitzKvProcessRecordStore(IKvClient client) : IProcessRecordStore
         return keys;
     }
 
+    public async Task<QuarantinedProcessPage> ScanQuarantinedAsync(string processKind, string? after, int limit,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(processKind);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        var first = 0;
+        var last = Encoding.UTF8.GetBytes(QuarantinePrefix);
+        if (after is not null)
+        {
+            // A cursor is the shard and the last index key read from it.
+            if (after.Length < 4 || after[2] != ':' || !after[3..].StartsWith(QuarantinePrefix, StringComparison.Ordinal) ||
+                !int.TryParse(after[..2], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out first))
+                throw new FormatException("The quarantined process cursor is invalid.");
+            last = Encoding.UTF8.GetBytes(after[3..]);
+        }
+
+        // The character after '/' ends the prefix range.
+        var end = Encoding.UTF8.GetBytes(QuarantinePrefix[..^1] + "0");
+        var records = new List<ProcessRecord>();
+        for (var shard = first; shard < 256; shard++)
+        {
+            var name = shard.ToString("x2", CultureInfo.InvariantCulture);
+            await using var tx = await client.BeginAsync(Route(processKind, name), KvMode.ReadOnly, ct).ConfigureAwait(false);
+            var page = await tx.ScanAsync(new KvScanQuery(StartKey: last, EndKey: end,
+                Limit: (uint)(limit - records.Count), StartExclusive: true), ct).ConfigureAwait(false);
+            foreach (var pair in page.Pairs)
+            {
+                var path = Encoding.UTF8.GetString(pair.Key.Span);
+                var parts = path.Split('/');
+                var key = new ProcessKey(processKind, parts[1], Uuid.Parse(parts[2], CultureInfo.InvariantCulture),
+                    Uuid.Parse(parts[3], CultureInfo.InvariantCulture));
+                var found = await ReadStoredAsync(tx, key, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"Quarantined process {key} has no record.");
+                records.Add(found.Value);
+                if (records.Count == limit)
+                    return new QuarantinedProcessPage(records, $"{name}:{path}");
+            }
+
+            last = Encoding.UTF8.GetBytes(QuarantinePrefix);
+        }
+
+        return new QuarantinedProcessPage(records, null);
+    }
+
     static async Task<ProcessRecord> RetryAsync(Func<Task<ProcessRecord>> attempt)
     {
         for (var count = 1; ; count++)
@@ -182,6 +228,11 @@ sealed class FitzKvProcessRecordStore(IKvClient client) : IProcessRecordStore
 
     static byte[] ChunkKey(ProcessKey key, int index) =>
         Encoding.UTF8.GetBytes($"{RecordPath(key)}/chunk/{index.ToString("D6", CultureInfo.InvariantCulture)}");
+
+    /// <summary>The one index entry a record has: due while it runs, quarantined while it waits for an operator.</summary>
+    static byte[]? IndexKey(ProcessRecord record) => record.State == ProcessState.Quarantined
+        ? Encoding.UTF8.GetBytes($"{QuarantinePrefix}{record.Key.Realm}/{record.Key.RootOperationId.ToString("N", CultureInfo.InvariantCulture)}/{record.Key.SourceId.ToString("N", CultureInfo.InvariantCulture)}")
+        : record.IsTerminal ? null : DueKey(record);
 
     static byte[] DueKey(ProcessRecord record) => Encoding.UTF8.GetBytes(
         $"due/{Stamp(record.NextDueAt)}/{record.Key.Realm}/{record.Key.RootOperationId.ToString("N", CultureInfo.InvariantCulture)}/{record.Key.SourceId.ToString("N", CultureInfo.InvariantCulture)}");

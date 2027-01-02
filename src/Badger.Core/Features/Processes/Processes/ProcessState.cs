@@ -31,6 +31,9 @@ public enum ProcessState
     /// <summary>Abort receivers and settlement stages completed.</summary>
     Aborted,
 
-    /// <summary>A receiver returned conflicting intent or an invalid proof; repair is manual.</summary>
+    /// <summary>
+    /// A receiver returned conflicting intent or an invalid proof, or stayed transient past the attempt limit. An
+    /// operator resumes or aborts it.
+    /// </summary>
     Quarantined,
 }

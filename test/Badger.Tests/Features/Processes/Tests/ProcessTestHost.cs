@@ -79,19 +79,21 @@ sealed class ProcessTestHost : IAsyncDisposable
         "application/json", "probe-intent.v1");
 
     public ProcessTestHost(Func<IProcessRecordStore, IProcessRecordStore>? store = null,
-        ProcessDefinition? definition = null)
+        ProcessDefinition? definition = null, ProcessDriverOptions? options = null)
     {
         var services = new ServiceCollection();
         Kv = new InMemoryKvClient();
         Recorder = new ProbeReceiveRecorder();
         Clock = new ManualClock(new DateTimeOffset(2026, 10, 23, 12, 0, 0, TimeSpan.Zero));
-        IProcessRecordStore records = new FitzKvProcessRecordStore(new PersistenceKvClient(Kv));
+        var records = new FitzKvProcessRecordStore(new PersistenceKvClient(Kv));
+        Quarantined = records;
         Store = store?.Invoke(records) ?? records;
         services.AddSingleton(Recorder);
         services.AddSingleton<TimeProvider>(Clock);
         services.AddSingleton(Store);
         services.AddSingleton(definition ?? Definition());
         services.AddSingleton<ProcessCatalog>(provider => new ProcessCatalog(provider.GetServices<ProcessDefinition>()));
+        services.AddSingleton(options ?? new ProcessDriverOptions());
         services.AddScoped<ProcessDriver>();
         services.AddScoped<ProcessRootReaction>();
         services.AddSingleton<ProcessSweep>();
@@ -108,6 +110,8 @@ sealed class ProcessTestHost : IAsyncDisposable
     public ManualClock Clock { get; }
 
     public IProcessRecordStore Store { get; }
+
+    public IQuarantinedProcessReader Quarantined { get; }
 
     public static ProcessKey Key => ProcessKey.ForRoot(Process, Root, Source);
 

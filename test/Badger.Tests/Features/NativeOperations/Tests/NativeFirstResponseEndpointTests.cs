@@ -45,7 +45,7 @@ public sealed class NativeFirstResponseEndpointTests
         Assert.Null(failure);
         Assert.All(mutations, endpoint => Assert.NotNull(endpoint.Metadata.GetMetadata<NativeFirstResponseEndpoint>()));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var grant = document.RootElement.GetProperty("paths").GetProperty("/api/v1/platform/operator-grants/{command_id}").GetProperty("put").GetProperty("responses");
+        var grant = document.RootElement.GetProperty("paths").GetProperty("/v1/system/operator-grants/{command_id}").GetProperty("put").GetProperty("responses");
         Assert.True(grant.TryGetProperty("200", out var unit));
         Assert.True(unit.GetProperty("content").TryGetProperty("application/json", out _));
         Assert.False(grant.TryGetProperty("204", out _));

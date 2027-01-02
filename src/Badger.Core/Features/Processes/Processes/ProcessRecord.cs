@@ -62,6 +62,9 @@ public sealed record ProcessRecord(ProcessKey Key, NativeFactReference Source, s
     public IReadOnlyDictionary<string, NativeFactReference> Facts { get; init; } =
         new Dictionary<string, NativeFactReference>(StringComparer.Ordinal);
 
+    /// <summary>When and from which state the record entered quarantine; null outside quarantine.</summary>
+    public ProcessQuarantineEntry? Quarantine { get; init; }
+
     /// <summary>
     ///     The key under which <see cref="Facts"/> keeps the fact a step produced: the receiver name, and for a step that
     ///     dispatched against one canonical target the receiver and that target, so each target keeps its own fact.
@@ -93,6 +96,7 @@ public sealed record ProcessRecord(ProcessKey Key, NativeFactReference Source, s
         StageIndex == other.StageIndex && ReceiverIndex == other.ReceiverIndex && TargetIndex == other.TargetIndex &&
         AbortIndex == other.AbortIndex && State == other.State && Attempts == other.Attempts &&
         NextDueAt == other.NextDueAt && Lease == other.Lease && Note == other.Note && Version == other.Version &&
+        Quarantine == other.Quarantine &&
         Facts.Count == other.Facts.Count && Facts.All(pair => other.Facts.TryGetValue(pair.Key, out var fact) &&
                                                               fact == pair.Value);
 

@@ -57,14 +57,16 @@ namespace Badger.Features.Processes.Processes;
 
 /// <summary>
 /// Dispatches the receivers of a process record in stage order under a worker lease, advancing the record by CAS
-/// after every receiver outcome. Transient failures set the next due time; conflicting intent or an invalid proof
-/// quarantines; supersession completes; an abort fences through the abort receivers before settle/release stages.
+/// after every receiver outcome. Transient failures set the next due time until the attempt limit is
+/// reached; then, like conflicting intent or an invalid proof, they quarantine for an operator to resume or abort; supersession completes; an abort fences through the abort receivers before settle/release stages.
 /// Receiver command ids are deterministic from the source fact, receiver, target and episode, so a crash after a
 /// receiver succeeded and before the CAS replays the identical command on resume.
 /// </summary>
 public sealed class ProcessDriver(IProcessRecordStore store, IRequestBus bus, ProcessCatalog catalog,
-    TimeProvider clock, IServiceProvider services)
+    TimeProvider clock, IServiceProvider services, ProcessDriverOptions? options = null)
 {
+    readonly int _transientAttemptLimit = (options ?? new ProcessDriverOptions()).TransientAttemptLimit;
+
     /// <summary>How long one worker holds a record before another may resume it.</summary>
     public static TimeSpan LeaseDuration { get; } = TimeSpan.FromSeconds(30);
 
@@ -108,25 +110,21 @@ public sealed class ProcessDriver(IProcessRecordStore store, IRequestBus bus, Pr
             catch (SourceFactVerificationException exception)
             {
                 // The facts a receiver is built from are not readable or not provable yet; broker reads can lag.
-                return await store.ReplaceAsync(record with
-                {
-                    Attempts = record.Attempts + 1,
-                    Lease = null,
-                    NextDueAt = now + RetryDelay,
-                    Note = $"{step.Receiver}: source not provable yet: {exception.Message}",
-                }, record.Version, ct).ConfigureAwait(false);
+                return await store.ReplaceAsync(Failed(record, now, true,
+                    $"{step.Receiver}: source not provable yet: {exception.Message}"), record.Version, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (ProcessStepRefusedException exception)
+            {
+                return await store.ReplaceAsync(Failed(record, now, exception.Error.IsTransient,
+                    $"{step.Receiver}: {exception.Error.Kind} {exception.Error.Message}"), record.Version, ct)
+                    .ConfigureAwait(false);
             }
             catch (ImmutableContentIntegrityException exception)
             {
-                var unavailable = exception is ImmutableContentUnavailableException;
-                return await store.ReplaceAsync(record with
-                {
-                    Attempts = record.Attempts + 1,
-                    Lease = null,
-                    State = unavailable ? record.State : ProcessState.Quarantined,
-                    NextDueAt = unavailable ? now + RetryDelay : record.NextDueAt,
-                    Note = $"{step.Receiver}: content cannot be verified: {exception.Message}",
-                }, record.Version, ct).ConfigureAwait(false);
+                return await store.ReplaceAsync(Failed(record, now, exception is ImmutableContentUnavailableException,
+                    $"{step.Receiver}: content cannot be verified: {exception.Message}"), record.Version, ct)
+                    .ConfigureAwait(false);
             }
 
             if (command is null)
@@ -139,15 +137,8 @@ public sealed class ProcessDriver(IProcessRecordStore store, IRequestBus bus, Pr
             if (!result.IsSuccess)
             {
                 var error = result.Error!;
-                record = await store.ReplaceAsync(record with
-                {
-                    Attempts = record.Attempts + 1,
-                    Lease = null,
-                    State = error.IsTransient ? record.State : ProcessState.Quarantined,
-                    NextDueAt = error.IsTransient ? now + RetryDelay : record.NextDueAt,
-                    Note = $"{step.Receiver}: {error.Kind} {error.Message}",
-                }, record.Version, ct).ConfigureAwait(false);
-                return record;
+                return await store.ReplaceAsync(Failed(record, now, error.IsTransient,
+                    $"{step.Receiver}: {error.Kind} {error.Message}"), record.Version, ct).ConfigureAwait(false);
             }
 
             // An already fenced or settled receiver completes only its cleanup step; every remaining cleanup
@@ -175,6 +166,7 @@ public sealed class ProcessDriver(IProcessRecordStore store, IRequestBus bus, Pr
                     Lease = null,
                     NextDueAt = now,
                     Note = $"{step.Receiver} rejected: {rejected.Reason}",
+                    Quarantine = record.State == ProcessState.Aborting ? new ProcessQuarantineEntry(now, true) : null,
                 }, record.Version, ct).ConfigureAwait(false);
                 if (record.State == ProcessState.Quarantined)
                     break;
@@ -192,20 +184,68 @@ public sealed class ProcessDriver(IProcessRecordStore store, IRequestBus bus, Pr
         return record;
     }
 
-    /// <summary>Requests an abort: abort receivers fence first, then only settle/release stages run.</summary>
+    /// <summary>
+    ///     Requests an abort: abort receivers fence first, then only settle/release stages run. A process quarantined
+    ///     on its way forward is aborted too, so a cancellation still releases what it held; one quarantined while
+    ///     aborting stays with the operator.
+    /// </summary>
     public async Task<ProcessRecord> AbortAsync(ProcessKey key, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(key);
         var record = await store.ReadAsync(key, ct).ConfigureAwait(false)
             ?? throw new KeyNotFoundException($"Process {key} does not exist.");
-        if (record.IsTerminal || record.State == ProcessState.Aborting)
+        var quarantinedForward = record is { State: ProcessState.Quarantined, Quarantine: not { WhileAborting: true } };
+        if ((record.IsTerminal || record.State == ProcessState.Aborting) && !quarantinedForward)
             return record;
         return await store.ReplaceAsync(record with
         {
             State = ProcessState.Aborting,
+            Attempts = 0,
+            Lease = null,
             NextDueAt = clock.GetUtcNow(),
             Note = "abort requested",
+            Quarantine = null,
         }, record.Version, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Applies an operator's recorded decision to the exact quarantine it names. The record becomes due at once and the
+    ///     sweep continues it. A record that already left that quarantine is returned unchanged, so a repeat is harmless.
+    /// </summary>
+    public async Task<ProcessRecord> ResolveQuarantineAsync(ProcessKey key, long quarantinedVersion, bool abort,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var record = await store.ReadAsync(key, ct).ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"Process {key} does not exist.");
+        if (record.State != ProcessState.Quarantined || record.Version != quarantinedVersion)
+            return record;
+        // An abort that was already running continues from its own cursor; it never returns to the forward stages.
+        var aborting = abort || record.Quarantine is { WhileAborting: true };
+        return await store.ReplaceAsync(record with
+        {
+            State = aborting ? ProcessState.Aborting : ProcessState.Pending,
+            Attempts = 0,
+            Lease = null,
+            NextDueAt = clock.GetUtcNow(),
+            Note = abort ? "abort requested by an operator" : "resumed by an operator",
+            Quarantine = null,
+        }, record.Version, ct).ConfigureAwait(false);
+    }
+
+    ProcessRecord Failed(ProcessRecord record, DateTimeOffset now, bool transient, string note)
+    {
+        var attempts = record.Attempts + 1;
+        return transient && attempts < _transientAttemptLimit
+            ? record with { Attempts = attempts, Lease = null, NextDueAt = now + RetryDelay, Note = note }
+            : record with
+            {
+                Attempts = attempts,
+                Lease = null,
+                State = ProcessState.Quarantined,
+                Note = transient ? $"{note} (stopped after {attempts} attempts)" : note,
+                Quarantine = new ProcessQuarantineEntry(now, record.State == ProcessState.Aborting),
+            };
     }
 
     /// <summary>The next (stage, receiver, target) to dispatch, or null when the record is finished.</summary>

@@ -58,14 +58,14 @@ public sealed class NativeFirstResponseProductionHttpTests
         Assert.True(rules.Create(program, id, "HTTP-NATIVE", Content("First"), RbacIds.Member(tenant, user), "Author", source.Clock.Now).IsSuccess);
         await source.SeedAsync(rules);
         var command = Uuid.CreateVersion4();
-        var route = $"/api/v1/tenants/{tenant}/programs/{program}/controls/{id}/draft/revisions/{command}";
-        var body = Body(1, Content("Second"));
+        var route = $"/v1/controls/{id}/draft";
+        var body = Body(program, command, 1, Content("Second"));
 
         // Act
-        using var first = await client.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await client.ForTenant(tenant).PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        using var later = await client.PutAsJsonAsync($"/api/v1/tenants/{tenant}/programs/{program}/controls/{id}/draft/revisions/{Uuid.CreateVersion4()}", Body(2, Content("Third")), cancellationToken: TestContext.Current.CancellationToken);
-        using var retry = await client.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var later = await client.ForTenant(tenant).PutAsJsonAsync(route, Body(program, Uuid.CreateVersion4(), 2, Content("Third")), cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await client.ForTenant(tenant).PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         var fact = Assert.IsType<ControlDraftRevised>((await source.FactsAsync(tenant, id))[1]);
         var frozen = await FirstResponses.ReplayAsync(source.Content, tenant.ToString(), fact.FirstResponse!,
             TestContext.Current.CancellationToken);
@@ -82,11 +82,13 @@ public sealed class NativeFirstResponseProductionHttpTests
         Assert.Equal(frozen.ContentType, retry.Content.Headers.ContentType?.ToString());
         Assert.Equal(3, (await source.Controls.ReadAsync(tenant, program, id, TestContext.Current.CancellationToken)).Revision);
         using var anonymous = factory.CreateClient();
-        using var denied = await anonymous.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await anonymous.ForTenant(tenant).PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
-    static Dictionary<string, object> Body(long revision, ControlDraftContent content) => new()
+    static Dictionary<string, object> Body(Uuid program, Uuid command, long revision, ControlDraftContent content) => new()
     {
+        ["program_id"] = program,
+        ["command_id"] = command,
         ["expected_revision"] = revision,
         ["content"] = JsonSerializer.SerializeToElement(content, ComplianceCoreJsonContext.Default.ControlDraftContent),
     };
