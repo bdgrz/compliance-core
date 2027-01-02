@@ -14,8 +14,6 @@ using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Hosting;
 namespace Badger.Tests.Features.Incidents.Tests;
 
 public sealed class ComplianceIncidentCompositionTests
@@ -53,8 +51,7 @@ public sealed class ComplianceIncidentCompositionTests
     static ApplicationFixture CreateFixture() => new(builder =>
     {
         var services = builder.Services;
-        services.AddLogging();
-        services.AddSingleton<IHostEnvironment>(new TestEnvironment());
+        TestHostEnvironment.AddTo(services);
         _ = services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Fitz:Endpoint"] = "ws://fitz:4090/ws",
@@ -73,13 +70,5 @@ public sealed class ComplianceIncidentCompositionTests
     {
         public ValueTask<bool> IsAllowedAsync(Uuid tenant, Uuid user, Uuid member, string permission,
             CancellationToken ct = default) => ValueTask.FromResult(false);
-    }
-
-    sealed class TestEnvironment : IHostEnvironment
-    {
-        public string EnvironmentName { get; set; } = Environments.Development;
-        public string ApplicationName { get; set; } = "compliance";
-        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

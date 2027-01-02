@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Badger.Tests.Testing;
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.Configuration;
@@ -565,6 +566,7 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             _fixture = new ApplicationFixture(builder =>
             {
                 var services = builder.Services;
+                TestHostEnvironment.AddTo(services);
                 _ = services.AddCompliance(configuration);
                 services.AddSingleton<IEventStore>(Events);
                 services.AddSingleton<IDomainEventReader>(Events);

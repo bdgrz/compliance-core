@@ -104,6 +104,7 @@ sealed class ApplicationImportHost : IAsyncDisposable
         _fixture = new ApplicationFixture(builder =>
         {
             var services = builder.Services;
+            TestHostEnvironment.AddTo(services);
             services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(values).Build(),
                 developerAuthentication: true);
             services.AddSingleton<IEventStore>(events);

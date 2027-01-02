@@ -152,6 +152,7 @@ public sealed class ApplicationImportCompositionTests
             _fixture = new ApplicationFixture(builder =>
             {
                 var services = builder.Services;
+                TestHostEnvironment.AddTo(services);
                 services.AddCompliance(configuration, developerAuthentication: true);
                 services.AddSingleton<IEventStore>(store);
                 services.AddSingleton<IAuthoritativeSnapshotReader>(new EventStoreSnapshotReader(store));

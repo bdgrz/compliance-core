@@ -5,8 +5,6 @@ using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Processes;
@@ -89,8 +87,7 @@ sealed class IndependenceHost : IAsyncDisposable
         _fixture = new ApplicationFixture(builder =>
         {
             var services = builder.Services;
-            services.AddLogging();
-            services.AddSingleton<IHostEnvironment>(new TestHostEnvironment());
+            TestHostEnvironment.AddTo(services);
             services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
                 developerAuthentication: true);
             if (clock is not null)
@@ -207,16 +204,5 @@ sealed class IndependenceHost : IAsyncDisposable
     {
         await Scope.DisposeAsync();
         await _fixture.DisposeAsync();
-    }
-
-    sealed class TestHostEnvironment : IHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "Badger.Tests";
-
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-
-        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
-
-        public string EnvironmentName { get; set; } = Environments.Development;
     }
 }

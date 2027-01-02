@@ -13,6 +13,7 @@ using Badger.Features.Tenants.Reactors;
 using Badger.Features.UserIdentities.Models;
 using Badger.Features.UserIdentities.Readers;
 using Badger.Features.Workforce.Readers;
+using Badger.Tests.Testing;
 using Cntryl.Fitz;
 using Cntryl.Fitz.Testing;
 using Cntryl.Portia;
@@ -266,7 +267,7 @@ public sealed class OrganizationBootstrapAcceptanceTests
             _fixture = new ApplicationFixture(builder =>
             {
                 var services = builder.Services;
-                services.AddLogging();
+                TestHostEnvironment.AddTo(services);
                 services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Fitz:Endpoint"] = "ws://127.0.0.1:1/ws",
