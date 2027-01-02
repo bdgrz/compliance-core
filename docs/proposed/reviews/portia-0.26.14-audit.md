@@ -19,7 +19,8 @@ Code reading plus an analyzer build of a scratch copy. Based on commit 6770b5ae.
 These override the text below where they disagree.
 
 - **ProcessDriver.AbortAsync does have a caller:** `Applications/Reactors/ImportCancellationReactor.cs:114`. Still true: nothing in `src` lists, resumes or repairs a *quarantined* process.
-- **GetMemberAccess is not dead code:** it is routed in the API and MCP hosts, but its handler is unregistered, so the route cannot work.
+- **GetMemberAccess works:** `GetTeamMemberAccessHandler` handles it and is registered in `AccessControlPortiaExtensions`. The unregistered `GetMemberAccessHandler` was a stale duplicate. An earlier version of this correction wrongly called the route broken.
+- **Person-to-member links have no working command:** the only published route (`CorrelatePersonMembership`) always refuses, and `LinkPersonToMember`/`UnlinkPersonFromMember` are unregistered, so checks that read `CorrelatedUserId` cannot match.
 - **Not reachable today (handlers unregistered), though some reports call them live:** `DecideTypeIEntryV3`, `RecordReadinessAssessment`, `RunDailyReadinessAssessments` (Examinations M18, M27, M28, M29 and the Readiness half of M8); `LinkPersonToMember` and related handlers (Tenants M8); `ChangeArtifactHandlingClass` (Controls M5 and the reclassification half of M4 and M9).
 - **Registered but with no API or MCP route found:** the artifact disclosure and engagement-hold commands (Controls B1, M1, M2), `ReviewTypeIIOperatingPlan` (Examinations M7), `GenerateAuditPopulationExport` (M6).
 - **Guests on the Administrators team (Access control M11):** `TeamRolePermissionAuthorizer.cs:198-200` still limits a guest's team permissions to their own programs.
