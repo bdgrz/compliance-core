@@ -359,6 +359,27 @@ public sealed class EvidenceHandlingPolicyTests
         Assert.NotEqual(first, otherTenant);
     }
 
+    [Fact]
+    public void ShouldRecordNewReviewGivenArtifactOwnerReclassifiedSameContent()
+    {
+        // Arrange
+        var policy = NewPolicy();
+        Assert.True(policy.Assign(Source(), 0, "restricted", 1, "Initial review", Actor, Now).IsSuccess);
+        var reclassified = Source() with { SourceHandlingClass = "confidential", Position = 13 };
+        var renamed = Actor with { Display = "Renamed owner" };
+
+        // Act
+        var reviewed = policy.Assign(reclassified, 1, "restricted", 1, "Reviewed again", Actor, Now.AddDays(1));
+        var retry = policy.Assign(reclassified, 1, "restricted", 1, "Reviewed again", renamed, Now.AddDays(2));
+
+        // Assert
+        Assert.True(reviewed.IsSuccess, reviewed.Error?.Message);
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal("confidential", policy.Current!.SourceHandlingClass);
+        Assert.Equal(2, policy.Revision);
+        Assert.Equal(2, new AggregateScenario<EvidenceHandlingPolicy>(policy).PendingEvents.Count);
+    }
+
     static EvidenceHandlingPolicy NewPolicy() => new(TenantId, ArtifactId);
 
     static EvidenceHandlingPolicySourceSnapshot Source() => new(

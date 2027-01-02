@@ -1,3 +1,4 @@
+using Badger.Features.AccessControl.Services;
 using System.Security.Claims;
 using Cntryl.Fitz.Testing;
 using Badger.Tests.Testing;
@@ -827,6 +828,49 @@ public sealed class ScopeSnapshotTests
 
         public ValueTask<ProjectionCheckpoint> LoadCheckpointAsync(Uuid tenantId,
             CancellationToken ct = default) => ValueTask.FromResult(ProjectionCheckpoint.Start);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldAnswerFromRecordedFreezeGivenSourcesNoLongerReadable(bool changedIntent)
+    {
+        // Arrange
+        await using var native = new BoundaryProjectionScenario();
+        await using var programNative = new ProgramNativeFixture();
+        var tenantId = Uuid.CreateVersion4();
+        var programId = Uuid.CreateVersion4();
+        var boundaryId = Uuid.CreateVersion4();
+        var versionId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        var now = DateTimeOffset.UtcNow;
+        var plan = new ProgramPlan(null, null, null, null, null, null);
+        var rules = new ProgramRules(tenantId, programId);
+        Assert.Null(rules.Create("SOC 2", plan, userId, "Lead", now));
+        var program = await ProgramSeeds.OwnerAsync(programNative.Content, rules);
+        var manifest = new ProgramScopeManifest(1, tenantId, programId, 1, new string('a', 64), boundaryId, versionId,
+            new string('b', 64));
+        var (json, digest) = SnapshotContentIdentity.Manifest(manifest);
+        var context = new RequestContext<FreezeProgramScopeSnapshot>(new FreezeProgramScopeSnapshot(tenantId, programId, 1,
+            boundaryId, versionId), ProgramManagementServices.Actor(userId));
+        var frozen = new ImmutableSnapshot(tenantId, context.RequestId);
+        Assert.True(frozen.Freeze(frozen.Id, null, programId, manifest, json, digest, null,
+            RbacIds.Member(tenantId, userId), "Lead", now).IsSuccess);
+        var freezer = new ScopeSnapshotFreezer(
+            new ProgramRevisionReader(new ProgramRevisionView(programId, 1, "SOC 2", plan, userId, "Lead", now)),
+            new LaggingBoundaryDirectory(null), new SnapshotCreationSourcesReader(program, [frozen]), native.Boundaries,
+            null!, TimeProvider.System);
+
+        // Act
+        var result = await freezer.FreezeAsync(context, tenantId, programId, 1, boundaryId,
+            changedIntent ? Uuid.CreateVersion4() : versionId, null, null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(!changedIntent, result.IsSuccess);
+        if (changedIntent)
+            Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        else
+            Assert.Equal(new SnapshotRegistration(frozen.Id, digest), result.Value);
     }
 
     static RequestContext<T> Context<T>(T request) where T : IRequestBase =>

@@ -46,9 +46,9 @@ using Badger.Features.Retention.Commands;
 using Badger.Features.SystemDescription.Aggregates;
 namespace Badger.Features.Evidence.Handlers;
 
+/// <summary>Records a clean rescan as the release decision. The storage move follows from the committed fact.</summary>
 sealed class ReleaseEvidenceArtifactQuarantineHandler(IAggregateExecutor executor,
-    IAggregateReader reader, IArtifactInspector inspector,
-    EvidenceArtifactStorageReconciler reconciler, TimeProvider clock)
+    IAggregateReader reader, IArtifactInspector inspector, TimeProvider clock)
     : IRequestHandler<ReleaseEvidenceArtifactQuarantine>
 {
     public async ValueTask<Result> HandleAsync(
@@ -69,14 +69,10 @@ sealed class ReleaseEvidenceArtifactQuarantineHandler(IAggregateExecutor executo
                 "The evidence artifact was not found in this tenant."));
 
         if (artifact.QuarantineRelease is { } prior)
-        {
-            if (prior.RequestId != context.RequestId || prior.Rationale != request.Rationale.Trim() ||
-                prior.DecidedBy != actor)
-                return Result.Failure(new RequestError(RequestErrorKind.Conflict,
+            return EvidenceArtifact.IsSameRelease(prior, request.ExpectedRevision, request.Rationale, actor)
+                ? Result.Success
+                : Result.Failure(new RequestError(RequestErrorKind.Conflict,
                     "The quarantine release decision is immutable."));
-            return await ReconcileAsync(request.TenantId, request.ArtifactId, ct)
-                .ConfigureAwait(false);
-        }
         if (artifact.Revision != request.ExpectedRevision)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The evidence artifact changed before its quarantine release was decided."));
@@ -101,19 +97,9 @@ sealed class ReleaseEvidenceArtifactQuarantineHandler(IAggregateExecutor executo
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The evidence artifact changed during its rescan.", isTransient: true));
 
-        var result = await executor.ExecuteAsync(new EvidenceArtifact(request.TenantId,
+        return await executor.ExecuteAsync(new EvidenceArtifact(request.TenantId,
                 request.ArtifactId), candidate => CommandFailureRequestAdapter.ToOutcome(
                 candidate.ReleaseQuarantine(request.ExpectedRevision, context.RequestId, rescannedAt,
                     request.Rationale, actor, clock.GetUtcNow())), context, ct).ConfigureAwait(false);
-        if (!result.IsSuccess)
-            return result;
-        return await ReconcileAsync(request.TenantId, request.ArtifactId, ct).ConfigureAwait(false);
-    }
-
-    async ValueTask<Result> ReconcileAsync(Uuid tenantId, Uuid artifactId, CancellationToken ct)
-    {
-        var reconciled = await reconciler.ReconcileAsync(tenantId, artifactId, ct)
-            .ConfigureAwait(false);
-        return reconciled.IsSuccess ? Result.Success : Result.Failure(reconciled.Error);
     }
 }

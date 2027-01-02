@@ -25,6 +25,7 @@ using Badger.Tests.Features.Work.Tests;
 using Badger.Tests.Features.Workforce.Tests;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.Retention.Aggregates;
+using Badger.Features.Retention.Events;
 using Badger.Features.Retention.Models;
 using Badger.Features.SystemDescription.Aggregates;
 namespace Badger.Tests.Features.Retention.Tests;
@@ -45,9 +46,9 @@ public sealed class ArtifactDisclosureTests
         var disclosure = NewDisclosure();
 
         // Act
-        var unavailable = disclosure.Approve(Source() with { ArtifactState = "quarantined" },
+        var unavailable = disclosure.Request(Source() with { ArtifactState = "quarantined" },
             "External auditor", "Type I package", "Reviewed", Approver, Now);
-        var unclassified = disclosure.Approve(Source() with { HandlingPolicyRevision = 0 },
+        var unclassified = disclosure.Request(Source() with { HandlingPolicyRevision = 0 },
             "External auditor", "Type I package", "Reviewed", Approver, Now);
 
         // Assert
@@ -61,13 +62,12 @@ public sealed class ArtifactDisclosureTests
     {
         // Arrange
         var disclosure = NewDisclosure();
-        Assert.True(disclosure.Approve(Source(), "External auditor", "Type I package",
-            "Only approved evidence", Approver, Now).IsSuccess);
+        Assert.True(Approve(disclosure).IsSuccess);
 
         // Act
-        var stalePolicy = disclosure.Deliver(Source() with { HandlingPolicyRevision = 2 }, 1,
+        var stalePolicy = disclosure.Deliver(Source() with { HandlingPolicyRevision = 2 }, 2,
             "delivery-001", Dispatcher, Now.AddHours(1));
-        var delivered = disclosure.Deliver(Source(), 1, "delivery-001", Dispatcher,
+        var delivered = disclosure.Deliver(Source(), 2, "delivery-001", Dispatcher,
             Now.AddHours(2));
 
         // Assert
@@ -83,14 +83,13 @@ public sealed class ArtifactDisclosureTests
     {
         // Arrange
         var disclosure = NewDisclosure();
-        Assert.True(disclosure.Approve(Source(), "External auditor", "Type I package",
-            "Approved disclosure", Approver, Now).IsSuccess);
-        Assert.True(disclosure.Deliver(Source(), 1, "delivery-002", Dispatcher,
+        Assert.True(Approve(disclosure).IsSuccess);
+        Assert.True(disclosure.Deliver(Source(), 2, "delivery-002", Dispatcher,
             Now.AddHours(1)).IsSuccess);
 
         // Act
         var stale = disclosure.Revoke(1, "Access no longer needed", Approver, Now.AddHours(2));
-        var revoked = disclosure.Revoke(2, "Access no longer needed", Approver, Now.AddHours(2));
+        var revoked = disclosure.Revoke(3, "Access no longer needed", Approver, Now.AddHours(2));
         var events = new AggregateScenario<ArtifactDisclosure>(disclosure).PendingEvents.ToArray();
         var replay = new AggregateScenario<ArtifactDisclosure>(NewDisclosure()).Given(events).Aggregate;
 
@@ -112,14 +111,14 @@ public sealed class ArtifactDisclosureTests
         Assert.True(Approve(disclosure).IsSuccess);
 
         // Act
-        var delivered = disclosure.Deliver(Source(), 1, "delivery-early", Dispatcher, Now.AddMinutes(-1));
-        var revoked = disclosure.Revoke(1, "Access no longer needed", Approver, Now.AddMinutes(-1));
+        var delivered = disclosure.Deliver(Source(), 2, "delivery-early", Dispatcher, Now.AddMinutes(-1));
+        var revoked = disclosure.Revoke(2, "Access no longer needed", Approver, Now.AddMinutes(-1));
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, Kind(delivered));
         Assert.Equal(RequestErrorKind.Validation, Kind(revoked));
         Assert.Equal("approved", disclosure.Current!.Status);
-        Assert.Equal(1, PendingCount(disclosure));
+        Assert.Equal(2, PendingCount(disclosure));
     }
 
     [Fact]
@@ -127,13 +126,13 @@ public sealed class ArtifactDisclosureTests
     {
         // Arrange
         var disclosure = NewDisclosure();
-        Assert.True(disclosure.Approve(Source(), "External auditor", "Type I package",
+        Assert.True(disclosure.Request(Source(), "External auditor", "Type I package",
             "Approved disclosure", Approver, Now).IsSuccess);
 
         // Act
-        var exactRetry = disclosure.Approve(Source(), "External auditor", "Type I package",
-            "Approved disclosure", Approver, Now);
-        var changedRetry = disclosure.Approve(Source(), "Other recipient", "Type I package",
+        var exactRetry = disclosure.Request(Source(), "External auditor", "Type I package",
+            "Approved disclosure", Renamed(Approver), Now.AddMinutes(1));
+        var changedRetry = disclosure.Request(Source(), "Other recipient", "Type I package",
             "Approved disclosure", Approver, Now);
 
         // Assert
@@ -149,20 +148,21 @@ public sealed class ArtifactDisclosureTests
         // Arrange
         var disclosure = NewDisclosure();
         Assert.True(Approve(disclosure).IsSuccess);
-        Assert.True(disclosure.Deliver(Source(), 1, "delivery-010", Dispatcher, Now.AddHours(1)).IsSuccess);
+        Assert.True(disclosure.Deliver(Source(), 2, "delivery-010", Dispatcher, Now.AddHours(1)).IsSuccess);
 
         // Act
-        var retry = disclosure.Approve(Source() with { ArtifactState = "quarantined", HandlingPolicyRevision = 9 },
+        var retry = disclosure.Request(Source() with { ArtifactState = "quarantined", HandlingPolicyRevision = 9 },
             "External auditor", "Type I package", "Approved disclosure", Approver, Now);
-        var otherContent = new ArtifactRetentionSource(TenantId, "evidence_artifact", ArtifactId, new string('b', 64));
-        var changedArtifact = disclosure.Approve(Source() with { Source = otherContent },
+        var otherArtifact = new ArtifactRetentionSource(TenantId, "evidence_artifact", Uuid.CreateVersion4(),
+            new string('b', 64));
+        var changedArtifact = disclosure.Request(Source() with { Source = otherArtifact },
             "External auditor", "Type I package", "Approved disclosure", Approver, Now);
 
         // Assert
         Assert.True(retry.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, Kind(changedArtifact));
         Assert.Equal("delivered", disclosure.Current!.Status);
-        Assert.Equal(2, PendingCount(disclosure));
+        Assert.Equal(3, PendingCount(disclosure));
     }
 
     [Fact]
@@ -173,9 +173,9 @@ public sealed class ArtifactDisclosureTests
         var oversized = new string('r', 501);
 
         // Act
-        var blankRecipient = disclosure.Approve(Source(), " ", "Type I package", "Reviewed", Approver, Now);
-        var oversizedRecipient = disclosure.Approve(Source(), oversized, "Type I package", "Reviewed", Approver, Now);
-        var noTimestamp = disclosure.Approve(Source(), "External auditor", "Type I package", "Reviewed", Approver,
+        var blankRecipient = disclosure.Request(Source(), " ", "Type I package", "Reviewed", Approver, Now);
+        var oversizedRecipient = disclosure.Request(Source(), oversized, "Type I package", "Reviewed", Approver, Now);
+        var noTimestamp = disclosure.Request(Source(), "External auditor", "Type I package", "Reviewed", Approver,
             default);
         var missingDelivery = disclosure.Deliver(Source(), 0, "delivery-011", Dispatcher, Now);
         var missingRevoke = disclosure.Revoke(0, "Not needed", Approver, Now);
@@ -198,9 +198,9 @@ public sealed class ArtifactDisclosureTests
         Assert.True(Approve(disclosure).IsSuccess);
 
         // Act
-        var stale = disclosure.Deliver(Source(), 0, "delivery-012", Dispatcher, Now.AddHours(1));
-        var blankReference = disclosure.Deliver(Source(), 1, " ", Dispatcher, Now.AddHours(1));
-        var unavailable = disclosure.Deliver(Source() with { ArtifactState = "quarantined" }, 1, "delivery-012",
+        var stale = disclosure.Deliver(Source(), 1, "delivery-012", Dispatcher, Now.AddHours(1));
+        var blankReference = disclosure.Deliver(Source(), 2, " ", Dispatcher, Now.AddHours(1));
+        var unavailable = disclosure.Deliver(Source() with { ArtifactState = "quarantined" }, 2, "delivery-012",
             Dispatcher, Now.AddHours(1));
 
         // Assert
@@ -208,7 +208,7 @@ public sealed class ArtifactDisclosureTests
         Assert.Equal(RequestErrorKind.Validation, Kind(blankReference));
         Assert.Equal(RequestErrorKind.Conflict, Kind(unavailable));
         Assert.Equal("approved", disclosure.Current!.Status);
-        Assert.Equal(1, PendingCount(disclosure));
+        Assert.Equal(2, PendingCount(disclosure));
     }
 
     [Fact]
@@ -217,8 +217,8 @@ public sealed class ArtifactDisclosureTests
         // Arrange
         var disclosure = NewDisclosure();
         Assert.True(Approve(disclosure).IsSuccess);
-        Assert.True(disclosure.Deliver(Source(), 1, "delivery-013", Dispatcher, Now.AddHours(1)).IsSuccess);
-        Assert.True(disclosure.Revoke(2, "Access no longer needed", Approver, Now.AddHours(2)).IsSuccess);
+        Assert.True(disclosure.Deliver(Source(), 2, "delivery-013", Dispatcher, Now.AddHours(1)).IsSuccess);
+        Assert.True(disclosure.Revoke(3, "Access no longer needed", Approver, Now.AddHours(2)).IsSuccess);
 
         // Act
         var retry = disclosure.Deliver(Source() with { HandlingPolicyRevision = 7, Position = 40 }, 2,
@@ -226,16 +226,16 @@ public sealed class ArtifactDisclosureTests
         var staleRetry = disclosure.Deliver(Source(), 1, "delivery-013", Dispatcher, Now.AddHours(1));
         var changedReference = disclosure.Deliver(Source(), 2, "delivery-other", Dispatcher, Now.AddHours(1));
         var changedTime = disclosure.Deliver(Source(), 2, "delivery-013", Dispatcher, Now.AddHours(5));
-        var missingSource = disclosure.Deliver(null!, 2, "delivery-013", Dispatcher, Now.AddHours(1));
+        var otherMember = disclosure.ConfirmDelivery("delivery-013", Approver, Now.AddHours(1));
 
         // Assert
         Assert.True(retry.IsSuccess);
         Assert.True(staleRetry.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, Kind(changedReference));
         Assert.Equal(RequestErrorKind.Conflict, Kind(changedTime));
-        Assert.Equal(RequestErrorKind.Conflict, Kind(missingSource));
+        Assert.Equal(RequestErrorKind.Conflict, Kind(otherMember));
         Assert.Equal("revoked", disclosure.Current!.Status);
-        Assert.Equal(3, PendingCount(disclosure));
+        Assert.Equal(4, PendingCount(disclosure));
     }
 
     [Fact]
@@ -244,18 +244,18 @@ public sealed class ArtifactDisclosureTests
         // Arrange
         var disclosure = NewDisclosure();
         Assert.True(Approve(disclosure).IsSuccess);
-        Assert.True(disclosure.Revoke(1, "Recipient withdrawn", Approver, Now.AddHours(1)).IsSuccess);
+        Assert.True(disclosure.Revoke(2, "Recipient withdrawn", Approver, Now.AddHours(1)).IsSuccess);
 
         // Act
-        var delivery = disclosure.Deliver(Source(), 2, "delivery-014", Dispatcher, Now.AddHours(2));
-        var secondRevoke = disclosure.Revoke(2, "Different reason", Approver, Now.AddHours(3));
+        var delivery = disclosure.Deliver(Source(), 3, "delivery-014", Dispatcher, Now.AddHours(2));
+        var secondRevoke = disclosure.Revoke(3, "Different reason", Approver, Now.AddHours(3));
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, Kind(delivery));
         Assert.Equal(RequestErrorKind.Conflict, Kind(secondRevoke));
         Assert.Equal("revoked", disclosure.Current!.Status);
         Assert.Null(disclosure.Current.Delivery);
-        Assert.Equal(2, PendingCount(disclosure));
+        Assert.Equal(3, PendingCount(disclosure));
     }
 
     [Fact]
@@ -264,20 +264,20 @@ public sealed class ArtifactDisclosureTests
         // Arrange
         var disclosure = NewDisclosure();
         Assert.True(Approve(disclosure).IsSuccess);
-        Assert.True(disclosure.Revoke(1, "Recipient withdrawn", Approver, Now.AddHours(1)).IsSuccess);
+        Assert.True(disclosure.Revoke(2, "Recipient withdrawn", Approver, Now.AddHours(1)).IsSuccess);
 
         // Act
-        var retry = disclosure.Revoke(1, "  Recipient withdrawn ", Approver, Now.AddHours(1));
-        var changedRationale = disclosure.Revoke(1, "Other reason", Approver, Now.AddHours(1));
-        var changedTime = disclosure.Revoke(1, "Recipient withdrawn", Approver, Now.AddHours(4));
-        var invalid = disclosure.Revoke(1, " ", Approver, Now.AddHours(1));
+        var retry = disclosure.Revoke(2, "  Recipient withdrawn ", Renamed(Approver), Now.AddHours(4));
+        var changedRationale = disclosure.Revoke(2, "Other reason", Approver, Now.AddHours(1));
+        var otherMember = disclosure.Revoke(2, "Recipient withdrawn", Dispatcher, Now.AddHours(1));
+        var invalid = disclosure.Revoke(2, " ", Approver, Now.AddHours(1));
 
         // Assert
         Assert.True(retry.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, Kind(changedRationale));
-        Assert.Equal(RequestErrorKind.Conflict, Kind(changedTime));
+        Assert.Equal(RequestErrorKind.Conflict, Kind(otherMember));
         Assert.Equal(RequestErrorKind.Validation, Kind(invalid));
-        Assert.Equal(2, PendingCount(disclosure));
+        Assert.Equal(3, PendingCount(disclosure));
     }
 
     [Fact]
@@ -286,8 +286,8 @@ public sealed class ArtifactDisclosureTests
         // Arrange
         var seed = NewDisclosure();
         Assert.True(Approve(seed).IsSuccess);
-        Assert.True(seed.Deliver(Source(), 1, "delivery-015", Dispatcher, Now.AddHours(1)).IsSuccess);
-        Assert.True(seed.Revoke(2, "Access no longer needed", Approver, Now.AddHours(2)).IsSuccess);
+        Assert.True(seed.Deliver(Source(), 2, "delivery-015", Dispatcher, Now.AddHours(1)).IsSuccess);
+        Assert.True(seed.Revoke(3, "Access no longer needed", Approver, Now.AddHours(2)).IsSuccess);
         var history = NativeFacts.Raised(seed);
 
         // Act
@@ -295,25 +295,91 @@ public sealed class ArtifactDisclosureTests
         var status = restored.Current!.Status;
         var revision = restored.Revision;
         var delivery = restored.Current.Delivery;
-        var approveRetry = Approve(restored);
+        var requestRetry = Request(restored);
         var deliverRetry = restored.Deliver(Source(), 2, "delivery-015", Dispatcher, Now.AddHours(1));
-        var revokeRetry = restored.Revoke(2, "Access no longer needed", Approver, Now.AddHours(2));
+        var revokeRetry = restored.Revoke(3, "Access no longer needed", Approver, Now.AddHours(2));
         var changedRevoke = restored.Revoke(3, "Other reason", Approver, Now.AddHours(2));
 
         // Assert
-        Assert.Equal(3, history.Length);
+        Assert.Equal(4, history.Length);
         Assert.Equal("revoked", status);
-        Assert.Equal(3, revision);
+        Assert.Equal(4, revision);
         Assert.Equal("delivery-015", delivery!.DeliveryReference);
-        Assert.True(approveRetry.IsSuccess);
+        Assert.True(requestRetry.IsSuccess);
         Assert.True(deliverRetry.IsSuccess);
         Assert.True(revokeRetry.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, Kind(changedRevoke));
         Assert.Equal(0, PendingCount(restored));
     }
 
-    static Result Approve(ArtifactDisclosure disclosure) => disclosure.Approve(Source(), "External auditor",
+    [Fact]
+    public void ShouldStayUndeliverableGivenRequestWithoutArtifactRelease()
+    {
+        // Arrange
+        var disclosure = NewDisclosure();
+        Assert.True(Request(disclosure).IsSuccess);
+
+        // Act
+        var delivered = disclosure.Deliver(Source(), 1, "delivery-016", Dispatcher, Now.AddHours(1));
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, Kind(delivered));
+        Assert.Equal("requested", disclosure.Current!.Status);
+        Assert.Equal(1, PendingCount(disclosure));
+    }
+
+    [Fact]
+    public void ShouldEndUndeliverableGivenArtifactRefusal()
+    {
+        // Arrange
+        var disclosure = NewDisclosure();
+        Assert.True(Request(disclosure).IsSuccess);
+
+        // Act
+        var refused = disclosure.RecordRefusal("Classification changed.", Now.AddMinutes(1));
+        var repeat = disclosure.RecordRefusal("Classification changed.", Now.AddMinutes(2));
+        var lateRelease = disclosure.ConfirmRelease(Now.AddMinutes(3));
+        var delivered = disclosure.Deliver(Source(), 2, "delivery-017", Dispatcher, Now.AddHours(1));
+
+        // Assert
+        Assert.True(refused.IsSuccess);
+        Assert.True(repeat.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, Kind(lateRelease));
+        Assert.Equal(RequestErrorKind.Conflict, Kind(delivered));
+        Assert.Equal("refused", disclosure.Current!.Status);
+        var fact = Assert.IsType<ArtifactDisclosureRefused>(
+            new AggregateScenario<ArtifactDisclosure>(disclosure).PendingEvents[^1]);
+        Assert.Equal("Classification changed.", fact.Reason);
+        Assert.Equal(2, PendingCount(disclosure));
+    }
+
+    [Fact]
+    public void ShouldStayRevokedGivenReleaseArrivesAfterRevocation()
+    {
+        // Arrange
+        var disclosure = NewDisclosure();
+        Assert.True(Request(disclosure).IsSuccess);
+        Assert.True(disclosure.Revoke(1, "Recipient withdrawn", Approver, Now.AddMinutes(1)).IsSuccess);
+
+        // Act
+        var released = disclosure.ConfirmRelease(Now.AddMinutes(2));
+
+        // Assert
+        Assert.True(released.IsSuccess);
+        Assert.Equal("revoked", disclosure.Current!.Status);
+        Assert.Equal(2, PendingCount(disclosure));
+    }
+
+    static Result Request(ArtifactDisclosure disclosure) => disclosure.Request(Source(), "External auditor",
         "Type I package", "Approved disclosure", Approver, Now);
+
+    static Result Approve(ArtifactDisclosure disclosure)
+    {
+        var requested = Request(disclosure);
+        return requested.IsSuccess ? disclosure.ConfirmRelease(Now) : requested;
+    }
+
+    static ActorReference Renamed(ActorReference actor) => actor with { Display = "Renamed member" };
 
     static RequestErrorKind Kind(Result result) => Assert.IsType<RequestError>(result.Error).Kind;
 

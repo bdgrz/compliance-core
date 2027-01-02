@@ -280,6 +280,36 @@ public sealed class ArtifactEngagementHoldTests
         Assert.Equal(3, history.Length);
     }
 
+    [Fact]
+    public void ShouldConfirmHoldDecisionsGivenRetryAtLaterTimeWithRenamedMember()
+    {
+        // Arrange
+        var renamed = Admin with { Display = "Renamed Admin" };
+        var releasedAt = Now.AddYears(1).AddDays(2);
+        var hold = NewHold();
+        Assert.True(Place(hold).IsSuccess);
+        Assert.True(hold.RecordReportIssued(1, EngagementId, ReportArtifactId, "report-serial-40", Admin,
+            Now.AddDays(1)).IsSuccess);
+        Assert.True(hold.Release(2, "Org Admin", "Retention window ended", Admin, releasedAt).IsSuccess);
+
+        // Act
+        var placed = hold.Place(EngagementId, null, "all examination artifacts", "M0-D16",
+            "Preserve evidence through report issuance", renamed, Now.AddMinutes(1));
+        var issued = hold.RecordReportIssued(1, EngagementId, ReportArtifactId, "report-serial-40", renamed,
+            Now.AddDays(1));
+        var released = hold.Release(2, "Org Admin", "Retention window ended", renamed, releasedAt.AddMinutes(1));
+        var otherMember = hold.Release(2, "Org Admin", "Retention window ended",
+            ActorReference.ForMember(Uuid.CreateVersion4(), "Org Admin"), releasedAt.AddMinutes(1));
+
+        // Assert
+        Assert.True(placed.IsSuccess, placed.Error?.Message);
+        Assert.True(issued.IsSuccess, issued.Error?.Message);
+        Assert.True(released.IsSuccess, released.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, otherMember.Error!.Kind);
+        Assert.Equal(releasedAt, hold.Current!.ReleasedAt);
+        Assert.Equal(3, new AggregateScenario<ArtifactEngagementHold>(hold).PendingEvents.Count);
+    }
+
     static Result Place(ArtifactEngagementHold hold) => hold.Place(EngagementId, null, "all examination artifacts",
         "M0-D16", "Preserve evidence through report issuance", Admin, Now);
 

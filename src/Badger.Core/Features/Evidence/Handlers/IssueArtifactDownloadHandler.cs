@@ -98,18 +98,14 @@ sealed class IssueArtifactDownloadHandler(EvidenceArtifactDownloadAccess access,
             return Result<EvidenceArtifactDownloadLink>.Failure(unchanged.Error);
 
         var result = new EvidenceArtifactDownloadLink(delivery.Location, delivery.ExpiresAt);
-        return await executor.ExecuteAsync(new EvidenceArtifact(request.TenantId, request.ArtifactId), artifact =>
+        return await executor.ExecuteAsync(new ArtifactDownloadGrant(request.TenantId, request.ArtifactId,
+            context.RequestId), grant =>
         {
-            if (artifact.CommittedStreamPosition != source.Metadata.SourcePosition ||
-                artifact.State != EvidenceArtifactStates.Available ||
-                artifact.ContentSha256 != source.Metadata.ContentSha256 ||
-                artifact.ContentLength != source.Metadata.ContentLength)
-                return AggregateOutcome.Discard(Result<EvidenceArtifactDownloadLink>.Failure(
-                    new RequestError(RequestErrorKind.Conflict,
-                        "The evidence artifact changed before the download was recorded.", isTransient: true)));
-            var failure = artifact.RecordDownload(artifact.Revision, context.RequestId, purpose, actor,
-                clock.GetUtcNow(), source.Metadata.ContentSha256, source.Metadata.ContentLength);
-            return CommandFailureRequestAdapter.ToOutcome(failure, result);
+            var issued = grant.Issue((long)source.Metadata.SourcePosition, source.Metadata.ContentSha256,
+                source.Metadata.ContentLength, purpose, actor, clock.GetUtcNow());
+            return AggregateOutcome.CommitOnSuccess(issued.IsSuccess
+                ? Result<EvidenceArtifactDownloadLink>.Success(result)
+                : Result<EvidenceArtifactDownloadLink>.Failure(issued.Error));
         }, context, ct).ConfigureAwait(false);
     }
 

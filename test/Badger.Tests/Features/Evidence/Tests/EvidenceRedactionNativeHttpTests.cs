@@ -97,11 +97,11 @@ public sealed class EvidenceRedactionNativeHttpTests
         await LoginAsync(client, "redaction-http@example.com", fixture.UserId);
         var id = Uuid.CreateVersion4();
         var command = Uuid.CreateVersion4();
-        var root = $"/api/v1/tenants/{fixture.TenantId}/evidence-redactions/{id}";
+        var root = $"/v1/evidence-redactions/{id}";
         var path = $"{root}/preparations/{command}";
 
         // Act
-        using var first = await client.PutAsync(path, Json(new
+        using var first = await client.ForTenant(fixture.TenantId).PutAsync(path, Json(new
         {
             expected_revision = 0,
             original_artifact_id = fixture.ArtifactId,
@@ -110,7 +110,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             reason = "First reason"
         }), cancellationToken: TestContext.Current.CancellationToken);
         var firstBytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
-        using var later = await client.PutAsync($"{root}/preparations/{Uuid.CreateVersion4()}", Json(new
+        using var later = await client.ForTenant(fixture.TenantId).PutAsync($"{root}/preparations/{Uuid.CreateVersion4()}", Json(new
         {
             expected_revision = 1,
             original_artifact_id = fixture.ArtifactId,
@@ -118,7 +118,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             provenance = "Manual",
             reason = "Later reason"
         }), cancellationToken: TestContext.Current.CancellationToken);
-        using var retry = await client.PutAsync(path, Json(new
+        using var retry = await client.ForTenant(fixture.TenantId).PutAsync(path, Json(new
         {
             expected_revision = 0,
             original_artifact_id = fixture.ArtifactId,
@@ -126,7 +126,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             provenance = "Manual",
             reason = "First reason"
         }), cancellationToken: TestContext.Current.CancellationToken);
-        using var conflict = await client.PutAsync(path, Json(new
+        using var conflict = await client.ForTenant(fixture.TenantId).PutAsync(path, Json(new
         {
             command_id = Uuid.CreateVersion4(),
             expected_revision = 0,
@@ -135,7 +135,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             provenance = "Manual",
             reason = "First reason"
         }), cancellationToken: TestContext.Current.CancellationToken);
-        using var changed = await client.PutAsync(path, Json(new
+        using var changed = await client.ForTenant(fixture.TenantId).PutAsync(path, Json(new
         {
             expected_revision = 0,
             original_artifact_id = fixture.ArtifactId,
@@ -143,7 +143,7 @@ public sealed class EvidenceRedactionNativeHttpTests
             provenance = "Manual",
             reason = "Changed authored intent"
         }), cancellationToken: TestContext.Current.CancellationToken);
-        using var oldRoute = await client.PostAsync($"{root}/preparations", Json(new
+        using var oldRoute = await client.ForTenant(fixture.TenantId).PostAsync($"{root}/preparations", Json(new
         {
             expected_revision = 2,
             original_artifact_id = fixture.ArtifactId,
@@ -186,8 +186,8 @@ public sealed class EvidenceRedactionNativeHttpTests
         var id = Uuid.CreateVersion4();
         var preparation = Uuid.CreateVersion4();
         var approval = Uuid.CreateVersion4();
-        var root = $"/api/v1/tenants/{fixture.TenantId}/evidence-redactions/{id}";
-        using var prepared = await preparer.PutAsync($"{root}/preparations/{preparation}", Json(new
+        var root = $"/v1/evidence-redactions/{id}";
+        using var prepared = await preparer.ForTenant(fixture.TenantId).PutAsync($"{root}/preparations/{preparation}", Json(new
         {
             expected_revision = 0,
             original_artifact_id = fixture.ArtifactId,
@@ -199,9 +199,9 @@ public sealed class EvidenceRedactionNativeHttpTests
         var path = $"{root}/approvals/{approval}";
 
         // Act
-        using var first = await approver.PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }), cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await approver.ForTenant(fixture.TenantId).PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }), cancellationToken: TestContext.Current.CancellationToken);
         var firstBytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
-        using var later = await preparer.PutAsync($"{root}/preparations/{Uuid.CreateVersion4()}", Json(new
+        using var later = await preparer.ForTenant(fixture.TenantId).PutAsync($"{root}/preparations/{Uuid.CreateVersion4()}", Json(new
         {
             expected_revision = 2,
             original_artifact_id = fixture.ArtifactId,
@@ -209,8 +209,8 @@ public sealed class EvidenceRedactionNativeHttpTests
             provenance = "Manual",
             reason = "Later reason"
         }), cancellationToken: TestContext.Current.CancellationToken);
-        using var retry = await approver.PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }), cancellationToken: TestContext.Current.CancellationToken);
-        using var current = await approver.GetAsync(root, cancellationToken: TestContext.Current.CancellationToken);
+        using var retry = await approver.ForTenant(fixture.TenantId).PutAsync(path, Json(new { expected_revision = 1, preparation_id = preparation, prepared_revision = 1 }), cancellationToken: TestContext.Current.CancellationToken);
+        using var current = await approver.ForTenant(fixture.TenantId).GetAsync(root, cancellationToken: TestContext.Current.CancellationToken);
         var history = await ReadHistoryAsync(fixture.Provider, fixture.TenantId, id);
 
         // Assert
@@ -257,7 +257,7 @@ public sealed class EvidenceRedactionNativeHttpTests
     }
     static async Task LoginAsync(HttpClient client, string email, Uuid actualUser)
     {
-        using var response = await client.PostAsync("/api/v1/developer-user-sessions", Json(new { email_address = email }));
+        using var response = await client.PostAsync("/v1/developer-user-sessions", Json(new { email_address = email }));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(actualUser.ToString(), document.RootElement.GetProperty("user_id").GetString());

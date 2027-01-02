@@ -61,4 +61,8 @@ public enum SourceUsePurpose
     /// <summary>A bulk decision batch holds the source and applies a provisional decision to it.</summary>
     [JsonStringEnumMemberName("bulk_decision")]
     BulkDecision,
+
+    /// <summary>A risk decision relies on the source.</summary>
+    [JsonStringEnumMemberName("risk_decision")]
+    RiskDecision,
 }

@@ -11,22 +11,31 @@ using Badger.Features.UserIdentities.Models;
 using Badger.Features.Evidence.Events;
 using Badger.Features.Retention.Commands;
 namespace Badger.Features.Evidence.Reactors;
-/// <summary>Recovers verdict storage effects from tenant artifact history without rescanning or changing events.</summary>
+/// <summary>
+///     Applies the storage effect of each committed inspection verdict and quarantine release, from tenant artifact
+///     history, without rescanning or changing events.
+/// </summary>
 public sealed partial class EvidenceArtifactInspectionEffectsReactor(EvidenceArtifactStorageReconciler reconciler)
     : IReactor,
-      IReactorHandler<EvidenceArtifactInspected>
+      IReactorHandler<EvidenceArtifactInspected>,
+      IReactorHandler<EvidenceArtifactQuarantineReleased>
 {
     public const string WorkloadName = "EvidenceArtifactInspectionEffectsV1";
 
-    public async ValueTask<Result> HandleAsync(IReactorContext<EvidenceArtifactInspected> context, CancellationToken ct)
+    public ValueTask<Result> HandleAsync(IReactorContext<EvidenceArtifactInspected> context, CancellationToken ct) =>
+        ReconcileAsync(context.Source.Stream, context.Trigger.TenantId, context.Trigger.ArtifactId, ct);
+
+    public ValueTask<Result> HandleAsync(IReactorContext<EvidenceArtifactQuarantineReleased> context,
+        CancellationToken ct) =>
+        ReconcileAsync(context.Source.Stream, context.Trigger.TenantId, context.Trigger.ArtifactId, ct);
+
+    async ValueTask<Result> ReconcileAsync(EventStreamAddress stream, Uuid tenantId, Uuid artifactId,
+        CancellationToken ct)
     {
-        var trigger = context.Trigger;
-        if (context.Source.Stream.Realm != trigger.TenantId.ToString() ||
-            trigger.TenantId == Uuid.Empty || trigger.ArtifactId == Uuid.Empty ||
-            context.Source.Stream != EvidenceStreams.Address(trigger.TenantId, trigger.ArtifactId))
+        if (tenantId == Uuid.Empty || artifactId == Uuid.Empty ||
+            stream != EvidenceStreams.Address(tenantId, artifactId))
             throw new InvalidOperationException("The evidence inspection source identity does not match its trigger.");
-        var result = await reconciler.ReconcileAsync(trigger.TenantId, trigger.ArtifactId, ct)
-            .ConfigureAwait(false);
+        var result = await reconciler.ReconcileAsync(tenantId, artifactId, ct).ConfigureAwait(false);
         if (!result.IsSuccess)
             throw new InvalidOperationException(result.Error!.Message);
         return Result.Success;

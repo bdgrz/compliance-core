@@ -31,12 +31,18 @@ using Badger.Features.AccessControl.Aggregates;
 using Badger.Features.AccessControl.Authorizers;
 using Badger.Features.AccessControl.Events;
 using Badger.Features.Evidence.Aggregates;
+using Badger.Features.Evidence.Authorizers;
+using Badger.Features.Evidence.Commands;
+using Badger.Features.Evidence.Handlers;
 using Badger.Features.NamedRecords.Processes;
 using Badger.Features.Retention.Aggregates;
+using Badger.Features.Retention.Authorizers;
 using Badger.Features.Retention.Commands;
 using Badger.Features.Retention.Handlers;
 using Badger.Features.Retention.Models;
 using Badger.Features.Retention.Queries;
+using Badger.Features.Retention.Reactors;
+using Badger.Features.Versioning.Services;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Tenants.Authorizers;
 using Badger.Tests;
@@ -47,7 +53,7 @@ public sealed class ArtifactDisclosureHandlerTests
     static readonly DateTimeOffset Now = new(2026, 10, 17, 15, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task ShouldApproveExactAvailableClassifiedArtifactGivenCurrentRevision()
+    public async Task ShouldRequestDisclosureGivenCurrentAvailableClassifiedArtifact()
     {
         // Arrange
         await using var fixture = new Fixture();
@@ -64,7 +70,7 @@ public sealed class ArtifactDisclosureHandlerTests
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal("approved", retained.Current!.Status);
+        Assert.Equal("requested", retained.Current!.Status);
         Assert.Equal(artifactId, retained.Current.ArtifactId);
         Assert.Equal("restricted", retained.Current.HandlingClass);
         Assert.Equal(1, retained.Current.HandlingPolicyRevision);
@@ -110,8 +116,9 @@ public sealed class ArtifactDisclosureHandlerTests
             "External auditor", "Type I report", 2, "Approved evidence package");
         Assert.True((await new ApproveArtifactDisclosureHandler(fixture.Access, fixture.Executor, fixture.Reader,
             fixture.Clock).HandleAsync(fixture.Context(approve), CancellationToken.None)).IsSuccess);
+        await fixture.RunReleaseReactorAsync();
         var deliver = new RecordArtifactDisclosureDelivery(fixture.TenantId, disclosureId, artifactId,
-            1, Now, "receipt-2026-10");
+            2, Now, "receipt-2026-10");
         var deliveryHandler = new RecordArtifactDisclosureDeliveryHandler(fixture.Access, fixture.Executor,
             fixture.Reader, fixture.Clock);
 
@@ -120,10 +127,10 @@ public sealed class ArtifactDisclosureHandlerTests
         var retry = await deliveryHandler.HandleAsync(fixture.Context(deliver), CancellationToken.None);
         var staleRevoke = await new RevokeArtifactDisclosureHandler(fixture.Access, fixture.Executor, fixture.Reader,
             fixture.Clock).HandleAsync(fixture.Context(new RevokeArtifactDisclosure(fixture.TenantId,
-                disclosureId, artifactId, 1, "External access ended")), CancellationToken.None);
+                disclosureId, artifactId, 2, "External access ended")), CancellationToken.None);
         var revoked = await new RevokeArtifactDisclosureHandler(fixture.Access, fixture.Executor, fixture.Reader,
             fixture.Clock).HandleAsync(fixture.Context(new RevokeArtifactDisclosure(fixture.TenantId,
-                disclosureId, artifactId, 2, "External access ended")), CancellationToken.None);
+                disclosureId, artifactId, 3, "External access ended")), CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new ArtifactDisclosure(fixture.TenantId, disclosureId), TestContext.Current.CancellationToken);
 
         // Assert
@@ -134,8 +141,99 @@ public sealed class ArtifactDisclosureHandlerTests
         Assert.Equal("revoked", retained.Current!.Status);
         Assert.Equal("receipt-2026-10", retained.Current.Delivery!.DeliveryReference);
         Assert.False(retained.Current.DownloadedCopiesRecallable);
-        Assert.Equal(3, retained.Revision);
-        Assert.Equal(3UL, retained.CommittedStreamPosition);
+        Assert.Equal(4, retained.Revision);
+        Assert.Equal(4UL, retained.CommittedStreamPosition);
+    }
+
+    [Fact]
+    public async Task ShouldApproveDisclosureOnceGivenArtifactOwnerReleasesIt()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var artifactId = await fixture.ArtifactAsync();
+        var request = await fixture.RequestAsync(artifactId);
+
+        // Act
+        await fixture.RunReleaseReactorAsync();
+        await fixture.RunReleaseReactorAsync();
+        var disclosure = await fixture.DisclosureAsync(request.DisclosureId);
+        var artifact = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("approved", disclosure.Current!.Status);
+        Assert.Equal(2, disclosure.Revision);
+        Assert.Equal(3, artifact.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseDisclosureGivenReclassificationCommittedAfterRequest()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var artifactId = await fixture.ArtifactAsync();
+        var request = await fixture.RequestAsync(artifactId);
+        await fixture.ReclassifyAsync(artifactId);
+
+        // Act
+        await fixture.RunReleaseReactorAsync();
+        var disclosure = await fixture.DisclosureAsync(request.DisclosureId);
+        var artifact = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("refused", disclosure.Current!.Status);
+        Assert.Equal(2, disclosure.Revision);
+        Assert.Equal(3, artifact.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldConfirmOriginalRequestGivenRetryAfterArtifactChanged()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var artifactId = await fixture.ArtifactAsync();
+        var request = await fixture.RequestAsync(artifactId);
+        await fixture.ReclassifyAsync(artifactId);
+        var handler = new ApproveArtifactDisclosureHandler(fixture.Access, fixture.Executor,
+            fixture.Reader, fixture.Clock);
+
+        // Act
+        var retry = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
+        var changed = await handler.HandleAsync(fixture.Context(request with { Recipient = "Someone else" }),
+            CancellationToken.None);
+        var disclosure = await fixture.DisclosureAsync(request.DisclosureId);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(1, disclosure.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldRecordNothingGivenPersonalActorDecidesReleaseOrOutcome()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var artifactId = await fixture.ArtifactAsync();
+        var request = await fixture.RequestAsync(artifactId);
+
+        // Act
+        var release = await new ReleaseArtifactForDisclosureHandler(fixture.Executor, fixture.Clock).HandleAsync(
+            fixture.Context(new ReleaseArtifactForDisclosure(fixture.TenantId, artifactId, request.DisclosureId, 2)),
+            CancellationToken.None);
+        var decision = await new RecordArtifactDisclosureDecisionHandler(fixture.Executor, fixture.Clock).HandleAsync(
+            fixture.Context(new RecordArtifactDisclosureDecision(fixture.TenantId, request.DisclosureId, true, null)),
+            CancellationToken.None);
+        var disclosure = await fixture.DisclosureAsync(request.DisclosureId);
+        var artifact = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Forbidden, release.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Forbidden, decision.Error?.Kind);
+        Assert.Equal(1, disclosure.Revision);
+        Assert.Equal(2, artifact.Revision);
     }
 
     [Fact]
@@ -186,6 +284,7 @@ public sealed class ArtifactDisclosureHandlerTests
         readonly ServiceProvider _provider;
         readonly AsyncServiceScope _scope;
         readonly Uuid _userId = Uuid.CreateVersion4();
+        readonly InMemoryEventStore _events = new();
         public Uuid TenantId { get; } = Uuid.CreateVersion4();
         public TimeProvider Clock { get; } = new FixedTimeProvider(Now);
         public ArtifactDisclosureAccess Access { get; }
@@ -198,7 +297,7 @@ public sealed class ArtifactDisclosureHandlerTests
         public Fixture(bool disclosureAllowed = true)
         {
             var services = new ServiceCollection();
-            services.AddSingleton<IEventStore>(new InMemoryEventStore());
+            services.AddSingleton<IEventStore>(_events);
             services.AddPortia();
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateAsyncScope();
@@ -208,8 +307,8 @@ public sealed class ArtifactDisclosureHandlerTests
         }
 
         public Cntryl.Portia.RequestContext<T> Context<T>(T request) where T : IRequestBase => new(request,
-            new RequestDispatchContext(Actor, new HttpInvocation("POST", "/api/v1/tenants/disclosures",
-                "/api/v1/tenants/disclosures", "artifact-disclosure-test")));
+            new RequestDispatchContext(Actor, new HttpInvocation("POST", "/v1/disclosures",
+                "/v1/disclosures", "artifact-disclosure-test")));
 
         public async Task<Uuid> ArtifactAsync(bool available = true, bool assignPolicy = true)
         {
@@ -236,6 +335,49 @@ public sealed class ArtifactDisclosureHandlerTests
                         EvidenceHandlingPolicy.CurrentPolicyVersion, "Reviewed restricted classification")));
             }
             return artifactId;
+        }
+
+        public async Task<ApproveArtifactDisclosure> RequestAsync(Uuid artifactId)
+        {
+            var request = new ApproveArtifactDisclosure(TenantId, Uuid.CreateVersion4(), artifactId,
+                "External auditor", "Type I report", 2, "Approved evidence package");
+            var result = await new ApproveArtifactDisclosureHandler(Access, Executor, Reader, Clock)
+                .HandleAsync(Context(request), TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            return request;
+        }
+
+        public async Task ReclassifyAsync(Uuid artifactId)
+        {
+            var command = new ChangeArtifactHandlingClass(Uuid.CreateVersion4(), TenantId, artifactId, 2,
+                "confidential", "Reviewed again");
+            var result = await Executor.ExecuteAsync(new EvidenceArtifact(TenantId, artifactId), artifact =>
+                CommandFailureRequestAdapter.ToOutcome(artifact.ChangeHandlingClass(command,
+                    ActorReference.ForMember(RbacIds.Member(TenantId, _userId), "Compliance lead"),
+                    Now.AddMinutes(3))), Context(command), TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.Error?.Message);
+        }
+
+        public ValueTask<ArtifactDisclosure> DisclosureAsync(Uuid disclosureId) => Reader.HydrateAsync(
+            new ArtifactDisclosure(TenantId, disclosureId), TestContext.Current.CancellationToken);
+
+        // Each run starts from the first event, so a second run replays every request it already settled.
+        public async Task RunReleaseReactorAsync()
+        {
+            await using var runner = new ApplicationFixture(builder =>
+            {
+                builder.Services.AddSingleton<IEventStore>(_events);
+                builder.Services.AddSingleton<IDomainEventReader>(_events);
+                builder.Services.AddSingleton(Clock);
+                builder.AddRequestAuthorizer<ReleaseArtifactForDisclosureAuthorizer>()
+                    .AddRequestAuthorizer<RecordArtifactDisclosureDecisionAuthorizer>()
+                    .AddRequestHandler<ReleaseArtifactForDisclosureHandler>()
+                    .AddRequestHandler<RecordArtifactDisclosureDecisionHandler>()
+                    .AddReactor<ArtifactDisclosureReleaseReactor>(ArtifactDisclosureReleaseReactor.WorkloadName,
+                        EventStreamPattern.ForPattern(TenantId.ToString(), "artifact-disclosures"));
+            });
+            await runner.RunProcessorUntilIdleAsync<ArtifactDisclosureReleaseReactor>(
+                ct: TestContext.Current.CancellationToken);
         }
 
         public async ValueTask DisposeAsync()

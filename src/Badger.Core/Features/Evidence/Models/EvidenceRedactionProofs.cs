@@ -307,6 +307,7 @@ sealed class EvidenceRedactionProofs(IDomainEventReader events, ISourceFactResol
         DomainEventRecord? availability = null;
         string? state = null;
         string? reason = null;
+        string? handlingClass = null;
         DateTimeOffset? at = null;
         long revision = 0;
         foreach (var record in raw.Records)
@@ -321,6 +322,7 @@ sealed class EvidenceRedactionProofs(IDomainEventReader events, ISourceFactResol
                     value.Content is { Title: not null, EvidenceType: not null, Source: not null, HandlingClass: not null } &&
                     EvidenceRules.Validate(value.Content, value.ContentSha256, value.ContentLength) is null:
                     registration = record;
+                    handlingClass = value.Content.HandlingClass;
                     state = EvidenceArtifactStates.PendingInspection;
                     break;
                 case EvidenceArtifactInspected value when registration is not null && value.TenantId == tenantId &&
@@ -342,12 +344,15 @@ sealed class EvidenceRedactionProofs(IDomainEventReader events, ISourceFactResol
                     reason = null;
                     (availability, at) = (record, value.DecidedAt);
                     break;
-                case EvidenceArtifactDownloadIssued value when registration?.Event is EvidenceArtifactRegistered registered &&
-                    value.TenantId == tenantId && value.ArtifactId == artifactId && state == EvidenceArtifactStates.Available && reason is null &&
-                    value.Revision == revision && value.RequestId != Uuid.Empty && value.ContentSha256 == registered.ContentSha256 &&
-                    value.ContentLength == registered.ContentLength && !string.IsNullOrWhiteSpace(value.Purpose) &&
-                    value.Purpose == value.Purpose.Trim() && value.Purpose.Length <= EvidenceRules.MaximumTextLength &&
-                    value.IssuedBy is { Kind: "member", Id.Length: > 0, Display.Length: > 0 and <= 200 } && value.IssuedAt >= registered.RegisteredAt && value.IssuedAt != default:
+                case ArtifactHandlingClassChanged value when value.TenantId == tenantId && value.ArtifactId == artifactId &&
+                    state is not (null or EvidenceArtifactStates.Rejected or EvidenceArtifactStates.Disposed) &&
+                    value.Revision == revision && value.PreviousClass == handlingClass && value.HandlingClass != value.PreviousClass &&
+                    value.HandlingClass is "public" or "internal" or "confidential" or "restricted":
+                    handlingClass = value.HandlingClass;
+                    break;
+                case EvidenceArtifactDisclosureReleased value when value.TenantId == tenantId && value.ArtifactId == artifactId &&
+                    state == EvidenceArtifactStates.Available && value.Revision == revision && value.DisclosureId != Uuid.Empty &&
+                    value.ArtifactRevision > 0 && value.ArtifactRevision < value.Revision && value.HandlingClass == handlingClass:
                     break;
                 default:
                     throw Invalid("The retained artifact source cut has an impossible canonical lifecycle.");

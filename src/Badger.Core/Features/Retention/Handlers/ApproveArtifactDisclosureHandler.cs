@@ -37,6 +37,12 @@ sealed class ApproveArtifactDisclosureHandler(ArtifactDisclosureAccess access,
             .ConfigureAwait(false);
         if (!allowed.IsSuccess)
             return allowed;
+        var existing = await reader.HydrateAsync(new ArtifactDisclosure(request.TenantId,
+            request.DisclosureId), ct).ConfigureAwait(false);
+        if (existing.Current is not null)
+            return existing.ConfirmRequest(request.ArtifactId, request.ArtifactRevision, request.Recipient,
+                request.Purpose, request.Rationale, actor);
+        // These reads only refuse early. The artifact owner decides the release after the request commits.
         var source = await ArtifactDisclosureSourceReader.LoadAsync(reader, request.TenantId,
             request.ArtifactId, ct).ConfigureAwait(false);
         if (!source.IsSuccess)
@@ -53,7 +59,7 @@ sealed class ApproveArtifactDisclosureHandler(ArtifactDisclosureAccess access,
         if (!allowed.IsSuccess)
             return allowed;
         return await executor.ExecuteAsync(new ArtifactDisclosure(request.TenantId, request.DisclosureId),
-            aggregate => AggregateOutcome.CommitOnSuccess(aggregate.Approve(source.Value, request.Recipient,
+            aggregate => AggregateOutcome.CommitOnSuccess(aggregate.Request(source.Value, request.Recipient,
                 request.Purpose, request.Rationale, actor, clock.GetUtcNow())), context, ct)
             .ConfigureAwait(false);
     }

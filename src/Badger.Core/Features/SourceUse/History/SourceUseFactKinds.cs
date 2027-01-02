@@ -16,6 +16,7 @@ using Badger.Features.PolicyDistribution.Events;
 using Badger.Features.Providers.Events;
 using Badger.Features.Readiness.Events;
 using Badger.Features.Remediation.Events;
+using Badger.Features.Risks.Events;
 namespace Badger.Features.SourceUse.History;
 
 /// <summary>The existing reducer registrations, expressed once for full transient stream validation.</summary>
@@ -55,6 +56,8 @@ static class SourceUseFactKinds
         ProviderAssuranceReportProviderReviewUseSettled => (SourceUsePurpose.ProviderReview, false),
         ReadinessGapPlanReadinessDecisionUseAuthorized => (SourceUsePurpose.ReadinessDecision, true),
         ReadinessGapPlanReadinessDecisionUseSettled => (SourceUsePurpose.ReadinessDecision, false),
+        RiskMethodDecisionUseAuthorized or RiskGovernanceDecisionUseAuthorized or RiskTreatmentDecisionUseAuthorized => (SourceUsePurpose.RiskDecision, true),
+        RiskMethodDecisionUseSettled or RiskGovernanceDecisionUseSettled or RiskTreatmentDecisionUseSettled => (SourceUsePurpose.RiskDecision, false),
         _ => null,
     };
 }

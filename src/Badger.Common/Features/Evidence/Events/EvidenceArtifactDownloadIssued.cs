@@ -5,7 +5,7 @@ using Badger.Features.Evidence.Models;
 using Badger.Features.Retention.Commands;
 namespace Badger.Features.Evidence.Events;
 
-/// <summary>Records the EvidenceArtifactDownloadIssued domain fact for one tenant-owned subject revision.</summary>
+/// <summary>One member's download of one artifact. The revision is the artifact's own when the download was issued.</summary>
 [Discriminator("bdgrz.evidence.evidence-artifact-download-issued", 1)]
 public sealed record EvidenceArtifactDownloadIssued(
     Uuid TenantId,

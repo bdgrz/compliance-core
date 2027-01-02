@@ -58,6 +58,13 @@ public sealed class ScopeSnapshotFreezer(IProgramDirectoryReader programs,
                 return Failure(RequestErrorKind.Validation,
                     "A scope snapshot requires exact source versions and valid amendment details.");
 
+            var snapshotId = context.RequestId;
+            var recorded = await reader.HydrateAsync(new ImmutableSnapshot(tenantId, snapshotId), ct)
+                .ConfigureAwait(false);
+            if (recorded.IsFrozen)
+                return recorded.Repeat(programId, expectedProgramRevision, boundaryId, approvedBoundaryVersionId,
+                    amendsSnapshotId, amendmentReason, RbacIds.Member(tenantId, RequireUser(context)));
+
             var program = await reader.HydrateAsync(new ComplianceProgram(tenantId, programId), ct)
                 .ConfigureAwait(false);
             if (!program.IsCreated)
@@ -95,7 +102,6 @@ public sealed class ScopeSnapshotFreezer(IProgramDirectoryReader programs,
                 return Failure(RequestErrorKind.NotFound,
                     "The approved boundary version was not found.");
 
-            var snapshotId = context.RequestId;
             var rootSnapshotId = snapshotId;
             if (amendsSnapshotId is { } priorId)
             {
@@ -121,9 +127,7 @@ public sealed class ScopeSnapshotFreezer(IProgramDirectoryReader programs,
                 boundaryId, approvedBoundaryVersionId,
                 SnapshotContentIdentity.ApprovedBoundaryVersion(approved));
             var (canonicalJson, digest) = SnapshotContentIdentity.Manifest(manifest);
-            var userId = UserIdentityClaims.TryGetBdgrzSubject(context.Actor, out var subject)
-                ? subject
-                : throw new InvalidOperationException("ProgramManagementAuthorizer must reject this actor.");
+            var userId = RequireUser(context);
             return await executor.ExecuteAsync(new ImmutableSnapshot(tenantId, snapshotId),
                 snapshot => AggregateOutcome.CommitOnSuccess(snapshot.Freeze(rootSnapshotId,
                     amendsSnapshotId, programId, manifest, canonicalJson, digest,
@@ -136,6 +140,11 @@ public sealed class ScopeSnapshotFreezer(IProgramDirectoryReader programs,
             return Result<SnapshotRegistration>.Failure(BoundaryReadFailure.Of(failure));
         }
     }
+
+    static Uuid RequireUser<TRequest>(IRequestContext<TRequest> context) where TRequest : IRequestBase =>
+        UserIdentityClaims.TryGetBdgrzSubject(context.Actor, out var subject)
+            ? subject
+            : throw new InvalidOperationException("ProgramManagementAuthorizer must reject this actor.");
 
     static Result<SnapshotRegistration> Failure(RequestErrorKind kind, string message) =>
         Result<SnapshotRegistration>.Failure(new RequestError(kind, message));

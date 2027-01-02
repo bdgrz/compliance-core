@@ -119,9 +119,11 @@ with(StringComparer.Ordinal),         "pending_inspection", "available", "quaran
                     policyVersion, rationale, assignedBy)
                     ? Result.Success
                     : StaleRevision();
-            if (current.HandlingClass == handlingClass && current.PolicyVersion == policyVersion)
+            // The artifact owner may reclassify its content; the same reviewed class is then a new decision.
+            if (current.HandlingClass == handlingClass && current.PolicyVersion == policyVersion &&
+                current.SourceHandlingClass == source.SourceHandlingClass)
                 return expectedRevision == Revision && current.Rationale == rationale &&
-                       current.AssignedBy == assignedBy
+                       SameMember(current.AssignedBy, assignedBy)
                     ? Result.Success
                     : Conflict("The existing handling classification cannot be reassigned with changed intent.");
             if (expectedRevision != Revision)
@@ -178,11 +180,14 @@ with(StringComparer.Ordinal),         "pending_inspection", "available", "quaran
     static bool IsCommittedDecision(EvidenceHandlingPolicyHistoryEntry entry, string handlingClass,
         long policyVersion, string rationale, ActorReference assignedBy) =>
         entry.HandlingClass == handlingClass && entry.PolicyVersion == policyVersion &&
-        entry.Rationale == rationale && entry.AssignedBy == assignedBy;
+        entry.Rationale == rationale && SameMember(entry.AssignedBy, assignedBy);
+
+    static bool SameMember(ActorReference first, ActorReference second) =>
+        first.Kind == second.Kind && first.Id == second.Id;
 
     static bool SameSourceIdentity(EvidenceHandlingPolicyView current,
         EvidenceHandlingPolicySourceSnapshot source) => current.Source == source.Source &&
-        current.ContentLength == source.ContentLength && current.SourceHandlingClass == source.SourceHandlingClass;
+        current.ContentLength == source.ContentLength;
 
     static bool SameSourceIdentity(EvidenceHandlingPolicyView first, EvidenceHandlingPolicyView second) =>
         first.Source == second.Source && first.ContentLength == second.ContentLength &&

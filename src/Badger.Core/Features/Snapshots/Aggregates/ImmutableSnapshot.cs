@@ -116,6 +116,20 @@ public sealed class ImmutableSnapshot : Aggregate
         return Result<SnapshotRegistration>.Success(new SnapshotRegistration(Id, contentSha256));
     }
 
+    /// <summary>
+    ///     Answers a repeated freeze from the recorded fact alone. The sources it named may have moved or become
+    ///     invisible since, which cannot undo a snapshot that already exists.
+    /// </summary>
+    public Result<SnapshotRegistration> Repeat(Uuid programId, long programRevision, Uuid boundaryId,
+        Uuid approvedBoundaryVersionId, Uuid? amendsSnapshotId, string? amendmentReason, Uuid actorMemberId) =>
+        _manifest is { } manifest && _programId == programId && manifest.ProgramRevision == programRevision &&
+        manifest.BoundaryId == boundaryId && manifest.ApprovedBoundaryVersionId == approvedBoundaryVersionId &&
+        _amendsSnapshotId == amendsSnapshotId && _amendmentReason == amendmentReason?.Trim() &&
+        _actorMemberId == actorMemberId
+            ? Result<SnapshotRegistration>.Success(new SnapshotRegistration(Id, _contentSha256!))
+            : Result<SnapshotRegistration>.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The snapshot already exists with different content."));
+
     static bool IsLowercaseSha256(string? value) => value is { Length: 64 } &&
         value.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 }

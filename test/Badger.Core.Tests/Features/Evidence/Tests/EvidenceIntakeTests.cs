@@ -151,7 +151,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         var content = new MemoryStream("streamed handler evidence"u8.ToArray(), writable: false);
         var request = new CaptureEvidenceArtifact(_tenantId, [], Metadata("Streamed quarterly export"));
         var dispatch = new RequestDispatchContext(Actor(userId),
-            new HttpInvocation("POST", "/api/v1/tenants/evidence", "/api/v1/tenants/{tenant_id}/evidence-artifacts", "stream-test"));
+            new HttpInvocation("POST", "/v1/evidence-artifacts/evidence", "/v1/evidence-artifacts/{artifact_id}", "stream-test"));
         var handler = new CaptureEvidenceArtifactHandler(Intake(),
             _scope.ServiceProvider.GetRequiredService<IRequestBus>());
 
@@ -248,7 +248,7 @@ public sealed class EvidenceIntakeTests : IDisposable
     }
 
     [Fact]
-    public async Task ShouldReleaseFalsePositiveGivenCleanRescanAndExactRetry()
+    public async Task ShouldReleaseFalsePositiveGivenCleanRescanAndRetryWithNewRequestId()
     {
         // Arrange
         _inspector.State = ArtifactInspectionState.Quarantined;
@@ -258,16 +258,19 @@ public sealed class EvidenceIntakeTests : IDisposable
         _inspector.State = ArtifactInspectionState.Clean;
         var request = new ReleaseEvidenceArtifactQuarantine(_tenantId, captured.Value.ArtifactId,
             2, "The independent rescan found no malware.");
-        var context = new FixedReleaseRequestContext(request, Actor(Uuid.CreateVersion4()));
+        var member = Actor(Uuid.CreateVersion4());
+        var context = new FixedReleaseRequestContext(request, member);
         var reader = _scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var handler = new ReleaseEvidenceArtifactQuarantineHandler(
-            _scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), reader, _inspector,
-            new EvidenceArtifactStorageReconciler(_store, reader), TimeProvider.System);
+            _scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), reader, _inspector, TimeProvider.System);
 
         // Act
         var released = await handler.HandleAsync(context, CancellationToken.None);
-        var retry = await handler.HandleAsync(context, CancellationToken.None);
+        var retry = await handler.HandleAsync(new FixedReleaseRequestContext(request, member),
+            CancellationToken.None);
         var retained = await LoadAsync(captured.Value.ArtifactId);
+        var moved = await new EvidenceArtifactStorageReconciler(_store, reader).ReconcileAsync(_tenantId,
+            captured.Value.ArtifactId, TestContext.Current.CancellationToken);
         await using var available = await _store.OpenVerifiedAsync(new ArtifactContentReference(_tenantId,
             _inspector.Last!.Sha256, _inspector.Last.Length), TestContext.Current.CancellationToken);
 
@@ -276,6 +279,7 @@ public sealed class EvidenceIntakeTests : IDisposable
         Assert.True(retry.IsSuccess, retry.Error?.Message);
         Assert.Equal(EvidenceArtifactStates.Available, retained.State);
         Assert.Equal(3L, retained.Revision);
+        Assert.True(moved.IsSuccess, moved.Error?.Message);
         Assert.NotNull(available);
         Assert.Equal(2, _inspector.Calls);
         var events = new List<DomainEvent>();
@@ -300,8 +304,7 @@ public sealed class EvidenceIntakeTests : IDisposable
             artifact.Revision, "Rescan was not clean.");
         var reader = _scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var handler = new ReleaseEvidenceArtifactQuarantineHandler(
-            _scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), reader, _inspector,
-            new EvidenceArtifactStorageReconciler(_store, reader), TimeProvider.System);
+            _scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), reader, _inspector, TimeProvider.System);
 
         // Act
         var result = await handler.HandleAsync(new FixedReleaseRequestContext(request,

@@ -35,6 +35,13 @@ sealed class RecordArtifactDisclosureDeliveryHandler(ArtifactDisclosureAccess ac
             .ConfigureAwait(false);
         if (!allowed.IsSuccess)
             return allowed;
+        var existing = await reader.HydrateAsync(new ArtifactDisclosure(request.TenantId,
+            request.DisclosureId), ct).ConfigureAwait(false);
+        if (existing.Current is not { } disclosure || disclosure.ArtifactId != request.ArtifactId)
+            return Result.Failure(new RequestError(RequestErrorKind.NotFound,
+                "The artifact disclosure was not found."));
+        if (disclosure.Delivery is not null)
+            return existing.ConfirmDelivery(request.DeliveryReference, actor, request.DeliveredAt);
         var source = await ArtifactDisclosureSourceReader.LoadAsync(reader, request.TenantId,
             request.ArtifactId, ct).ConfigureAwait(false);
         if (!source.IsSuccess)

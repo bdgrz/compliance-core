@@ -77,12 +77,8 @@ public sealed class RecordArtifactDispositionResultHandler(IAggregateExecutor ex
                 if (current is null || current.ArtifactId != request.ArtifactId)
                     return AggregateOutcome.Discard(Result.Failure(new RequestError(
                         RequestErrorKind.NotFound, "The artifact disposition was not found.")));
-                if (current.Attempts.Count == 0 ||
-                    current.Attempts[^1].Number != request.AttemptNumber)
-                    return AggregateOutcome.Discard(Result.Failure(new RequestError(
-                        RequestErrorKind.Conflict,
-                        "The execution result belongs to an earlier disposition attempt.")));
 
+                // An earlier attempt's result is either an exact repeat or stale; the disposition tells them apart.
                 return AggregateOutcome.CommitOnSuccess(disposition.RecordExecutionResult(
                     request.ExpectedRevision, request.Outcome, request.FailureCode, actor,
                     request.CompletedAt));

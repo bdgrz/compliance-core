@@ -27,6 +27,7 @@ using Badger.Tests.Features.Work.Tests;
 using Badger.Tests.Features.Workforce.Tests;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.Evidence.Aggregates;
+using Badger.Features.Evidence.Commands;
 using Badger.Features.Evidence.Events;
 using Badger.Features.Retention.Commands;
 using Badger.Features.SystemDescription.Aggregates;
@@ -256,97 +257,72 @@ public sealed class EvidenceArtifactTests
     }
 
     [Fact]
-    public void ShouldIssueDownloadAndAdvanceRevisionGivenAvailableArtifact()
+    public void ShouldReleaseToEachDisclosureOnceGivenParallelDisclosuresAtSameRevision()
     {
         // Arrange
         var artifact = Available();
-        var revision = artifact.Revision;
+        var pinned = artifact.Revision;
+        var (first, second) = (Uuid.CreateVersion4(), Uuid.CreateVersion4());
 
         // Act
-        var failure = Download(artifact, revision, Uuid.CreateVersion4());
+        var releasedFirst = artifact.ReleaseForDisclosure(first, pinned, Now.AddMinutes(1));
+        var releasedSecond = artifact.ReleaseForDisclosure(second, pinned, Now.AddMinutes(2));
+        var retry = artifact.ReleaseForDisclosure(first, pinned, Now.AddMinutes(3));
 
         // Assert
-        Assert.Null(failure);
-        Assert.Equal(revision + 1, artifact.Revision);
-        var issued = Assert.Single(
-            new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents.OfType<EvidenceArtifactDownloadIssued>());
-        Assert.Equal(revision + 1, issued.Revision);
-        Assert.Equal(Sha256, issued.ContentSha256);
+        Assert.True(releasedFirst.Released, releasedFirst.RefusalReason);
+        Assert.True(releasedSecond.Released, releasedSecond.RefusalReason);
+        Assert.True(retry.Released, retry.RefusalReason);
+        var releases = new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents
+            .OfType<EvidenceArtifactDisclosureReleased>().ToArray();
+        Assert.Equal(new[] { first, second }, releases.Select(release => release.DisclosureId).ToArray());
+        Assert.All(releases, release => Assert.Equal("confidential", release.HandlingClass));
+        Assert.Equal(pinned + 2, artifact.Revision);
     }
 
     [Fact]
-    public void ShouldRefuseStaleRevisionGivenCompetingDownload()
+    public void ShouldRefuseDisclosureWithoutFactGivenReclassificationAfterPinnedRevision()
     {
         // Arrange
         var artifact = Available();
-        var revision = artifact.Revision;
-        Assert.Null(Download(artifact, revision, Uuid.CreateVersion4()));
+        var pinned = artifact.Revision;
+        Assert.Null(artifact.ChangeHandlingClass(new ChangeArtifactHandlingClass(Uuid.CreateVersion4(), TenantId,
+            artifact.Id, pinned, "restricted", "Customer data found"), Admin(), Now.AddMinutes(1)));
 
         // Act
-        var failure = Download(artifact, revision, Uuid.CreateVersion4());
+        var stale = artifact.ReleaseForDisclosure(Uuid.CreateVersion4(), pinned, Now.AddMinutes(2));
+        var future = artifact.ReleaseForDisclosure(Uuid.CreateVersion4(), artifact.Revision + 1, Now.AddMinutes(2));
 
         // Assert
-        Assert.Equal(CommandFailureCode.VersionConflict, failure!.Code);
-        Assert.Equal(revision + 1, artifact.Revision);
-    }
-
-    [Fact]
-    public void ShouldRefuseDownloadGivenArtifactThatIsNotAvailable()
-    {
-        // Arrange
-        var quarantined = Registered();
-        Assert.Null(quarantined.RecordInspection(EvidenceInspectionOutcome.Malware, Now));
-        var pending = Registered();
-
-        // Act
-        var quarantinedFailure = Download(quarantined, quarantined.Revision, Uuid.CreateVersion4());
-        var pendingFailure = Download(pending, pending.Revision, Uuid.CreateVersion4());
-
-        // Assert
-        Assert.Equal(CommandFailureCode.StateConflict, quarantinedFailure!.Code);
-        Assert.Equal(CommandFailureCode.StateConflict, pendingFailure!.Code);
-        Assert.DoesNotContain(new AggregateScenario<EvidenceArtifact>(quarantined).PendingEvents,
-            e => e is EvidenceArtifactDownloadIssued);
-        Assert.DoesNotContain(new AggregateScenario<EvidenceArtifact>(pending).PendingEvents,
-            e => e is EvidenceArtifactDownloadIssued);
+        Assert.False(stale.Released);
+        Assert.NotNull(stale.RefusalReason);
+        Assert.False(future.Released);
+        Assert.DoesNotContain(new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents,
+            e => e is EvidenceArtifactDisclosureReleased);
     }
 
     [Theory]
-    [InlineData("other-hash", 4)]
-    [InlineData(Sha256, 5)]
-    public void ShouldAppendNothingGivenDownloadOfDifferentContent(string sha256, long length)
+    [InlineData(null)]
+    [InlineData(EvidenceInspectionOutcome.Malware)]
+    [InlineData(EvidenceInspectionOutcome.SecretDetected)]
+    public void ShouldRefuseDisclosureWithoutFactGivenUnavailableArtifact(EvidenceInspectionOutcome? outcome)
     {
         // Arrange
-        var artifact = Available();
+        var artifact = Registered();
+        if (outcome is { } inspected)
+            Assert.Null(artifact.RecordInspection(inspected, Now));
 
         // Act
-        var failure = artifact.RecordDownload(artifact.Revision, Uuid.CreateVersion4(), "Audit",
-            Admin(), Now.AddHours(1), sha256, length);
+        var release = artifact.ReleaseForDisclosure(Uuid.CreateVersion4(), artifact.Revision, Now.AddMinutes(1));
 
         // Assert
-        Assert.Equal(CommandFailureCode.InvalidContent, failure!.Code);
+        Assert.False(release.Released);
         Assert.DoesNotContain(new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents,
-            e => e is EvidenceArtifactDownloadIssued);
+            e => e is EvidenceArtifactDisclosureReleased);
     }
 
     [Fact]
-    public void ShouldAppendNothingGivenDownloadWithoutPurpose()
-    {
-        // Arrange
-        var artifact = Available();
-
-        // Act
-        var failure = artifact.RecordDownload(artifact.Revision, Uuid.CreateVersion4(), " ",
-            Admin(), Now.AddHours(1), Sha256, 4);
-
-        // Assert
-        Assert.Equal(CommandFailureCode.InvalidContent, failure!.Code);
-        Assert.DoesNotContain(new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents,
-            e => e is EvidenceArtifactDownloadIssued);
-    }
-
-    [Fact]
-    public void ShouldTreatSameReleaseAsNoOpGivenCommittedReleaseAndLaterDownload()
+    public void ShouldTreatSameReleaseAsNoOpGivenRetryWithNewRequestRescanAndDisplayName()
     {
         // Arrange
         var artifact = Registered();
@@ -356,12 +332,12 @@ public sealed class EvidenceArtifactTests
         var revision = artifact.Revision;
         Assert.Null(artifact.ReleaseQuarantine(revision, requestId, Now.AddMinutes(1), "Rescan clean", admin,
             Now.AddMinutes(2)));
-        Assert.Null(Download(artifact, artifact.Revision, Uuid.CreateVersion4()));
+        Assert.True(artifact.ReleaseForDisclosure(Uuid.CreateVersion4(), artifact.Revision, Now.AddHours(1)).Released);
         var pending = new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents.Count;
 
         // Act
-        var retry = artifact.ReleaseQuarantine(revision, requestId, Now.AddMinutes(1), " Rescan clean ", admin,
-            Now.AddMinutes(2));
+        var retry = artifact.ReleaseQuarantine(revision, Uuid.CreateVersion4(), Now.AddHours(2), " Rescan clean ",
+            admin with { Display = "Renamed admin" }, Now.AddHours(3));
 
         // Assert
         Assert.Null(retry);
@@ -384,18 +360,15 @@ public sealed class EvidenceArtifactTests
         // Act
         var changedRationale = artifact.ReleaseQuarantine(revision, requestId, Now.AddMinutes(1), "Different",
             admin, Now.AddMinutes(2));
-        var otherRequest = artifact.ReleaseQuarantine(revision, Uuid.CreateVersion4(), Now.AddMinutes(1),
-            "Rescan clean", admin, Now.AddMinutes(2));
-        var changedRescan = artifact.ReleaseQuarantine(revision, requestId, Now.AddMinutes(1).AddSeconds(1),
+        var otherRevision = artifact.ReleaseQuarantine(revision + 1, requestId, Now.AddMinutes(1),
             "Rescan clean", admin, Now.AddMinutes(2));
         var otherDecider = artifact.ReleaseQuarantine(revision, requestId, Now.AddMinutes(1), "Rescan clean",
             Admin(), Now.AddMinutes(2));
 
         // Assert
         Assert.Equal(CommandFailureCode.StateConflict, changedRationale!.Code);
-        Assert.Equal(CommandFailureCode.StateConflict, otherRequest!.Code);
+        Assert.Equal(CommandFailureCode.StateConflict, otherRevision!.Code);
         Assert.Equal(CommandFailureCode.StateConflict, otherDecider!.Code);
-        Assert.Equal(CommandFailureCode.StateConflict, changedRescan!.Code);
         Assert.Equal(pending, new AggregateScenario<EvidenceArtifact>(artifact).PendingEvents.Count);
     }
 
@@ -463,8 +436,8 @@ public sealed class EvidenceArtifactTests
                 probe.Id, 2),
             DomainEventSeed.Attach(new EvidenceArtifactQuarantineReleased(TenantId, id, 3, Uuid.CreateVersion4(),
                 "clean", Now.AddMinutes(1), "Rescan clean", admin, Now.AddMinutes(2)), probe.Id, 3),
-            DomainEventSeed.Attach(new EvidenceArtifactDownloadIssued(TenantId, id, 4, Uuid.CreateVersion4(), Sha256, 4,
-                "Audit", admin, Now.AddHours(1)), probe.Id, 4),
+            DomainEventSeed.Attach(new EvidenceArtifactDisclosureReleased(TenantId, id, 4, Uuid.CreateVersion4(), 3,
+                "confidential", Now.AddHours(1)), probe.Id, 4),
         };
 
         // Act
@@ -502,9 +475,6 @@ public sealed class EvidenceArtifactTests
         Assert.Null(artifact.RecordInspection(EvidenceInspectionOutcome.Clean, Now));
         return artifact;
     }
-
-    static CommandFailure? Download(EvidenceArtifact artifact, long revision, Uuid requestId) =>
-        artifact.RecordDownload(revision, requestId, "Audit", Admin(), Now.AddHours(1), Sha256, 4);
 
     static EvidenceArtifact Registered()
     {

@@ -96,20 +96,38 @@ public sealed class IssueArtifactDownloadHandlerTests
         // Act
         var result = await handler.HandleAsync(fixture.Context(request), CancellationToken.None);
         var retained = await fixture.Reader.HydrateAsync(new EvidenceArtifact(fixture.TenantId, artifactId), TestContext.Current.CancellationToken);
-        var events = await fixture.ArtifactEventsAsync(artifactId);
+        var issued = Assert.Single(await fixture.DownloadsAsync());
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(Now.AddMinutes(5), result.Value.ExpiresAt);
         Assert.StartsWith("urn:bdgrz:artifact-delivery:", result.Value.Location.ToString());
-        Assert.Equal(3, retained.Revision);
-        Assert.Equal(3UL, retained.CommittedStreamPosition);
-        var issued = Assert.IsType<EvidenceArtifactDownloadIssued>(events[^1]);
+        Assert.Equal(2, retained.Revision);
+        Assert.Equal(2UL, retained.CommittedStreamPosition);
+        Assert.Equal(2, issued.Revision);
         Assert.Equal(fixture.TenantId, issued.TenantId);
         Assert.Equal(artifactId, issued.ArtifactId);
         Assert.Equal("Type I audit review", issued.Purpose);
         Assert.Equal(ActorReference.ForMember(RbacIds.Member(fixture.TenantId, fixture.UserId),
             "lead@example.test"), issued.IssuedBy);
+    }
+
+    [Fact]
+    public async Task ShouldRecordOneReceiptGivenSameRequestIssuedTwice()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var artifactId = await fixture.SeedArtifactAsync(EvidenceInspectionOutcome.Clean);
+        var context = fixture.Context(new IssueArtifactDownload(fixture.TenantId, artifactId, "Type I audit review"));
+
+        // Act
+        var first = await fixture.Handler().HandleAsync(context, CancellationToken.None);
+        var retry = await fixture.Handler().HandleAsync(context, CancellationToken.None);
+
+        // Assert
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Single(await fixture.DownloadsAsync());
     }
 
     [Theory]
@@ -129,6 +147,7 @@ public sealed class IssueArtifactDownloadHandlerTests
         // Assert
         Assert.False(result.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(await fixture.DownloadsAsync());
         Assert.Equal(2, retained.Revision);
         Assert.Equal(2UL, retained.CommittedStreamPosition);
     }
@@ -199,7 +218,8 @@ public sealed class IssueArtifactDownloadHandlerTests
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(3, retained.Revision);
+        Assert.Equal(2, retained.Revision);
+        Assert.Single(await fixture.DownloadsAsync());
     }
 
     [Theory]
@@ -232,7 +252,8 @@ public sealed class IssueArtifactDownloadHandlerTests
         Assert.Equal(handoffAllowed, result.IsSuccess);
         Assert.Equal(0, sources.CurrentCalls);
         Assert.Equal(handoffAllowed, sources.RetainedCalls > 0);
-        Assert.Equal(handoffAllowed ? 3UL : 2UL, retained.CommittedStreamPosition);
+        Assert.Equal(2UL, retained.CommittedStreamPosition);
+        Assert.Equal(handoffAllowed ? 1 : 0, (await fixture.DownloadsAsync()).Count);
         if (!handoffAllowed)
             Assert.Equal(RequestErrorKind.NotFound, result.Error?.Kind);
     }
@@ -277,8 +298,8 @@ public sealed class IssueArtifactDownloadHandlerTests
                 new EvidenceArtifactMetadataRead(Reader, Events), _store, Executor, Clock);
 
         public Cntryl.Portia.RequestContext<T> Context<T>(T request) where T : IRequestBase => new(request,
-            new RequestDispatchContext(Actor, new HttpInvocation("POST", "/api/v1/evidence/downloads",
-                "/api/v1/evidence/downloads", "evidence-download-test")));
+            new RequestDispatchContext(Actor, new HttpInvocation("POST", "/v1/evidence/downloads",
+                "/v1/evidence/downloads", "evidence-download-test")));
 
         public async Task<Uuid> SeedArtifactAsync(EvidenceInspectionOutcome outcome)
         {
@@ -301,11 +322,12 @@ public sealed class IssueArtifactDownloadHandlerTests
             return artifactId;
         }
 
-        public async Task<IReadOnlyList<DomainEvent>> ArtifactEventsAsync(Uuid artifactId)
+        public async Task<IReadOnlyList<EvidenceArtifactDownloadIssued>> DownloadsAsync()
         {
-            var list = new List<DomainEvent>();
-            await foreach (var record in Events.ReadAsync(EvidenceStreams.Address(TenantId, artifactId)))
-                list.Add(record.Event);
+            var list = new List<EvidenceArtifactDownloadIssued>();
+            await foreach (var record in Events.ReadAsync(EventStreamPattern.ForPattern(TenantId.ToString(),
+                               ArtifactDownloadGrant.Area), EventCursor.Start, CancellationToken.None))
+                list.Add(Assert.IsType<EvidenceArtifactDownloadIssued>(record.Event));
             return list;
         }
 

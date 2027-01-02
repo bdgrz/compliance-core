@@ -78,7 +78,7 @@ public sealed class ArtifactEngagementHold : Aggregate
         if (_current is { } current)
             return current.EngagementId == engagementId && _placedReportArtifactId == reportArtifactId &&
                    current.Scope == scope && current.Authority == authority && current.Reason == reason &&
-                   current.PlacedBy == placedBy && current.PlacedAt == placedAt
+                   SameMember(current.PlacedBy, placedBy)
                 ? Result.Success
                 : Conflict("An engagement hold identity cannot be reused with changed scope or authority.");
 
@@ -108,7 +108,7 @@ public sealed class ArtifactEngagementHold : Aggregate
             return Invalid("Report issuance must match this held engagement with an exact artifact and reference.");
         if (current.ReportIssuedAt is not null)
             return current.ReportArtifactId == reportArtifactId &&
-                   current.IssuerReference == issuerReference && current.ReportIssuedBy == issuedBy &&
+                   current.IssuerReference == issuerReference && SameMember(current.ReportIssuedBy, issuedBy) &&
                    current.ReportIssuedAt == issuedAt && expectedRevision <= Revision
                 ? Result.Success
                 : Conflict("An engagement hold can retain only one exact issued report identity.");
@@ -148,8 +148,7 @@ public sealed class ArtifactEngagementHold : Aggregate
             return Invalid("Engagement hold release requires authority, rationale, and personal attribution.");
         if (current.Status == "released")
             return current.ReleaseAuthority == releaseAuthority && current.ReleaseRationale == rationale &&
-                   current.ReleasedBy == releasedBy && current.ReleasedAt == releasedAt &&
-                   expectedRevision <= Revision
+                   SameMember(current.ReleasedBy, releasedBy) && expectedRevision == Revision - 1
                 ? Result.Success
                 : Conflict("An engagement hold release decision is immutable.");
         if (expectedRevision != Revision)
@@ -190,6 +189,10 @@ public sealed class ArtifactEngagementHold : Aggregate
 
     static bool ValidMember(ActorReference? actor) => actor is { Kind: "member", Display.Length: > 0 and <= 200 } &&
         Uuid.TryParse(actor.Id, out var memberId) && memberId != Uuid.Empty;
+
+    // A retry decides at a later time and may carry a new display name; only the member identifies who decided.
+    static bool SameMember(ActorReference? first, ActorReference? second) =>
+        first is not null && second is not null && first.Kind == second.Kind && first.Id == second.Id;
 
     static string Clean(string? text) => (text ?? string.Empty).Trim();
 

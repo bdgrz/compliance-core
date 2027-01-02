@@ -127,6 +127,35 @@ public sealed partial class EvidenceRedactionCompositionTests
         Assert.Equal(derived, retained.CurrentPreparation.Derived.ArtifactId);
         Assert.Equal(result.Value.Preparations[0].PreparationId, retained.CurrentPreparation.PreparationId);
     }
+
+    [Fact]
+    public async Task ShouldPrepareRedactionGivenReclassifiedAndDisclosedDerivative()
+    {
+        // Arrange
+        await using var fixture = await ArtifactMetadataAccessTests.Fixture.CreateAsync();
+        await fixture.AllowAsync();
+        var derived = await SeedDerivedAsync(fixture);
+        await ProgramManagementServices.SeedAsync(fixture.Provider, new EvidenceArtifact(fixture.TenantId, derived), artifact =>
+        {
+            Assert.Null(artifact.ChangeHandlingClass(new ChangeArtifactHandlingClass(Uuid.CreateVersion4(),
+                fixture.TenantId, derived, artifact.Revision, "internal", "Private fields removed"),
+                ActorReference.ForMember(RbacIds.Member(fixture.TenantId, fixture.UserId), "Operator fixture"),
+                ArtifactMetadataAccessTests.Fixture.Now));
+            Assert.True(artifact.ReleaseForDisclosure(Uuid.CreateVersion4(), artifact.Revision,
+                ArtifactMetadataAccessTests.Fixture.Now).Released);
+            return Result.Success;
+        });
+        await GrantPairAsync(fixture, fixture.UserId, derived);
+
+        // Act
+        var prepared = await DispatchAsync(fixture, fixture.UserId, new PrepareEvidenceRedaction(Uuid.CreateVersion4(),
+            fixture.TenantId, Uuid.CreateVersion4(), 0, fixture.ArtifactId, derived, "Manual", "Private fields"));
+
+        // Assert
+        Assert.True(prepared.IsSuccess, prepared.Error?.Message);
+        Assert.Equal(derived, prepared.Value.Preparations[0].Derived.ArtifactId);
+    }
+
     [Fact]
     public async Task ShouldRetainExactPersonalApprovalGivenIndependentCurrentLeadAndAvailableDerivative()
     {

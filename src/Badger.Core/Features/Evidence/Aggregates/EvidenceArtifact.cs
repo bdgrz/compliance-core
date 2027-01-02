@@ -44,7 +44,7 @@ namespace Badger.Features.Evidence.Aggregates;
 /// <summary>
 ///     Owns one evidence artifact through the M0-D16 lifecycle. Content stays unavailable until a clean inspection;
 ///     malware quarantines it until an attributed release, and a detected secret or invalid upload is rejected for
-///     good.
+///     good. Each external disclosure is released here, so a later availability or classification fact stops it.
 /// </summary>
 public sealed class EvidenceArtifact : Aggregate
 {
@@ -57,6 +57,8 @@ public sealed class EvidenceArtifact : Aggregate
     ArtifactHandlingClassChanged? _lastHandlingClassChange;
     ArtifactHandlingClassChanged? _selectedHandlingClassChange;
     string? _handlingClass;
+    readonly Dictionary<Uuid, long> _disclosureReleases = [];
+    long _governedRevision;
 
     public bool IsCreated => _registration is not null;
     public long Revision => _revision;
@@ -80,6 +82,7 @@ public sealed class EvidenceArtifact : Aggregate
             _registration = ev;
             State = EvidenceArtifactStates.PendingInspection;
             _revision = 1;
+            _governedRevision = 1;
         });
         On<EvidenceArtifactInspected>(ev =>
         {
@@ -87,10 +90,11 @@ public sealed class EvidenceArtifact : Aggregate
             State = ev.State;
             StateReason = ev.Reason;
             _revision++;
+            _governedRevision = _revision;
         });
-        On<EvidenceArtifactDownloadIssued>(ApplyDownload);
         On<EvidenceArtifactQuarantineReleased>(ApplyQuarantineRelease);
         On<ArtifactHandlingClassChanged>(ApplyHandlingClass);
+        On<EvidenceArtifactDisclosureReleased>(ApplyDisclosureRelease);
     }
 
     public Result<EvidenceArtifactRegistration> Register(EvidenceArtifactContent requested, string sha256,
@@ -156,6 +160,7 @@ public sealed class EvidenceArtifact : Aggregate
         if (ev.CommandId == _selectedCommandId)
             _selectedHandlingClassChange = ev;
         _revision = ev.Revision;
+        _governedRevision = ev.Revision;
     }
 
     public CommandFailure? RecordInspection(EvidenceInspectionOutcome outcome, DateTimeOffset inspectedAt)
@@ -174,7 +179,7 @@ public sealed class EvidenceArtifact : Aggregate
         if (state is null)
             return CommandFailure.InvalidContent("The inspection outcome is not recognized.");
         // The same outcome at the same instant is an exact retry of the committed inspection, even after later
-        // facts such as a quarantine release or a download.
+        // facts such as a quarantine release.
         if (_inspection is { } inspected)
             return inspected.State == state && inspected.Reason == reason && inspected.InspectedAt == inspectedAt
                 ? null
@@ -185,32 +190,35 @@ public sealed class EvidenceArtifact : Aggregate
         return null;
     }
 
-    public CommandFailure? RecordDownload(long expectedRevision, Uuid requestId, string purpose,
-        ActorReference issuedBy, DateTimeOffset issuedAt, string contentSha256, long contentLength)
+    /// <summary>
+    ///     Releases this artifact to one requested disclosure, or refuses it. The disclosure pins the revision its
+    ///     approver saw: any later availability or classification fact refuses it. Releases to other disclosures do
+    ///     not. A refusal needs no fact because a pinned revision can never become current again.
+    /// </summary>
+    public ArtifactDisclosureRelease ReleaseForDisclosure(Uuid disclosureId, long artifactRevision,
+        DateTimeOffset releasedAt)
     {
-        if (!IsCreated || _registration is null)
-            return CommandFailure.MissingRecord("The evidence artifact was not found.");
-        if (State != EvidenceArtifactStates.Available || StateReason is not null)
-            return CommandFailure.StateConflict("Only available evidence can be downloaded.");
-        if (expectedRevision != _revision)
-            return CommandFailure.ForVersion(VersionedRecordRules.StaleRevision("evidence artifact",
-                _revision));
-        purpose = purpose?.Trim() ?? string.Empty;
-        if (requestId == Uuid.Empty || string.IsNullOrWhiteSpace(purpose) ||
-            purpose.Length > EvidenceRules.MaximumTextLength ||
-            issuedBy is not { Kind: "member", Id.Length: > 0, Display.Length: > 0 and <= 200 } ||
-            !Uuid.TryParse(issuedBy.Id, out var memberId) || memberId == Uuid.Empty ||
-            issuedAt == default || issuedAt < _registration.RegisteredAt ||
-            contentSha256 != _registration.ContentSha256 || contentLength != _registration.ContentLength)
-            return CommandFailure.InvalidContent(
-                "A download must identify the current artifact content, purpose, request, and member actor.");
-        RaiseEvent(new EvidenceArtifactDownloadIssued(_tenantId, Id, _revision + 1, requestId,
-            contentSha256, contentLength, purpose, issuedBy, issuedAt));
-        return null;
+        if (_disclosureReleases.TryGetValue(disclosureId, out var accepted))
+            return accepted == artifactRevision
+                ? ArtifactDisclosureRelease.Accepted
+                : ArtifactDisclosureRelease.Refused("The artifact was released to this disclosure at another revision.");
+        if (!IsCreated || Content is not { } content)
+            return ArtifactDisclosureRelease.Refused("The evidence artifact was not found.");
+        if (State != EvidenceArtifactStates.Available)
+            return ArtifactDisclosureRelease.Refused("Only available, inspected evidence can be disclosed.");
+        if (artifactRevision < _governedRevision || artifactRevision > _revision)
+            return ArtifactDisclosureRelease.Refused(
+                "The artifact's availability or classification changed after the disclosure was approved.");
+        RaiseEvent(new EvidenceArtifactDisclosureReleased(_tenantId, Id, _revision + 1, disclosureId,
+            artifactRevision, content.HandlingClass, releasedAt));
+        return ArtifactDisclosureRelease.Accepted;
     }
 
-    void ApplyDownload(EvidenceArtifactDownloadIssued ev)
-        => _revision = ev.Revision;
+    void ApplyDisclosureRelease(EvidenceArtifactDisclosureReleased ev)
+    {
+        _disclosureReleases[ev.DisclosureId] = ev.ArtifactRevision;
+        _revision = ev.Revision;
+    }
 
     // Only a malware quarantine can be released; a detected secret or invalid upload never becomes available.
     public CommandFailure? ReleaseQuarantine(long expectedRevision, Uuid requestId,
@@ -220,9 +228,7 @@ public sealed class EvidenceArtifact : Aggregate
         if (!IsCreated)
             return CommandFailure.MissingRecord("The evidence artifact was not found.");
         if (_quarantineRelease is { } prior)
-            return prior.RequestId == requestId && prior.Rationale == rationale?.Trim() &&
-                   prior.DecidedBy == decidedBy && prior.RescanState == "clean" && prior.RescannedAt == rescannedAt &&
-                   prior.DecidedAt == decidedAt
+            return IsSameRelease(prior, expectedRevision, rationale, decidedBy)
                 ? null
                 : CommandFailure.StateConflict("The quarantine release decision is immutable.");
         if (State != EvidenceArtifactStates.Quarantined || _inspection is null)
@@ -244,11 +250,19 @@ public sealed class EvidenceArtifact : Aggregate
         return null;
     }
 
+    // One artifact has one release, so its revision, rationale and member identify a retry. The request id, the
+    // rescan time and the member's display name differ on every attempt and say nothing about intent.
+    internal static bool IsSameRelease(EvidenceArtifactQuarantineReleased prior, long expectedRevision,
+        string? rationale, ActorReference? decidedBy) => prior.Revision == expectedRevision + 1 &&
+        prior.Rationale == rationale?.Trim() && prior.DecidedBy.Kind == decidedBy?.Kind &&
+        prior.DecidedBy.Id == decidedBy?.Id;
+
     void ApplyQuarantineRelease(EvidenceArtifactQuarantineReleased ev)
     {
         _quarantineRelease = ev;
         State = EvidenceArtifactStates.Available;
         StateReason = null;
         _revision = ev.Revision;
+        _governedRevision = ev.Revision;
     }
 }

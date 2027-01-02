@@ -43,7 +43,10 @@ using Badger.Features.Tenants.Processes;
 using Cntryl.Portia;
 namespace Badger.Features.Retention.Aggregates;
 
-/// <summary>One explicitly approved, delivered, and revocable disclosure record.</summary>
+/// <summary>
+///     One disclosure of one artifact: requested by its approver, approved or refused by the artifact owner's
+///     decision, then delivered and revocable.
+/// </summary>
 public sealed class ArtifactDisclosure : Aggregate
 {
     const int MaximumTextLength = 2000;
@@ -55,6 +58,7 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
 
     readonly Uuid _tenantId;
     ArtifactDisclosureView? _current;
+    long? _requestedArtifactRevision;
 
     public long Revision => _current?.Revision ?? 0;
 
@@ -65,42 +69,79 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
             disclosureId.ToString()))
     {
         _tenantId = tenantId;
+        On<ArtifactDisclosureRequested>(Apply);
+        On<ArtifactDisclosureRefused>(Apply);
         On<ArtifactDisclosureApproved>(Apply);
         On<ArtifactDisclosureDelivered>(Apply);
         On<ArtifactDisclosureRevoked>(Apply);
     }
 
-    public Result Approve(ArtifactDisclosureSourceSnapshot source, string recipient,
-        string purpose, string rationale, ActorReference approvedBy, DateTimeOffset approvedAt)
+    /// <summary>Records the approver's decision; it takes effect only when the artifact owner releases the content.</summary>
+    public Result Request(ArtifactDisclosureSourceSnapshot source, string recipient,
+        string purpose, string rationale, ActorReference approvedBy, DateTimeOffset requestedAt)
     {
-        var validInput = ValidActor(approvedBy) && approvedAt != default &&
-                         Bounded(recipient, 1, MaximumRecipientLength) &&
-                         Bounded(purpose, 1, MaximumTextLength) && Bounded(rationale, 1, MaximumTextLength);
-        if (_current is { } existing)
-        {
-            // An exact retry resolves the original approval whatever later facts or source changes followed.
-            if (!validInput)
-                return Invalid("Disclosure approval requires a recipient, purpose, rationale, and personal approver.");
-            return source?.Source == existing.Source && existing.Recipient == recipient.Trim() &&
-                   existing.Purpose == purpose.Trim() && existing.Rationale == rationale.Trim() &&
-                   existing.ApprovedBy == approvedBy && existing.ApprovedAt == approvedAt
-                ? Result.Success
-                : Conflict("A disclosure identity cannot be reused with changed approval intent.");
-        }
+        if (_current is not null)
+            return ConfirmRequest(source?.Source?.SourceId ?? Uuid.Empty, source?.ArtifactRevision ?? 0, recipient,
+                purpose, rationale, approvedBy);
         if (ValidateSource(source, requireAvailable: true) is { } sourceError)
             return Result.Failure(sourceError);
-        if (!validInput)
-            return Invalid("Disclosure approval requires a recipient, purpose, rationale, and personal approver.");
-        recipient = recipient.Trim();
-        purpose = purpose.Trim();
-        rationale = rationale.Trim();
+        if (!ValidRequest(recipient, purpose, rationale, approvedBy) || requestedAt == default)
+            return InvalidRequest();
 
         var view = new ArtifactDisclosureView(_tenantId, Id, source.Source.SourceId,
             source.Source with { }, source.ContentLength, source.HandlingClass,
-            source.HandlingPolicyRevision, source.Position, recipient, purpose, rationale,
-            approvedBy, approvedAt, "approved", 1, null, null, null, null, false);
-        RaiseEvent(new ArtifactDisclosureApproved(_tenantId, Id, 1, MemberId(approvedBy), view,
-            approvedAt));
+            source.HandlingPolicyRevision, source.Position, recipient.Trim(), purpose.Trim(), rationale.Trim(),
+            approvedBy, requestedAt, "requested", 1, null, null, null, null, false);
+        RaiseEvent(new ArtifactDisclosureRequested(_tenantId, Id, 1, MemberId(approvedBy), view,
+            requestedAt, source.ArtifactRevision));
+        return Result.Success;
+    }
+
+    /// <summary>Confirms an exact retry of the original request, whatever later facts or source changes followed.</summary>
+    public Result ConfirmRequest(Uuid artifactId, long artifactRevision, string recipient, string purpose,
+        string rationale, ActorReference approvedBy)
+    {
+        if (_current is not { } existing)
+            return Missing();
+        if (!ValidRequest(recipient, purpose, rationale, approvedBy))
+            return InvalidRequest();
+        return existing.ArtifactId == artifactId && _requestedArtifactRevision == artifactRevision &&
+               existing.Recipient == recipient.Trim() && existing.Purpose == purpose.Trim() &&
+               existing.Rationale == rationale.Trim() && SameMember(existing.ApprovedBy, approvedBy)
+            ? Result.Success
+            : Conflict("A disclosure identity cannot be reused with changed approval intent.");
+    }
+
+    /// <summary>The artifact owner released its content, so the disclosure is approved and may be delivered.</summary>
+    public Result ConfirmRelease(DateTimeOffset releasedAt)
+    {
+        if (_current is not { } current)
+            return Missing();
+        if (current.Status == "refused")
+            return Conflict("The artifact owner already refused this disclosure.");
+        // A repeat of the release, or a revocation that came first, leaves nothing to record.
+        if (current.Status != "requested")
+            return Result.Success;
+        var approved = current with { Status = "approved", Revision = Revision + 1, ApprovedAt = releasedAt };
+        RaiseEvent(new ArtifactDisclosureApproved(_tenantId, Id, approved.Revision,
+            MemberId(current.ApprovedBy), approved, releasedAt));
+        return Result.Success;
+    }
+
+    /// <summary>The artifact owner refused, which ends the disclosure.</summary>
+    public Result RecordRefusal(string? reason, DateTimeOffset refusedAt)
+    {
+        if (_current is not { } current)
+            return Missing();
+        if (current.Status is "refused" or "revoked")
+            return Result.Success;
+        if (current.Status != "requested")
+            return Conflict("The artifact owner already released this disclosure.");
+        if (!Bounded(reason, 1, MaximumTextLength))
+            return Invalid("A disclosure refusal requires a bounded reason.");
+        var refused = current with { Status = "refused", Revision = Revision + 1 };
+        RaiseEvent(new ArtifactDisclosureRefused(_tenantId, Id, refused.Revision,
+            MemberId(current.ApprovedBy), refused, refusedAt, reason!.Trim()));
         return Result.Success;
     }
 
@@ -109,15 +150,11 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
     {
         if (_current is not { } current)
             return Missing();
-        if (!ValidActor(deliveredBy) || deliveredAt == default ||
-            !Bounded(deliveryReference, 1, MaximumRecipientLength))
-            return Invalid("Disclosure delivery requires a bounded receipt reference and personal actor.");
+        if (current.Delivery is not null)
+            return ConfirmDelivery(deliveryReference, deliveredBy, deliveredAt);
+        if (!ValidDelivery(deliveryReference, deliveredBy, deliveredAt))
+            return InvalidDelivery();
         deliveryReference = deliveryReference.Trim();
-        if (current.Delivery is { } existingDelivery)
-            return source?.Source == current.Source && existingDelivery.DeliveryReference == deliveryReference &&
-                   existingDelivery.DeliveredBy == deliveredBy && existingDelivery.DeliveredAt == deliveredAt
-                ? Result.Success
-                : Conflict("A disclosure delivery receipt is immutable.");
         if (expectedRevision != Revision)
             return StaleRevision();
         if (current.Status != "approved")
@@ -142,6 +179,19 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         return Result.Success;
     }
 
+    /// <summary>Confirms an exact retry of the recorded delivery receipt, whatever happened to the artifact since.</summary>
+    public Result ConfirmDelivery(string deliveryReference, ActorReference deliveredBy, DateTimeOffset deliveredAt)
+    {
+        if (_current?.Delivery is not { } delivery)
+            return Missing();
+        if (!ValidDelivery(deliveryReference, deliveredBy, deliveredAt))
+            return InvalidDelivery();
+        return delivery.DeliveryReference == deliveryReference.Trim() &&
+               SameMember(delivery.DeliveredBy, deliveredBy) && delivery.DeliveredAt == deliveredAt
+            ? Result.Success
+            : Conflict("A disclosure delivery receipt is immutable.");
+    }
+
     public Result Revoke(long expectedRevision, string rationale, ActorReference revokedBy,
         DateTimeOffset revokedAt)
     {
@@ -152,14 +202,14 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
             return Invalid("Disclosure revocation requires a bounded rationale and personal actor.");
         rationale = rationale.Trim();
         if (current.Status == "revoked")
-            return current.RevocationRationale == rationale && current.RevokedBy == revokedBy &&
-                   current.RevokedAt == revokedAt && expectedRevision <= Revision
+            return current.RevocationRationale == rationale && SameMember(current.RevokedBy, revokedBy) &&
+                   expectedRevision == Revision - 1
                 ? Result.Success
                 : Conflict("A disclosure revocation decision is immutable.");
         if (expectedRevision != Revision)
             return StaleRevision();
-        if (current.Status is not ("approved" or "delivered"))
-            return Conflict("Only an approved disclosure can be revoked.");
+        if (current.Status is not ("requested" or "approved" or "delivered"))
+            return Conflict("Only a requested or approved disclosure can be revoked.");
         if (revokedAt < current.ApprovedAt)
             return Invalid("A disclosure cannot be revoked before it was approved.");
 
@@ -177,6 +227,14 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         return Result.Success;
     }
 
+    void Apply(ArtifactDisclosureRequested ev)
+    {
+        _current = FreezeView(ev.State);
+        _requestedArtifactRevision = ev.ArtifactRevision;
+    }
+
+    void Apply(ArtifactDisclosureRefused ev) => _current = FreezeView(ev.State);
+
     void Apply(ArtifactDisclosureApproved ev) => _current = FreezeView(ev.State);
 
     void Apply(ArtifactDisclosureDelivered ev) => _current = FreezeView(ev.State);
@@ -189,7 +247,7 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
             source.Source.SourceKind != "evidence_artifact" || source.Source.SourceId == Uuid.Empty)
             return new(RequestErrorKind.NotFound, "The evidence artifact was not found in this tenant.");
         if (!ValidDigest(source.Source.ContentSha256) || source.Position == 0 ||
-            source.ContentLength <= 0 || !HandlingClasses.Contains(source.HandlingClass) ||
+            source.ArtifactRevision <= 0 || source.ContentLength <= 0 || !HandlingClasses.Contains(source.HandlingClass) ||
             source.HandlingPolicyRevision <= 0 || source.ArtifactState is not ("available" or "quarantined" or
                 "pending_inspection" or "rejected" or "disposed"))
             return new(RequestErrorKind.Conflict, "The evidence identity or handling policy is not current.");
@@ -210,6 +268,17 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         Source = state.Source with { },
     };
 
+    static bool ValidRequest(string? recipient, string? purpose, string? rationale, ActorReference? approvedBy) =>
+        ValidActor(approvedBy) && Bounded(recipient, 1, MaximumRecipientLength) &&
+        Bounded(purpose, 1, MaximumTextLength) && Bounded(rationale, 1, MaximumTextLength);
+
+    static bool ValidDelivery(string? deliveryReference, ActorReference? deliveredBy, DateTimeOffset deliveredAt) =>
+        ValidActor(deliveredBy) && deliveredAt != default && Bounded(deliveryReference, 1, MaximumRecipientLength);
+
+    // A display name can change between attempts; only the member identifies who decided.
+    static bool SameMember(ActorReference? first, ActorReference? second) =>
+        first is not null && second is not null && first.Kind == second.Kind && first.Id == second.Id;
+
     static Uuid? MemberId(ActorReference actor) => Uuid.TryParse(actor.Id, out var id) ? id : null;
 
     static bool ValidActor(ActorReference? actor) => actor is { Kind: "member", Display.Length: > 0 and <= 200 } &&
@@ -223,6 +292,12 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
 
     static Result Missing() => Result.Failure(new RequestError(RequestErrorKind.NotFound,
         "The artifact disclosure was not found."));
+
+    static Result InvalidRequest() =>
+        Invalid("Disclosure approval requires a recipient, purpose, rationale, and personal approver.");
+
+    static Result InvalidDelivery() =>
+        Invalid("Disclosure delivery requires a bounded receipt reference and personal actor.");
 
     static Result Invalid(string message) => Result.Failure(new RequestError(RequestErrorKind.Validation, message));
 

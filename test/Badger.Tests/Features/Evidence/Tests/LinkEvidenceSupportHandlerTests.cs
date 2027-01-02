@@ -286,8 +286,8 @@ public sealed class LinkEvidenceSupportHandlerTests
 
         public Cntryl.Portia.RequestContext<LinkEvidenceSupport> Context(
             LinkEvidenceSupport request) => new(request,
-            new RequestDispatchContext(Actor, new HttpInvocation("POST", "/api/v1/evidence/support",
-                "/api/v1/evidence/support", "evidence-support-test")));
+            new RequestDispatchContext(Actor, new HttpInvocation("POST", "/v1/evidence/support",
+                "/v1/evidence/support", "evidence-support-test")));
 
         public async Task<Uuid> SeedArtifactAsync(EvidenceInspectionOutcome outcome,
             DateOnly? periodStart = null, DateOnly? periodEnd = null)

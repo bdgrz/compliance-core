@@ -121,6 +121,32 @@ public sealed class RecordArtifactDispositionResultHandlerTests
     }
 
     [Fact]
+    public async Task ShouldConfirmEarlierAttemptResultGivenExactRetryAfterNewerAttempt()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var first = await fixture.StartExecutionAsync();
+        var request = new RecordArtifactDispositionResult(fixture.TenantId,
+            fixture.DispositionId, fixture.ArtifactId, first.Revision, first.Number,
+            first.EventId, "failed", "storage_timeout", Now.AddHours(2));
+        var recorded = await fixture.DispatchAsync(request,
+            RequestActor.CreateSystem(Worker, "bdgrz.system"), first.EventId);
+        Assert.True(recorded.IsSuccess, recorded.Error?.Message);
+        var second = await fixture.StartExecutionAsync();
+
+        // Act
+        var retry = await fixture.DispatchAsync(request,
+            RequestActor.CreateSystem(Worker, "bdgrz.system"), first.EventId);
+        var saved = await fixture.Reader.HydrateAsync(new ArtifactDisposition(fixture.TenantId,
+            fixture.DispositionId), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(second.Revision, saved.Revision);
+        Assert.Equal("requested", saved.Current!.Attempts[^1].Status);
+    }
+
+    [Fact]
     public async Task ShouldRejectResultGivenNonWorkerActorOrMismatchedCausation()
     {
         // Arrange

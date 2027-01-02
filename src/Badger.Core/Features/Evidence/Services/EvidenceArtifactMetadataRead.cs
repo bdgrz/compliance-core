@@ -59,16 +59,8 @@ sealed class EvidenceArtifactMetadataRead(IAggregateReader reader, IDomainEventR
     internal static async ValueTask<Result<EvidenceArtifactMetadataSnapshot>> CaptureAsync(IAggregateReader reader,
         IDomainEventReader events, Uuid tenantId, Uuid artifactId, CancellationToken ct)
     {
-        EvidenceArtifact artifact;
-        try
-        {
-            artifact = await reader.HydrateAsync(new EvidenceArtifact(tenantId, artifactId), ct)
-                .ConfigureAwait(false);
-        }
-        catch (InvalidOperationException exception) when (IsInvalidEvidenceHistory(exception))
-        {
-            return Missing();
-        }
+        var artifact = await reader.HydrateAsync(new EvidenceArtifact(tenantId, artifactId), ct)
+            .ConfigureAwait(false);
         if (artifact.Registration is not { } registration || registration.TenantId != tenantId ||
             registration.ArtifactId != artifactId || registration.Metadata.EventId == Uuid.Empty ||
             registration.Metadata.AggregateId != artifactId ||
@@ -122,21 +114,10 @@ sealed class EvidenceArtifactMetadataRead(IAggregateReader reader, IDomainEventR
                     ev.Rationale.Length <= EvidenceRules.MaximumTextLength:
                     currentContent = currentContent with { HandlingClass = ev.HandlingClass };
                     break;
-                case EvidenceArtifactDownloadIssued ev when ev.TenantId == tenantId && ev.ArtifactId == artifactId &&
-                                                           state == EvidenceArtifactStates.Available && reason is null &&
-                                                           ev.Revision == (long)expectedOffset && ev.RequestId != Uuid.Empty &&
-                                                           ev.ContentSha256 == registration.ContentSha256 &&
-                                                           ev.ContentLength == registration.ContentLength &&
-                                                           !string.IsNullOrWhiteSpace(ev.Purpose) &&
-                                                           ev.Purpose.Trim() == ev.Purpose &&
-                                                           ev.Purpose.Length <= EvidenceRules.MaximumTextLength &&
-                                                           ev.IssuedBy is
-                                                           {
-                                                               Kind: "member", Id.Length: > 0,
-                                                               Display.Length: > 0 and <= 200
-                                                           } &&
-                                                           ev.IssuedAt >= registration.RegisteredAt &&
-                                                           ev.IssuedAt != default:
+                case EvidenceArtifactDisclosureReleased ev when ev.TenantId == tenantId && ev.ArtifactId == artifactId &&
+                    state == EvidenceArtifactStates.Available && ev.Revision == (long)expectedOffset &&
+                    ev.DisclosureId != Uuid.Empty && ev.ArtifactRevision > 0 && ev.ArtifactRevision < ev.Revision &&
+                    ev.HandlingClass == currentContent.HandlingClass:
                     break;
                 default:
                     return Missing();
@@ -172,12 +153,6 @@ sealed class EvidenceArtifactMetadataRead(IAggregateReader reader, IDomainEventR
         EvidenceArtifactStates.Rejected => ev.Reason is EvidenceArtifactStates.SecretDetected or EvidenceArtifactStates.Invalid,
         _ => false
     };
-
-    static bool IsInvalidEvidenceHistory(InvalidOperationException exception) => exception.Message is
-        "The evidence artifact registration event is invalid." or
-        "The evidence artifact inspection event is invalid." or
-        "The evidence quarantine release event is invalid." or
-        "The evidence handling class change event is invalid.";
 
     static Result<EvidenceArtifactMetadataSnapshot> Missing() => Result<EvidenceArtifactMetadataSnapshot>.Failure(
         new RequestError(RequestErrorKind.NotFound, "The artifact metadata was not found."));

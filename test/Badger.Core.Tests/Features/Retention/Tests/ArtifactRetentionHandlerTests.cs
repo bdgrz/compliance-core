@@ -416,11 +416,11 @@ public sealed class ArtifactRetentionHandlerTests
             Assert.True((await new PlaceArtifactLegalHoldHandler(fixture.Mutation).HandleAsync(
                 new Cntryl.Portia.RequestContext<PlaceArtifactLegalHold>(new(fixture.Tenant, "evidence_artifact", id,
                     Fixture.Sha, hold, 0, "Preserve"), new RequestDispatchContext(fixture.Actor,
-                    new HttpInvocation("POST", "/api/v1/tenants/retention/legal-holds", null, "retention-hold-test"))), CancellationToken.None)).IsSuccess);
+                    new HttpInvocation("POST", "/v1/retention/legal-holds", null, "retention-hold-test"))), CancellationToken.None)).IsSuccess);
         var dispatch = transport switch
         {
             "mcp" => new RequestDispatchContext(fixture.Actor, new McpInvocation("retention-decision")),
-            "http" => new RequestDispatchContext(fixture.Actor, new HttpInvocation("POST", "/api/v1/tenants/retention/decisions", null, "retention-decision-test")),
+            "http" => new RequestDispatchContext(fixture.Actor, new HttpInvocation("POST", "/v1/retention/decisions", null, "retention-decision-test")),
             _ => new RequestDispatchContext(fixture.Actor),
         };
 
@@ -484,7 +484,7 @@ public sealed class ArtifactRetentionHandlerTests
         public Uuid Tenant { get; } = Uuid.CreateVersion4();
         public ClaimsPrincipal Actor { get; } = BdgrzActor(Uuid.CreateVersion4());
         public RequestDispatchContext Http => new(Actor,
-            new HttpInvocation("POST", "/api/v1/tenants/retention", null, "retention-test"));
+            new HttpInvocation("POST", "/v1/retention", null, "retention-test"));
         public IAggregateReader Reader { get; }
         public IAggregateExecutor Executor { get; }
         public IDomainEventReader Events { get; }

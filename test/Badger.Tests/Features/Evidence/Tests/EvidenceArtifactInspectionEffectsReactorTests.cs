@@ -491,6 +491,23 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
     }
 
     [Fact]
+    public async Task ShouldMoveContentOutOfQuarantineGivenCommittedRelease()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var target = await fixture.SeedAsync(fixture.TenantId, "flagged"u8.ToArray(), EvidenceInspectionOutcome.Malware);
+        await fixture.ReleaseAsync(target, moveContent: false);
+        var afterInspection = await fixture.CheckpointAfterAsync(fixture.TenantId, 2);
+
+        // Act
+        await fixture.RunAsync(fixture.TenantId, afterInspection, TestContext.Current.CancellationToken);
+
+        // Assert
+        await using var available = await fixture.Local.OpenVerifiedAsync(target.Content, TestContext.Current.CancellationToken);
+        Assert.NotNull(available);
+    }
+
+    [Fact]
     public async Task ShouldLeaveReleasedContentAvailableGivenOldMalwareTrigger()
     {
         // Arrange
@@ -646,10 +663,11 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
             throw new InvalidOperationException("Expected durable progress was not present.");
         }
 
-        public async Task ReleaseAsync(Seeded target)
+        public async Task ReleaseAsync(Seeded target, bool moveContent = true)
         {
             Assert.True(await Local.QuarantineAsync(target.Content));
-            Assert.True(await Local.ReleaseQuarantineAsync(target.Content));
+            if (moveContent)
+                Assert.True(await Local.ReleaseQuarantineAsync(target.Content));
             await using var scope = _fixture.Services.CreateAsyncScope();
             var artifact = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
                 .HydrateAsync(new EvidenceArtifact(target.Content.TenantId, target.Id));
