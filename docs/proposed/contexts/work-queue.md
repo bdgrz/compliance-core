@@ -89,10 +89,10 @@ and queue visibility are rechecked just before composing and sending.
   09:00 scheduled UTC instant; later preference changes apply to an unclaimed
   week. Resume the same claim on replay (CV-09).
 - The R2 delivery decision governs retry, including a configured attempt limit
-  and deadline. A definite transient non-acceptance may be retried; an
-  ambiguous outcome is **not** automatically resent. IT may authorize a retry
-  in the same window only after evidence establishes non-acceptance. SMTP has
-  no atomic commit with our outcome and a stable message identity does not
+  and deadline. A definite transient non-acceptance, or a failure before
+  sending, may be retried; an ambiguous outcome is terminal for that
+  member-week and is **never** resent, automatically or by an operator. SMTP
+  has no atomic commit with our outcome and a stable message identity does not
   deduplicate delivery (WQ-02).
 - The email contains the selected authorized work across eligible programs.
   Page or stream the source-derived queue; do not build one aggregate or event
@@ -115,7 +115,6 @@ and queue visibility are rechecked just before composing and sending.
 | ClaimWeeklyWorkDigest | Scheduler | First claim for member and week | WeeklyWorkDigestClaimed |
 | SendWeeklyWorkDigest | Scheduler | Claimed; checks pass; digest nonempty; no unresolved attempt | WeeklyWorkDigestAttemptStarted; then WeeklyWorkDigestSent, WeeklyWorkDigestAttemptFailed or WeeklyWorkDigestOutcomeUnknown |
 | SkipWeeklyWorkDigest | Scheduler | Claimed; no attempt that may have been accepted; a check fails or the digest is empty | WeeklyWorkDigestSkipped |
-| AuthorizeWeeklyWorkDigestRetry | IT operator | Unknown attempt; same window; evidence establishes non-acceptance; limits permit | WeeklyWorkDigestRetryAuthorized |
 
 | Event | Carries |
 | --- | --- |
@@ -124,7 +123,6 @@ and queue visibility are rechecked just before composing and sending.
 | WeeklyWorkDigestSent | tenant, member, week of, attempt identity, relay accepted at |
 | WeeklyWorkDigestAttemptFailed | tenant, member, week of, attempt identity, definite transient or permanent failure, redacted category, terminal retry exhaustion if applicable |
 | WeeklyWorkDigestOutcomeUnknown | tenant, member, week of, attempt identity, time, redacted category |
-| WeeklyWorkDigestRetryAuthorized | tenant, member, week of, attempt identity, operator, time, evidence reference, rationale |
 | WeeklyWorkDigestSkipped | tenant, member, week of, reason (`empty`, `opted_out`, `no_verified_email`, `inactive_member`) |
 
 ## Flows
@@ -151,7 +149,7 @@ conflicting or inconclusive cases remain open until source evidence resolves the
 | ID | Decision | Evidence |
 | --- | --- | --- |
 | WQ-01 | An overdue item is escalated automatically once; escalation adds visibility and never reassigns. | 0.57. M0-D15. |
-| WQ-02 | An ambiguous SMTP outcome is held for IT; a same-window retry needs evidence of non-acceptance. | Accepted [R2 delivery decision](../decisions/r2-weekly-work-digest-delivery.md), which supersedes the earlier model-based retry choice. |
+| WQ-02 | An ambiguous SMTP outcome is recorded as unknown and never resent. | Product owner decision, 2027-01-02, recorded in the [R2 delivery decision](../decisions/r2-weekly-work-digest-delivery.md). |
 
 ## Open questions
 

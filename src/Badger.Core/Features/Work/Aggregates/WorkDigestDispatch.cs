@@ -120,10 +120,8 @@ public sealed class WorkDigestDispatch : Aggregate
     public bool RecordPermanentRejection(DateOnly week, DateTimeOffset at, string code) => Change(week, rules => rules.RecordPermanentRejection(week, at, code));
     public bool RecordUnknown(DateOnly week, DateTimeOffset at, string code) => Change(week, rules => rules.RecordUnknown(week, at, code));
     public bool RecordInterruptedAttempt(DateOnly week, DateTimeOffset at) => Change(week, rules => rules.RecordInterruptedAttempt(week, at));
-    public bool RetryUnknownAutomatically(DateOnly week, DateTimeOffset at, int maximumAttempts, TimeSpan retryDelay) =>
-        Change(week, rules => rules.RetryUnknownAutomatically(week, at, maximumAttempts, retryDelay));
-    internal Result<WorkDigestRetryPreparation> PrepareRetry(AuthorizeWorkDigestUnknownRetry request,
-        OperationProvenance operation, int maximumAttempts)
+    /// <summary>An unknown outcome may follow an accepted message, so no operator evidence can reopen the member-week.</summary>
+    internal Result<WorkDigestRetryPreparation> PrepareRetry(AuthorizeWorkDigestUnknownRetry request)
     {
         if (!ReplayCut.Allows(this))
             return Result<WorkDigestRetryPreparation>.Failure(new RequestError(RequestErrorKind.Conflict,
@@ -131,21 +129,8 @@ public sealed class WorkDigestDispatch : Aggregate
         if (request.ExpectedRevision != Revision)
             return Result<WorkDigestRetryPreparation>.Failure(new RequestError(RequestErrorKind.Conflict,
                 $"The member dispatch revision is {Revision}."));
-        if (request.TenantId != _tenant || request.MemberId != Id || request.WeekOf != _selectedWeek ||
-            operation.Actor.Kind != "platform_operator" || operation.FirstOwner != Stream ||
-            operation.Actor.Id == string.Empty || State(request.WeekOf) is not { } before)
-            return Result<WorkDigestRetryPreparation>.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The dispatch is not eligible for a same-week operator-authorized retry."));
-        var rules = new WorkDigestDispatchRules(_tenant, Id);
-        rules.Restore(before);
-        if (!rules.AuthorizeUnknownRetry(request.WeekOf,
-                Uuid.Parse(operation.Actor.Id, global::System.Globalization.CultureInfo.InvariantCulture),
-                request.EvidenceReference, request.Rationale, operation.AcceptedAt, maximumAttempts))
-            return Result<WorkDigestRetryPreparation>.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The dispatch is not eligible for a same-week operator-authorized retry."));
-        return Result<WorkDigestRetryPreparation>.Success(new WorkDigestRetryPreparation(Version, CommittedStreamPosition,
-            before.View(_tenant, Id) with { Revision = Revision }, before.RetryDeadline,
-            rules.Read(request.WeekOf) with { Revision = Revision + 1 }));
+        return Result<WorkDigestRetryPreparation>.Failure(new RequestError(RequestErrorKind.Conflict,
+            "A weekly digest is never sent again after an attempt whose outcome is unknown."));
     }
     internal Result AppendRetry(AuthorizeWorkDigestUnknownRetry request, OperationProvenance operation,
         WorkDigestRetryPreparation prepared, int maximumAttempts, ActorAttribution originalActor, ImmutableContentRef change, ImmutableContentRef body,
@@ -154,7 +139,7 @@ public sealed class WorkDigestDispatch : Aggregate
         if (!ReplayCut.Allows(this) || Version != prepared.Revision || CommittedStreamPosition != prepared.PhysicalPosition)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The exact dispatch authority changed while its retry was prepared.", true));
-        var checkedPreparation = PrepareRetry(request, operation, maximumAttempts);
+        var checkedPreparation = PrepareRetry(request);
         if (!checkedPreparation.IsSuccess)
             return Result.Failure(checkedPreparation.Error!);
         if (checkedPreparation.Value != prepared || request.CommandId != operation.LogicalId ||
@@ -175,7 +160,7 @@ public sealed class WorkDigestDispatch : Aggregate
             FirstResponse = firstResponse,
             OperationResult = result
         };
-        WorkDigestRetryContent.Validate(fact, this, Version, State(request.WeekOf));
+        WorkDigestRetryContent.Validate(fact, this, Version);
         if (DomainEventPayload.Size(fact) > DomainEventPayload.MaximumBytes)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "The native retry authorization exceeds the persisted business frame limit."));
@@ -188,12 +173,9 @@ public sealed class WorkDigestDispatch : Aggregate
     public bool RecordMissedWeek(DateOnly week, DateTimeOffset at) => Change(week, rules => rules.RecordMissedWeek(week, at));
     void ApplyFact(DomainEvent fact)
     {
-        var (tenant, member, week) = WorkDigestDispatchHistory.Scope(fact);
-
+        var (_, _, week) = WorkDigestDispatchHistory.Scope(fact);
         if (fact is WorkDigestUnknownRetryAuthorized authorization)
-        {
             Acceptance.Observe(authorization);
-        }
         if (fact is WorkDigestDispatchScheduled scheduled)
         {
             var rules = new WorkDigestDispatchRules(_tenant, Id);

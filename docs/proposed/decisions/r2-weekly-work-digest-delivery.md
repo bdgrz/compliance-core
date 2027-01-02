@@ -1,6 +1,7 @@
 # R2 decision: weekly work digest delivery policy (#647)
 
-Status: accepted product decision, 2026-10-10. Decision owner: product owner.
+Status: accepted product decision, 2026-10-10; amended 2027-01-02 to remove the
+operator retry after an unknown outcome. Decision owner: product owner.
 Operational owner: IT.
 
 ## Decision
@@ -106,12 +107,8 @@ full message bodies, and source payloads out of diagnostic logs.
   do not automatically retry it.
 - If acceptance is ambiguous—for example, the connection is lost after the
   relay may have accepted the message, or the worker stops before persisting a
-  successful outcome—persist an `unknown` outcome for IT. Never automatically
-  resend it. IT may authorize a same-window retry only after relay evidence
-  establishes non-acceptance; otherwise leave the outcome unresolved. That
-  authorization resumes the same dispatch and stable message identity, counts
-  against the configured total attempt limit, and records the operator, time,
-  scope, prior attempt, evidence reference, and rationale.
+  successful outcome—persist an `unknown` outcome for IT. It is terminal for
+  that member-week. Never resend it, automatically or by an operator.
 - A confirmed acceptance is recorded as sent. If that outcome write fails,
   recovery treats the claimed attempt as ambiguous and does not send again.
 
@@ -138,11 +135,8 @@ The shared configured STARTTLS relay remains the transport. Production hosts
 also require a deployment-supplied HTTPS application origin and the scoped
 client work-item route owned by #121; the backend does not invent or serve
 that route. IT can read the durable dispatch status through the platform
-operator-only HTTP/MCP operation. A human platform operator authorizes an
-evidence-backed same-window retry through the HTTP operation; its immutable
-event stores the operator, time, tenant/member/week, message identity, prior
-attempt, evidence reference, and rationale. The retry operation is not exposed
-through MCP. The status omits the recipient, body, provider response, and
+operator-only HTTP/MCP operation. No operation can retry an unknown outcome.
+The status omits the recipient, body, provider response, and
 source payload.
 
 The existing [email-challenge reactor](../../../src/Badger.Core/Features/UserIdentities/Reactors/EmailChallengeDeliveryReactor.cs)

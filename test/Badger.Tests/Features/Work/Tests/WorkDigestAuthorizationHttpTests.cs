@@ -88,84 +88,54 @@ namespace Badger.Tests.Features.Work.Tests;
 public sealed class WorkDigestAuthorizationHttpTests
 {
     [Fact]
-    public async Task ShouldReturnFrozenNativeBytesAndCurrentRevisionGivenIdentifiedOperatorRetryAfterProgress()
-    {
-        // Arrange
-        await using var fixture = new Fixture();
-        await fixture.LoginAndSeedAsync();
-        var command = Uuid.CreateVersion4();
-        var route = fixture.Route(command);
-        var body = Body(3);
-        using var first = await fixture.Client.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        var bytes = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
-        await fixture.MutateAsync(owner => owner.StartAttempt(fixture.Week, fixture.At.AddMinutes(4)));
-        await fixture.MutateAsync(owner => owner.RecordUnknown(fixture.Week, fixture.At.AddMinutes(5), "later_ambiguous"));
-
-        // Act
-        using var replay = await fixture.Client.PutAsJsonAsync(route, body, cancellationToken: TestContext.Current.CancellationToken);
-        using var current = await fixture.Client.GetAsync(fixture.StatusRoute, TestContext.Current.CancellationToken);
-        using var conflict = await fixture.Client.PutAsJsonAsync(route, Body(3, "Another rationale"), cancellationToken: TestContext.Current.CancellationToken);
-        var fact = Assert.Single((await fixture.FactsAsync()).OfType<WorkDigestUnknownRetryAuthorized>());
-        var descriptor = await FirstResponses.ReplayAsync(fixture.Content, fixture.Tenant.ToString(), fact.FirstResponse!, TestContext.Current.CancellationToken);
-        var frozen = await fixture.Content.ReadVerifiedAsync(fixture.Tenant.ToString(), Assert.IsType<StandardResponseBody>(descriptor.Body).Content, TestContext.Current.CancellationToken);
-        var envelope = await fixture.Content.ReadJsonAsync<MutationResultContent>(fixture.Tenant.ToString(), fact.OperationResult!, ct: TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Equal(bytes, await replay.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal(frozen.ToArray(), bytes);
-        Assert.Equal("application/json", replay.Content.Headers.ContentType?.ToString());
-        Assert.Equal(WorkDigestRetryContent.ResultSchema, envelope.Schema);
-        Assert.Equal(descriptor.Body, envelope.Value);
-        Assert.Equal(command, fact.Operation.LogicalId);
-        using var originalBody = JsonDocument.Parse(bytes);
-        Assert.Equal(1, originalBody.RootElement.GetProperty("attempts").GetInt32());
-        Assert.Equal(4, originalBody.RootElement.GetProperty("revision").GetInt64());
-        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
-        using var currentBody = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(2, currentBody.RootElement.GetProperty("attempts").GetInt32());
-        Assert.Equal("unknown", currentBody.RootElement.GetProperty("status").GetString());
-        Assert.Equal(6, currentBody.RootElement.GetProperty("revision").GetInt64());
-        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-    }
-
-    [Fact]
-    public async Task ShouldUseCanonicalRouteScopeGivenConflictingBodyAndQueryIdentities()
-    {
-        // Arrange
-        await using var fixture = new Fixture();
-        await fixture.LoginAndSeedAsync();
-        var command = Uuid.CreateVersion4();
-        var body = Body(3);
-        body["command_id"] = Uuid.CreateVersion4().ToString();
-        body["tenant_id"] = Uuid.CreateVersion4().ToString();
-        body["member_id"] = Uuid.CreateVersion4().ToString();
-        body["week_of"] = "2026-10-19";
-
-        // Act
-        using var response = await fixture.Client.PutAsJsonAsync(fixture.Route(command) + $"?command_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}", body, cancellationToken: TestContext.Current.CancellationToken);
-        using var read = await fixture.Client.GetAsync(fixture.StatusRoute + $"?tenant_id={Uuid.CreateVersion4()}&member_id={Uuid.CreateVersion4()}&week_of=2026-10-19", TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        using var value = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(fixture.Tenant.ToString(), value.RootElement.GetProperty("tenant_id").GetString());
-        Assert.Equal(fixture.Member.ToString(), value.RootElement.GetProperty("member_id").GetString());
-        Assert.Equal("2026-10-12", value.RootElement.GetProperty("week_of").GetString());
-        Assert.Equal(command, Assert.Single((await fixture.FactsAsync()).OfType<WorkDigestUnknownRetryAuthorized>()).Operation.LogicalId);
-    }
-
-    [Fact]
-    public async Task ShouldAuthorizeCurrentOperatorBeforeOriginalReadsGivenIdentifiedHttpReplay()
+    public async Task ShouldRefuseRetryWithoutFactGivenUnknownDigestAndOperatorEvidence()
     {
         // Arrange
         await using var fixture = new Fixture();
         await fixture.LoginAndSeedAsync();
         var route = fixture.Route(Uuid.CreateVersion4());
-        using var first = await fixture.Client.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        // Act
+        using var refused = await fixture.Client.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
+        using var repeated = await fixture.Client.PutAsJsonAsync(route, Body(3), cancellationToken: TestContext.Current.CancellationToken);
+        using var current = await fixture.Client.GetAsync(fixture.StatusRoute, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, repeated.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        using var status = JsonDocument.Parse(await current.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("unknown", status.RootElement.GetProperty("status").GetString());
+        Assert.Equal(1, status.RootElement.GetProperty("attempts").GetInt32());
+        Assert.Equal(3, status.RootElement.GetProperty("revision").GetInt64());
+        Assert.Equal(3, (await fixture.FactsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task ShouldUseCanonicalRouteScopeGivenConflictingQueryIdentities()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        await fixture.LoginAndSeedAsync();
+
+        // Act
+        using var read = await fixture.Client.GetAsync(fixture.StatusRoute + $"?tenant_id={Uuid.CreateVersion4()}&member_id={Uuid.CreateVersion4()}&week_of=2026-10-19", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        using var value = JsonDocument.Parse(await read.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(fixture.Tenant.ToString(), value.RootElement.GetProperty("tenant_id").GetString());
+        Assert.Equal(fixture.Member.ToString(), value.RootElement.GetProperty("member_id").GetString());
+        Assert.Equal("2026-10-12", value.RootElement.GetProperty("week_of").GetString());
+    }
+
+    [Fact]
+    public async Task ShouldAuthorizeCurrentOperatorBeforeDigestRuleGivenDeniedOrAnonymousCaller()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        await fixture.LoginAndSeedAsync();
+        var route = fixture.Route(Uuid.CreateVersion4());
         var reads = fixture.Content.Reads;
         fixture.Operators.Allowed = false;
 
@@ -178,7 +148,7 @@ public sealed class WorkDigestAuthorizationHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
         Assert.Equal(reads, fixture.Content.Reads);
-        Assert.Single((await fixture.FactsAsync()).OfType<WorkDigestUnknownRetryAuthorized>());
+        Assert.Equal(3, (await fixture.FactsAsync()).Count);
     }
 
     [Fact]
@@ -204,11 +174,11 @@ public sealed class WorkDigestAuthorizationHttpTests
             .Select(parameter => parameter.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
     }
 
-    static Dictionary<string, object> Body(long revision, string rationale = "Verified relay receipt") => new()
+    static Dictionary<string, object> Body(long revision) => new()
     {
         ["expected_revision"] = revision,
         ["evidence_reference"] = "receipt:http",
-        ["rationale"] = rationale
+        ["rationale"] = "Verified relay receipt"
     };
 
     sealed class Fixture : IAsyncDisposable

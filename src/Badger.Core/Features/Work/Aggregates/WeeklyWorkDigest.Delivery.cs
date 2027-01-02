@@ -42,10 +42,9 @@ public sealed partial class WeeklyWorkDigest
     internal bool StartDeliveryAttempt(DateTimeOffset at) => ChangeDelivery(rules => rules.StartAttempt(_deliveryWeek, at));
     internal bool RecordDeliveryUnknown(DateTimeOffset at, string reason) => ChangeDelivery(rules => rules.RecordUnknown(_deliveryWeek, at, reason));
     internal bool RecoverInterruptedDelivery(DateTimeOffset at) => ChangeDelivery(rules => rules.RecordInterruptedAttempt(_deliveryWeek, at));
-    internal bool RetryUnknownDelivery(DateTimeOffset at, int maximumAttempts, TimeSpan delay) =>
-        ChangeDelivery(rules => rules.RetryUnknownAutomatically(_deliveryWeek, at, maximumAttempts, delay));
-    internal bool RetryRejectedDelivery(DateTimeOffset at, int maximumAttempts, TimeSpan delay) =>
-        ChangeDelivery(rules => rules.RecordTransientRejection(_deliveryWeek, at, maximumAttempts, delay));
+    internal bool RetryRejectedDelivery(DateTimeOffset at, int maximumAttempts, TimeSpan delay,
+        string reason = "transient_rejection") =>
+        ChangeDelivery(rules => rules.RecordTransientRejection(_deliveryWeek, at, maximumAttempts, delay, reason));
     internal bool RecordRejectedDelivery(DateTimeOffset at, string reason) =>
         ChangeDelivery(rules => rules.RecordPermanentRejection(_deliveryWeek, at, reason));
     internal bool ExpireDelivery(DateTimeOffset at) => ChangeDelivery(rules => rules.RecordRetryWindowExpired(_deliveryWeek, at));
@@ -78,7 +77,7 @@ public sealed partial class WeeklyWorkDigest
     internal bool RecordWeeklySkipped(string reason, DateTimeOffset at)
     {
         if (_deliveryState is not { } state || SentResult is not null || SkippedResult is not null ||
-            state.Status is not (WorkDigestDispatch.Scheduled or WorkDigestDispatch.RetryPending or WorkDigestDispatch.Unknown or WorkDigestDispatch.InFlight) ||
+            state.Status is not (WorkDigestDispatch.Scheduled or WorkDigestDispatch.RetryPending or WorkDigestDispatch.InFlight) ||
             reason is not ("empty" or "opted_out" or "no_verified_email" or "inactive_member") || at < state.LastUpdatedAt)
             return false;
         RaiseEvent(new WeeklyWorkDigestSkipped(TenantId, _deliveryMember, _deliveryWeek, state.TimeZoneId, reason, at));
@@ -87,49 +86,16 @@ public sealed partial class WeeklyWorkDigest
 
     void ApplyDeliveryTechnical(DomainEvent fact)
     {
-        var (tenant, member, week) = WorkDigestDispatchHistory.Scope(fact);
-
+        var (_, _, week) = WorkDigestDispatchHistory.Scope(fact);
         var rules = new WorkDigestDispatchRules(TenantId, _deliveryMember);
         if (_deliveryState is { } state)
             rules.Restore(state);
-        switch (fact)
-        {
-            case WorkDigestDispatchScheduled scheduled:
-                rules.Schedule(new WorkDigestScheduleWindow(week, scheduled.TimeZoneId, scheduled.ScheduledAt),
-                    scheduled.MessageId, scheduled.RetryDeadline - scheduled.ScheduledAt, scheduled.RecordedAt);
-                break;
-            case WorkDigestDispatchAttemptStarted started:
-                rules.StartAttempt(week, started.StartedAt);
-                break;
-        }
-        if (fact is WorkDigestDispatchOutcomeRecorded recorded)
-        {
-            rules = new WorkDigestDispatchRules(TenantId, _deliveryMember);
-            rules.Restore(_deliveryState!);
-            rules.Replay(recorded);
-        }
+        rules.Replay(fact);
         _deliveryState = rules.States[week];
-    }
-
-    bool ValidDeliveryOutcome(WorkDigestDispatchOutcomeRecorded fact)
-    {
-        if (_deliveryState is not { } state || fact.RecordedAt < state.LastUpdatedAt ||
-            (fact.Status == WorkDigestDispatch.RetryPending) != (fact.NextAttemptAt is not null))
-            return false;
-        return fact.Status switch
-        {
-            WorkDigestDispatch.Unknown or WorkDigestDispatch.PermanentFailure => state.Status == WorkDigestDispatch.InFlight,
-            WorkDigestDispatch.RetryPending => state.Status is WorkDigestDispatch.InFlight or WorkDigestDispatch.Unknown &&
-                fact.NextAttemptAt >= fact.RecordedAt && fact.NextAttemptAt < state.RetryDeadline,
-            WorkDigestDispatch.RetryExhausted => state.Status is WorkDigestDispatch.Scheduled or WorkDigestDispatch.RetryPending or WorkDigestDispatch.Unknown or WorkDigestDispatch.InFlight,
-            _ => false
-        };
     }
 
     void ApplyWeeklySent(WeeklyWorkDigestSent fact)
     {
-        var message = new WorkDigestDeliveryMessage(fact.MessageId, fact.Destination, "", "", fact.ItemKeys);
-
         var state = _deliveryState!;
         SentResult = fact;
         _deliveryState = state with { Status = WorkDigestDispatch.Sent, LastUpdatedAt = fact.SentAt, FailureCode = null, NextAttemptAt = null };
@@ -137,13 +103,8 @@ public sealed partial class WeeklyWorkDigest
 
     void ApplyWeeklySkipped(WeeklyWorkDigestSkipped fact)
     {
-
         var state = _deliveryState!;
         SkippedResult = fact;
         _deliveryState = state with { Status = WorkDigestDispatch.Skipped, LastUpdatedAt = fact.SkippedAt, FailureCode = fact.Reason, NextAttemptAt = null };
     }
-
-    bool DeliveryScope(Uuid tenant, Uuid member, DateOnly week, string zone) => DeliveryMode &&
-        tenant == TenantId && member == _deliveryMember && week == _deliveryWeek && _deliveryState?.TimeZoneId == zone &&
-        SentResult is null && SkippedResult is null;
 }

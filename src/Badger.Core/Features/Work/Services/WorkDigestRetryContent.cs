@@ -42,7 +42,7 @@ public static class WorkDigestRetryContent
     public const string MutationSchema = "mutation-result-content.v1";
 
     internal static void Validate(WorkDigestUnknownRetryAuthorized fact, WorkDigestDispatch owner,
-        ulong expectedRevision, WorkDigestDispatchState? before = null)
+        ulong expectedRevision)
     {
         if (fact.Operation is not { Actor: { Kind: "platform_operator" } actor } operation ||
             fact.Authored is null || fact.TenantId != owner.TenantId || fact.MemberId != owner.Id || fact.Revision != expectedRevision + 1 ||
@@ -67,19 +67,6 @@ public static class WorkDigestRetryContent
         if (!Matches(fact.FirstResponse!, response, FirstResponses.Schema) ||
             !Matches(fact.OperationResult!, new MutationResultContent(ResultSchema, response.Body), MutationSchema))
             throw Invalid("The authorization has another original first descriptor or mutation-result envelope.");
-        if (before is null)
-            return;
-        var rules = new WorkDigestDispatchRules(owner.TenantId, owner.Id);
-        rules.Restore(before);
-        if (!rules.AuthorizeUnknownRetry(fact.WeekOf, fact.AuthorizedBy, fact.EvidenceReference, fact.Rationale,
-                fact.AuthorizedAt, fact.MaximumAttempts) || before.MessageId != fact.MessageId ||
-            before.Attempts != fact.PriorAttempt)
-            throw Invalid("The authorization differs from its exact frozen unknown message/attempt/window.");
-        var change = new WorkDigestRetryAuthorizationContent(request, actor, fact.OriginalActor,
-            before.View(owner.TenantId, owner.Id) with { Revision = checked((long)expectedRevision) },
-            before.RetryDeadline, fact.MaximumAttempts, fact.AuthorizedAt);
-        if (!Matches(fact.Change, change, ChangeSchema) || !Matches(fact.ResponseContent, rules.Read(fact.WeekOf) with { Revision = checked((long)expectedRevision + 1) }, ResultSchema))
-            throw Invalid("The authorization's immutable change/result differs from its exact prior authority.");
     }
     public static FirstResponseDescriptor Descriptor(ImmutableContentRef body) =>
         new(200, ImmutableContentStoreExtensions.JsonMediaType, ResultSchema, new StandardResponseBody(body));

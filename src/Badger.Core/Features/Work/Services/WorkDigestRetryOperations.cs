@@ -32,7 +32,10 @@ using Badger.Features.Work.Commands;
 using Badger.Features.Work.Events;
 namespace Badger.Features.Work.Services;
 
-/// <summary>Selected identified operator admission; current pipeline authorization precedes original-result replay.</summary>
+/// <summary>
+///     Identified operator retry request. The dispatch owner refuses every one, because a weekly digest is never sent again
+///     after an unknown outcome.
+/// </summary>
 public sealed class WorkDigestRetryOperations(NativeOperationExecutor operations, IImmutableContentStore content,
     TimeProvider clock, WorkDigestDeliverySettings settings)
 {
@@ -63,7 +66,7 @@ public sealed class WorkDigestRetryOperations(NativeOperationExecutor operations
             if (!AuditValue(authored.EvidenceReference, 256) || !AuditValue(authored.Rationale, 512))
                 return Result<FirstResponseDescriptor>.Failure(new RequestError(RequestErrorKind.Validation,
                     "An evidence reference and rationale are required for retry authorization."));
-            var preparation = current.PrepareRetry(request, operation, settings.MaximumAttempts);
+            var preparation = current.PrepareRetry(request);
             if (!preparation.IsSuccess)
                 return Result<FirstResponseDescriptor>.Failure(preparation.Error!);
             prepared = preparation.Value!;

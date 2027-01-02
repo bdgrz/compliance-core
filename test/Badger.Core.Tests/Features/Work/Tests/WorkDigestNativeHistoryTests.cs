@@ -136,15 +136,14 @@ public sealed class WorkDigestNativeHistoryTests
         Assert.True(rules.Schedule(new WorkDigestScheduleWindow(firstWeek, "Pacific/Honolulu", firstAt),
             Uuid.CreateVersion4(), TimeSpan.FromDays(8), firstAt));
         Assert.True(rules.StartAttempt(firstWeek, firstAt));
-        Assert.True(rules.RecordUnknown(firstWeek, firstAt.AddMinutes(1), "ambiguous"));
+        Assert.True(rules.RecordTransientRejection(firstWeek, firstAt.AddMinutes(1), maximumAttempts: 3,
+            retryDelay: TimeSpan.FromDays(6)));
         await WorkDigestFacts.AppendAsync(fixture.Provider, new WorkDigestDispatch(fixture.Tenant, fixture.Member), rules.PendingEvents);
         var captured = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, firstWeek), TestContext.Current.CancellationToken);
         var nextAt = new DateTimeOffset(2026, 10, 12, 9, 0, 0, TimeSpan.Zero);
         var nextWeek = new DateOnly(2026, 10, 12);
         Assert.True(rules.Schedule(new WorkDigestScheduleWindow(nextWeek, "UTC", nextAt), Uuid.CreateVersion4(),
             TimeSpan.FromDays(1), nextAt));
-        Assert.True(rules.AuthorizeUnknownRetry(firstWeek, Uuid.CreateVersion4(), "receipt:one", "Confirmed no acceptance",
-            nextAt.AddMinutes(1), maximumAttempts: 3));
         await WorkDigestFacts.AppendAsync(fixture.Provider, new WorkDigestDispatch(fixture.Tenant, fixture.Member), rules.PendingEvents);
 
         // Act
@@ -155,43 +154,13 @@ public sealed class WorkDigestNativeHistoryTests
 
         // Assert
         Assert.Equal(3, capturedHistory.Facts.Count);
-        Assert.Equal(WorkDigestDispatch.Unknown, capturedHistory.Read(firstWeek).Status);
-        Assert.Equal(5, history.Facts.Count);
+        Assert.Equal(WorkDigestDispatch.RetryPending, capturedHistory.Read(firstWeek).Status);
+        Assert.Equal(4, history.Facts.Count);
         Assert.Equal(firstWeek, history.FindPending()?.WeekOf);
         Assert.Equal(WorkDigestDispatch.Scheduled, history.Read(nextWeek).Status);
         Assert.True(claimed);
         Assert.Equal(2, current.Read(firstWeek).Attempts);
         Assert.Equal(WorkDigestDispatch.Scheduled, current.Read(nextWeek).Status);
-    }
-
-    [Fact]
-    public async Task ShouldAllowRepeatedOperatorEvidenceGivenAnotherUnknownAttemptInSameWeek()
-    {
-        // Arrange
-        await using var fixture = new Fixture();
-        var rules = new WorkDigestDispatchRules(fixture.Tenant, fixture.Member);
-        Assert.True(rules.Schedule(new WorkDigestScheduleWindow(fixture.Week, "UTC", fixture.At),
-            Uuid.CreateVersion4(), TimeSpan.FromDays(1), fixture.At));
-        var actor = Uuid.CreateVersion4();
-        for (var attempt = 1; attempt <= 2; attempt++)
-        {
-            Assert.True(rules.StartAttempt(fixture.Week, fixture.At.AddMinutes(attempt * 3)));
-            Assert.True(rules.RecordUnknown(fixture.Week, fixture.At.AddMinutes(attempt * 3 + 1), "ambiguous"));
-            Assert.True(rules.AuthorizeUnknownRetry(fixture.Week, actor, "receipt:same", "Same verified external evidence",
-                fixture.At.AddMinutes(attempt * 3 + 2), maximumAttempts: 4));
-        }
-        await WorkDigestFacts.AppendAsync(fixture.Provider, new WorkDigestDispatch(fixture.Tenant, fixture.Member), rules.PendingEvents);
-
-        // Act
-        var owner = await fixture.Reader.HydrateAsync(new WorkDigestDispatch(fixture.Tenant, fixture.Member, fixture.Week), TestContext.Current.CancellationToken);
-        var history = await fixture.Histories.ReadDispatchAsync(fixture.Tenant, fixture.Member, TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(WorkDigestDispatch.RetryPending, owner.Read(fixture.Week).Status);
-        Assert.Equal(2, owner.Read(fixture.Week).Attempts);
-        Assert.Equal(2, history.Facts.OfType<WorkDigestUnknownRetryAuthorized>().Count());
-        Assert.True(owner.StartAttempt(fixture.Week, fixture.At.AddMinutes(9)));
-        Assert.Equal(3, owner.Read(fixture.Week).Attempts);
     }
 
     [Theory]

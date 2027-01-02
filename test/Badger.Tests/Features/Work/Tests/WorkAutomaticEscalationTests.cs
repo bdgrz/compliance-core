@@ -1,3 +1,4 @@
+using Badger.Features.Operations.Models;
 using Badger.Features.Work.Aggregates;
 using Badger.Features.Work.Events;
 using Cntryl.Portia;
@@ -88,9 +89,9 @@ public sealed class WorkAutomaticEscalationTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
-        await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId, fixture.Today.AddDays(-7));
+        await fixture.PlanAsync(backup: new OperatingHolder("member", fixture.BackupMemberId));
         var item = Assert.Single((await fixture.AsAsync(fixture.OwnerUserId,
-            new ListWork(fixture.TenantId, fixture.ProgramId))).Items);
+            new ListWork(fixture.TenantId, fixture.ProgramId))).Items, value => value.DueOn <= fixture.Today.AddDays(-7));
         Assert.False(item.Escalated);
         await fixture.AsAsync(fixture.LeadUserId, new AssignWorkItem(Uuid.CreateVersion4(),
             fixture.TenantId, fixture.ProgramId, item.WorkItemId, 0, fixture.BackupMemberId));

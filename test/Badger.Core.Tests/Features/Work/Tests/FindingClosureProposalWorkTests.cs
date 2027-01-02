@@ -21,7 +21,7 @@ public sealed class FindingClosureProposalWorkTests
         Assert.NotNull(candidate);
         Assert.Equal("review", candidate.NextAction);
         Assert.Contains(author, candidate.Excluded);
-        Assert.DoesNotContain(state.OwnerMemberId, candidate.Excluded);
+        Assert.Contains(state.OwnerMemberId, candidate.Excluded);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class FindingClosureProposalWorkTests
     }
 
     [Fact]
-    public void ShouldExcludeEveryProposalAuthorGivenRevisedClosureProposal()
+    public void ShouldExcludeEveryProposalAuthorAndFindingOwnerGivenRevisedClosureProposal()
     {
         // Arrange
         var authors = new[] { Uuid.CreateVersion4(), Uuid.CreateVersion4() };
@@ -53,7 +53,7 @@ public sealed class FindingClosureProposalWorkTests
         var candidate = FindingClosureWork.Candidate(state)!;
 
         // Assert
-        Assert.True(candidate.Excluded.SetEquals(authors));
+        Assert.True(candidate.Excluded.SetEquals([.. authors, state.OwnerMemberId]));
         Assert.Null(FindingClosureWork.Candidate(state with { Closed = true }));
     }
 

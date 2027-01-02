@@ -218,45 +218,13 @@ public sealed class WorkDigestDispatchProcessorTests
     }
 
     [Fact]
-    public async Task ShouldAutomaticallyRetryUnknownDeliveryWithSameIdentityGivenCurrentFrozenWeek()
+    public async Task ShouldNeverResendUnknownDigestAndStillSendNextWeekGivenLaterPasses()
     {
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var clock = new AdvancingClock(new DateTimeOffset(2026, 10, 5, 9, 0, 0, TimeSpan.Zero));
-        var settings = RetrySettings();
         var content = new ReadyDigestContentReader();
-        var delivery = new AmbiguousThenAcceptedDelivery();
-        await using var scope = provider.CreateAsyncScope();
-        var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
-        var histories = new WorkDigestHistoryReader(reader, scope.ServiceProvider.GetRequiredService<IDomainEventReader>(),
-            scope.ServiceProvider.GetRequiredService<ISourceFactResolver>());
-        var processor = new WorkDigestDispatchProcessor(reader,
-            scope.ServiceProvider.GetRequiredService<IAggregateExecutor>(), content, delivery, settings, clock, histories);
-
-        // Act
-        await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
-        clock.Now = clock.Now.AddMinutes(6);
-        await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
-        clock.Now = clock.Now.AddMinutes(6);
-        await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
-        var history = await histories.ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId), TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(2, delivery.Messages.Count);
-        Assert.Equal(delivery.Messages[0], delivery.Messages[1]);
-        Assert.Equal(WorkDigestDispatch.Sent, history.Read(new DateOnly(2026, 10, 5)).Status);
-        Assert.Equal(2, content.Calls);
-    }
-
-    [Fact]
-    public async Task ShouldRecheckEligibilityBeforeUnknownRetryGivenRecipientOptedOut()
-    {
-        // Arrange
-        var fixture = await OperationsFixture.CreateAsync();
-        await using var provider = fixture.Provider;
-        var clock = new AdvancingClock(new DateTimeOffset(2026, 10, 5, 9, 0, 0, TimeSpan.Zero));
-        var content = new ChangingDigestContentReader();
         var delivery = new AmbiguousThenAcceptedDelivery();
         await using var scope = provider.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
@@ -267,18 +235,24 @@ public sealed class WorkDigestDispatchProcessorTests
 
         // Act
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
-        content.OptedOut = true;
         clock.Now = clock.Now.AddMinutes(6);
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
         clock.Now = clock.Now.AddMinutes(6);
+        await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
+        var sentInFirstWeek = delivery.Messages.Count;
+        var readsInFirstWeek = content.Calls;
+        clock.Now = new DateTimeOffset(2026, 10, 12, 9, 0, 0, TimeSpan.Zero);
         await processor.ProcessMemberAsync(fixture.TenantId, fixture.OwnerUserId, true, true, CancellationToken.None);
         var history = await histories.ReadDispatchAsync(fixture.TenantId, fixture.Member(fixture.OwnerUserId), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Single(delivery.Messages);
-        Assert.Equal(WorkDigestDispatch.Skipped, history.Read(new DateOnly(2026, 10, 5)).Status);
-        Assert.Equal("email_opt_out", history.Read(new DateOnly(2026, 10, 5)).FailureCode);
-        Assert.Equal(2, content.Calls);
+        Assert.Equal(1, sentInFirstWeek);
+        Assert.Equal(1, readsInFirstWeek);
+        Assert.Equal(WorkDigestDispatch.Unknown, history.Read(new DateOnly(2026, 10, 5)).Status);
+        Assert.Equal(1, history.Read(new DateOnly(2026, 10, 5)).Attempts);
+        Assert.Equal(WorkDigestDispatch.Sent, history.Read(new DateOnly(2026, 10, 12)).Status);
+        Assert.Equal(2, delivery.Messages.Distinct().Count());
+        Assert.Equal(2, delivery.Messages.Count);
     }
 
     static WorkDigestDeliverySettings RetrySettings() => new("https://app.example",
@@ -302,20 +276,6 @@ public sealed class WorkDigestDispatchProcessorTests
             Messages.Add(message.MessageId);
             return ValueTask.FromResult(new WorkDigestTransportOutcome(Messages.Count == 1
                 ? WorkDigestTransportOutcomeKind.Unknown : WorkDigestTransportOutcomeKind.Accepted));
-        }
-    }
-
-    sealed class ChangingDigestContentReader : IWorkDigestContentReader
-    {
-        public bool OptedOut { get; set; }
-        public int Calls { get; private set; }
-        public ValueTask<WorkDigestContentRead> ReadAsync(Uuid tenantId, Uuid userId,
-            WorkDigestDispatchStatusView dispatch, CancellationToken ct)
-        {
-            Calls++;
-            return ValueTask.FromResult(OptedOut ? WorkDigestContentRead.Skip("email_opt_out") :
-                WorkDigestContentRead.Ready(new WorkDigestDeliveryMessage(dispatch.MessageId,
-                    "member@example.com", "Weekly digest", "One assigned item.")));
         }
     }
 

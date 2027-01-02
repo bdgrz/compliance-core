@@ -29,18 +29,14 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
         }
         var pending = owner.ReadDelivery();
         var now = clock.GetUtcNow();
-        if (pending.Status is WorkDigestDispatch.Sent or WorkDigestDispatch.Skipped or WorkDigestDispatch.RetryExhausted or WorkDigestDispatch.PermanentFailure)
+        // An unknown outcome may follow an accepted message, so it ends the member-week like every other final outcome.
+        if (pending.Status is WorkDigestDispatch.Sent or WorkDigestDispatch.Skipped or WorkDigestDispatch.RetryExhausted or
+            WorkDigestDispatch.PermanentFailure or WorkDigestDispatch.Unknown)
             return;
         if (pending.Status == WorkDigestDispatch.InFlight)
         {
             if (pending.LastAttemptAt is { } at && now >= at + settings.AttemptLease)
                 _ = await ChangeAsync(tenantId, memberId, window.WeekOf, current => current.RecoverInterruptedDelivery(now), ct).ConfigureAwait(false);
-            return;
-        }
-        if (pending.Status == WorkDigestDispatch.Unknown)
-        {
-            _ = await ChangeAsync(tenantId, memberId, window.WeekOf,
-                current => current.RetryUnknownDelivery(now, settings.MaximumAttempts, settings.RetryDelay), ct).ConfigureAwait(false);
             return;
         }
         if (!WorkDigestSchedule.IsCurrentWeek(pending.WeekOf, pending.TimeZoneId, now))
@@ -79,7 +75,8 @@ sealed class WeeklyWorkDigestProcessor(IAggregateReader reader, IAggregateExecut
         {
             _ = await ChangeClaimAsync(tenantId, memberId, window.WeekOf, claimed, current => final.Kind == WorkDigestContentReadKind.Skip
                 ? current.RecordWeeklySkipped(SkipReason(final.SkipReason), clock.GetUtcNow())
-                : current.RecordDeliveryUnknown(clock.GetUtcNow(), "source_unavailable_before_send"), ct).ConfigureAwait(false);
+                : current.RetryRejectedDelivery(clock.GetUtcNow(), settings.MaximumAttempts, settings.RetryDelay,
+                    "source_unavailable_before_send"), ct).ConfigureAwait(false);
             return;
         }
         var message = final.Message ?? throw new InvalidOperationException("A ready weekly digest needs its exact current message.");

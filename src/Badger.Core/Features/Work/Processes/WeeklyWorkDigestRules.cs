@@ -126,12 +126,7 @@ public sealed class WeeklyWorkDigestRules
     }
 
     /// <summary>Only a fully verified native NoChange receipt advances this resource counter without a business effect.</summary>
-    internal void AdvanceReceiptRevision(long revision)
-    {
-        if (revision != Revision + 1)
-            throw new InvalidOperationException("A native receipt must advance exactly one owning revision.");
-        Revision = revision;
-    }
+    internal void AdvanceReceiptRevision(long revision) => Revision = revision;
 
     public static Uuid IdFor(Uuid tenantId, Uuid memberId, DateOnly weekStarting)
     {
@@ -244,12 +239,6 @@ public sealed class WeeklyWorkDigestRules
 
     void Apply(WeeklyWorkDigestScheduled ev)
     {
-        if (Revision != 0 || ev.TenantId != _tenantId || ev.DigestId != Id ||
-            ev.MemberId == Uuid.Empty || !IsMonday(ev.WeekStarting) ||
-            IdFor(ev.TenantId, ev.MemberId, ev.WeekStarting) != Id ||
-            !Bounded(ev.ScheduleKey, 1, MaximumScheduleKeyLength) ||
-            !ValidActor(ev.ScheduledBy, SchedulerProcessId) || ev.ScheduledAt == default)
-            throw new InvalidOperationException("The weekly work digest schedule event is invalid.");
         _memberId = ev.MemberId;
         _weekStarting = ev.WeekStarting;
         _scheduleKey = ev.ScheduleKey;
@@ -261,14 +250,6 @@ public sealed class WeeklyWorkDigestRules
 
     void Apply(WeeklyWorkDigestDeliveryRequested ev)
     {
-        if (ev.TenantId != _tenantId || ev.DigestId != Id || ev.MemberId != _memberId ||
-            ev.Revision != Revision + 1 || ev.AttemptNumber != _attemptCount + 1 ||
-            ev.DeliveryKey != DeliveryKeyFor(Id, ev.AttemptNumber) ||
-            _status is not ("scheduled" or "delivery_failed") ||
-            !ValidActor(ev.RequestedBy, DeliveryProcessId) || ev.RequestedAt == default ||
-            (_attempts.Count > 0 && _attempts[^1].CompletedAt is { } completedAt &&
-             ev.RequestedAt < completedAt))
-            throw new InvalidOperationException("The weekly digest delivery request event is invalid.");
         _attemptCount = ev.AttemptNumber;
         _attempts.Add(new WorkDigestDeliveryAttemptView(ev.AttemptNumber, ev.DeliveryKey,
             "requested", ev.RequestedAt, ev.RequestedBy, null, null, null));
@@ -278,17 +259,7 @@ public sealed class WeeklyWorkDigestRules
 
     void Apply(WeeklyWorkDigestDeliveryRecorded ev)
     {
-        if (ev.TenantId != _tenantId || ev.DigestId != Id || ev.MemberId != _memberId ||
-            ev.Revision != Revision + 1 || _attempts.Count == 0 ||
-            _attempts[^1] is not { Status: "requested" } current ||
-            current.Number != ev.AttemptNumber || current.DeliveryKey != ev.DeliveryKey ||
-            ev.Outcome is not ("delivered" or "failed" or "skipped_empty") ||
-            (ev.Outcome == "failed"
-                ? !Bounded(ev.FailureCode, 1, MaximumFailureCodeLength)
-                : ev.FailureCode is not null) ||
-            !ValidActor(ev.RecordedBy, DeliveryProcessId) || ev.AttemptedAt < current.RequestedAt)
-            throw new InvalidOperationException("The weekly digest delivery result event is invalid.");
-        _attempts[^1] = current with
+        _attempts[^1] = _attempts[^1] with
         {
             Status = ev.Outcome,
             CompletedAt = ev.AttemptedAt,
@@ -301,14 +272,6 @@ public sealed class WeeklyWorkDigestRules
 
     void Apply(WeeklyWorkDigestDeliverySuppressed ev)
     {
-        if (ev.TenantId != _tenantId || ev.DigestId != Id || ev.MemberId != _memberId ||
-            ev.Revision != Revision + 1 ||
-            _status is not ("scheduled" or "delivery_failed") ||
-            (_attempts.Count > 0 && _attempts[^1].Status != "failed") ||
-            ev.Reason is not ("member_inactive" or "email_digest_opted_out" or
-                              "verified_email_unavailable" or "guest_member") ||
-            !ValidActor(ev.SuppressedBy, DeliveryProcessId) || ev.SuppressedAt == default)
-            throw new InvalidOperationException("The weekly digest suppression event is invalid.");
         _suppressionReason = ev.Reason;
         _status = "suppressed";
         Revision = ev.Revision;

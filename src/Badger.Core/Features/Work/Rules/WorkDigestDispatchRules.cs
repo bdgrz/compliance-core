@@ -20,7 +20,11 @@ using Badger.Features.Operations.Models;
 using Badger.Features.Work.Events;
 namespace Badger.Features.Work.Rules;
 
-/// <summary>Durable member-level ledger for weekly digest reservations and delivery outcomes.</summary>
+/// <summary>
+///     Durable member-level ledger for weekly digest reservations and delivery outcomes. An unknown outcome may follow an
+///     accepted message, so it ends the member-week: the digest is never sent again. Only an attempt known not to have been
+///     accepted can be retried.
+/// </summary>
 public sealed class WorkDigestDispatchRules
 {
     public const string Scheduled = "scheduled";
@@ -46,7 +50,7 @@ public sealed class WorkDigestDispatchRules
         (_tenantId, Id) = (tenantId, memberId);
     }
 
-    internal void Restore(WorkDigestDispatchState state) => _dispatches.Add(state.WeekOf, state);
+    internal void Restore(WorkDigestDispatchState state) => _dispatches[state.WeekOf] = state;
     internal void Replay(DomainEvent fact)
     {
         switch (fact)
@@ -104,7 +108,7 @@ public sealed class WorkDigestDispatchRules
 
     public WorkDigestDispatchStatusView? FindPending() =>
         _dispatches.Values.Where(static state => state.Status is
-                Scheduled or InFlight or RetryPending or Unknown)
+                Scheduled or InFlight or RetryPending)
             .OrderBy(static state => state.ScheduledAt)
             .FirstOrDefault()?.View(_tenantId, Id);
 
@@ -144,49 +148,14 @@ public sealed class WorkDigestDispatchRules
         _dispatches.TryGetValue(weekOf, out var state) && state.Status == InFlight &&
         Record(weekOf, Unknown, recordedAt, null, "worker_interrupted");
 
-    public bool RetryUnknownAutomatically(DateOnly weekOf, DateTimeOffset now,
-        int maximumAttempts, TimeSpan retryDelay)
-    {
-        if (!_dispatches.TryGetValue(weekOf, out var state) || state.Status != Unknown ||
-            now < state.LastUpdatedAt || retryDelay <= TimeSpan.Zero || maximumAttempts <= 0)
-            return false;
-        if (now >= state.RetryDeadline || !WorkDigestSchedule.IsCurrentWeek(weekOf, state.TimeZoneId, now) ||
-            state.Attempts >= maximumAttempts)
-            return RecordOutcome(weekOf, RetryExhausted, now, null, "unknown_retry_window_ended");
-        var retryAt = state.LastUpdatedAt + retryDelay;
-        if (retryAt < now)
-            retryAt = now;
-        if (retryAt >= state.RetryDeadline)
-            return RecordOutcome(weekOf, RetryExhausted, now, null, "unknown_retry_window_ended");
-        return RecordOutcome(weekOf, RetryPending, now, retryAt, "automatic_unknown_retry");
-    }
-
-    public bool AuthorizeUnknownRetry(DateOnly weekOf, Uuid authorizedBy,
-        string evidenceReference, string rationale, DateTimeOffset authorizedAt,
-        int maximumAttempts)
-    {
-        if (!_dispatches.TryGetValue(weekOf, out var state) || state.Status != Unknown ||
-            authorizedBy == Uuid.Empty || state.Attempts >= maximumAttempts ||
-            authorizedAt < state.ScheduledAt || authorizedAt >= state.RetryDeadline ||
-            !WorkDigestSchedule.IsCurrentWeek(state.WeekOf, state.TimeZoneId, authorizedAt) ||
-            !IsValidAuditValue(evidenceReference, 256) || !IsValidAuditValue(rationale, 512))
-            return false;
-
-        RaiseEvent(new WorkDigestUnknownRetryAuthorized(_tenantId, Id, weekOf,
-            state.MessageId, state.Attempts, authorizedBy, evidenceReference.Trim(),
-            rationale.Trim(), authorizedAt));
-        return true;
-    }
-
     public bool RecordTransientRejection(DateOnly weekOf, DateTimeOffset recordedAt,
-        int maximumAttempts, TimeSpan retryDelay)
+        int maximumAttempts, TimeSpan retryDelay, string failureCode = "transient_rejection")
     {
         if (!_dispatches.TryGetValue(weekOf, out var state) || state.Status != InFlight)
             return false;
         if (state.Attempts >= maximumAttempts || recordedAt + retryDelay >= state.RetryDeadline)
-            return Record(weekOf, RetryExhausted, recordedAt, null, "transient_rejection");
-        return Record(weekOf, RetryPending, recordedAt, recordedAt + retryDelay,
-            "transient_rejection");
+            return Record(weekOf, RetryExhausted, recordedAt, null, failureCode);
+        return Record(weekOf, RetryPending, recordedAt, recordedAt + retryDelay, failureCode);
     }
 
     public bool RecordRetryWindowExpired(DateOnly weekOf, DateTimeOffset recordedAt)
@@ -224,17 +193,11 @@ public sealed class WorkDigestDispatchRules
         return true;
     }
 
-    static bool IsValidAuditValue(string? value, int maxLength) =>
-        !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength &&
-        !value.Any(char.IsControl);
-
-    void Apply(WorkDigestDispatchScheduled scheduled)
-    {
-        _dispatches.Add(scheduled.WeekOf, new WorkDigestDispatchState(scheduled.WeekOf,
+    void Apply(WorkDigestDispatchScheduled scheduled) =>
+        _dispatches[scheduled.WeekOf] = new WorkDigestDispatchState(scheduled.WeekOf,
             scheduled.TimeZoneId, scheduled.ScheduledAt, scheduled.RetryDeadline,
             scheduled.MessageId, Scheduled,
-            0, null, scheduled.RecordedAt, null, null));
-    }
+            0, null, scheduled.RecordedAt, null, null);
 
     void Apply(WorkDigestDispatchAttemptStarted started)
     {
@@ -275,5 +238,4 @@ public sealed class WorkDigestDispatchRules
             RetryEvidenceReference = authorized.EvidenceReference,
         };
     }
-
 }

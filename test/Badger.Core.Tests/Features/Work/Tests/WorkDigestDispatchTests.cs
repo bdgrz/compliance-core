@@ -262,104 +262,34 @@ public sealed class WorkDigestDispatchTests
     }
 
     [Fact]
-    public void ShouldAuthorizeUnknownRetryOnceGivenCurrentWeekRelayEvidence()
-    {
-        // Arrange
-        var tenantId = Uuid.CreateVersion4();
-        var memberId = Uuid.CreateVersion4();
-        var operatorId = Uuid.CreateVersion4();
-        var weekOf = new DateOnly(2026, 10, 5);
-        var scheduledAt = new DateTimeOffset(2026, 10, 5, 13, 0, 0, TimeSpan.Zero);
-        var authorizedAt = scheduledAt.AddHours(2);
-        var dispatch = new WorkDigestDispatchRules(tenantId, memberId);
-        Assert.True(dispatch.Schedule(new WorkDigestScheduleWindow(weekOf, "America/New_York",
-                scheduledAt), Uuid.CreateVersion4(), TimeSpan.FromHours(167), scheduledAt));
-        Assert.True(dispatch.StartAttempt(weekOf, scheduledAt));
-        Assert.True(dispatch.RecordUnknown(weekOf, scheduledAt.AddMinutes(1),
-            "transport_ambiguous"));
-
-        // Act
-        var authorized = dispatch.AuthorizeUnknownRetry(weekOf, operatorId,
-            "smtp-record:INC-4201", "Relay logs confirm non-acceptance.", authorizedAt,
-            maximumAttempts: 3);
-        var status = dispatch.Read(weekOf);
-        var duplicateAuthorization = dispatch.AuthorizeUnknownRetry(weekOf, operatorId,
-            "smtp-record:INC-4201", "Relay logs confirm non-acceptance.", authorizedAt,
-            maximumAttempts: 3);
-
-        // Assert
-        Assert.True(authorized);
-        Assert.False(duplicateAuthorization);
-        Assert.Equal(WorkDigestDispatch.RetryPending, status.Status);
-        Assert.Equal(authorizedAt, status.NextAttemptAt);
-        Assert.Equal(operatorId, status.RetryAuthorizedBy);
-        Assert.Equal(authorizedAt, status.RetryAuthorizedAt);
-        Assert.Equal("smtp-record:INC-4201", status.RetryEvidenceReference);
-    }
-
-    [Fact]
-    public void ShouldRejectUnknownRetryAuthorizationGivenOutsideFrozenWeekOrAttemptLimit()
+    public void ShouldKeepUnknownWeekTerminalGivenLaterTransitionInsideItsRetryWindow()
     {
         // Arrange
         var weekOf = new DateOnly(2026, 10, 5);
-        var scheduledAt = new DateTimeOffset(2026, 10, 5, 13, 0, 0, TimeSpan.Zero);
-        var operatorId = Uuid.CreateVersion4();
+        var scheduledAt = new DateTimeOffset(2026, 10, 5, 9, 0, 0, TimeSpan.Zero);
         var dispatch = new WorkDigestDispatchRules(Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        Assert.True(dispatch.Schedule(new WorkDigestScheduleWindow(weekOf, "America/New_York",
-                scheduledAt), Uuid.CreateVersion4(), TimeSpan.FromHours(167), scheduledAt));
+        Assert.True(dispatch.Schedule(new WorkDigestScheduleWindow(weekOf, "UTC", scheduledAt),
+            Uuid.CreateVersion4(), TimeSpan.FromDays(6), scheduledAt));
         Assert.True(dispatch.StartAttempt(weekOf, scheduledAt));
-        Assert.True(dispatch.RecordUnknown(weekOf, scheduledAt.AddMinutes(1),
-            "transport_ambiguous"));
+        Assert.True(dispatch.RecordUnknown(weekOf, scheduledAt.AddMinutes(1), "transport_ambiguous"));
+        var recorded = dispatch.PendingEvents.Count;
+        var later = scheduledAt.AddHours(1);
 
         // Act
-        var outsideWeek = dispatch.AuthorizeUnknownRetry(weekOf, operatorId,
-            "smtp-record:INC-4201", "Relay logs confirm non-acceptance.",
-            new DateTimeOffset(2026, 10, 12, 4, 0, 0, TimeSpan.Zero), maximumAttempts: 3);
-
-        var exhausted = new WorkDigestDispatchRules(Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        Assert.True(exhausted.Schedule(new WorkDigestScheduleWindow(weekOf, "America/New_York",
-                scheduledAt), Uuid.CreateVersion4(), TimeSpan.FromHours(167), scheduledAt));
-        Assert.True(exhausted.StartAttempt(weekOf, scheduledAt));
-        Assert.True(exhausted.RecordUnknown(weekOf, scheduledAt.AddMinutes(1),
-            "transport_ambiguous"));
-        var atAttemptLimit = exhausted.AuthorizeUnknownRetry(weekOf, operatorId,
-            "smtp-record:INC-4201", "Relay logs confirm non-acceptance.",
-            scheduledAt.AddHours(1), maximumAttempts: 1);
+        var started = dispatch.StartAttempt(weekOf, later);
+        var rejected = dispatch.RecordTransientRejection(weekOf, later, maximumAttempts: 3, TimeSpan.FromMinutes(5));
+        var skipped = dispatch.RecordSkipped(weekOf, later, "email_opt_out");
+        var expired = dispatch.RecordRetryWindowExpired(weekOf, scheduledAt.AddDays(7));
+        var pending = dispatch.FindPending();
 
         // Assert
-        Assert.False(outsideWeek);
-        Assert.False(atAttemptLimit);
+        Assert.False(started);
+        Assert.False(rejected);
+        Assert.False(skipped);
+        Assert.False(expired);
+        Assert.Null(pending);
         Assert.Equal(WorkDigestDispatch.Unknown, dispatch.Read(weekOf).Status);
-        Assert.Equal(WorkDigestDispatch.Unknown, exhausted.Read(weekOf).Status);
-    }
-
-    [Fact]
-    public void ShouldRejectUnknownRetryAuthorizationGivenWrongStatusOrMissingEvidence()
-    {
-        // Arrange
-        var weekOf = new DateOnly(2026, 10, 5);
-        var scheduledAt = new DateTimeOffset(2026, 10, 5, 13, 0, 0, TimeSpan.Zero);
-        var authorizedAt = scheduledAt.AddHours(1);
-        var operatorId = Uuid.CreateVersion4();
-        var dispatch = new WorkDigestDispatchRules(Uuid.CreateVersion4(), Uuid.CreateVersion4());
-        Assert.True(dispatch.Schedule(new WorkDigestScheduleWindow(weekOf,
-                "America/New_York", scheduledAt), Uuid.CreateVersion4(), TimeSpan.FromHours(167),
-            scheduledAt));
-
-        // Act
-        var wrongStatus = dispatch.AuthorizeUnknownRetry(weekOf, operatorId,
-            "smtp-record:INC-4201", "Relay logs confirm non-acceptance.", authorizedAt,
-            maximumAttempts: 3);
-        Assert.True(dispatch.StartAttempt(weekOf, scheduledAt));
-        Assert.True(dispatch.RecordUnknown(weekOf, scheduledAt.AddMinutes(1),
-            "transport_ambiguous"));
-        var missingEvidence = dispatch.AuthorizeUnknownRetry(weekOf, operatorId, " ",
-            "Relay logs confirm non-acceptance.", authorizedAt, maximumAttempts: 3);
-
-        // Assert
-        Assert.False(wrongStatus);
-        Assert.False(missingEvidence);
-        Assert.Equal(WorkDigestDispatch.Unknown, dispatch.Read(weekOf).Status);
+        Assert.Equal(recorded, dispatch.PendingEvents.Count);
     }
 
     [Fact]

@@ -80,5 +80,34 @@ public sealed class WeeklyWorkDigestLiveOwnerTests
         Assert.Equal("skipped", owner.ReadDelivery().Status);
     }
 
+    [Fact]
+    public void ShouldRefuseAnotherAttemptOrOutcomeGivenUnknownDelivery()
+    {
+        // Arrange
+        var owner = NewOwner();
+        Assert.True(owner.ScheduleDelivery(new WorkDigestScheduleWindow(Week, "UTC", Now), TimeSpan.FromDays(6), Now));
+        Assert.True(owner.StartDeliveryAttempt(Now));
+        Assert.True(owner.RecordDeliveryUnknown(Now.AddSeconds(1), "transport_ambiguous"));
+        var message = new WorkDigestDeliveryMessage(owner.ReadDelivery().MessageId, "member@example.com", "Digest", "Work",
+            [Uuid.CreateVersion4()]);
+        var recorded = new AggregateScenario<WeeklyWorkDigest>(owner).PendingEvents.Count;
+
+        // Act
+        var started = owner.StartDeliveryAttempt(Now.AddHours(1));
+        var retried = owner.RetryRejectedDelivery(Now.AddHours(1), 3, TimeSpan.FromMinutes(5));
+        var skipped = owner.RecordWeeklySkipped("opted_out", Now.AddHours(1));
+        var sent = owner.RecordWeeklySent(message, Now.AddHours(1));
+        var expired = owner.ExpireDelivery(Now.AddDays(7));
+
+        // Assert
+        Assert.False(started);
+        Assert.False(retried);
+        Assert.False(skipped);
+        Assert.False(sent);
+        Assert.False(expired);
+        Assert.Equal("unknown", owner.ReadDelivery().Status);
+        Assert.Equal(recorded, new AggregateScenario<WeeklyWorkDigest>(owner).PendingEvents.Count);
+    }
+
     static WeeklyWorkDigest NewOwner() => WeeklyWorkDigest.ForDelivery(Uuid.CreateVersion4(), Uuid.CreateVersion4(), Week);
 }

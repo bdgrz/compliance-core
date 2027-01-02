@@ -65,7 +65,6 @@ public sealed class WorkDigestPreference : Aggregate
         Acceptance = new NativeAcceptance(commandId);
         On<WorkDigestPreferenceRecorded>(fact =>
         {
-
             var expected = Decide(Read(), fact.EmailDigestEnabled, fact.AuthoredTimeZoneId, fact.Operation.AcceptedAt);
 
             Acceptance.Observe(fact);

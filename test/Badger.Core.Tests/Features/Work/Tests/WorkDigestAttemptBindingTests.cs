@@ -75,7 +75,7 @@ namespace Badger.Tests.Features.Work.Tests;
 public sealed class WorkDigestAttemptBindingTests
 {
     [Fact]
-    public async Task ShouldRetainLaterDurableAttemptGivenDelayedTransportResultFromPriorUnknownAttempt()
+    public async Task ShouldRetainLaterDurableAttemptGivenDelayedTransportResultFromPriorRejectedAttempt()
     {
         // Arrange
         var tenant = Uuid.CreateVersion4();
@@ -109,13 +109,8 @@ public sealed class WorkDigestAttemptBindingTests
         }
         var delivery = new DelayedDelivery(async () =>
         {
-            // The first transport is still unresolved while its lease expires and another authorized attempt starts.
-            await MutateAsync(dispatch => dispatch.RecordInterruptedAttempt(week, at.AddMinutes(4)));
-            var interrupted = await reader.HydrateAsync(new WorkDigestDispatch(tenant, member));
-            var prior = interrupted.Read(week);
-            await WorkDigestFacts.AuthorizeAsync(scope.ServiceProvider, new WorkDigestUnknownRetryAuthorized(tenant, member,
-                week, prior.MessageId, prior.Attempts, Uuid.CreateVersion4(), "external-receipt",
-                "Confirmed retry authorization", at.AddMinutes(5)), interrupted.Revision);
+            // Another host records a definite rejection and starts the next attempt before this transport result returns.
+            await MutateAsync(dispatch => dispatch.RecordTransientRejection(week, at.AddMinutes(1), 3, TimeSpan.FromMinutes(5)));
             await MutateAsync(dispatch => dispatch.StartAttempt(week, at.AddMinutes(6)));
             clock.Set(at.AddMinutes(7));
         });
@@ -138,7 +133,7 @@ public sealed class WorkDigestAttemptBindingTests
             if (record.Event is WorkDigestDispatchOutcomeRecorded outcome)
                 outcomes.Add(outcome);
         Assert.DoesNotContain(outcomes, outcome => outcome.Status == WorkDigestDispatch.Sent);
-        Assert.Equal("worker_interrupted", Assert.Single(outcomes).FailureCode);
+        Assert.Equal("transient_rejection", Assert.Single(outcomes).FailureCode);
     }
 
     [Fact]

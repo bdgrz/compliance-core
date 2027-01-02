@@ -81,7 +81,7 @@ namespace Badger.Tests.Features.Work.Tests;
 public sealed class WorkDigestUnknownRetryHandlerTests
 {
     [Fact]
-    public async Task ShouldAuthorizeSameWindowRetryGivenPlatformOperatorAndRelayEvidence()
+    public async Task ShouldRefuseRetryWithoutFactGivenUnknownDeliveryAndPlatformOperatorEvidence()
     {
         // Arrange
         var tenantId = Uuid.CreateVersion4();
@@ -109,26 +109,16 @@ public sealed class WorkDigestUnknownRetryHandlerTests
         var handler = scope.ServiceProvider.GetRequiredService<AuthorizeWorkDigestUnknownRetryHandler>();
         var result = await handler.HandleAsync(new Cntryl.Portia.RequestContext<AuthorizeWorkDigestUnknownRetry>(
             request, dispatchContext), CancellationToken.None);
-        var replay = await handler.HandleAsync(
-            new Cntryl.Portia.RequestContext<AuthorizeWorkDigestUnknownRetry>(request,
-                dispatchContext), CancellationToken.None);
+        var current = await scope.ServiceProvider.GetRequiredService<IAggregateReader>()
+            .HydrateAsync(new WorkDigestDispatch(tenantId, memberId), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(result.IsSuccess);
-        Assert.True(replay.IsSuccess, replay.Error?.Message);
-        Assert.Equal(result.Value, replay.Value);
-        var changed = await handler.HandleAsync(new Cntryl.Portia.RequestContext<AuthorizeWorkDigestUnknownRetry>(
-            request with { Rationale = "Changed evidence rationale" }, dispatchContext), CancellationToken.None);
-        Assert.False(changed.IsSuccess);
-        Assert.Equal(RequestErrorKind.Conflict, changed.Error.Kind);
-        Assert.IsAssignableFrom<IPlatformOperatorRequest>(request);
-        Assert.Equal(WorkDigestDispatch.RetryPending, result.Value.Status);
-        Assert.Equal(messageId, result.Value.MessageId);
-        Assert.Equal(1, result.Value.Attempts);
-        Assert.Equal(authorizedAt, result.Value.NextAttemptAt);
-        Assert.Equal(operatorId, result.Value.RetryAuthorizedBy);
-        Assert.Equal(authorizedAt, result.Value.RetryAuthorizedAt);
-        Assert.Equal("smtp-record:INC-4201", result.Value.RetryEvidenceReference);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error.Kind);
+        Assert.Contains("never sent again", result.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(3UL, current.Version);
+        Assert.Equal(WorkDigestDispatch.Unknown, current.Read(weekOf).Status);
+        Assert.Equal(messageId, current.Read(weekOf).MessageId);
     }
 
     [Fact]
@@ -201,66 +191,6 @@ public sealed class WorkDigestUnknownRetryHandlerTests
         Assert.Equal(RequestErrorKind.Validation, result.Error.Kind);
     }
 
-    [Fact]
-    public async Task ShouldReturnConflictGivenConcurrentUnknownRetryAuthorizations()
-    {
-        // Arrange
-        var tenantId = Uuid.CreateVersion4();
-        var memberId = Uuid.CreateVersion4();
-        var operatorId = Uuid.CreateVersion4();
-        var weekOf = new DateOnly(2026, 10, 5);
-        var scheduledAt = new DateTimeOffset(2026, 10, 5, 13, 0, 0, TimeSpan.Zero);
-        var authorizedAt = scheduledAt.AddHours(2);
-        var messageId = Uuid.CreateVersion4();
-        await using var provider = BuildProvider(operatorId, authorizedAt);
-        await SeedUnknownDispatchAsync(provider, tenantId, memberId, weekOf, scheduledAt,
-            messageId);
-        await using var scope = provider.CreateAsyncScope();
-        var services = scope.ServiceProvider;
-        var innerReader = services.GetRequiredService<IAggregateReader>();
-        var writer = services.GetRequiredService<IAggregateWriter>();
-        var gatedReader = new ConcurrentDispatchReader(innerReader, memberId);
-        var executor = new AggregateExecutor(gatedReader, writer);
-        var content = services.GetRequiredService<IImmutableContentStore>();
-        var native = new NativeOperationExecutor(gatedReader, executor, content);
-        var handler = new AuthorizeWorkDigestUnknownRetryHandler(new WorkDigestRetryOperations(native, content,
-            services.GetRequiredService<TimeProvider>(), services.GetRequiredService<WorkDigestDeliverySettings>()));
-        var authorizer = new PlatformOperatorAuthorizer(
-            services.GetRequiredService<IPlatformOperatorAccess>());
-        var request = new AuthorizeWorkDigestUnknownRetry(Uuid.CreateVersion4(), tenantId, memberId, weekOf,
-            "smtp-record:INC-4201", "Relay logs confirm the message was not accepted.", 3);
-        var contexts = new[] { HttpContext(Actor(operatorId)), HttpContext(Actor(operatorId)) };
-        var requests = new[] { request, request with { CommandId = Uuid.CreateVersion4() } };
-        foreach (var context in contexts)
-        {
-            var authorization = await authorizer.AuthorizeAsync(
-                new Cntryl.Portia.RequestContext<IPlatformOperatorRequest>(request, context),
-                CancellationToken.None);
-            Assert.True(authorization.IsSuccess);
-        }
-
-        // Act
-        var results = await Task.WhenAll(contexts.Select((context, index) => handler.HandleAsync(
-            new Cntryl.Portia.RequestContext<AuthorizeWorkDigestUnknownRetry>(requests[index], context),
-            CancellationToken.None).AsTask()));
-        var persisted = await innerReader.HydrateAsync(new WorkDigestDispatch(tenantId, memberId), TestContext.Current.CancellationToken);
-        var records = new List<DomainEventRecord>();
-        await foreach (var record in services.GetRequiredService<IEventStore>().ReadAsync(
-                           new WorkDigestDispatch(tenantId, memberId).Stream, 0,
-                           CancellationToken.None))
-            records.Add(record);
-
-        // Assert
-        Assert.Single(results, static result => result.IsSuccess);
-        var conflict = Assert.Single(results, static result => !result.IsSuccess);
-        Assert.Equal(RequestErrorKind.Conflict, conflict.Error!.Kind);
-        Assert.Equal(WorkDigestDispatch.RetryPending, persisted.Read(weekOf).Status);
-        Assert.Equal(messageId, persisted.Read(weekOf).MessageId);
-        Assert.Equal(1, records.Count(static record =>
-            record.Event is WorkDigestUnknownRetryAuthorized));
-        Assert.Equal(2, gatedReader.Arrivals);
-    }
-
     static ServiceProvider BuildProvider(Uuid operatorId, DateTimeOffset now) =>
         ProgramManagementServices.Build(new DigestRetryPermissions(), portia => portia
                 .AddRequestHandler<AuthorizeWorkDigestUnknownRetryHandler>()
@@ -305,29 +235,6 @@ public sealed class WorkDigestUnknownRetryHandlerTests
     {
         public ValueTask<bool> IsOperatorAsync(Uuid userId, CancellationToken ct = default) =>
             ValueTask.FromResult(operatorId == userId);
-    }
-
-    sealed class ConcurrentDispatchReader(IAggregateReader inner, Uuid memberId)
-        : IAggregateReader
-    {
-        readonly TaskCompletionSource _bothHydrated =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        int _arrivals;
-
-        public int Arrivals => _arrivals;
-
-        public async ValueTask<TAggregate> HydrateAsync<TAggregate>(TAggregate aggregate,
-            CancellationToken ct = default) where TAggregate : Aggregate
-        {
-            var hydrated = await inner.HydrateAsync(aggregate, ct);
-            if (hydrated is WorkDigestDispatch && hydrated.Id == memberId && !_bothHydrated.Task.IsCompleted)
-            {
-                if (Interlocked.Increment(ref _arrivals) == 2)
-                    _bothHydrated.TrySetResult();
-                await _bothHydrated.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-            }
-            return hydrated;
-        }
     }
 
     sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

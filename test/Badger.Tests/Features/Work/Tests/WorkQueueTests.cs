@@ -125,7 +125,11 @@ public sealed class WorkQueueTests
         var finding = await WorkTestData.AddActionsAsync(fixture, fixture.OwnerMemberId,
             fixture.Today);
         var action = Assert.Single(finding.CorrectiveActions);
-        finding = await fixture.AsAsync(fixture.OwnerUserId, fixture.Complete(finding, action.ActionId, "Removed obsolete access.", OperationsFixture.FullSupport));
+        await fixture.AsAsync(fixture.OwnerUserId, fixture.Complete(finding, action.ActionId, "Removed obsolete access.", OperationsFixture.FullSupport));
+        finding = await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        var proposed = await fixture.ProposeClosureAsync(fixture.LeadUserId, finding);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
+        var proposal = proposed.Value.ClosureProposal!;
 
         // Act
         var queue = await fixture.AsAsync(fixture.ApproverUserId,
@@ -135,9 +139,9 @@ public sealed class WorkQueueTests
         var item = Assert.Single(queue.Items);
         Assert.Equal("finding_closure_review", item.Kind);
         Assert.Equal(finding.FindingId, item.SourceId);
-        Assert.Equal("close", item.NextAction);
-        Assert.EndsWith($"/findings/{finding.FindingId}/closures", item.ActionPath,
-            StringComparison.Ordinal);
+        Assert.Equal("review", item.NextAction);
+        Assert.EndsWith($"/findings/{finding.FindingId}/closure-proposals/{proposal.ClosureId}/revisions/{proposal.ProposalRevision}/reviews",
+            item.ActionPath, StringComparison.Ordinal);
         Assert.Equal(new WorkCountsView(1, 0, 0, 0), queue.Counts);
     }
 

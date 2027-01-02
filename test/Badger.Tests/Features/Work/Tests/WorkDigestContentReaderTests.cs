@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Badger.Tests.Testing;
 using Cntryl.Fitz.Extensions;
 using Cntryl.Portia;
@@ -92,6 +94,15 @@ public sealed class WorkDigestContentReaderTests
         await FindingSeed.AddActionAsync(fixture.Provider, fixture.TenantId, restrictedProgramId, restrictedFindingId,
             restrictedActionId, restrictedSummary, fixture.OwnerMemberId, weekOf.AddDays(3), restrictedActor,
             recordedAt.AddMinutes(1));
+        await ProgramManagementServices.SeedAsync(fixture.Provider, new EmailAddress("owner@example.com"), address =>
+        {
+            const string proof = "verified-email-proof";
+            Assert.True(address.Reserve(fixture.OwnerUserId).IsSuccess);
+            Assert.True(address.IssueChallenge(fixture.OwnerUserId, Uuid.CreateVersion4(),
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proof))), recordedAt.AddMinutes(15),
+                recordedAt).IsSuccess);
+            return address.CompleteChallenge(fixture.OwnerUserId, proof, recordedAt);
+        });
         var programs = new ProgramDirectory([
             Program(fixture.TenantId, fixture.ProgramId, "Security"),
             Program(fixture.TenantId, restrictedProgramId, "Payroll"),
