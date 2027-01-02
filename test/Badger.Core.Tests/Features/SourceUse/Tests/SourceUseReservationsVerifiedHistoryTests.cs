@@ -228,6 +228,42 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
     }
 
     [Fact]
+    public async Task ShouldRefuseSecondGrantGivenActiveUse()
+    {
+        // Arrange
+        var stream = Stream();
+        var key = Key(stream);
+        var facts = Attach(stream, Granted(stream, key));
+        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(key), TestContext.Current.CancellationToken);
+
+        // Act
+        var failure = Assert.Throws<InvalidOperationException>(() => owner.Grant(key));
+
+        // Assert
+        Assert.Contains("granted at most once", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(new AggregateScenario<ReservationOwner>(owner).PendingEvents);
+        Assert.Equal(1UL, owner.Uses.Generation);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseSecondSettlementGivenSettledUse()
+    {
+        // Arrange
+        var stream = Stream();
+        var key = Key(stream);
+        var facts = Attach(stream, Granted(stream, key), Settled(stream, key));
+        var owner = await Reader(stream, facts).HydrateAsync(new ReservationOwner(stream).ForSourceUses(key), TestContext.Current.CancellationToken);
+
+        // Act
+        var failure = Assert.Throws<InvalidOperationException>(() => owner.Settle(key));
+
+        // Assert
+        Assert.Contains("settled at most once", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(new AggregateScenario<ReservationOwner>(owner).PendingEvents);
+        Assert.False(owner.Uses.HasActiveUse);
+    }
+
+    [Fact]
     public async Task ShouldProveLocalAbsenceWithoutSecondReadGivenEmptyOwner()
     {
         // Arrange
@@ -358,9 +394,17 @@ public sealed class SourceUseReservationsVerifiedHistoryTests
         public Result Grant(ReservationKey key)
         {
             var operation = Operation(Stream, key);
-            Uses.RequireForAppend(SourceUsePurpose.ProfessionalDutyRecording, operation, (long)key.SourceGeneration,
+            Uses.RequireForGrant(SourceUsePurpose.ProfessionalDutyRecording, operation, (long)key.SourceGeneration,
                 Version, CommittedStreamPosition);
             RaiseEvent(Granted(Stream, key));
+            return Result.Success;
+        }
+        public Result Settle(ReservationKey key)
+        {
+            var operation = Operation(Stream, key);
+            Uses.RequireForAppend(SourceUsePurpose.ProfessionalDutyRecording, operation, (long)key.SourceGeneration,
+                Version, CommittedStreamPosition);
+            RaiseEvent(Settled(Stream, key));
             return Result.Success;
         }
         protected override void Apply(DomainEvent value)

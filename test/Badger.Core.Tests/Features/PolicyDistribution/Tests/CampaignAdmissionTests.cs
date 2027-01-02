@@ -320,6 +320,8 @@ public sealed class CampaignAdmissionTests
         await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
+        // A campaign closes only once nobody is pending within their due date (PO-07).
+        host.Clock.Advance(TimeSpan.FromDays(31));
         var closing = await host.SendAsync(new CloseCampaign(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign,
             "Done", 1), host.Manager);
 

@@ -113,29 +113,36 @@ public sealed class SourceUseReservations(EventStreamAddress owner)
         if (!_verified || _verifiedVersion != ownerVersion || _verifiedPosition != physicalPosition ||
             !_selection.Contains(slot))
             throw new InvalidOperationException("A source-use append requires its finalized exact selected owner cut.");
+        if (_selected.GetValueOrDefault(slot) is { IsSettled: true })
+            throw new InvalidOperationException("A source use is settled at most once and granted never after its fence.");
+    }
+
+    /// <summary>Requires the append cut of <see cref="RequireForAppend" /> and that the use is not granted already.</summary>
+    public void RequireForGrant(SourceUsePurpose purpose, OperationProvenance operation, long generation,
+        ulong ownerVersion, ulong physicalPosition)
+    {
+        RequireForAppend(purpose, operation, generation, ownerVersion, physicalPosition);
+        if (_active.ContainsKey(SourceUseSlot.Of(owner, purpose, operation, generation)))
+            throw new InvalidOperationException("A source use is granted at most once and never after its fence.");
     }
 
     /// <summary>Reducer hook for a grant. Full historical duplicate validation is performed at reader finalization.</summary>
     public void ApplyGranted(SourceUsePurpose purpose, ISourceUseFact fact)
     {
         var slot = SourceUseSlot.Of(owner, purpose, fact);
-        if (_active.ContainsKey(slot) || _selected.ContainsKey(slot))
-            throw new InvalidOperationException("A source use is granted at most once and never after its fence.");
         _observed = true;
         _verified = false;
         Generation = checked(Generation + 1);
         var entry = new SourceUseEntry(Generation, (DomainEvent)fact, null);
-        _active.Add(slot, entry);
+        _active[slot] = entry;
         if (_selection.Contains(slot))
-            _selected.Add(slot, entry);
+            _selected[slot] = entry;
     }
 
     /// <summary>Reducer hook for settlement; only real terminal source facts release or fence a key.</summary>
     public void ApplySettled(SourceUsePurpose purpose, ISourceUseFact fact)
     {
         var slot = SourceUseSlot.Of(owner, purpose, fact);
-        if (_selected.GetValueOrDefault(slot) is { IsSettled: true })
-            throw new InvalidOperationException("A source use is settled at most once.");
         var settled = _active.Remove(slot, out var entry)
             ? entry with { SettleFact = (DomainEvent)fact }
             : new SourceUseEntry(0, null, (DomainEvent)fact);
@@ -187,5 +194,4 @@ public sealed class SourceUseReservations(EventStreamAddress owner)
 
         return wire.ToString();
     }
-
 }

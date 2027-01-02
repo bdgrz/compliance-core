@@ -10,7 +10,7 @@ public static class PlatformPrimarySignalProcess
 {
     /// <summary>Returns the opt-in process definition.</summary>
     public static ProcessDefinition Definition() => new(PlatformPrimarySignalIntake.ProcessName, [], true,
-        [new ProcessStageDefinition("reconcile", ["platform-primary-participant"], PerTarget: false)], [], CreateAsync);
+        [new ProcessStageDefinition("reconcile", [nameof(ReconcilePlatformPrimarySignal)], PerTarget: false)], [], CreateAsync);
 
     static ValueTask<IRequest<ReceiverOutcome>?> CreateAsync(ProcessStep step, IServiceProvider services, CancellationToken ct)
     {

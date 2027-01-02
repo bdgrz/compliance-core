@@ -171,6 +171,26 @@ public sealed class FirmProfessionalDutyDesignationTests
         Assert.Single(scenario.PendingEvents);
     }
 
+    [Theory]
+    [InlineData(ProfessionalDutyChangeKind.Record)]
+    [InlineData(ProfessionalDutyChangeKind.Revoke)]
+    public void ShouldRefuseApplyWithoutFactGivenOperationOfAnotherOwner(ProfessionalDutyChangeKind kind)
+    {
+        // Arrange
+        var owner = Fresh(out var scenario);
+        var other = Fresh(out _);
+        var accepted = Provenance(owner, Uuid.CreateVersion4(), 0);
+        Assert.True(owner.AcceptChange(accepted, Content, Content).IsSuccess);
+
+        // Act
+        var result = owner.Apply(kind, accepted with { Owner = other.Stream }, Content, "signed", Content);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.IsType<ProfessionalDutyChangeAccepted>(Assert.Single(scenario.PendingEvents));
+        Assert.Equal(0UL, owner.Revision);
+    }
+
     [Fact]
     public void ShouldRefuseEngagementUseWithoutFactGivenNoRecordedDesignation()
     {

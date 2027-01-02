@@ -336,7 +336,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
         if (_created is null || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a materialized response can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.RequestResolution, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.RequestResolution, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new AuditorResponseRequestResolutionUseAuthorized(Stream, _revision, generation, intent, null,
             operation, null, null));
         return Result.Success;
@@ -410,7 +410,6 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         _revision = revision;
         _latest = fact;
-
     }
 
     Result PrepareWrite(long expectedRevision)

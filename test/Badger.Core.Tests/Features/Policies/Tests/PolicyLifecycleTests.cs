@@ -396,8 +396,8 @@ public sealed class PolicyLifecycleTests
         Assert.Equal(events.Count, owner.NativeSequence);
 
         // Assert
-        Assert.Equal(Json(source.ReadVersions()), Json(replayed.ReadVersions()));
-        Assert.Equal(Json(source.ReadDecisions()), Json(replayed.ReadDecisions()));
+        Assert.Equal(source.ReadVersions().Select(Json), replayed.ReadVersions().Select(Json));
+        Assert.Equal(source.ReadDecisions().Select(Json), replayed.ReadDecisions().Select(Json));
         Assert.Equal(Json(source.ToView(January)), Json(replayed.ToView(January)));
     }
 

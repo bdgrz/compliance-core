@@ -298,6 +298,7 @@ public sealed class PersonalReadinessClosureTransportTests
         services.AddSingleton<IAccessGrantPermissionAuthorizer>(new PermissionBackedAccessGrantPermissionAuthorizer(permissions));
         services.AddSingleton<ITenantActivity, ActiveTenant>();
         services.AddSingleton<ITenantMembershipDirectoryReader, AlwaysMemberDirectory>();
+        services.AddScoped<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await ProgramManagementServices.SeedAsync(provider, new ProgramRules(tenant, programId), program =>
         {

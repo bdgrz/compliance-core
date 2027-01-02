@@ -281,7 +281,7 @@ public sealed class FirmStaffRecord : Aggregate, ISourceUseOwner
         if (!IsRegistered || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a registered staff record can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.ProfessionalDutyRecording, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.ProfessionalDutyRecording, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
         if (!cut.IsSuccess)
             return cut;
@@ -298,7 +298,7 @@ public sealed class FirmStaffRecord : Aggregate, ISourceUseOwner
         if (!IsRegistered || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a registered staff record can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
         if (!cut.IsSuccess)
             return cut;

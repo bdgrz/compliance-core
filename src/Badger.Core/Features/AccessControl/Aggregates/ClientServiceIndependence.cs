@@ -251,7 +251,7 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
         if (operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A service history is held on its own client stream."));
-        Uses.RequireForAppend(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
         if (!cut.IsSuccess)
             return cut;
@@ -285,7 +285,7 @@ public sealed class ClientServiceIndependence : Aggregate, ISourceUseOwner
         if (operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A service history is held on its own client stream."));
-        Uses.RequireForAppend(SourceUsePurpose.EngagementAcceptance, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.EngagementAcceptance, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
         if (!cut.IsSuccess)
             return cut;

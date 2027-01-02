@@ -25,9 +25,9 @@ public sealed class IndependenceRuleSet : Aggregate
     {
         _version = version;
         _selectedCommandId = selectedCommandId;
-        On<IndependenceRuleSetDrafted>(fact => Apply(fact.Version, fact.Revision, fact.Terms, false, fact.Receipt, true));
-        On<IndependenceRuleSetDraftRevised>(fact => Apply(fact.Version, fact.Revision, fact.Terms, false, fact.Receipt, false));
-        On<IndependenceRuleSetRatified>(fact => Apply(fact.Version, fact.Revision, View?.Terms!, true, fact.Receipt, false));
+        On<IndependenceRuleSetDrafted>(fact => Apply(fact.Revision, fact.Terms, false, fact.Receipt));
+        On<IndependenceRuleSetDraftRevised>(fact => Apply(fact.Revision, fact.Terms, false, fact.Receipt));
+        On<IndependenceRuleSetRatified>(fact => Apply(fact.Revision, View!.Terms, true, fact.Receipt));
     }
 
     public Result<IndependenceRuleSetView> Draft(DraftIndependenceRuleSet request,
@@ -103,17 +103,9 @@ public sealed class IndependenceRuleSet : Aggregate
             ? Result<IndependenceRuleSetView>.Success(_selectedView!)
             : Error(RequestErrorKind.Conflict, "The command already records another actor or intent.");
 
-    void Apply(long version, long revision, IndependenceRuleSetTerms terms, bool ratified,
-        FirmServiceReceipt receipt, bool creating)
+    void Apply(long revision, IndependenceRuleSetTerms terms, bool ratified, FirmServiceReceipt receipt)
     {
-        if (receipt is null || revision != Revision + 1 ||
-            Validate(version, receipt.CommandId, receipt.ExpectedRevision, receipt.ActorUserId, receipt.OccurredAt) is not null ||
-            creating != (View is null) || View?.IsRatified == true || !ValidTerms(terms) ||
-            !creating && !ratified && SameTerms(View!.Terms, terms) ||
-            receipt.AuthoredIntentSha256 is not { Length: 64 } hash ||
-            hash.Any(static c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')) ||
-            !_commands.Add(receipt.CommandId))
-            throw new InvalidOperationException("The independence rule-set history is invalid.");
+        _commands.Add(receipt.CommandId);
         View = new(_version, revision, Freeze(terms), ratified, receipt.ActorUserId, receipt.OccurredAt);
         if (_selectedCommandId == Uuid.Empty || _selectedCommandId == receipt.CommandId)
         {

@@ -94,13 +94,13 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         On<FirmProfessionalDutyDesignationRecorded>(recorded =>
         {
             Acceptance.Observe(recorded);
-            Complete(recorded, recorded.Operation, recorded.OperationId, recorded.Intent, recorded.Revision);
+            Complete(recorded, recorded.Operation, recorded.Revision);
         });
         On<FirmProfessionalDutyDesignationRevoked>(revoked =>
         {
             Acceptance.Observe(revoked);
 
-            Complete(revoked, revoked.Operation, revoked.OperationId, revoked.Intent, revoked.Revision);
+            Complete(revoked, revoked.Operation, revoked.Revision);
         });
         On<ProfessionalDutyChangeRejected>(rejected =>
         {
@@ -241,7 +241,7 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         if (_pending is not null)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "A signed designation change is already pending; retry after it settles.", true));
-        Uses.RequireForAppend(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
         if (!cut.IsSuccess)
             return cut;
@@ -272,6 +272,9 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         ImmutableContentRef designationContent, string signedAssertion, ImmutableContentRef operationResult)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation,
+                "A designation change is applied on its own designation stream."));
         if (_pending?.Operation.RootOperationId != operation.RootOperationId)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only the exact pending change can be applied."));
@@ -306,12 +309,8 @@ public sealed class FirmProfessionalDutyDesignation : Aggregate, ISourceUseOwner
         return Result.Success;
     }
 
-    void Complete(DomainEvent fact, OperationProvenance operation, Uuid operationId, ImmutableContentRef intent,
-        ulong revision)
+    void Complete(DomainEvent fact, OperationProvenance operation, ulong revision)
     {
-        if (_pending is not { } pending || pending.Operation.RootOperationId != operation.RootOperationId ||
-            operationId != pending.Operation.RootOperationId || operation.Owner != Stream || intent != pending.Intent || revision != _revision + 1)
-            throw new InvalidOperationException("A designation change must follow its accepted change and revision.");
         if (operation.RootOperationId == SelectedRootId)
             _selectedTerminal = fact;
         _latest = fact;

@@ -144,8 +144,6 @@ public sealed class TrainingRequirement : Aggregate
     void Apply(TrainingRequirementDefined ev)
     {
         Acceptance.Observe(ev);
-        var first = _latest is null;
-
         _latest = ev;
     }
 }

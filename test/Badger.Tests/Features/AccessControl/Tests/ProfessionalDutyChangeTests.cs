@@ -720,10 +720,6 @@ public sealed class ProfessionalDutyChangeTests
         Assert.True(heldAfterOne);
         Assert.False(uses.HasActiveUse);
         Assert.True(uses.Find(third)!.IsFence);
-        Assert.Throws<InvalidOperationException>(() => uses.ApplyGranted(SourceUsePurpose.ProfessionalDutyRecording,
-            Granted(owner, third)));
-        Assert.Throws<InvalidOperationException>(() => uses.ApplySettled(SourceUsePurpose.ProfessionalDutyRecording,
-            Settled(owner, first)));
         Assert.Equal("professional_duty_recording", SourceUseReservations.PurposeName(SourceUsePurpose.ProfessionalDutyRecording));
     }
 

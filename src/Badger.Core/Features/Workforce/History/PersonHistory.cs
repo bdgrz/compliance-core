@@ -109,14 +109,18 @@ public static class PersonHistory
                 throw Invalid("The read-only legacy person source has another identity, revision or values transition.");
         }
     }
-    internal static PersonHeader NextNative(Uuid tenant, Uuid person, EventStreamAddress stream, PersonHeader? before, DomainEvent fact)
+    internal static PersonHeader NextNative(Uuid tenant, Uuid person, EventStreamAddress stream, PersonHeader? before, DomainEvent fact) =>
+        NativeRefusal(tenant, person, stream, before, fact) is { } refusal ? throw Invalid(refusal) : ((IPersonNativeFact)fact).Header;
+
+    /// <summary>Why a native person fact cannot follow <paramref name="before" />, or null when it can.</summary>
+    internal static string? NativeRefusal(Uuid tenant, Uuid person, EventStreamAddress stream, PersonHeader? before, DomainEvent fact)
     {
         if (fact is not IPersonNativeFact native || native.Header is not { } header || header.TenantId != tenant || header.PersonId != person ||
             header.CorrelatedUserId == Uuid.Empty || header.ValuesSha256 is not { Length: 64 } || !header.ValuesSha256.All(Uri.IsHexDigit) || native.Operation is null || !ValidActor(header.LastChangedBy) || !ValidActor(native.Operation.Actor) ||
             native.Operation.FirstOwner != stream || native.FirstResponse is null || native.OperationResult is null ||
             !PersonContent.Reference(native.Content, PersonContent.ViewSchema) || !PersonContent.Reference(native.Change, PersonContent.ChangeSchema) ||
             !PersonContent.Reference(native.FirstResponse, FirstResponses.Schema) || !PersonContent.Reference(native.OperationResult, "mutation-result-content.v1"))
-            throw Invalid("The native person fact has another bounded source identity or immutable content reference.");
+            return "The native person fact has another bounded source identity or immutable content reference.";
         var command = fact switch
         {
             PersonRegistrationRecorded => nameof(RecordPerson),
@@ -125,8 +129,10 @@ public static class PersonHistory
             PersonMembershipCorrelationRecorded => nameof(CorrelatePersonMembership),
             PersonLinkedToMember => nameof(LinkPersonToMember),
             PersonUnlinkedFromMember => nameof(UnlinkPersonFromMember),
-            _ => throw Invalid("Another native person transition kind."),
+            _ => null,
         };
+        if (command is null)
+            return "Another native person transition kind.";
         if (native.Operation.Owner != stream || !NativeOwnerHistory.IsOwnRoot(new Person(tenant, person), native.Operation, command,
                 command is nameof(RecordPerson) or nameof(LinkPersonToMember) or nameof(UnlinkPersonFromMember) ? null : (ulong?)before?.Revision) ||
             command == nameof(RecordPerson) && (before is not null || native.Operation.LogicalId != person || !native.Changed || header.Revision != 1 || header.CorrelatedUserId is not null) ||
@@ -144,8 +150,8 @@ public static class PersonHistory
             fact is PersonUnlinkedFromMember removed && !ValidLink(tenant, removed.Link) ||
             native.Changed && (header.LastChangedBy != native.Operation.Actor || header.LastChangedAt != native.Operation.AcceptedAt) ||
             !native.Changed && header != before)
-            throw Invalid("The native person fact differs from its exact original root, revision or correlation transition.");
-        return header;
+            return "The native person fact differs from its exact original root, revision or correlation transition.";
+        return null;
     }
     static bool ValidLink(Uuid tenant, PersonMemberLink? link) => link is not null && link.UserId != Uuid.Empty &&
         link.MemberId == RbacIds.Member(tenant, link.UserId) && link.LinkId != Uuid.Empty && link.Generation > 0 && link.AdmissionEventId != Uuid.Empty;

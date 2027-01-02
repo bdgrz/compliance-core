@@ -434,36 +434,37 @@ public sealed class ServiceEngagementIndependenceTests
     }
 
     [Fact]
-    public void ShouldRefuseForeignOutOfOrderOrReopenedReplayGivenCorruptedEngagementFacts()
+    public void ShouldRefuseChangeWithoutFactGivenForeignMismatchedOrOutOfOrderOperation()
     {
         // Arrange
         var tenant = Uuid.CreateVersion4();
         var engagement = Uuid.CreateVersion4();
         var owner = new ServiceEngagementIndependence(tenant, engagement);
-        var reference = new ImmutableContentRef(Uuid.CreateVersion4(), new string('b', 64), 2, "application/json",
-            IndependenceContent.EngagementSchema);
-        OperationProvenance Provenance(Uuid id, string kind) => new(id, id, null, kind,
-            ActorReference.ForMember(Uuid.CreateVersion4(), "Synthetic"), owner.Stream, "initial", 0,
-            new string('a', 64), IndependenceHost.At, owner.Stream, owner.Stream);
-        ServiceEngagementMutationRecorded Fact(Uuid id, string kind, ulong revision) => new(tenant, id, kind, reference,
-            Provenance(id, kind), revision, reference, reference);
-        var create = Fact(engagement, ServiceEngagementIndependence.CreateKind, 1);
-        var close = Fact(Uuid.CreateVersion4(), ServiceEngagementIndependence.CloseKind, 2);
-        AggregateScenario<ServiceEngagementIndependence> Fresh() => new(new ServiceEngagementIndependence(tenant, engagement));
+        var scenario = new AggregateScenario<ServiceEngagementIndependence>(owner);
+        var foreign = new ServiceEngagementIndependence(Uuid.CreateVersion4(), engagement);
+        var content = NativeFacts.Ref(IndependenceContent.EngagementSchema);
+        Result Change(string kind, OperationProvenance operation) =>
+            owner.Change(kind, operation, content, content, content);
 
         // Act
-        var foreign = () => Fresh().Given(create with { TenantId = Uuid.CreateVersion4() });
-        var amendFirst = () => Fresh().Given(Fact(Uuid.CreateVersion4(), ServiceEngagementIndependence.AmendKind, 1));
-        var wrongIdentity = () => Fresh().Given(Fact(Uuid.CreateVersion4(), ServiceEngagementIndependence.CreateKind, 1));
-        var skipped = () => Fresh().Given(create, Fact(Uuid.CreateVersion4(), ServiceEngagementIndependence.AmendKind, 3));
-        var reopened = () => Fresh().Given(create, close,
-            Fact(Uuid.CreateVersion4(), ServiceEngagementIndependence.AmendKind, 3));
-        var secondCreate = () => Fresh().Given(create, Fact(engagement, ServiceEngagementIndependence.CreateKind, 2));
-        var tagMismatch = () => Fresh().Given(create with { Intent = ServiceEngagementIndependence.CloseKind });
+        var foreignOwner = Change(ServiceEngagementIndependence.CreateKind,
+            NativeFacts.Root(foreign, engagement, ServiceEngagementIndependence.CreateKind, 0));
+        var wrongIdentity = Change(ServiceEngagementIndependence.CreateKind,
+            NativeFacts.Root(owner, Uuid.CreateVersion4(), ServiceEngagementIndependence.CreateKind, 0));
+        var otherKind = Change(ServiceEngagementIndependence.CloseKind,
+            NativeFacts.Root(owner, engagement, ServiceEngagementIndependence.CreateKind, 0));
+        var laterRevision = Change(ServiceEngagementIndependence.CreateKind,
+            NativeFacts.Root(owner, engagement, ServiceEngagementIndependence.CreateKind, 1));
+        var amendFirst = Change(ServiceEngagementIndependence.AmendKind,
+            NativeFacts.Root(owner, Uuid.CreateVersion4(), ServiceEngagementIndependence.AmendKind, 0));
 
         // Assert
-        foreach (var replay in new[] { foreign, amendFirst, wrongIdentity, skipped, reopened, secondCreate, tagMismatch })
-            Assert.Throws<InvalidOperationException>(replay);
+        Assert.Equal(RequestErrorKind.Validation, foreignOwner.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Validation, wrongIdentity.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Validation, otherKind.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Conflict, laterRevision.Error?.Kind);
+        Assert.Equal(RequestErrorKind.NotFound, amendFirst.Error?.Kind);
+        Assert.Empty(scenario.PendingEvents);
     }
 
     static ServiceEngagementAcceptanceView Acceptance(Uuid lead, Uuid other)

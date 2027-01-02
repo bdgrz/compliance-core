@@ -79,47 +79,31 @@ public sealed class ServiceIdentity : Aggregate
         On<ServiceIdentityRevised>(ObserveRevised);
         On<ServiceIdentityOwnerChanged>(fact =>
         {
-            RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-            var current = _terms!;
-
-            _terms = current with { OwnerKind = fact.OwnerKind, OwnerId = fact.OwnerId };
+            _terms = _terms! with { OwnerKind = fact.OwnerKind, OwnerId = fact.OwnerId };
             _revision = fact.Revision;
         });
         On<ServiceIdentityPurposeChanged>(fact =>
         {
-            RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-
             _terms = _terms! with { Purpose = fact.Purpose };
             _revision = fact.Revision;
         });
         On<ServiceIdentityReviewed>(fact =>
         {
-            RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-            var reviewedOn = DateOnly.FromDateTime(fact.ReviewedAt.UtcDateTime);
-
             _terms = _terms! with { ReviewBy = fact.NextReviewDate };
             _revision = fact.Revision;
         });
         On<ServiceIdentityDisabled>(fact =>
         {
-            RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-            var current = _terms!;
-
-            _terms = current with { LifecycleStatus = "disabled" };
+            _terms = _terms! with { LifecycleStatus = "disabled" };
             _revision = fact.Revision;
         });
         On<ServiceIdentityEnabled>(fact =>
         {
-            RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-            var current = _terms!;
-
-            _terms = current with { LifecycleStatus = "active" };
+            _terms = _terms! with { LifecycleStatus = "active" };
             _revision = fact.Revision;
         });
         On<ServiceIdentityRetired>(fact =>
         {
-            RequireNamedFact(fact.TenantId, fact.ServiceIdentityId, fact.Revision);
-
             _terms = _terms! with { LifecycleStatus = "retired" };
             _hasRetired = true;
             _revision = fact.Revision;
@@ -243,12 +227,6 @@ public sealed class ServiceIdentity : Aggregate
             : null;
     }
 
-    void RequireNamedFact(Uuid tenantId, Uuid identityId, long revision)
-    {
-        if (tenantId != _tenantId || identityId != Id || !_created || _hasRetired || revision != _revision + 1)
-            throw new InvalidOperationException("A named service identity fact must follow its exact non-retired predecessor.");
-    }
-
     static RequestError? Validate(ServiceIdentityTerms terms, DateOnly today)
     {
         static RequestError Invalid(string message) => new(RequestErrorKind.Validation, message);
@@ -289,9 +267,6 @@ public sealed class ServiceIdentity : Aggregate
 
     void ObserveRecorded(ServiceIdentityRecorded fact)
     {
-
-        var validation = Validate(fact.Terms, DateOnly.FromDateTime(fact.ChangedAt.UtcDateTime));
-
         _created = true;
         _revision = 1;
         _initialTerms = fact.Terms;
@@ -301,9 +276,6 @@ public sealed class ServiceIdentity : Aggregate
 
     void ObserveRevised(ServiceIdentityRevised fact)
     {
-
-        var validation = Validate(fact.Terms, DateOnly.FromDateTime(fact.ChangedAt.UtcDateTime));
-
         _revision = fact.Revision;
         _terms = fact.Terms;
         _hasRetired |= fact.Terms.LifecycleStatus == "retired";

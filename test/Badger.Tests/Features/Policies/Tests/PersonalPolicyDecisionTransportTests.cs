@@ -70,6 +70,7 @@ using Badger.Features.Policies.Commands;
 using Badger.Features.Policies.Models;
 using Badger.Features.Programs.Models;
 using Badger.Features.Providers.Aggregates;
+using Badger.Features.Programs.Readers;
 using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Tenants.Aggregates;
 using Badger.Features.Tenants.Authorizers;
@@ -358,6 +359,7 @@ public sealed class PersonalPolicyDecisionTransportTests
                 new RecordingPermissionAuthorizer(allowed: true)));
             services.AddSingleton<ITenantActivity, ActiveTenant>();
             services.AddSingleton<ITenantMembershipDirectoryReader, AlwaysMemberDirectory>();
+            services.AddScoped<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
 

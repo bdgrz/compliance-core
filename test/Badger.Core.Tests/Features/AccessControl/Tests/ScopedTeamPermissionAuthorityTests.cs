@@ -69,6 +69,7 @@ public sealed class ScopedTeamPermissionAuthorityTests
         var role = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var actor = new ActorAttribution("administrator", "bdgrz");
+        var guestExpiry = DateOnly.FromDateTime(TimeProvider.System.GetUtcNow().UtcDateTime).AddDays(30);
         await RbacManagementServices.SeedAsync(provider, new Tenant(tenant), owner =>
         {
             Assert.True(owner.Register(user, "Acme", "scope-test").IsSuccess);
@@ -76,7 +77,7 @@ public sealed class ScopedTeamPermissionAuthorityTests
         });
         Assert.True((await scope.ServiceProvider.GetRequiredService<IRequestBus>().SendAsync(
             new RegisterMember(Uuid.CreateVersion4(), tenant, user, affiliation,
-                affiliation == "guest" ? new DateOnly(2027, 1, 1) : null,
+                affiliation == "guest" ? guestExpiry : null,
                 affiliation == "guest" ? [program] : null), RequestActor.System, TestContext.Current.CancellationToken)).IsSuccess);
         var reader = scope.ServiceProvider.GetRequiredService<IAggregateReader>();
         var member = await reader.HydrateAsync(new Member(tenant, user), TestContext.Current.CancellationToken);

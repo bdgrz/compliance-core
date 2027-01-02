@@ -127,8 +127,8 @@ public sealed class ProgramReadiness : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<ReadinessAssessmentRequested>(Apply);
         On<ReadinessAssessmentAdopted>(Apply);
-        On<ReadinessDecisionAccepted>(ev => ApplyAccepted(ev, ev.Owner, ev.Revision, ev.Generation, ev.Operation));
-        On<TypeIEntryDecisionAccepted>(ev => ApplyAccepted(ev, ev.Owner, ev.Revision, ev.Generation, ev.Operation));
+        On<ReadinessDecisionAccepted>(ev => ApplyAccepted(ev, ev.Operation));
+        On<TypeIEntryDecisionAccepted>(ev => ApplyAccepted(ev, ev.Operation));
         On<ReadinessDecisionRecorded>(Apply);
         On<TypeIEntryDecisionRecorded>(Apply);
         On<ReadinessDecisionCanceled>(Apply);
@@ -277,7 +277,8 @@ public sealed class ProgramReadiness : Aggregate
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        if (operation.Owner != Stream || operation.OriginalExpectedRevision is not { } expected)
+        if (operation.Owner != Stream || operation.RootOperationId != operation.LogicalId ||
+            operation.OriginalExpectedRevision is not { } expected)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A decision is a root operation of its own program readiness with an expected revision."));
         var prepared = PrepareDecision((long)expected, assessmentId, kind);
@@ -364,14 +365,9 @@ public sealed class ProgramReadiness : Aggregate
         Advance(ev);
     }
 
-    void ApplyAccepted(DomainEvent ev, EventStreamAddress owner, long revision, long generation, OperationProvenance operation)
+    void ApplyAccepted(DomainEvent ev, OperationProvenance operation)
     {
         Acceptance.Observe(ev);
-        if (_latestAdoption is null || _pendingAdoption is not null || _pendingDecision is not null || owner != Stream ||
-            revision != _revision + 1 || generation != _latestAdoption.Generation ||
-            operation.Owner != Stream || operation.RootOperationId != operation.LogicalId)
-            throw new InvalidOperationException(
-                "A decision is accepted once, on the latest adopted assessment, with nothing pending.");
         if (operation.RootOperationId == _selectedRoot)
             _selectedDecision = ev;
         _latestAccepted = ev;

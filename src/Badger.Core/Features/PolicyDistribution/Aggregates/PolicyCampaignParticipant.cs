@@ -86,8 +86,6 @@ public sealed class PolicyCampaignParticipant : Aggregate, ISourceUseOwner
         Uses = new SourceUseReservations(Stream);
         On<PolicyAcknowledgementRecorded>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _hasAcknowledgement = true;
@@ -95,8 +93,6 @@ public sealed class PolicyCampaignParticipant : Aggregate, ISourceUseOwner
         });
         On<TrainingCompletionRecorded>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _hasCompletion = true;
@@ -104,24 +100,18 @@ public sealed class PolicyCampaignParticipant : Aggregate, ISourceUseOwner
         });
         On<CampaignWaiverApproved>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             Add(ev, ev.Operation);
         });
         On<PolicyCampaignParticipantCampaignClosureUseAuthorized>(granted =>
         {
-
-
             Acceptance.Observe(granted);
 
             Uses.ApplyGranted(SourceUsePurpose.CampaignClosure, granted);
         });
         On<PolicyCampaignParticipantCampaignClosureUseSettled>(settled =>
         {
-
-
             Acceptance.Observe(settled);
             Uses.ApplySettled(SourceUsePurpose.CampaignClosure, settled);
         });
@@ -226,7 +216,7 @@ public sealed class PolicyCampaignParticipant : Aggregate, ISourceUseOwner
         if (operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A closure use is held on the participant's own stream."));
-        Uses.RequireForAppend(SourceUsePurpose.CampaignClosure, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.CampaignClosure, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new PolicyCampaignParticipantCampaignClosureUseAuthorized(Stream, Revision, generation, intent,
             null, operation, null, null));
         return Result.Success;
@@ -271,9 +261,6 @@ public sealed class PolicyCampaignParticipant : Aggregate, ISourceUseOwner
             : Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "A participant application requires its exact selected admitted root at the finalized native cut.", true));
     }
-
-    bool Owns(Uuid tenantId, Uuid campaignId, Uuid personId, OperationProvenance operation) =>
-        tenantId == TenantId && campaignId == CampaignId && personId == PersonId && operation.Owner == Stream;
 
     static bool ValidResult(OperationProvenance operation, ActorReference? actor, DateTimeOffset at,
         ImmutableContentRef? intent, ImmutableContentRef? result) =>

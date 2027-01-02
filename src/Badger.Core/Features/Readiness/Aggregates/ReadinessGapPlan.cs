@@ -180,7 +180,7 @@ public sealed class ReadinessGapPlan : Aggregate, ISourceUseOwner
         if (operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A decision use is recorded on the gap plan's own stream."));
-        Uses.RequireForAppend(SourceUsePurpose.ReadinessDecision, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.ReadinessDecision, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new ReadinessGapPlanReadinessDecisionUseAuthorized(Stream, Revision, generation, intent, null,
             operation, null, null));
         return Result.Success;

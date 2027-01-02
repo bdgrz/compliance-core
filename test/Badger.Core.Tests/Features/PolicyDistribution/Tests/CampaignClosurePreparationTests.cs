@@ -250,6 +250,8 @@ public sealed class CampaignClosurePreparationTests
     {
         await host.SeedAsync();
         var campaignId = await host.LaunchAsync();
+        // A campaign closes only once nobody is pending within their due date (PO-07).
+        host.Clock.Advance(TimeSpan.FromDays(31));
         var root = Uuid.CreateVersion4();
         var closed = await host.SendAsync(new CloseCampaign(root, host.Tenant, host.Program, campaignId, "Done", 1));
         Assert.True(closed.IsSuccess, closed.Error?.Message);

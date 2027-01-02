@@ -127,7 +127,7 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
         var ready = PrepareReservation(operation.RootOperationId, IntendedPractice);
         if (!ready.IsSuccess)
             return ready;
-        Uses.RequireForAppend(SourceUsePurpose.ActualStaffAssignment, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.ActualStaffAssignment, operation, generation, Version, CommittedStreamPosition);
         var cut = ReplayCut.Require(this, Acceptance, operation);
         if (!cut.IsSuccess)
             return cut;

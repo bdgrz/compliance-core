@@ -153,7 +153,7 @@ public sealed class PolicyCampaignClosureProcessTests
         var state = await host.StateAsync(campaign);
         var view = state.ToView(host.Today);
         Assert.Equal("closed", view.Status);
-        Assert.Equal(new CampaignTotalsView(2, 2, 0, 0, 1, 0, 1, 0), view.ClosingTotals);
+        Assert.Equal(new CampaignTotalsView(2, 2, 0, 0, 0, 1, 1, 0), view.ClosingTotals);
         var key = PolicyCampaignClosureEffects.UseKey(closeId, owner.Stream, 1,
             new PolicyCampaignParticipant(host.Tenant, campaign, host.LearnerPerson).Stream);
         var participant = await host.ParticipantAsync(campaign, host.LearnerPerson, key);
@@ -197,6 +197,8 @@ public sealed class PolicyCampaignClosureProcessTests
         await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
+        // A campaign closes only once nobody is pending within their due date (PO-07).
+        host.Clock.Advance(TimeSpan.FromDays(31));
         var acknowledge = host.Acknowledge(campaign, host.LearnerPerson, 1);
         var close = new CloseCampaign(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign, "Done", 1);
 
@@ -221,6 +223,8 @@ public sealed class PolicyCampaignClosureProcessTests
         await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
+        // A campaign closes only once nobody is pending within their due date (PO-07).
+        host.Clock.Advance(TimeSpan.FromDays(31));
         var acknowledged = await host.SendAsync(host.Acknowledge(campaign, host.LearnerPerson, 1), host.Learner);
 
         // Act
@@ -247,6 +251,8 @@ public sealed class PolicyCampaignClosureProcessTests
         await using var host = await CampaignHost.CreateAsync();
         await host.SeedAsync();
         var campaign = await host.LaunchAsync();
+        // A campaign closes only once nobody is pending within their due date (PO-07).
+        host.Clock.Advance(TimeSpan.FromDays(31));
         var close = new CloseCampaign(Uuid.CreateVersion4(), host.Tenant, host.Program, campaign, "Done", 1);
         var first = await host.SendAsync(close, host.Manager);
         await host.ReactClosureAsync(campaign);
@@ -427,6 +433,8 @@ public sealed class PolicyCampaignClosureProcessTests
 
     static async Task<(Uuid AckId, Uuid CloseId)> AcknowledgeAndCloseAsync(CampaignHost host, Uuid campaign)
     {
+        // A campaign closes only once nobody is pending within their due date (PO-07).
+        host.Clock.Advance(TimeSpan.FromDays(31));
         var acknowledge = host.Acknowledge(campaign, host.LearnerPerson, 1);
         var acknowledged = await host.SendAsync(acknowledge, host.Learner);
         Assert.True(acknowledged.IsSuccess, acknowledged.Error?.Message);

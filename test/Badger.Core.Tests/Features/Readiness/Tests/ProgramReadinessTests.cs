@@ -210,6 +210,28 @@ public sealed class ProgramReadinessTests
     }
 
     [Fact]
+    public void ShouldRefuseDecisionWithoutFactGivenOperationOfAnotherRoot()
+    {
+        // Arrange
+        var scenario = Open();
+        var owner = scenario.Aggregate;
+        var run = Run(owner);
+        _ = Adopt(owner, run);
+        var count = scenario.PendingEvents.Count;
+        var child = Child(Op(owner, DecideKind, (ulong)owner.Revision));
+
+        // Act
+        var result = owner.AcceptDecision(ReadinessDecisionKind.Readiness, run.Operation.RootOperationId, child, Ref(),
+            Ref());
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Validation, result.Error!.Kind);
+        Assert.Equal(count, scenario.PendingEvents.Count);
+        Assert.Null(owner.PendingDecision);
+    }
+
+    [Fact]
     public void ShouldSealLatestAdoptionGenerationGivenAcceptedDecision()
     {
         // Arrange

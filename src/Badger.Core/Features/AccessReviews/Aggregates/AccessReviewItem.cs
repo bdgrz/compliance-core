@@ -113,14 +113,9 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         });
         On<AccessDecisionsRecorded>(ev =>
         {
-            Business(ev, ev.TenantId, ev.CampaignId, ev.ItemId, ev.Revision, ev.Operation);
+            Business(ev, ev.Revision);
             if (ev.DecisionBatchId is not { } batchId)
-            {
-
                 return;
-            }
-
-
             _liveProvisional = ev;
             if (batchId == _selectedBatchId)
                 _selectedProvisional = ev;
@@ -149,17 +144,14 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
             if (fence.Operation.RootOperationId == _selectedBatchId)
                 _selectedFence = fence;
         });
-        On<AccessRemediationChangeRecorded>(ev => Business(ev, ev.TenantId, ev.CampaignId, ev.ItemId, ev.Revision,
-            ev.Operation));
+        On<AccessRemediationChangeRecorded>(ev => Business(ev, ev.Revision));
         On<AccessRemediationVerified>(ev =>
         {
-            Business(ev, ev.TenantId, ev.CampaignId, ev.ItemId, ev.Revision, ev.Operation);
+            Business(ev, ev.Revision);
             _verified = true;
         });
-        On<AccessRemediationExceptionRecorded>(ev => Business(ev, ev.TenantId, ev.CampaignId, ev.ItemId, ev.Revision,
-            ev.Operation));
-        On<AccessReviewResponsibilityReassigned>(ev => Business(ev, ev.TenantId, ev.CampaignId, ev.ItemId,
-            ev.Revision, ev.Operation));
+        On<AccessRemediationExceptionRecorded>(ev => Business(ev, ev.Revision));
+        On<AccessReviewResponsibilityReassigned>(ev => Business(ev, ev.Revision));
         On<AccessReviewItemCampaignCompletionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
@@ -340,7 +332,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         var prepared = PrepareBulkHold(operation.RootOperationId);
         if (!prepared.IsSuccess)
             return prepared;
-        Uses.RequireForAppend(SourceUsePurpose.BulkDecision, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.BulkDecision, operation, generation, Version, CommittedStreamPosition);
         return Append(operation, new AccessReviewItemDecisionAuthorized(_tenantId, _campaignId, _itemId, Stream, _revision, generation,
             intent, null, operation, null, null));
     }
@@ -352,6 +344,9 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(decisions);
         ArgumentNullException.ThrowIfNull(intent);
+        if (operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation,
+                "A bulk decision is applied on the item's own stream."));
         var batchId = operation.RootOperationId;
         if (_verified)
             return VerifiedDecisionFailure();
@@ -407,7 +402,7 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         if (_opened is null)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The review item has not been materialized yet.", true));
-        Uses.RequireForAppend(SourceUsePurpose.CampaignCompletion, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.CampaignCompletion, operation, generation, Version, CommittedStreamPosition);
         return Append(operation, new AccessReviewItemCampaignCompletionUseAuthorized(_tenantId, _campaignId, _itemId, Stream,
             _revision, generation, intent, null, operation, null, null));
     }
@@ -435,13 +430,9 @@ public sealed class AccessReviewItem : Aggregate, ISourceUseOwner
         return PrepareChange((long)expected);
     }
 
-    void Business(DomainEvent ev, Uuid tenantId, Uuid campaignId, Uuid itemId, long revision,
-        OperationProvenance operation)
+    void Business(DomainEvent ev, long revision)
     {
         Acceptance.Observe(ev);
-        if (_opened is null || tenantId != _tenantId || campaignId != _campaignId || itemId != _itemId ||
-            revision != _revision + 1 || operation.Owner != Stream)
-            throw new InvalidOperationException("An item fact follows the materialization at the next revision.");
         _revision = revision;
         ObserveBusiness(ev);
     }

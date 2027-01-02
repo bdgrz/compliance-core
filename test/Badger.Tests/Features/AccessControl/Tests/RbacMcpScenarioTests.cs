@@ -1,3 +1,4 @@
+using Badger.Tests.Testing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
@@ -759,15 +760,7 @@ public sealed class RbacMcpScenarioTests
             builder.UseSetting("Fitz:ApplicationName", "compliance-mcp-tests");
             builder.ConfigureServices(services =>
             {
-                var brokerHostedServices = services
-                    .Where(descriptor =>
-                        descriptor.ServiceType == typeof(IHostedService) &&
-                        descriptor.ImplementationType?.Name != "ComplianceReadinessLifecycle")
-                    .ToArray();
-                foreach (var descriptor in brokerHostedServices)
-                {
-                    services.Remove(descriptor);
-                }
+                InMemoryWebHost.RemoveInfrastructure(services);
 
                 services.RemoveAll<IEventStore>();
                 services.AddSingleton<IEventStore, InMemoryEventStore>();

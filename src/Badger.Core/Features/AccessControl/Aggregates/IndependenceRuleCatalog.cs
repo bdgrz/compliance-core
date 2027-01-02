@@ -140,7 +140,7 @@ public sealed class IndependenceRuleCatalog : Aggregate, ISourceUseOwner
         if (Header is null || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a revised catalog can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.EngagementPersonalDecision, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new IndependenceRuleCatalogEngagementUseAuthorized(Stream, Sequence, generation, intent, null,
             operation, null, null));
         return Result.Success;

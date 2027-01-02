@@ -76,6 +76,7 @@ public sealed class AccessCassieCompositionTests
         return new ApplicationFixture(builder =>
         {
             var services = builder.Services;
+            TestHostEnvironment.AddTo(services);
             _ = services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Fitz:Endpoint"] = "ws://fitz:4090/ws",

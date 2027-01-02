@@ -42,9 +42,22 @@ public sealed class Person : Aggregate
     {
         TenantId = tenantId;
         Acceptance = new NativeAcceptance(selectedLogicalId);
-        On<PersonRecorded>(ObserveLegacy);
-        On<PersonRevised>(ObserveLegacy);
-        On<PersonMembershipCorrelated>(ObserveLegacy);
+        On<PersonRecorded>(fact => Header = new PersonHeader(TenantId, Id, 1, null,
+            PersonContent.ValuesSha256(fact.DisplayName, fact.WorkEmail, fact.PersonalContact), fact.Actor, fact.ChangedAt));
+        On<PersonRevised>(fact => Header = Header! with
+        {
+            Revision = fact.Revision,
+            ValuesSha256 = PersonContent.ValuesSha256(fact.DisplayName, fact.WorkEmail, fact.PersonalContact),
+            LastChangedBy = fact.Actor,
+            LastChangedAt = fact.ChangedAt,
+        });
+        On<PersonMembershipCorrelated>(fact => Header = Header! with
+        {
+            Revision = fact.Revision,
+            CorrelatedUserId = fact.UserId,
+            LastChangedBy = fact.Actor,
+            LastChangedAt = fact.ChangedAt,
+        });
         On<PersonRegistrationRecorded>(ObserveNative);
         On<PersonDetailsRevised>(ObserveNative);
         On<PersonDetailsChanged>(ObserveNative);
@@ -76,17 +89,18 @@ public sealed class Person : Aggregate
         if (prepared.Version != Version || prepared.Position != CommittedStreamPosition || prepared.PrefixSha256 != ReplayCut.Digest || prepared.MetadataSha256 != ReplayCut.MetadataDigest ||
             prepared.Before != Header || prepared.BeforeContent != CurrentContent || !PersonContent.Verify(prepared, operation))
             return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The exact prepared person values or native prefix changed.", true));
+        var fact = PersonContent.Fact(prepared, operation, frozen);
+        if (PersonHistory.NativeRefusal(TenantId, Id, Stream, Header, fact) is { } refusal)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, refusal));
         _emitting = true;
         try
-        { RaiseEvent(PersonContent.Fact(prepared, operation, frozen)); }
+        { RaiseEvent(fact); }
         finally { _emitting = false; }
         return Result.Success;
     }
-    void ObserveLegacy(DomainEvent fact) =>
-        Header = PersonHistory.NextLegacy(TenantId, Id, Header, fact);
     void ObserveNative<T>(T value) where T : DomainEvent, IPersonNativeFact
     {
-        Header = PersonHistory.NextNative(TenantId, Id, Stream, Header, value);
+        Header = value.Header;
         CurrentContent = value.Content;
         Acceptance.Observe(value);
     }

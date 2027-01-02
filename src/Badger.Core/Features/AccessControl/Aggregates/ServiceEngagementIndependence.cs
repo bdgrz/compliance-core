@@ -140,8 +140,8 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<EngagementPersonalDecisionAdmitted>(admitted =>
         {
             Acceptance.Observe(admitted);
-            _decisions.Add(admitted.Operation.RootOperationId,
-                new EngagementPersonalDecisionRecord(admitted, _decisionOrdinal++));
+            _decisions[admitted.Operation.RootOperationId] =
+                new EngagementPersonalDecisionRecord(admitted, _decisionOrdinal++);
             if (admitted.Operation.RootOperationId == _selectedRootId)
                 _selectedDecision = _decisions[admitted.Operation.RootOperationId];
         });
@@ -168,29 +168,22 @@ public sealed class ServiceEngagementIndependence : Aggregate
             if (!_pointers.TryGetValue(kind, out var current) || current.Ordinal < decision.Ordinal)
                 _pointers[kind] = decision;
         });
-        On<ServiceEngagementAcceptanceRequested>(requested => ApplyAdmitted(requested, requested.Owner,
-            requested.Revision, requested.Generation, requested.Intent, requested.FirstResponse, AcceptKind,
-            "draft", EngagementIndependenceOperationKind.Acceptance));
-        On<ServiceEngagementStaffAssignmentRequested>(requested => ApplyAdmitted(requested, requested.Owner,
-            requested.Revision, requested.Generation, requested.Intent, requested.FirstResponse, AssignKind,
-            "accepted", EngagementIndependenceOperationKind.StaffAssignment));
+        On<ServiceEngagementAcceptanceRequested>(requested => ApplyAdmitted(requested, requested.Operation,
+            requested.Intent, EngagementIndependenceOperationKind.Acceptance));
+        On<ServiceEngagementStaffAssignmentRequested>(requested => ApplyAdmitted(requested, requested.Operation,
+            requested.Intent, EngagementIndependenceOperationKind.StaffAssignment));
         On<EngagementPracticeCommitmentsAuthorized>(authorized =>
         {
             Acceptance.Observe(authorized);
             var operation = _operations[authorized.Operation.RootOperationId];
             operation.Authorized = authorized;
         });
-        On<ServiceEngagementAcceptanceRejected>(rejected => ApplyRejected(rejected, rejected.Owner,
-            rejected.Intent, EngagementIndependenceOperationKind.Acceptance));
-        On<ServiceEngagementStaffAssignmentRejected>(rejected => ApplyRejected(rejected, rejected.Owner,
-            rejected.Intent, EngagementIndependenceOperationKind.StaffAssignment));
+        On<ServiceEngagementAcceptanceRejected>(rejected => ApplyRejected(rejected, rejected.Operation));
+        On<ServiceEngagementStaffAssignmentRejected>(rejected => ApplyRejected(rejected, rejected.Operation));
         On<ServiceEngagementAcceptanceRecorded>(recorded =>
         {
             Acceptance.Observe(recorded);
-            var operation = CompleteOperation(recorded.Operation, recorded.TenantId, recorded.OperationId,
-                recorded.Revision, recorded.OperationResult, EngagementIndependenceOperationKind.Acceptance, "draft");
-            operation.Completed = recorded;
-            _operations.Remove(recorded.Operation.RootOperationId);
+            CompleteOperation(recorded, recorded.Operation);
             _status = "accepted";
             _revision = recorded.Revision;
             _acceptanceResult = recorded.OperationResult;
@@ -198,12 +191,7 @@ public sealed class ServiceEngagementIndependence : Aggregate
         On<ServiceEngagementStaffAssigned>(assigned =>
         {
             Acceptance.Observe(assigned);
-
-            var operation = CompleteOperation(assigned.Operation, assigned.TenantId, assigned.OperationId,
-                assigned.Revision, assigned.OperationResult, EngagementIndependenceOperationKind.StaffAssignment,
-                "accepted");
-            operation.Completed = assigned;
-            _operations.Remove(assigned.Operation.RootOperationId);
+            CompleteOperation(assigned, assigned.Operation);
             _revision = assigned.Revision;
             _acceptanceResult = assigned.OperationResult;
         });
@@ -228,17 +216,6 @@ public sealed class ServiceEngagementIndependence : Aggregate
 
     void ApplyMutation(ServiceEngagementMutationRecorded change)
     {
-        var operation = change.Operation;
-        var creating = change.Intent == CreateKind;
-        if (change.TenantId != _tenantId || operation is null || operation.Owner != Stream ||
-            change.OperationId != operation.LogicalId || operation.LogicalId != operation.RootOperationId ||
-            operation.CommandKind != change.Intent || change.Revision != _revision + 1 ||
-            change.FirstResponse is null || change.OperationResult is null ||
-            change.Intent is not (CreateKind or AmendKind or ProposeKind or WithdrawKind or CloseKind) ||
-            creating != (_revision == 0) || _status is "closed" or "accepted" ||
-            HasPendingPersonalDecision || HasPendingOperation || creating && change.OperationId != EngagementId)
-            throw new InvalidOperationException("An engagement lifecycle fact must match its owner, operation, revision, and open state.");
-
         Acceptance.Observe(change);
         _status = change.Intent == CloseKind ? "closed" : "draft";
         _revision = change.Revision;
@@ -263,8 +240,6 @@ public sealed class ServiceEngagementIndependence : Aggregate
     /// <summary>True once a draft was created.</summary>
     public bool Exists => _revision > 0;
 
-
-
     /// <summary>The operation result of the latest lifecycle change, which holds the current draft view.</summary>
     public ImmutableContentRef? LatestResult => _latestChange?.OperationResult;
 
@@ -274,20 +249,12 @@ public sealed class ServiceEngagementIndependence : Aggregate
     /// </summary>
     public ImmutableContentRef? AcceptanceResult => _acceptanceResult;
 
-
-
-
-
-
-
     /// <summary>The acceptance or staff assignment of one identity, once admitted.</summary>
     public EngagementAcceptanceRecord? OperationOf(Uuid operationId) =>
         _operations.GetValueOrDefault(operationId) ?? (operationId == _selectedRootId ? _selectedOperation : null);
 
     /// <summary>True while an admitted acceptance or staff assignment is neither recorded nor rejected.</summary>
     public bool HasPendingOperation => _operations.Values.Any(operation => operation.IsPending);
-
-
 
     /// <summary>True while an admitted decision is neither materialized nor canceled; it pins the content revision.</summary>
     public bool HasPendingPersonalDecision => _decisions.Values.Any(decision => decision.IsPending);
@@ -721,44 +688,27 @@ public sealed class ServiceEngagementIndependence : Aggregate
                 "The engagement status no longer admits this operation.", false));
     }
 
-    void ApplyAdmitted(DomainEvent fact, EventStreamAddress owner, long revision, long generation,
-        ImmutableContentRef intent, ImmutableContentRef? firstResponse, string commandKind, string requiredStatus,
+    void ApplyAdmitted(DomainEvent fact, OperationProvenance operation, ImmutableContentRef intent,
         EngagementIndependenceOperationKind kind)
     {
         Acceptance.Observe(fact);
-        var operation = ((INativeOperationFact)fact).Operation;
-        if (owner != Stream || operation.Owner != Stream || operation.LogicalId != operation.RootOperationId ||
-            operation.CommandKind != commandKind || revision != (long)_revision || generation != AcceptanceGeneration ||
-            _status != requiredStatus || firstResponse is null || HasPendingOperation || HasPendingPersonalDecision ||
-            !_operations.TryAdd(operation.RootOperationId, new EngagementAcceptanceRecord(fact, kind) { Intent = intent }))
-            throw new InvalidOperationException(
-                "An acceptance or staff assignment is admitted once, alone, at the current content revision.");
+        var record = new EngagementAcceptanceRecord(fact, kind) { Intent = intent };
+        _operations[operation.RootOperationId] = record;
         if (operation.RootOperationId == _selectedRootId)
-            _selectedOperation = _operations[operation.RootOperationId];
+            _selectedOperation = record;
     }
 
-    void ApplyRejected(DomainEvent fact, EventStreamAddress owner, ImmutableContentRef intent,
-        EngagementIndependenceOperationKind kind)
+    void ApplyRejected(DomainEvent fact, OperationProvenance operation)
     {
         Acceptance.Observe(fact);
-        var operation = ((INativeOperationFact)fact).Operation;
-        if (OperationOf(operation.RootOperationId) is not { } record || owner != Stream ||
-            record.Kind != kind || intent != record.Intent || record.Authorized is not null || !record.IsPending)
-            throw new InvalidOperationException("Only an unauthorized, pending operation is rejected once.");
-        record.Rejected = fact;
+        _operations[operation.RootOperationId].Rejected = fact;
         _operations.Remove(operation.RootOperationId);
     }
 
-    EngagementAcceptanceRecord CompleteOperation(OperationProvenance operation, Uuid tenantId, Uuid operationId,
-        ulong revision, ImmutableContentRef? result, EngagementIndependenceOperationKind kind, string requiredStatus)
+    void CompleteOperation(DomainEvent fact, OperationProvenance operation)
     {
-        if (tenantId != _tenantId || operation.Owner != Stream || operationId != operation.RootOperationId ||
-            OperationOf(operation.RootOperationId) is not { } record || record.Kind != kind ||
-            record.Authorized is null || !record.IsPending || revision != _revision + 1 || _status != requiredStatus ||
-            result is null)
-            throw new InvalidOperationException(
-                "Only an authorized, pending operation of its own engagement is recorded once, in order.");
-        return record;
+        _operations[operation.RootOperationId].Completed = fact;
+        _operations.Remove(operation.RootOperationId);
     }
 
     static Result PendingOperationFailure() => Result.Failure(new RequestError(RequestErrorKind.Conflict,

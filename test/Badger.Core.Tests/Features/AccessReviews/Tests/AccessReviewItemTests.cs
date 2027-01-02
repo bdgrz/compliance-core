@@ -388,6 +388,28 @@ public sealed class AccessReviewItemTests
         Assert.Empty(new AggregateScenario<AccessReviewItem>(owner).PendingEvents);
     }
 
+    [Fact]
+    public void ShouldRefuseBulkDecisionWithoutFactGivenOperationOfAnotherItem()
+    {
+        // Arrange
+        var tenant = Uuid.CreateVersion4();
+        var campaign = Uuid.CreateVersion4();
+        var item = Uuid.CreateVersion4();
+        var batchId = Uuid.CreateVersion4();
+        var owner = Confirmed(tenant, campaign, item, batchId, batchId, History(tenant, campaign, item, 1));
+        var foreign = Fresh(out _, out _, out _);
+
+        // Act
+        var result = owner.ApplyBulkDecision(
+            NativeFacts.Root(foreign, batchId, "ApplyAccessReviewItemDecision", null), NativeFacts.Ref(),
+            NativeFacts.Ref());
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Empty(new AggregateScenario<AccessReviewItem>(owner).PendingEvents);
+        Assert.Equal(1, owner.Revision);
+    }
+
     static AccessReviewItem Confirmed(Uuid tenantId, Uuid campaignId, Uuid itemId, Uuid logicalId, Uuid batchId,
         DomainEvent[] facts)
     {

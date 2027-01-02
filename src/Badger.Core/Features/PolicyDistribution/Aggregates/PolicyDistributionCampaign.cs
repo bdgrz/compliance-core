@@ -97,9 +97,6 @@ public sealed class PolicyDistributionCampaign : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<PolicyCampaignLaunched>(ev =>
         {
-
-
-
             Acceptance.Observe(ev);
 
             _launch = ev;
@@ -108,16 +105,12 @@ public sealed class PolicyDistributionCampaign : Aggregate
         });
         On<PolicyCampaignAudienceFrozen>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _frozen = ev;
         });
         On<PolicyCampaignAudienceAmended>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _reconciliations = ev.Reconciliation;
@@ -126,15 +119,12 @@ public sealed class PolicyDistributionCampaign : Aggregate
         });
         On<PolicyCampaignWorkforceAudienceAmended>(ev =>
         {
-
             Acceptance.Observe(ev);
             _revision = ev.Revision;
             _reconciliations = ev.Reconciliation;
         });
         On<PolicyParticipantResultAdmitted>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _revision = ev.Revision;
@@ -142,8 +132,6 @@ public sealed class PolicyDistributionCampaign : Aggregate
         });
         On<PolicyCampaignClosureAccepted>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _revision = ev.Revision;
@@ -151,8 +139,6 @@ public sealed class PolicyDistributionCampaign : Aggregate
         });
         On<PolicyCampaignClosureCanceled>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _revision = ev.Revision;
@@ -161,8 +147,6 @@ public sealed class PolicyDistributionCampaign : Aggregate
         });
         On<PolicyCampaignClosed>(ev =>
         {
-
-
             Acceptance.Observe(ev);
 
             _revision++;

@@ -54,11 +54,9 @@ public sealed class AcknowledgementWording : Aggregate
 
     void Apply(AcknowledgementWordingSet fact)
     {
-
         _current = fact;
         if (fact.CommandId == _selectedCommandId)
         {
-
             _selected = fact;
         }
     }

@@ -35,6 +35,7 @@ using Badger.Features.SystemDescription.Aggregates;
 using Badger.Features.Tenants.Aggregates;
 namespace Badger.Tests.Features.PolicyDistribution.Tests;
 
+[Trait("Category", "CassieIntegration")]
 [Collection("Cassie test server")]
 public sealed class CampaignLaunchPreparationRaceTests
 {
