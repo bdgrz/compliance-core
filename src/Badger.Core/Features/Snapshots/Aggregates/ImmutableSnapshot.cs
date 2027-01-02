@@ -22,7 +22,6 @@ public sealed class ImmutableSnapshot : Aggregate
 {
     readonly Uuid _tenantId;
     bool _isFrozen;
-    bool _invalidHistory;
     Uuid _rootSnapshotId;
     Uuid? _amendsSnapshotId;
     Uuid _programId;
@@ -59,12 +58,6 @@ public sealed class ImmutableSnapshot : Aggregate
         _tenantId = tenantId;
         On<SnapshotFrozen>(ev =>
         {
-            if (_isFrozen)
-            {
-                _invalidHistory = true;
-                return;
-            }
-            _invalidHistory = ev.TenantId != _tenantId || ev.SnapshotId != Id;
             _isFrozen = true;
             _rootSnapshotId = ev.RootSnapshotId;
             _amendsSnapshotId = ev.AmendsSnapshotId;
@@ -87,9 +80,6 @@ public sealed class ImmutableSnapshot : Aggregate
         string contentSha256, string? amendmentReason, Uuid actorMemberId,
         string actorDisplay, DateTimeOffset frozenAt)
     {
-        if (_invalidHistory)
-            return Result<SnapshotRegistration>.Failure(new RequestError(RequestErrorKind.Conflict,
-                "The snapshot history is inconsistent with its identity or contains multiple freezes."));
         amendmentReason = amendmentReason?.Trim();
         if (_tenantId == Uuid.Empty || rootSnapshotId == Uuid.Empty || programId == Uuid.Empty ||
             actorMemberId == Uuid.Empty || string.IsNullOrWhiteSpace(canonicalManifest) ||

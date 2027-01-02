@@ -68,7 +68,8 @@ sealed class EvidenceRedactionRead(EvidenceArtifactReadAccess access, EvidenceRe
             EvidenceRedactionSources.Identity(captured.Value.Derived) != preparation.Derived)
             return Result<EvidenceRedactionReadSnapshot>.Failure(new RequestError(RequestErrorKind.Conflict,
                 "The current artifacts differ from the retained preparation identities."));
-        // Applicability retains the exact observed source cut and availability fact, including older approvals.
+        // The history read already verified the derived artifact's prefix at each approval's recorded position. Later facts
+        // of the same artifact, such as a download, move its position without changing what was approved.
         // This check grants no future source hold or disclosure authority.
         if (!HasConsistentApprovalSources(history, captured.Value))
             return Result<EvidenceRedactionReadSnapshot>.Failure(new RequestError(RequestErrorKind.Conflict,
@@ -84,7 +85,7 @@ sealed class EvidenceRedactionRead(EvidenceArtifactReadAccess access, EvidenceRe
     }
 
     internal static bool HasConsistentApprovalSources(EvidenceRedactionHistorySnapshot history, EvidenceRedactionSourcePair sources) =>
-        history.Approvals.All(approval => approval.DerivedSourcePosition == sources.Derived.Metadata.SourcePosition &&
+        history.Approvals.All(approval => approval.DerivedSourcePosition <= sources.Derived.Metadata.SourcePosition &&
             approval.DerivedAvailableAt == sources.Derived.AvailabilityRecordedAt);
 
     internal static EvidenceRedactionView View(EvidenceRedactionReadSnapshot snapshot) => snapshot.History.View(

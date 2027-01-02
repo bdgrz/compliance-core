@@ -6,7 +6,6 @@ using Badger.Features.AuditPackages.Models;
 using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditorRequests.Models;
 using Badger.Features.AuditorRequests.Processes;
-using Badger.Features.Content.Services;
 using Badger.Features.Evaluations.Rules;
 using Badger.Features.Evidence.History;
 using Badger.Features.Evidence.Models;
@@ -47,10 +46,10 @@ public sealed class EvidenceRedaction : Aggregate
         _tenantId = tenantId;
         // A logical id cannot cross preparation/approval kinds on this owner.
         Acceptance = new NativeAcceptance(selectedCommandId);
-        On<EvidenceRedactionPrepared>(ev => ApplyPreparation(ev, ev.TenantId, ev.RedactionId, ev.ExpectedRevision, ev.Preparation));
-        On<EvidenceRedactionApproved>(ev => ApplyApproval(ev, ev.TenantId, ev.RedactionId, ev.ExpectedRevision, ev.Approval));
-        On<EvidenceRedactionPreparedV2>(ev => ApplyPreparation(ev, ev.TenantId, ev.RedactionId, ev.ExpectedRevision, ev.Preparation));
-        On<EvidenceRedactionApprovedV2>(ev => ApplyApproval(ev, ev.TenantId, ev.RedactionId, ev.ExpectedRevision, ev.Approval));
+        On<EvidenceRedactionPrepared>(ev => ApplyPreparation(ev, ev.Preparation));
+        On<EvidenceRedactionApproved>(ev => ApplyApproval(ev, ev.Approval));
+        On<EvidenceRedactionPreparedV2>(ev => ApplyPreparation(ev, ev.Preparation));
+        On<EvidenceRedactionApprovedV2>(ev => ApplyApproval(ev, ev.Approval));
         On<EvidenceRedactionRejected>(ApplyRejection);
     }
 
@@ -124,6 +123,9 @@ public sealed class EvidenceRedaction : Aggregate
             native.Operation.Episode != RootOperation.InitialEpisode || native.FirstResponse is null || OperationResultOf(fact) is null)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "A redaction append requires its exact selected native preparation and original response cut.", true));
+        if (!MatchesDecision(fact))
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "A redaction append requires the exact decision of this owner at its current revision."));
         _emitting = true;
         try
         {
@@ -135,6 +137,29 @@ public sealed class EvidenceRedaction : Aggregate
         }
         return Result.Success;
     }
+
+    /// <summary>Whether the fact carries exactly what this owner decides for the same inputs at its current state.</summary>
+    bool MatchesDecision(DomainEvent fact) => fact switch
+    {
+        EvidenceRedactionPreparedV2 { Preparation: { } prepared } value =>
+            value.TenantId == _tenantId && value.RedactionId == Id &&
+            DecidePrepare(prepared.PreparationId, value.ExpectedRevision, prepared.Original, prepared.Derived,
+                prepared.Provenance, prepared.Reason, prepared.PreparedBy, prepared.PreparedAt) is { IsSuccess: true } decided &&
+            decided.Value == prepared,
+        EvidenceRedactionApprovedV2 { Approval: { } approved } value =>
+            value.TenantId == _tenantId && value.RedactionId == Id &&
+            DecideApprove(approved.ApprovalId, value.ExpectedRevision, approved.PreparationId, approved.PreparedRevision,
+                approved.DerivedSourcePosition, approved.ApprovedBy, approved.ApprovedAt, approved.DerivedAvailableAt,
+                approved.SeparationOfDutiesWaiver) is { IsSuccess: true } decided &&
+            decided.Value == approved,
+        EvidenceRedactionRejected { Rejection: { } rejected } value =>
+            value.TenantId == _tenantId && value.RedactionId == Id &&
+            DecideReject(rejected.ReviewId, value.ExpectedRevision, rejected.PreparationId, rejected.PreparedRevision,
+                rejected.DerivedSourcePosition, rejected.ReviewedBy, rejected.ReviewedAt, rejected.DerivedAvailableAt,
+                rejected.Comments, rejected.SeparationOfDutiesWaiver) is { IsSuccess: true } decided &&
+            decided.Value == rejected,
+        _ => false,
+    };
 
     internal static bool NativeKind(DomainEvent fact, string kind) => fact switch
     {
@@ -151,51 +176,25 @@ public sealed class EvidenceRedaction : Aggregate
         (Revision, CurrentRejection, _lastChangedAt) = (value.Revision, value, value.ReviewedAt);
     }
 
-    void ApplyPreparation(DomainEvent fact, Uuid tenantId, Uuid redactionId, long expectedRevision,
-        EvidenceRedactionPreparationFact prepared)
+    void ApplyPreparation(DomainEvent fact, EvidenceRedactionPreparationFact prepared)
     {
-        if (tenantId != _tenantId || redactionId != Id || prepared is null)
-            throw new ImmutableContentIntegrityException("The redaction preparation belongs to another owner.");
-        var decided = DecidePrepare(prepared.PreparationId, expectedRevision, prepared.Original, prepared.Derived,
-            prepared.Provenance, prepared.Reason, prepared.PreparedBy, prepared.PreparedAt);
-        if (!decided.IsSuccess || decided.Value != prepared)
-            throw new ImmutableContentIntegrityException("Redaction lineage must preserve exact immutable identities, attribution and chronology.");
         Observe(fact, prepared.PreparationId);
         (Revision, CurrentPreparation, CurrentApproval, CurrentPreparationFact, _lastChangedAt) =
             (prepared.Revision, prepared, null, fact, prepared.PreparedAt);
     }
 
-    void ApplyApproval(DomainEvent fact, Uuid tenantId, Uuid redactionId, long expectedRevision,
-        EvidenceRedactionApprovalFact approved)
+    void ApplyApproval(DomainEvent fact, EvidenceRedactionApprovalFact approved)
     {
-        if (tenantId != _tenantId || redactionId != Id || approved is null)
-            throw new ImmutableContentIntegrityException("The redaction approval belongs to another owner.");
-        var decided = DecideApprove(approved.ApprovalId, expectedRevision, approved.PreparationId, approved.PreparedRevision,
-            approved.DerivedSourcePosition, approved.ApprovedBy, approved.ApprovedAt, approved.DerivedAvailableAt,
-            approved.SeparationOfDutiesWaiver);
-        if (!decided.IsSuccess || decided.Value != approved)
-            throw new ImmutableContentIntegrityException("Redaction approval must preserve the exact current preparation and independent decision.");
         Observe(fact, approved.ApprovalId);
         (Revision, CurrentApproval, _lastChangedAt) = (approved.Revision, approved, approved.ApprovedAt);
     }
 
     void Observe(DomainEvent fact, Uuid id)
     {
-        if (fact is INativeOperationFact native)
-        {
-            if (native.Operation is null || native.Operation.AuthoredIntentSha256 is not { Length: 64 })
-                throw new ImmutableContentIntegrityException("The native redaction receipt is missing its complete operation provenance.");
-            if (native.Operation.LogicalId == Acceptance.SelectedLogicalId &&
-                (Acceptance.SelectedFact is not null || _selectedLegacy is not null))
-                throw new ImmutableContentIntegrityException("The selected redaction receipt repeats or upgrades an occupied legacy operation.");
+        if (fact is INativeOperationFact)
             Acceptance.Observe(fact);
-        }
-        else if (id == Acceptance.SelectedLogicalId && id != Uuid.Empty)
-        {
-            if (_selectedLegacy is not null)
-                throw new ImmutableContentIntegrityException("The legacy redaction operation is repeated.");
+        else if (id == Acceptance.SelectedLogicalId)
             _selectedLegacy = fact;
-        }
     }
 
     protected override void Apply(DomainEvent ev)

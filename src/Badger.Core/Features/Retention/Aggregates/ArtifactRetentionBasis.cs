@@ -109,7 +109,6 @@ public sealed class ArtifactRetentionBasis : Aggregate
 
     void Apply(ArtifactRetentionBasisRecorded ev)
     {
-
         Acceptance.Observe(ev);
         Basis = ev;
     }

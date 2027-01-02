@@ -240,7 +240,7 @@ public sealed class EvidenceRequest : Aggregate, ISourceUseOwner
         if (_fulfilled is null || operation.Owner != Stream)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict,
                 "Only a fulfilled evidence request can be held, on its own stream.", true));
-        Uses.RequireForAppend(SourceUsePurpose.ActionCompletionReview, operation, generation, Version, CommittedStreamPosition);
+        Uses.RequireForGrant(SourceUsePurpose.ActionCompletionReview, operation, generation, Version, CommittedStreamPosition);
         RaiseEvent(new EvidenceRequestActionCompletionUseAuthorized(Stream, _revision, generation, intent, null,
             operation, null, null));
         return Result.Success;

@@ -1,7 +1,6 @@
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Badger.Features.Snapshots.Aggregates;
-using Badger.Features.Snapshots.Events;
 using Badger.Features.Snapshots.Models;
 using Badger.Features.Snapshots.Projections;
 using Badger.Tests.Testing;
@@ -93,44 +92,6 @@ public sealed class ImmutableSnapshotOwnerTests
         Assert.Empty(scenario.PendingEvents);
         Assert.Equal(hash, owner.ContentSha256);
         Assert.Equal(manifest, owner.Manifest);
-    }
-
-    [Theory]
-    [InlineData("tenant")]
-    [InlineData("snapshot")]
-    [InlineData("duplicate")]
-    [InlineData("kind")]
-    [InlineData("manifest")]
-    public void ShouldRefuseRetryWithoutFactGivenInconsistentFrozenHistory(string defect)
-    {
-        // Arrange
-        var tenant = Uuid.CreateVersion4();
-        var snapshot = Uuid.CreateVersion4();
-        var program = Uuid.CreateVersion4();
-        var actor = Uuid.CreateVersion4();
-        var manifest = Manifest(tenant, program);
-        var (json, hash) = SnapshotContentIdentity.Manifest(manifest);
-        var owner = new ImmutableSnapshot(tenant, snapshot);
-        var scenario = new AggregateScenario<ImmutableSnapshot>(owner);
-        var fact = new SnapshotFrozen(defect == "tenant" ? Uuid.CreateVersion4() : tenant,
-            defect == "snapshot" ? Uuid.CreateVersion4() : snapshot, snapshot, null, program,
-            defect == "kind" ? "other" : "program_scope",
-            defect == "manifest" ? manifest with { ProgramRevision = 2 } : manifest,
-            json, hash, null, actor, "Lead", NativeFacts.Now);
-        var duplicate = fact with { };
-        var first = DomainEventSeed.Attach(fact, snapshot, 1);
-        if (defect == "duplicate")
-            scenario.Given(first, DomainEventSeed.Attach(duplicate, snapshot, 2));
-        else
-            scenario.Given(first);
-
-        // Act
-        var retry = owner.Freeze(snapshot, null, program, manifest, json, hash, null, actor, "Lead", NativeFacts.Now);
-
-        // Assert
-        Assert.False(retry.IsSuccess);
-        Assert.Equal(RequestErrorKind.Conflict, retry.Error!.Kind);
-        Assert.Empty(scenario.PendingEvents);
     }
 
     static ProgramScopeManifest Manifest(Uuid tenant, Uuid program) =>

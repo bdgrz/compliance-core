@@ -271,7 +271,7 @@ public sealed class EvidenceRedactionTests
     [InlineData("registration_payload")]
     [InlineData("content_length")]
     [InlineData("registration_time")]
-    public void ShouldRejectChangedSafeSourceTupleGivenRetainedPreparationReplay(string scenario)
+    public void ShouldRefusePreparationGivenChangedSafeSourceTuple(string scenario)
     {
         // Arrange
         var id = Uuid.CreateVersion4();
@@ -284,14 +284,15 @@ public sealed class EvidenceRedactionTests
             "registration_time" => original with { RegisteredAt = Now.AddDays(-2) },
             _ => throw new InvalidOperationException()
         };
-        var malformed = Legacy(id, 0, new EvidenceRedactionPreparationFact(Uuid.CreateVersion4(), 1, changed, Identity('b'),
-            "Manual", "Private fields", Contributor, Now));
+        var owner = new EvidenceRedaction(Tenant, id);
 
         // Act
-        Action replay = () => new AggregateScenario<EvidenceRedaction>(new EvidenceRedaction(Tenant, id)).Given(malformed);
+        var result = owner.DecidePrepare(Uuid.CreateVersion4(), 0, changed, Identity('b'), "Manual", "Private fields",
+            Contributor, Now);
 
         // Assert
-        Assert.Throws<ImmutableContentIntegrityException>(replay);
+        Assert.False(result.IsSuccess);
+        Assert.Empty(new AggregateScenario<EvidenceRedaction>(owner).PendingEvents);
     }
 
     [Fact]

@@ -131,20 +131,13 @@ public sealed class ArtifactLegalHold : Aggregate
 
     void Apply(ArtifactLegalHoldPlaced ev)
     {
-
         Acceptance.Observe(ev);
         Placement = ev;
     }
 
     void Apply(ArtifactLegalHoldReleased ev)
     {
-
         Acceptance.Observe(ev);
         Release = ev;
     }
-
-    bool ValidFact(OperationProvenance operation, ActorReference actor, DateTimeOffset at, string reason,
-        string kind, long expected) => operation.Actor == actor && operation.AcceptedAt == at &&
-        ArtifactRetentionRules.ValidReason(reason) && reason == reason.Trim() &&
-        ArtifactRetentionRules.ValidOperation(operation, Stream, kind, expected);
 }

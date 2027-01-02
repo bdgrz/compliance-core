@@ -27,8 +27,8 @@ public sealed class ArtifactDownloadGrant : Aggregate
         _tenantId = tenantId;
         _artifactId = artifactId;
         _commandId = commandId;
-        On<EvidenceArtifactDownloadIssuedV2>(ApplyIssued);
-        On<ArtifactDownloadGrantCanceled>(ApplyCanceled);
+        On<EvidenceArtifactDownloadIssuedV2>(fact => _issued = fact);
+        On<ArtifactDownloadGrantCanceled>(fact => _canceled = fact);
     }
 
     public static Uuid IdentityOf(Uuid tenantId, Uuid artifactId, Uuid commandId) =>
@@ -72,24 +72,6 @@ public sealed class ArtifactDownloadGrant : Aggregate
             return Result.Failure(error);
         RaiseEvent(candidate);
         return Result.Success;
-    }
-
-    void ApplyIssued(EvidenceArtifactDownloadIssuedV2 fact)
-    {
-        var error = _issued is not null || _canceled is not null ?
-            new RequestError(RequestErrorKind.Conflict, "A download grant has one terminal outcome.") :
-            ValidateIssued(fact);
-
-        _issued = fact;
-    }
-
-    void ApplyCanceled(ArtifactDownloadGrantCanceled fact)
-    {
-        var error = _issued is not null || _canceled is not null ?
-            new RequestError(RequestErrorKind.Conflict, "A download grant has one terminal outcome.") :
-            ValidateCanceled(fact);
-
-        _canceled = fact;
     }
 
     RequestError? ValidateIssued(EvidenceArtifactDownloadIssuedV2 fact)

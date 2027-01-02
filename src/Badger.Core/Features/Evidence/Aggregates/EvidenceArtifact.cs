@@ -78,7 +78,6 @@ public sealed class EvidenceArtifact : Aggregate
         On<EvidenceArtifactRegistered>(ev =>
         {
             _registration = ev;
-            _handlingClass = ev.Content.HandlingClass;
             State = EvidenceArtifactStates.PendingInspection;
             _revision = 1;
         });
@@ -152,14 +151,10 @@ public sealed class EvidenceArtifact : Aggregate
 
     void ApplyHandlingClass(ArtifactHandlingClassChanged ev)
     {
-
         _handlingClass = ev.HandlingClass;
         _lastHandlingClassChange = ev;
         if (ev.CommandId == _selectedCommandId)
-        {
-
             _selectedHandlingClassChange = ev;
-        }
         _revision = ev.Revision;
     }
 
@@ -251,7 +246,6 @@ public sealed class EvidenceArtifact : Aggregate
 
     void ApplyQuarantineRelease(EvidenceArtifactQuarantineReleased ev)
     {
-
         _quarantineRelease = ev;
         State = EvidenceArtifactStates.Available;
         StateReason = null;

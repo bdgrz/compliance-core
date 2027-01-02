@@ -217,18 +217,14 @@ public sealed class EvidenceArtifactInspectionEffectsReactorTests
     }
 
     [Fact]
-    public async Task ShouldRejectForeignBoundTenantGivenConsistentForeignSourceAndTrigger()
+    public async Task ShouldLeaveForeignContentUntouchedGivenWorkloadBoundToAnotherTenant()
     {
         // Arrange
         await using var fixture = new Fixture();
         var foreign = await fixture.SeedAsync(Uuid.CreateVersion4(), "flagged"u8.ToArray(), EvidenceInspectionOutcome.Malware);
-        var reactor = await fixture.ReactorAsync(fixture.TenantId);
 
         // Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Assert.IsAssignableFrom<IReactorHandler<EvidenceArtifactInspected>>(reactor)
-                .HandleAsync(new Context(foreign.Inspection,
-                    new EvidenceArtifact(foreign.Content.TenantId, foreign.Id).Stream), CancellationToken.None).AsTask());
+        await fixture.RunAsync(fixture.TenantId, ct: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(fixture.Store.Calls);

@@ -151,8 +151,7 @@ public sealed class ArtifactHandlingClassChangeTests
             ExpectedRevision = 2,
             HandlingClass = "confidential"
         }, Actor, Now.AddHours(1)));
-        var facts = new AggregateScenario<EvidenceArtifact>(owner).PendingEvents.Select((fact, index) =>
-            DomainEventSeed.Attach(fact, owner.Id, (ulong)index + 1)).ToArray();
+        var facts = new AggregateScenario<EvidenceArtifact>(owner).PendingEvents.ToArray();
         var replay = new AggregateScenario<EvidenceArtifact>(new EvidenceArtifact(first.TenantId, owner.Id, first.CommandId))
             .Given(facts).Aggregate;
 

@@ -2,7 +2,9 @@ using Badger.Features.AccessControl.Models;
 using Badger.Features.Evidence.Aggregates;
 using Badger.Features.Evidence.Events;
 using Badger.Features.Evidence.Models;
-using Badger.Features.Content.Services;
+using Badger.Features.Evidence.Commands;
+using Badger.Features.Evidence.Projections;
+using Badger.Features.Evidence.Services;
 using Badger.Tests.Testing;
 using Cntryl.Portia;
 using Cntryl.Portia.Testing;
@@ -37,25 +39,94 @@ public sealed class EvidenceRedactionDecisionTests
     }
 
     [Fact]
-    public void ShouldRefuseLaterPreparationGivenTerminalApprovalInReplay()
+    public void ShouldRefuseLaterPreparationGivenTerminalApproval()
     {
         // Arrange
         var id = Uuid.CreateVersion4();
         var first = Preparation(1);
         var approval = Approval(2, first, Lead, null);
-        var second = first with
+        var owner = Replay(id, Prepared(id, 0, first), Approved(id, 1, approval));
+
+        // Act
+        var result = owner.DecidePrepare(Uuid.CreateVersion4(), 2, first.Original, first.Derived, "Manual", "Revised",
+            Preparer, Now.AddMinutes(10));
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(new AggregateScenario<EvidenceRedaction>(owner).PendingEvents);
+        Assert.Equal(2, owner.Revision);
+    }
+
+    [Fact]
+    public void ShouldAppendPreparationGivenExactDecision()
+    {
+        // Arrange
+        var owner = new EvidenceRedaction(Tenant, Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        var fact = Native(owner, Decide(owner));
+
+        // Act
+        var result = owner.Append(fact, EvidenceRedactionPreparedCut.Of(owner));
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(fact.Preparation, owner.CurrentPreparation);
+        Assert.Single(new AggregateScenario<EvidenceRedaction>(owner).PendingEvents);
+    }
+
+    [Theory]
+    [InlineData("tenant")]
+    [InlineData("revision")]
+    [InlineData("source")]
+    public void ShouldRefuseAppendGivenFactDiffersFromDecision(string difference)
+    {
+        // Arrange
+        var owner = new EvidenceRedaction(Tenant, Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        var fact = Native(owner, Decide(owner));
+        var changed = difference switch
         {
-            PreparationId = Uuid.CreateVersion4(),
-            Revision = 3,
-            Reason = "Revised",
-            PreparedAt = Now.AddMinutes(10)
+            "tenant" => fact with { TenantId = Uuid.CreateVersion4() },
+            "revision" => fact with { Preparation = fact.Preparation with { Revision = 7 } },
+            _ => fact with
+            {
+                Preparation = fact.Preparation with
+                {
+                    Original = fact.Preparation.Original with { RegistrationSha256 = new string('d', 64) },
+                },
+            },
         };
 
         // Act
-        var replay = () => Replay(id, Prepared(id, 0, first), Approved(id, 1, approval), Prepared(id, 2, second));
+        var result = owner.Append(changed, EvidenceRedactionPreparedCut.Of(owner));
 
         // Assert
-        Assert.Throws<ImmutableContentIntegrityException>(replay);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.Empty(new AggregateScenario<EvidenceRedaction>(owner).PendingEvents);
+        Assert.Null(owner.CurrentPreparation);
+    }
+
+    [Theory]
+    [InlineData(2UL, 0, true)]
+    [InlineData(3UL, 0, true)]
+    [InlineData(1UL, 0, false)]
+    [InlineData(3UL, 1, false)]
+    public void ShouldJudgeApprovalSourcesGivenCurrentDerivedArtifact(ulong currentPosition, int availableMinutesLater,
+        bool consistent)
+    {
+        // Arrange
+        // A download of the approved copy moves its artifact from position two to three.
+        var preparation = Preparation(1);
+        var approval = Approval(2, preparation, Lead, null);
+        var history = new EvidenceRedactionHistorySnapshot(Tenant, Uuid.CreateVersion4(), 2, [], [preparation],
+            [approval], 0);
+        var derived = Artifact(preparation.Derived, currentPosition,
+            approval.DerivedAvailableAt.AddMinutes(availableMinutesLater));
+        var sources = new EvidenceRedactionSourcePair(Artifact(preparation.Original, 2, Now), derived);
+
+        // Act
+        var result = EvidenceRedactionRead.HasConsistentApprovalSources(history, sources);
+
+        // Assert
+        Assert.Equal(consistent, result);
     }
 
     [Fact]
@@ -318,6 +389,24 @@ public sealed class EvidenceRedactionDecisionTests
         Assert.Equal(RequestErrorKind.Forbidden, result.Error!.Kind);
         Assert.Null(owner.CurrentApproval);
     }
+
+    static EvidenceArtifactMetadataSnapshot Artifact(EvidenceRedactionSourceCapsule source, ulong position,
+        DateTimeOffset availableAt) => new(new EvidenceArtifactMetadataView(Tenant, source.ArtifactId, position,
+            source.ContentSha256, source.ContentLength, null, Preparer, source.RegisteredAt,
+            EvidenceArtifactStates.Available, null), source.RegistrationEventId, source.RegistrationSha256, availableAt);
+
+    static EvidenceRedactionPreparationFact Decide(EvidenceRedaction owner)
+    {
+        var decision = owner.DecidePrepare(owner.Acceptance.SelectedLogicalId, 0, Identity('a'), Identity('b'), "Manual",
+            "Private fields", Preparer, Now);
+        Assert.True(decision.IsSuccess, decision.Error?.Message);
+        return decision.Value;
+    }
+
+    static EvidenceRedactionPreparedV2 Native(EvidenceRedaction owner, EvidenceRedactionPreparationFact prepared) =>
+        new(Tenant, owner.Id, 0, prepared, NativeFacts.Root(owner, prepared.PreparationId, nameof(PrepareEvidenceRedaction),
+            0, PreparerId, Now) with
+        { FirstOwner = owner.Stream }, NativeFacts.Ref(), NativeFacts.Ref(), NativeFacts.Ref());
 
     static EvidenceRedaction Replay(Uuid id, params DomainEvent[] facts) =>
         new AggregateScenario<EvidenceRedaction>(new EvidenceRedaction(Tenant, id)).Given(facts).Aggregate;
