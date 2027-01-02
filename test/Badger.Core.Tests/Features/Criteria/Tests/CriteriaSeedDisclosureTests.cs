@@ -155,6 +155,5 @@ public sealed class CriteriaSeedDisclosureTests
         new(Uuid.CreateVersion4(), "privacy", "privacy_lifecycle_unsupported");
 
     static DomainEvent[] AttachedFacts(CriteriaSeedDisclosure owner) =>
-        new AggregateScenario<CriteriaSeedDisclosure>(owner).PendingEvents.Select((fact, index) =>
-            DomainEventSeed.Attach(fact, owner.Id, (ulong)index + 1)).ToArray();
+        new AggregateScenario<CriteriaSeedDisclosure>(owner).PendingEvents.ToArray();
 }

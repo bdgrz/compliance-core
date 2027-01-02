@@ -156,6 +156,5 @@ public sealed class CriteriaSeedMetadataTests
             "https://example.test/criteria", "identifiers_and_original_summaries", true, Actor);
 
     static DomainEvent[] AttachedFacts(CriteriaSeedMetadata owner) =>
-        new AggregateScenario<CriteriaSeedMetadata>(owner).PendingEvents.Select((fact, index) =>
-            DomainEventSeed.Attach(fact, owner.Id, (ulong)index + 1)).ToArray();
+        new AggregateScenario<CriteriaSeedMetadata>(owner).PendingEvents.ToArray();
 }

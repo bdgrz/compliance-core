@@ -10,7 +10,7 @@ namespace Badger.Features.Criteria.Processes;
 public static class CriteriaEntrySignalProcess
 {
     public static ProcessDefinition Definition() => new(CriteriaEntrySignal.ProcessName, [], true,
-        [new ProcessStageDefinition("reconcile", ["criteria-entry-signal"], PerTarget: false)], [], CreateReceiverAsync);
+        [new ProcessStageDefinition("reconcile", [nameof(ReconcileCriteriaEntrySignal)], PerTarget: false)], [], CreateReceiverAsync);
 
     static ValueTask<IRequest<ReceiverOutcome>?> CreateReceiverAsync(ProcessStep step, IServiceProvider services,
         CancellationToken ct)

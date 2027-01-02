@@ -69,7 +69,10 @@ public sealed class LegacyCriteriaEditionReaderTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal("a", Assert.Single(Assert.Single(result.Value!).SupportGaps).Code);
+        Assert.Equal(2, result.Value!.Count);
+        Assert.Single(result.Value, item => item.EditionId == PlatformCriteriaCatalog.SeedEdition().EditionId);
+        var edition = Assert.Single(result.Value, item => item.EditionId == EditionId);
+        Assert.Equal("a", Assert.Single(edition.SupportGaps).Code);
     }
 
     [Fact]

@@ -111,13 +111,15 @@ public sealed class CriteriaLabelReleaseRulesTests
             rename.Metadata.EventId), version: 2);
         var completed = Fact(new CriteriaEditionRenameCompleted(edition, newOperation, "edition_2", 2,
             confirmation.Metadata.EventId), version: 4);
+        var otherGeneration = completed with { LabelGeneration = 3 };
+        otherGeneration.AttachMetadata(completed.Metadata);
 
         // Act
         var authorized = CriteriaLabelReleaseRules.Authorize(reservation, original, completed, rename, confirmation,
             replacementReservation, renameIntent);
         var noConfirmation = CriteriaLabelReleaseRules.Authorize(reservation, original, completed, rename, null);
         var differentGeneration = CriteriaLabelReleaseRules.Authorize(reservation, original,
-            completed with { LabelGeneration = 3 }, rename, confirmation, replacementReservation, renameIntent);
+            otherGeneration, rename, confirmation, replacementReservation, renameIntent);
         var noReservation = CriteriaLabelReleaseRules.Authorize(reservation, original, completed, rename, confirmation,
             null, renameIntent);
 

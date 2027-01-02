@@ -128,7 +128,7 @@ public sealed class CriteriaLabelSignalIntakeTests
         var intake = new CriteriaLabelSignalIntake(events, new MemoryContent(), records, TimeProvider.System);
         Assert.True((await intake.AcceptAsync(source, 0, fact, CancellationToken.None)).IsSuccess);
         var record = records.Items.Values.Single();
-        var step = new ProcessStep(record, "reconcile", "criteria-label-signal", null, Uuid.CreateVersion4());
+        var step = new ProcessStep(record, "reconcile", nameof(ReconcileCriteriaLabelSignal), null, Uuid.CreateVersion4());
 
         // Act
         var receiver = await CriteriaLabelSignalProcess.Definition().CreateReceiver(step, null!, CancellationToken.None);

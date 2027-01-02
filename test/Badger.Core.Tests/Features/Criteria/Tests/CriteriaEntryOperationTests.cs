@@ -183,9 +183,11 @@ public sealed class CriteriaEntryOperationTests
         var owner = new CriteriaEntryOperation(intent.EditionId, intent.Identifier, intent.OperationId);
         var scenario = new AggregateScenario<CriteriaEntryOperation>(owner);
         var incarnation = CriteriaEntry.IncarnationOf(intent.EditionId, intent.Identifier, intent.OperationId);
+        var foreignBinding = binding with { Framework = "other" };
+        foreignBinding.AttachMetadata(binding.Metadata);
 
         // Act
-        var result = owner.ClaimSeed(intent, 1, incarnation, null, binding with { Framework = "other" });
+        var result = owner.ClaimSeed(intent, 1, incarnation, null, foreignBinding);
 
         // Assert
         Assert.False(result.IsSuccess);

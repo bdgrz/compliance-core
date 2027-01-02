@@ -169,11 +169,13 @@ public sealed class CriteriaEditionValueTests
     {
         // Arrange
         var fixture = new Fixture("field", "coverage_note", null, null, "Partial.", null);
+        var foreignRequest = fixture.Request with { Framework = "other" };
+        foreignRequest.AttachMetadata(fixture.Request.Metadata);
         var scenario = new AggregateScenario<CriteriaEditionValue>(fixture.Target);
 
         // Act
         var wrongSource = fixture.Target.Propose(fixture.Intent, 1, Actor, fixture.Admission,
-            fixture.Request with { Framework = "other" }, fixture.Claim);
+            foreignRequest, fixture.Claim);
         var large = fixture.Intent with { TextValue = new string('x', 2001) };
         var oversized = fixture.Target.Propose(large, 1, Actor, fixture.Admission, fixture.Request, fixture.Claim);
 

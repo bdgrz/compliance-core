@@ -36,10 +36,12 @@ public sealed class CriteriaSeedEntryTests
     {
         // Arrange
         var (owner, intent, request) = Seed();
+        var changedRequest = request with { SeedFingerprint = new string('a', 64) };
+        changedRequest.AttachMetadata(request.Metadata);
         var scenario = new AggregateScenario<CriteriaEntry>(owner);
 
         // Act
-        var changedSource = owner.ProposeSeed(intent, 1, null, request with { SeedFingerprint = new string('a', 64) }, ClaimId);
+        var changedSource = owner.ProposeSeed(intent, 1, null, changedRequest, ClaimId);
         var changedOperation = owner.ProposeSeed(intent with { OperationId = Uuid.CreateVersion4() }, 1, null, request, ClaimId);
 
         // Assert

@@ -604,7 +604,6 @@ public sealed class CriteriaEntry : Aggregate
         }
     }
 
-
     bool ValidClaim(CriterionChangeIntent intent, long generation, ActorAttribution actor,
         AccessAdmissionEvidence admission, CriterionEntryOperationClaimed? claim)
     {
@@ -760,7 +759,6 @@ public sealed class CriteriaEntry : Aggregate
                 string.Equals(refused.Reason, reason, StringComparison.Ordinal) && refused.Evidence == evidence,
             _ => false
         };
-
 
     static Result Failure(RequestErrorKind kind, string message) => Result.Failure(new RequestError(kind, message));
 }

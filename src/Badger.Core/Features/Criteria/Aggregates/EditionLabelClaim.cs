@@ -310,8 +310,6 @@ public sealed class EditionLabelClaim : Aggregate
 
     void ApplyReserved(EditionLabelReserved fact)
     {
-
-
         var reservation = new Reservation(fact);
         if (Selected(fact.EditionId, fact.OperationId))
             _selected = reservation;
@@ -330,7 +328,6 @@ public sealed class EditionLabelClaim : Aggregate
 
     void ApplyReleased(EditionLabelReleased fact)
     {
-
         _current!.Released = fact;
         _current = null;
     }

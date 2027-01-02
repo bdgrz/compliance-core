@@ -919,9 +919,85 @@
           "stage": "record",
           "receivers": [
             "RecordTenantInvitationDeliverySent",
-            "RecordTenantInvitationDeliveryFailed"
+            "RecordTenantInvitationDeliveryFailed",
+            "RecordTenantInvitationDeliveryUnknown"
           ],
           "rule": "Exactly one outcome receiver, selected by the result the attempt stored."
+        }
+      ],
+      "abort": []
+    },
+    {
+      "process": "criteria-entry-signal-v1",
+      "ordered": true,
+      "rootSourceEvents": [],
+      "stages": [
+        {
+          "stage": "reconcile",
+          "receivers": [
+            "ReconcileCriteriaEntrySignal"
+          ],
+          "rule": "Reconciles the criterion entry named by the exact committed proposal; the signal itself carries no decision."
+        }
+      ],
+      "abort": []
+    },
+    {
+      "process": "criteria-label-signal-v1",
+      "ordered": true,
+      "rootSourceEvents": [],
+      "stages": [
+        {
+          "stage": "reconcile",
+          "receivers": [
+            "ReconcileCriteriaLabelSignal"
+          ],
+          "rule": "Reconciles the edition label named by the exact committed claim; the signal itself carries no decision."
+        }
+      ],
+      "abort": []
+    },
+    {
+      "process": "criteria-publication-signal-v1",
+      "ordered": true,
+      "rootSourceEvents": [],
+      "stages": [
+        {
+          "stage": "reconcile",
+          "receivers": [
+            "ReconcileCriteriaPublicationSignal"
+          ],
+          "rule": "Reconciles the edition publication named by the exact committed fact; the signal itself carries no decision."
+        }
+      ],
+      "abort": []
+    },
+    {
+      "process": "criteria-value-signal-v1",
+      "ordered": true,
+      "rootSourceEvents": [],
+      "stages": [
+        {
+          "stage": "reconcile",
+          "receivers": [
+            "ReconcileCriteriaValueSignal"
+          ],
+          "rule": "Reconciles the edition value named by the exact committed fact; the signal itself carries no decision."
+        }
+      ],
+      "abort": []
+    },
+    {
+      "process": "platform-primary-participant-v1",
+      "ordered": true,
+      "rootSourceEvents": [],
+      "stages": [
+        {
+          "stage": "reconcile",
+          "receivers": [
+            "ReconcilePlatformPrimarySignal"
+          ],
+          "rule": "Reconciles the operator named by the exact committed primary seat fact; the signal itself carries no decision."
         }
       ],
       "abort": []

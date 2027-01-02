@@ -22,12 +22,14 @@ public sealed class CriteriaWitnessRefusalTests
         var attempt = Uuid.CreateVersion4();
         var owner = new CriteriaEntry(edition, "CC6.1", selectedPublicationAttemptId: attempt);
         var start = Started(edition, draft, attempt, 1, Uuid.CreateVersion4());
+        var otherWitness = start with { WitnessIncarnationId = Uuid.CreateVersion4() };
+        otherWitness.AttachMetadata(start.Metadata);
         var scenario = new AggregateScenario<CriteriaEntry>(owner);
 
         // Act
         var refusal = owner.RefuseWitness(start);
         var exact = owner.RefuseWitness(start);
-        var changed = owner.RefuseWitness(start with { WitnessIncarnationId = Uuid.CreateVersion4() });
+        var changed = owner.RefuseWitness(otherWitness);
         var delayedPin = owner.PinWitness(start);
 
         // Assert

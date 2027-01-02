@@ -156,7 +156,6 @@ public sealed class CriteriaEditionValue : Aggregate
             _selectedOutcome = fact;
     }
 
-
     bool MatchesTarget(CriteriaEditionValueIntent intent) => CriteriaEditionValueRules.Shape(intent) &&
         intent.EditionId == _editionId && IdentityOf(intent.EditionId, intent.TargetKind, intent.Field, intent.Category, intent.Code) == Id;
 

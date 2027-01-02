@@ -11,7 +11,7 @@ public static class CriteriaPublicationSignalProcess
 {
     /// <summary>Creates the code-side definition to register with the process catalog.</summary>
     public static ProcessDefinition Definition() => new(CriteriaPublicationSignal.ProcessName, [], true,
-        [new ProcessStageDefinition("reconcile", ["criteria-publication-signal"], PerTarget: false)], [], CreateReceiverAsync);
+        [new ProcessStageDefinition("reconcile", [nameof(ReconcileCriteriaPublicationSignal)], PerTarget: false)], [], CreateReceiverAsync);
 
     static ValueTask<IRequest<ReceiverOutcome>?> CreateReceiverAsync(ProcessStep step, IServiceProvider services,
         CancellationToken ct)
