@@ -601,7 +601,7 @@ public sealed class SystemBoundaryTests
     }
 
     [Fact]
-    public void ShouldAllowDiscardOnlyGivenNeverReviewedDraft()
+    public void ShouldAllowDiscardGivenReviewedOrUnreviewedDraftNeverApproved()
     {
         // Arrange
         var boundary = new BoundaryRules(TenantId, BoundaryId);
@@ -612,13 +612,15 @@ public sealed class SystemBoundaryTests
             "request_changes", "Revise the scope", reviewedBy, "Reviewer", Now));
 
         // Act
-        var denied = boundary.DiscardDraft(VersionId, 1, "Withdraw",
+        var discarded = boundary.DiscardDraft(VersionId, 1, "Withdraw",
             AuthorId, "Author", Now);
 
         // Assert
-        var referenced = AssertFailure(denied, CommandFailureCode.VersionConflict);
-        Assert.Equal(VersionConflictCode.ReferencedDraft, referenced.Version?.Code);
-        Assert.Equal(2, boundary.PendingChanges.Count);
+        Assert.Null(discarded);
+        Assert.Equal(3, boundary.PendingChanges.Count);
+        Assert.IsType<BoundaryDraftDiscardedContent>(boundary.PendingChanges[^1]);
+        Assert.Equal(Uuid.Empty, boundary.DraftVersionId);
+        Assert.False(boundary.IsVisible);
 
         var unused = new BoundaryRules(TenantId, Uuid.CreateVersion4());
         var unusedVersion = Uuid.CreateVersion4();
@@ -630,6 +632,31 @@ public sealed class SystemBoundaryTests
         AssertFailure(unused.Revise(unusedVersion, 1, Content(), AuthorId, "Author", Now),
             CommandFailureCode.StateConflict,
             "The approved boundary is immutable. Propose a successor draft.");
+    }
+
+    [Fact]
+    public void ShouldRefuseDiscardWithoutFactGivenApprovedDraft()
+    {
+        // Arrange
+        var boundary = new BoundaryRules(TenantId, BoundaryId);
+        var reviewerId = Uuid.CreateVersion4();
+        var reviewId = Uuid.CreateVersion4();
+        Assert.True(boundary.Create(ProgramId, VersionId, Content(), AuthorId,
+            "Author", Now).IsSuccess);
+        Assert.Null(boundary.Review(VersionId, 1, reviewId, "accept", "Reviewed",
+            reviewerId, "Reviewer", Now));
+        Assert.Null(boundary.Approve(VersionId, 1, Uuid.CreateVersion4(), reviewId,
+            new DateOnly(2027, 1, 1), "Approved", "digest", reviewerId, "Reviewer", Now));
+        boundary.ClearPendingChanges();
+
+        // Act
+        var denied = boundary.DiscardDraft(VersionId, 1, "Withdraw", AuthorId, "Author", Now);
+
+        // Assert
+        AssertFailure(denied, CommandFailureCode.StateConflict,
+            "The approved boundary is immutable. Propose a successor draft.");
+        Assert.Empty(boundary.PendingChanges);
+        Assert.Equal(VersionId, boundary.LatestApprovedVersionId);
     }
 
     [Fact]
@@ -646,7 +673,7 @@ public sealed class SystemBoundaryTests
 
         // Act
         var staleDiscard = boundary.DiscardDraft(VersionId, 2, "", AuthorId, "Author", Now);
-        var referencedDiscard = boundary.DiscardDraft(VersionId, 1, "", AuthorId,
+        var unexplainedDiscard = boundary.DiscardDraft(VersionId, 1, "", AuthorId,
             "Author", Now);
         Assert.Null(boundary.Approve(VersionId, 1, Uuid.CreateVersion4(), reviewId,
             new DateOnly(2027, 1, 1), "Approved", "digest", reviewerId, "Reviewer", Now));
@@ -659,8 +686,8 @@ public sealed class SystemBoundaryTests
         // Assert
         Assert.Equal(VersionConflictCode.StaleDraft, AssertFailure(staleDiscard,
             CommandFailureCode.VersionConflict).Version?.Code);
-        Assert.Equal(VersionConflictCode.ReferencedDraft, AssertFailure(referencedDiscard,
-            CommandFailureCode.VersionConflict).Version?.Code);
+        AssertFailure(unexplainedDiscard, CommandFailureCode.InvalidContent,
+            "Discarding a draft requires a rationale.");
         var staleVersion = AssertFailure(staleSuccessor,
             CommandFailureCode.VersionConflict);
         Assert.Equal(VersionId.ToGuid(), staleVersion.Version?.CurrentVersionId);

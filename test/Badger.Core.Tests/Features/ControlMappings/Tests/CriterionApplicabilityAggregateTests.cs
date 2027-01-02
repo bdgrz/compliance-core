@@ -115,7 +115,7 @@ public sealed class CriterionApplicabilityAggregateTests
         var (response, result) = rebound.Change is CriterionNotApplicableProposedChange proposed
             ? await NativeContent.FreezeAsync(content, TenantId, CriterionApplicability.RegistrationSchema,
                 new CriterionApplicabilityRegistration(proposed.DecisionId, proposed.Revision, proposed.VersionNumber))
-            : await NativeContent.FreezeUnitAsync(content, TenantId);
+            : await NativeContent.FreezeUnitAsync(content, TenantId, TestContext.Current.CancellationToken);
         var prepared = await MappingLineContent.PrepareJsonAsync(content, owner, rebound.Authored, rebound.Change,
             MappingLineContent.Current(replayed), MappingLineContent.Header(replayed), result, CancellationToken.None);
         var first = await FirstResponses.FreezeAsync(content, TenantId.ToString(), response, CancellationToken.None);
@@ -184,5 +184,106 @@ public sealed class CriterionApplicabilityAggregateTests
         Assert.Null(behind.CurrentContent);
         Assert.True(ahead.Apply(review.Prepared, review.First).IsSuccess);
         Assert.Equal(2, ahead.Revision);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseReviewWithoutFactGivenProposerReviewsWithoutWaiver()
+    {
+        // Arrange
+        var content = new FitzKvImmutableContentStore(new InMemoryKvClient());
+        var history = ProposedAndAccepted();
+        var rules = new CriterionApplicabilityRules(TenantId, ProgramId, EditionId, "CC6.2");
+        var owner = await PendingOwnerAsync(rules, history.Changes[0], content);
+        var independent = (CriterionApplicabilityReviewedChange)history.Changes[1];
+        var selfReview = independent with { Actor = ActorReference.ForMember(ProposerId, "Member") };
+        var (prepared, first) = await PrepareAsync(owner, rules, selfReview, content);
+
+        // Act
+        var result = owner.Apply(prepared, first);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
+        Assert.Equal("A review does not resolve its exact independent pending proposal.", result.Error.Message);
+        Assert.Empty(new AggregateScenario<CriterionApplicability>(owner).PendingEvents);
+        Assert.Equal(1, owner.Revision);
+        Assert.NotNull(owner.Header.Pending);
+        Assert.Null(owner.Header.Active);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseProposalWithoutFactGivenAnotherProposalIsPending()
+    {
+        // Arrange
+        var content = new FitzKvImmutableContentStore(new InMemoryKvClient());
+        var original = (CriterionNotApplicableProposedChange)ProposedAndAccepted().Changes[0];
+        var rules = new CriterionApplicabilityRules(TenantId, ProgramId, EditionId, "CC6.2");
+        var owner = await PendingOwnerAsync(rules, original, content);
+        var secondId = Uuid.CreateVersion4();
+        var second = MappingNativeSeeds.Rebind(original with
+        {
+            DecisionId = secondId,
+            Revision = 2,
+            VersionNumber = 2,
+            Operation = MappingRuleFacts.Root(rules, secondId, nameof(ProposeCriterionNotApplicable), 1, ProposerId),
+        });
+        var header = owner.Header with
+        {
+            Revision = 2,
+            VersionCount = 2,
+            Pending = new MappingLineSlot(secondId, 2, ProposerId),
+        };
+        var (response, operationResult) = await NativeContent.FreezeAsync(content, TenantId,
+            CriterionApplicability.RegistrationSchema, new CriterionApplicabilityRegistration(secondId, 2, 2), TestContext.Current.CancellationToken);
+        var prepared = await MappingLineContent.PrepareJsonAsync(content, owner, second.Authored, second.Change,
+            MappingLineContent.Current(rules), header, operationResult, CancellationToken.None);
+        var first = await FirstResponses.FreezeAsync(content, TenantId.ToString(), response, CancellationToken.None);
+
+        // Act
+        var result = owner.Apply(prepared, first);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
+        Assert.Equal("A proposal does not follow its resolved line.", result.Error.Message);
+        Assert.Empty(new AggregateScenario<CriterionApplicability>(owner).PendingEvents);
+        Assert.Equal(1, owner.Revision);
+        Assert.Equal(original.DecisionId, owner.Header.Pending!.ProposalId);
+    }
+
+    [Fact]
+    public async Task ShouldRefuseReviewWithoutFactGivenAnotherProposalVersion()
+    {
+        // Arrange
+        var content = new FitzKvImmutableContentStore(new InMemoryKvClient());
+        var history = ProposedAndAccepted();
+        var rules = new CriterionApplicabilityRules(TenantId, ProgramId, EditionId, "CC6.2");
+        var owner = await PendingOwnerAsync(rules, history.Changes[0], content);
+        var exact = MappingNativeSeeds.Rebind(history.Changes[1]);
+        rules.Apply(exact.Change);
+        var (response, operationResult) = await NativeContent.FreezeUnitAsync(content, TenantId, TestContext.Current.CancellationToken);
+        var prepared = await MappingLineContent.PrepareJsonAsync(content, owner, exact.Authored,
+            (CriterionApplicabilityReviewedChange)exact.Change with { VersionNumber = 2 }, MappingLineContent.Current(rules),
+            MappingLineContent.Header(rules), operationResult, CancellationToken.None);
+        var first = await FirstResponses.FreezeAsync(content, TenantId.ToString(), response, CancellationToken.None);
+
+        // Act
+        var result = owner.Apply(prepared, first);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error!.Kind);
+        Assert.Equal("A review does not resolve its exact independent pending proposal.", result.Error.Message);
+        Assert.Empty(new AggregateScenario<CriterionApplicability>(owner).PendingEvents);
+        Assert.Equal(1, owner.Revision);
+    }
+
+    static async Task<CriterionApplicability> PendingOwnerAsync(CriterionApplicabilityRules rules, object proposal,
+        IImmutableContentStore content)
+    {
+        var proposing = NewOwner();
+        var (prepared, first) = await PrepareAsync(proposing, rules, proposal, content);
+        Assert.True(proposing.Apply(prepared, first).IsSuccess);
+        return NativeFacts.Replay(NewOwner(), NativeFacts.Raised(proposing));
     }
 }

@@ -170,7 +170,6 @@ public sealed class Commitment : Aggregate
     }
     void Apply(CommitmentGovernanceFact fact)
     {
-
         switch (fact)
         {
             case CommitmentDrafted value:

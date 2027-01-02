@@ -49,9 +49,9 @@ public sealed class ControlCriterionMapping : Aggregate
         CriterionIdentifier = criterionIdentifier;
         ControlId = controlId;
         Acceptance = new NativeAcceptance(selectedLogicalId);
-        On<ControlCriterionMappingProposed>(ev => ApplyFact(ev));
-        On<ControlCriterionMappingReviewed>(ev => ApplyFact(ev));
-        On<ControlCriterionMappingRetired>(ev => ApplyFact(ev));
+        On<ControlCriterionMappingProposed>(ApplyFact);
+        On<ControlCriterionMappingReviewed>(ApplyFact);
+        On<ControlCriterionMappingRetired>(ApplyFact);
     }
     public NativeAcceptance Acceptance { get; }
     public MappingLineHeader Header { get; private set; } = new(0, 0, Uuid.Empty, null, null, false);
@@ -75,20 +75,17 @@ public sealed class ControlCriterionMapping : Aggregate
             prepared.PhysicalPosition != CommittedStreamPosition || prepared.ReplayDigest != ReplayDigest ||
             prepared.Fact is not IMappingLineFact)
             return Result.Failure(new RequestError(RequestErrorKind.Conflict, "The line changed while immutable content was prepared.", true));
-        switch (prepared.Fact)
+        var fact = prepared.Fact switch
         {
-            case ControlCriterionMappingProposed ev:
-                RaiseEvent(ev with { FirstResponse = firstResponse });
-                break;
-            case ControlCriterionMappingReviewed ev:
-                RaiseEvent(ev with { FirstResponse = firstResponse });
-                break;
-            case ControlCriterionMappingRetired ev:
-                RaiseEvent(ev with { FirstResponse = firstResponse });
-                break;
-            default:
-                throw new InvalidOperationException("The prepared fact belongs to another line family.");
-        }
+            ControlCriterionMappingProposed ev => ev with { FirstResponse = firstResponse },
+            ControlCriterionMappingReviewed ev => ev with { FirstResponse = firstResponse },
+            ControlCriterionMappingRetired ev => ev with { FirstResponse = firstResponse },
+            _ => prepared.Fact,
+        };
+        var admitted = MappingLineTransitions.Admit(this, Header, Acceptance, fact);
+        if (!admitted.IsSuccess)
+            return admitted;
+        RaiseEvent(fact);
         return Result.Success;
     }
 
@@ -102,12 +99,9 @@ public sealed class ControlCriterionMapping : Aggregate
 
     void ApplyFact(DomainEvent fact)
     {
-        var next = MappingLineTransitions.Next(this, Header, fact);
-        if (Acceptance.SelectedFact is not null &&
-            Acceptance.SelectedLogicalId == ((IMappingLineFact)fact).Operation.LogicalId)
-            throw new ImmutableContentIntegrityException("The selected native operation occurs more than once on its line.");
+        var line = (IMappingLineFact)fact;
         Acceptance.Observe(fact);
-        Header = next;
-        CurrentContent = ((IMappingLineFact)fact).Content;
+        Header = line.Header;
+        CurrentContent = line.Content;
     }
 }

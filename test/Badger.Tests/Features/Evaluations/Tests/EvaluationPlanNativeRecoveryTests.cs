@@ -63,7 +63,7 @@ public sealed class EvaluationPlanNativeRecoveryTests
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.NotNull(winner);
         Assert.Equal(JsonSerializer.Serialize(winner, ComplianceCoreJsonContext.Default.ControlEvaluationPlanVersionView),
-            JsonSerializer.Serialize(result.Value, ComplianceCoreJsonContext.Default.ControlEvaluationPlanVersionView));
+            JsonSerializer.Serialize(result.Value!.Value, ComplianceCoreJsonContext.Default.ControlEvaluationPlanVersionView));
         Assert.Equal(1, owner.Revision);
     }
 

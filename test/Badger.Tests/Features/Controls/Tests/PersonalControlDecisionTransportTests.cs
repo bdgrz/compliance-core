@@ -288,6 +288,7 @@ public sealed class PersonalControlDecisionTransportTests
             services.AddSingleton<IAccessGrantPermissionAuthorizer>(new PermissionBackedAccessGrantPermissionAuthorizer(new RecordingPermissionAuthorizer(true)));
             services.AddSingleton<ITenantActivity, ActiveTenant>();
             services.AddSingleton<ITenantMembershipDirectoryReader, AlwaysMemberDirectory>();
+            services.AddScoped<IProgramDirectoryReader, EmptyProgramDirectoryReader>();
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
 

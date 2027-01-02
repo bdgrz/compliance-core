@@ -8,6 +8,7 @@ using Badger.Features.Evidence.Models;
 using Badger.Features.NamedRecords.Contracts;
 using Badger.Features.NamedRecords.Processes;
 using Badger.Features.NativeOperations.History;
+using Badger.Features.NativeOperations.Services;
 using Badger.Features.Operations.Models;
 using Badger.Features.Processes.Processes;
 using Badger.Features.Programs.Readers;
@@ -24,6 +25,24 @@ namespace Badger.Features.ControlMappings.Services;
 
 static class MappingLineTransitions
 {
+    /// <summary>Refuses, before anything is raised, a fact that is not the exact next transition of its line.</summary>
+    public static Result Admit(Aggregate owner, MappingLineHeader before, NativeAcceptance acceptance, DomainEvent fact)
+    {
+        try
+        {
+            _ = Next(owner, before, fact);
+        }
+        catch (ImmutableContentIntegrityException exception)
+        {
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict, exception.Message));
+        }
+        return acceptance.SelectedFact is not null &&
+            acceptance.SelectedLogicalId == ((IMappingLineFact)fact).Operation.LogicalId
+            ? Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "The selected native operation is already recorded on its line."))
+            : Result.Success;
+    }
+
     public static MappingLineHeader Next(Aggregate owner, MappingLineHeader before, DomainEvent fact)
     {
         if (fact is not IMappingLineFact native || native.Header is null || native.Content is null || native.Operation is null ||

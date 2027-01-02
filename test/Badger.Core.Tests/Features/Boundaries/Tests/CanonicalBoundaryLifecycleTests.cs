@@ -101,17 +101,18 @@ public sealed class CanonicalBoundaryLifecycleTests
         var effective = new DateOnly(2026, 11, 5);
         Assert.True(rules.DraftBoundary(program, version, 0, Content(), Uuid.CreateVersion4(), "Author", Now).IsSuccess);
         Assert.Null(rules.ReviewDraft(version, 1, Uuid.CreateVersion4(), "approve", "Approve", effective,
-            Uuid.CreateVersion4(), "Lead", Now.AddMinutes(1)));
+            Uuid.CreateVersion4(), "Lead", Now.AddMinutes(1), impactDigest: "preview-sha256"));
         var next = Uuid.CreateVersion4();
         Assert.True(rules.DraftBoundary(program, next, rules.Revision, Content(), Uuid.CreateVersion4(), "Author", Now.AddMinutes(2)).IsSuccess);
         rules.ClearPendingChanges();
 
         // Act
         var failure = rules.ReviewDraft(next, 1, Uuid.CreateVersion4(), "approve", "Approve", effective,
-            Uuid.CreateVersion4(), "Lead", Now.AddMinutes(3));
+            Uuid.CreateVersion4(), "Lead", Now.AddMinutes(3), impactDigest: "preview-sha256");
 
         // Assert
-        Assert.NotNull(failure);
+        Assert.Equal("An approved boundary requires an effective date after its predecessor.",
+            Assert.IsType<CommandFailure>(failure).Message);
         Assert.Equal(version, rules.LatestApprovedVersionId);
         Assert.Equal(next, rules.DraftVersionId);
         Assert.Empty(rules.PendingChanges);

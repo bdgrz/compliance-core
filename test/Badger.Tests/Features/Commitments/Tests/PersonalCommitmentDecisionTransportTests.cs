@@ -15,6 +15,7 @@ using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditPopulations.Models;
 using Badger.Features.AuditorRequests.Models;
 using Badger.Features.AuditorRequests.Processes;
+using Badger.Features.Boundaries.Projections;
 using Badger.Features.Boundaries.Rules;
 using Badger.Features.Commitments.Contracts;
 using Badger.Features.Commitments.Readers;
@@ -35,6 +36,7 @@ using Badger.Features.Operations.History;
 using Badger.Features.Operations.Models;
 using Badger.Features.PolicyDistribution.Processes;
 using Badger.Features.Processes.Processes;
+using Badger.Features.Programs.Projections;
 using Badger.Features.Programs.Readers;
 using Badger.Features.Programs.Rules;
 using Badger.Features.Providers.Rules;
@@ -359,6 +361,7 @@ public sealed class PersonalCommitmentDecisionTransportTests
         public Uuid Approver { get; } = Uuid.CreateVersion4();
         public Uuid Other { get; } = Uuid.CreateVersion4();
         public Uuid ReviewId { get; } = Uuid.CreateVersion4();
+        readonly CassieRepositoryTestDatabase _database;
         readonly ServiceProvider _provider;
         public ServiceProvider Provider => _provider;
         public FixtureClock Clock { get; } = new();
@@ -366,13 +369,15 @@ public sealed class PersonalCommitmentDecisionTransportTests
         readonly AsyncServiceScope _directoryScope;
         static readonly DateTimeOffset At = new(2026, 9, 1, 12, 0, 0, TimeSpan.Zero);
 
-        Fixture()
+        Fixture(CassieRepositoryTestDatabase database)
         {
+            _database = database;
             var services = new ServiceCollection();
             services.AddCompliance(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Fitz:Endpoint"] = "ws://fitz:4090/ws",
-                ["Fitz:ApplicationName"] = "compliance"
+                ["Fitz:ApplicationName"] = "compliance",
+                ["Cassie:ConnectionString"] = database.ConnectionString
             }).Build(), developerAuthentication: true);
             var events = new InMemoryEventStore();
             var client = new InMemoryKvClient();
@@ -391,7 +396,18 @@ public sealed class PersonalCommitmentDecisionTransportTests
 
         public static async Task<Fixture> CreateAsync(bool approval, bool assigned = false)
         {
-            var fixture = new Fixture();
+            var database = await CassieRepositoryTestDatabase.OpenAsync(
+                [.. CassieProgramSchema.Statements, .. CassieBoundarySchema.Statements]);
+            Fixture fixture;
+            try
+            {
+                fixture = new Fixture(database);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
             await ProgramManagementServices.SeedAsync(fixture._provider, new ProgramRules(fixture.Tenant, fixture.Program), program =>
             {
                 Assert.Null(program.Create("Security", new ProgramPlan(null, null, null, null, null, null),
@@ -482,8 +498,15 @@ public sealed class PersonalCommitmentDecisionTransportTests
 
         public async ValueTask DisposeAsync()
         {
-            await _directoryScope.DisposeAsync();
-            await _provider.DisposeAsync();
+            try
+            {
+                await _directoryScope.DisposeAsync();
+                await _provider.DisposeAsync();
+            }
+            finally
+            {
+                await _database.DisposeAsync();
+            }
         }
     }
 }

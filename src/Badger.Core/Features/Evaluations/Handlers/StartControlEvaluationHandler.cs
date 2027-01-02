@@ -141,6 +141,11 @@ public sealed class StartControlEvaluationHandler(NativeOperationExecutor operat
                         : ControlEvaluationRules.CheckRetest(predecessor, request.ControlId, planned.Version);
                     if (failure is not null)
                         return Result<FirstResponseDescriptor>.Failure(failure.ToRequestError());
+                    var original = await evaluations.ReadViewAsync(request.TenantId, request.ProgramId, request.ControlId,
+                        predecessorId, token).ConfigureAwait(false);
+                    if (original?.RetestStatus == ControlEvaluationStates.Passed)
+                        return PrepareFailure(RequestErrorKind.Conflict,
+                            "The material deviations of this evaluation already passed a retest.");
                     var accepted = predecessor!.AcceptedSubmission!;
                     retested = accepted.Deviations.Where(static deviation =>
                         deviation.Classification == ControlEvaluationStates.Material)
