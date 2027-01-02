@@ -138,19 +138,21 @@ public sealed class TemplateVersionApplicationWorkflowTests
         await using var fixture = await Fixture.CreateAsync();
         var source = Assert.IsType<MethodologyTemplateApplied>(fixture.Source.Event);
         var error = new RequestError(RequestErrorKind.Conflict, "Opening is not visible yet.", isTransient: true);
-        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString())).Given(source)
-            .RespondTo<OpenTemplateVersionApplication>(Result.Failure(error));
+        var scenario = new ReactorScenario(new TenantId(fixture.Tenant.ToString()));
+        TypedReactionBus.FailWith<OpenTemplateVersionApplication>(scenario, error);
         var checkpoints = new InMemoryProjectionCheckpointStore();
         var reactor = new TemplateVersionApplicationOpeningReactor(TypedReactionBus.For(scenario));
         var identity = new CheckpointIdentity(TemplateVersionApplicationOpeningReactor.WorkloadName,
-            EventStreamPattern.ForTenant());
+            EventStreamPattern.ForTenant()).BindTenant(new TenantId(fixture.Tenant.ToString()));
 
         // Act
-        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => scenario.RunAsync(reactor, TestContext.Current.CancellationToken));
+        var failure = await Assert.ThrowsAsync<ProcessorFailureException>(() => CheckpointedReactor.RunAsync(reactor, checkpoints,
+            TemplateVersionApplicationOpeningReactor.WorkloadName, fixture.Source.Stream, source, TestContext.Current.CancellationToken));
         var held = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
         var first = Assert.Single(TypedReactionBus.Sent(scenario).OfType<OpenTemplateVersionApplication>());
         TypedReactionBus.Succeed<OpenTemplateVersionApplication>(scenario);
-        await scenario.RunAsync(reactor, TestContext.Current.CancellationToken);
+        await CheckpointedReactor.RunAsync(reactor, checkpoints, TemplateVersionApplicationOpeningReactor.WorkloadName,
+            fixture.Source.Stream, source, TestContext.Current.CancellationToken);
         var sent = TypedReactionBus.Sent(scenario).OfType<OpenTemplateVersionApplication>().ToArray();
         var completed = await checkpoints.LoadAsync(identity, TestContext.Current.CancellationToken);
 

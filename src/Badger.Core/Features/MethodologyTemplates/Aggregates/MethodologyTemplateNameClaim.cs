@@ -118,7 +118,6 @@ public sealed class MethodologyTemplateNameClaim : NameClaim
 
     void Apply(MethodologyTemplateCreationRefused fact)
     {
-
         if (fact.ReleasedName)
             ObserveReleased(fact);
         else

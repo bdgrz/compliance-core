@@ -311,7 +311,6 @@ public sealed class ComplianceProgram : Aggregate
 
     void ApplyCreationFence(ProgramCreationAttemptFenced fence)
     {
-
         _creationGeneration = fence.Generation;
         _fencedCreationIntent = fence.Operation.AuthoredIntentSha256;
         _fencedCreationActor = fence.Operation.Actor;
@@ -325,5 +324,4 @@ public sealed class ComplianceProgram : Aggregate
     static Result Failure(string message) => Result.Failure(new RequestError(RequestErrorKind.Conflict, message));
     static bool ValidPublication(CriteriaPublicationProof? publication) => publication is not null &&
         publication.EditionId != Uuid.Empty && publication.EventId != Uuid.Empty;
-    static InvalidOperationException Invalid() => new("The program fact differs from its exact scope, revision or native transition.");
 }

@@ -92,6 +92,8 @@ public sealed class TemplateVersionApplication : Aggregate
                 "The template version application is not open yet.", isTransient: true));
         if (!ValidOutcome(outcome) || !_entries.Contains(outcome.EntryKey))
             return Invalid("An outcome must name a listed entry and one created, proposed or reasoned refused result.");
+        if (ApplicationCommandId != Uuid.Empty && !HasDestination(outcome))
+            return Invalid("A canonical created or proposed outcome requires its destination's fact, and a proposal its prepared base.");
         if (_outcomes.TryGetValue(outcome.EntryKey, out var prior))
             return prior == outcome ? Result.Success : Conflict("An entry already has another terminal outcome.");
         if (IsCompleted)
@@ -102,6 +104,10 @@ public sealed class TemplateVersionApplication : Aggregate
         return Result.Success;
     }
 
+    bool HasDestination(TemplateEntryOutcome outcome) => outcome.Outcome == "refused" ||
+        outcome.DestinationSource is not null && (outcome.Outcome == "created" ||
+            PreparedProposalFor(outcome.EntryKey)?.RecordId == outcome.RecordId);
+
     void CompleteIfReady()
     {
         if (!IsCompleted && _outcomes.Count == _entries.Count)
@@ -111,40 +117,22 @@ public sealed class TemplateVersionApplication : Aggregate
 
     void Apply(TemplateVersionApplicationOpened fact)
     {
-        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
         ApplicationEventId = fact.ApplicationEventId;
         ApplicationCommandId = fact.ApplicationCommandId;
         _entries.UnionWith(fact.EntryKeys);
     }
 
-    void Apply(TemplateEntryProposalPrepared fact)
-    {
-        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        _proposalBases.Add(fact.ProposalBase.EntryKey, fact.ProposalBase);
-    }
+    void Apply(TemplateEntryProposalPrepared fact) =>
+        _proposalBases[fact.ProposalBase.EntryKey] = fact.ProposalBase;
 
     internal static bool ValidProposal(TemplateEntryProposalBase? proposal) => proposal is not null && ValidKey(proposal.EntryKey) &&
         proposal.RecordKind is "control" or "policy" or "risk" && proposal.RecordId != Uuid.Empty &&
         (proposal.ApprovedVersionId is { } version && version != Uuid.Empty && proposal.ApprovedRevision is null ||
          proposal.ApprovedVersionId is null && proposal.ApprovedRevision is > 0);
 
-    void Apply(TemplateEntryOutcomeRecorded fact)
-    {
-        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        _outcomes.Add(fact.Outcome.EntryKey, fact.Outcome);
-    }
+    void Apply(TemplateEntryOutcomeRecorded fact) => _outcomes[fact.Outcome.EntryKey] = fact.Outcome;
 
-    void Apply(TemplateVersionApplicationCompleted fact)
-    {
-        RequireScope(fact.TenantId, fact.ProgramId, fact.TemplateId, fact.TemplateVersion);
-        IsCompleted = true;
-    }
-
-    void RequireScope(Uuid tenant, Uuid program, Uuid template, long version)
-    {
-        if (tenant != _tenantId || program != _programId || template != _templateId || version != _version)
-            throw new InvalidOperationException("The version application fact belongs to another tenant, program, template or version.");
-    }
+    void Apply(TemplateVersionApplicationCompleted _) => IsCompleted = true;
 
     internal static bool ValidEntries(IReadOnlyList<string>? entries) => entries is { Count: <= 100 } &&
         entries.All(ValidKey) && entries.Distinct(StringComparer.Ordinal).Count() == entries.Count;

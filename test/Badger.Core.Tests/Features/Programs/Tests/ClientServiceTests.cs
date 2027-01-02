@@ -2,6 +2,7 @@ using Badger.Tests.Testing;
 using System.Security.Claims;
 using System.Text.Json;
 using Cntryl.Portia;
+using Badger.Features.Programs.Aggregates;
 using Cntryl.Portia.Testing;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AdvisorCollaboration.Processes;
@@ -81,6 +82,43 @@ public sealed class ClientServiceTests
         Assert.Equal(created.Actor, legacyHistory?.Actor);
         Assert.Equal(3, service.Revision);
         Assert.False(service.IsActive);
+    }
+
+    [Theory]
+    [InlineData("kind")]
+    [InlineData("actor")]
+    [InlineData("expected")]
+    [InlineData("content")]
+    [InlineData("response")]
+    public async Task ShouldRefuseCreationWithoutFactGivenInvalidNativeHeader(string fault)
+    {
+        // Arrange
+        await using var fixture = new ProductClientServiceFixture();
+        var rules = new ProductClientServiceRules(Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        Assert.True(rules.Create(Uuid.CreateVersion4(), "Payroll", "Process payroll", "Operations",
+            Uuid.CreateVersion4(), "Owner", new DateTimeOffset(2026, 9, 19, 12, 0, 0, TimeSpan.Zero)).IsSuccess);
+        var fact = Assert.IsType<ClientServiceCreated>(Assert.Single(
+            await ProductClientServiceSeeds.FactsAsync(fixture.Content, rules)));
+        var operation = fault switch
+        {
+            "kind" => fact.Operation with { CommandKind = "Other" },
+            "actor" => fact.Operation with { Actor = fact.Operation.Actor with { Kind = "system" } },
+            "expected" => fact.Operation with { OriginalExpectedRevision = 1 },
+            _ => fact.Operation,
+        };
+        var content = fault == "content" ? fact.Content with { Schema = "other" } : fact.Content;
+        var response = fault == "response" ? fact.FirstResponse! with { Schema = "other" } : fact.FirstResponse!;
+        var scenario = new AggregateScenario<ClientService>(
+            new ClientService(rules.TenantId, rules.Id, operation.LogicalId));
+
+        // Act
+        var refused = scenario.Aggregate.Create(operation, fact.ProgramId, content, response, fact.OperationResult!);
+
+        // Assert
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(RequestErrorKind.Validation, refused.Error.Kind);
+        Assert.Empty(scenario.PendingEvents);
+        Assert.False(scenario.Aggregate.IsCreated);
     }
 
     [Fact]

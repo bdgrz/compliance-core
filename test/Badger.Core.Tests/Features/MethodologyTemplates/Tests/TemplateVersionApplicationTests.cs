@@ -3,6 +3,7 @@ using Cntryl.Portia.Testing;
 using Badger.Features.MethodologyTemplates.Aggregates;
 using Badger.Features.MethodologyTemplates.Events;
 using Badger.Features.MethodologyTemplates.Models;
+using Badger.Features.NativeOperations.Models;
 
 namespace Badger.Tests.Features.MethodologyTemplates.Tests;
 
@@ -99,6 +100,58 @@ public sealed class TemplateVersionApplicationTests
         Assert.Equal(RequestErrorKind.Validation, result.Error.Kind);
         Assert.Equal(count, scenario.PendingEvents.Count);
         Assert.False(scenario.Aggregate.IsCompleted);
+    }
+
+    [Theory]
+    [InlineData("created_without_destination")]
+    [InlineData("proposed_without_destination")]
+    [InlineData("proposed_without_base")]
+    [InlineData("proposed_for_another_record")]
+    public void ShouldRefuseWithoutFactGivenCanonicalOutcomeLacksItsDestination(string fault)
+    {
+        // Arrange
+        var scenario = Scenario();
+        Assert.True(scenario.Aggregate.Open(Uuid.CreateVersion4(), ["control"], Uuid.CreateVersion4()).IsSuccess);
+        var recordId = Uuid.CreateVersion4();
+        if (fault is "proposed_without_destination" or "proposed_for_another_record")
+            Assert.True(scenario.Aggregate.PrepareProposal(new TemplateEntryProposalBase("control", "control",
+                recordId, Uuid.CreateVersion4(), null)).IsSuccess);
+        var destination = fault is "created_without_destination" or "proposed_without_destination" ? null
+            : new NativeFactReference(new EventStreamAddress(scenario.Aggregate.Stream.Realm, "controls",
+                recordId.ToString()), Uuid.CreateVersion4(), 1);
+        var outcome = new TemplateEntryOutcome("control", fault == "created_without_destination" ? "created" : "proposed",
+            fault == "proposed_for_another_record" ? Uuid.CreateVersion4() : recordId, null, destination);
+        var count = scenario.PendingEvents.Count;
+
+        // Act
+        var result = scenario.Aggregate.Record(outcome);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(RequestErrorKind.Validation, result.Error.Kind);
+        Assert.Equal(count, scenario.PendingEvents.Count);
+        Assert.Null(scenario.Aggregate.OutcomeFor("control"));
+    }
+
+    [Fact]
+    public void ShouldCompleteCanonicalVersionGivenProposalMatchesItsPreparedBase()
+    {
+        // Arrange
+        var scenario = Scenario();
+        Assert.True(scenario.Aggregate.Open(Uuid.CreateVersion4(), ["control"], Uuid.CreateVersion4()).IsSuccess);
+        var recordId = Uuid.CreateVersion4();
+        Assert.True(scenario.Aggregate.PrepareProposal(new TemplateEntryProposalBase("control", "control",
+            recordId, Uuid.CreateVersion4(), null)).IsSuccess);
+        var destination = new NativeFactReference(new EventStreamAddress(scenario.Aggregate.Stream.Realm, "controls",
+            recordId.ToString()), Uuid.CreateVersion4(), 1);
+
+        // Act
+        var result = scenario.Aggregate.Record(new TemplateEntryOutcome("control", "proposed", recordId, null, destination));
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.True(scenario.Aggregate.IsCompleted);
+        Assert.Equal(new TemplateApplicationOutcomeCounts(0, 1, 0), scenario.Aggregate.Counts);
     }
 
     [Fact]

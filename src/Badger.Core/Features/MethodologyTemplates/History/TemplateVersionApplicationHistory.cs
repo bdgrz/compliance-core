@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Badger.Features.Content.Services;
 using Badger.Features.MethodologyTemplates.Aggregates;
 using Badger.Features.MethodologyTemplates.Events;
@@ -25,10 +26,8 @@ static class TemplateVersionApplicationHistory
         ulong? completionOffset = null;
         ulong offset = 0;
         ulong version = 0;
-        await foreach (var record in events.ReadAsync(owner.Stream, 0, ct).ConfigureAwait(false))
+        await foreach (var record in CapturedAsync(events, owner, ct).ConfigureAwait(false))
         {
-            if (offset == owner.CommittedStreamPosition)
-                break;
             var fact = record.Event;
             var metadata = fact.Metadata;
             if (record.Stream != owner.Stream || record.ResourceOffset != offset ||
@@ -84,6 +83,21 @@ static class TemplateVersionApplicationHistory
             outcomes.Any(pair => !owner.Outcomes.TryGetValue(pair.Key, out var value) || value != pair.Value))
             throw Invalid("The hydrated version application differs from its verified history.");
         return new Snapshot(opened, completed, completionOffset, outcomes);
+    }
+
+    // Stops at the captured cut without asking the source for a record beyond it.
+    static async IAsyncEnumerable<DomainEventRecord> CapturedAsync(IDomainEventReader events,
+        TemplateVersionApplication owner, [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (owner.CommittedStreamPosition == 0)
+            yield break;
+        ulong read = 0;
+        await foreach (var record in events.ReadAsync(owner.Stream, 0, ct).ConfigureAwait(false))
+        {
+            yield return record;
+            if (++read == owner.CommittedStreamPosition)
+                yield break;
+        }
     }
 
     static bool Scope(TemplateVersionApplication owner, Uuid tenant, Uuid program, Uuid template, long version) =>

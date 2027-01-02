@@ -5,6 +5,7 @@ using Cntryl.Portia;
 using Cntryl.Portia.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.AccessControl.Models;
+using Badger.Features.AccessControl.Services;
 using Badger.Features.AccessReviews.Contracts;
 using Badger.Features.Evaluations.Rules;
 using Badger.Features.Evidence.Models;
@@ -69,12 +70,16 @@ public sealed class ClientServiceNativeBoundaryTests
     {
         // Arrange
         await using var provider = ProgramManagementServices.Build(new RecordingPermissionAuthorizer(allowed: true),
-            portia => portia.AddRequestHandler<CreateProgramHandler>().AddRequestHandler<CreateClientServiceHandler>());
+            portia => portia.AddRequestHandler<CreateProgramHandler>().AddRequestHandler<CreateClientServiceHandler>(), services =>
+            {
+                services.AddSingleton<ICriteriaPublicationAuthority>(new ProgramSeeds.FixturePublicationAuthority());
+                services.AddSingleton<IAccessAdmissionAuthority>(new ProgramSeeds.FixtureAdmissionAuthority(TimeProvider.System));
+            });
         await using var scope = provider.CreateAsyncScope();
         var tenant = Uuid.CreateVersion4();
         var selectedService = Uuid.CreateVersion4();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
-        var programJson = $$"""{"program_id":"{{Uuid.CreateVersion4()}}","tenant_id":"{{tenant}}","name":"SOC 2","plan":{} }""";
+        var programJson = $$"""{"program_id":"{{Uuid.CreateVersion4()}}","tenant_id":"{{tenant}}","name":"SOC 2","plan":{},"edition_id":"{{Uuid.CreateVersion4()}}"}""";
         var programRequest = JsonSerializer.Deserialize(programJson, ComplianceCoreJsonContext.Default.CreateProgram)!;
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var program = await bus.SendAsync(programRequest, actor, TestContext.Current.CancellationToken);

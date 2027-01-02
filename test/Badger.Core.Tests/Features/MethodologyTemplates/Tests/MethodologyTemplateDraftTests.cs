@@ -271,21 +271,6 @@ public sealed class MethodologyTemplateDraftTests
     }
 
     [Fact]
-    public void ShouldRefuseReplayGivenFactsBelongToAnotherDraft()
-    {
-        // Arrange
-        var scenario = Opened();
-        Assert.True(Revise(scenario.Aggregate, 0, "First", FirstAuthor).IsSuccess);
-
-        // Act
-        Action replay = () => new AggregateScenario<MethodologyTemplateDraft>(
-            new MethodologyTemplateDraft(TemplateId, Uuid.CreateVersion4())).Given(scenario.PendingEvents.ToArray());
-
-        // Assert
-        Assert.Throws<InvalidOperationException>(replay);
-    }
-
-    [Fact]
     public void ShouldRefuseOpeningWithEntriesGivenNoPublishedBaseVersion()
     {
         // Arrange

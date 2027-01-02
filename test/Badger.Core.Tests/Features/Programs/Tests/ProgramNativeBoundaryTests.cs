@@ -5,6 +5,7 @@ using Cntryl.Portia;
 using Microsoft.Extensions.DependencyInjection;
 using Badger.Features.AccessControl.Models;
 using Badger.Features.AccessControl.Rules;
+using Badger.Features.AccessControl.Services;
 using Badger.Features.Applications.Models;
 using Badger.Features.AuditPackages.Rules;
 using Badger.Features.Operations.History;
@@ -24,6 +25,7 @@ using Badger.Tests.Features.Tenants.Tests;
 using Badger.Features.MethodologyTemplates.Events;
 using Badger.Features.Programs.Aggregates;
 using Badger.Features.Programs.Commands;
+using Badger.Features.Programs.Contracts;
 using Badger.Features.Programs.Handlers;
 using Badger.Features.Programs.Models;
 using Badger.Features.SystemDescription.Aggregates;
@@ -68,15 +70,20 @@ public sealed class ProgramNativeBoundaryTests
     {
         // Arrange
         await using var provider = ProgramManagementServices.Build(new RecordingPermissionAuthorizer(allowed: true),
-            portia => portia.AddRequestHandler<CreateProgramHandler>());
+            portia => portia.AddRequestHandler<CreateProgramHandler>(), services =>
+            {
+                services.AddSingleton<ICriteriaPublicationAuthority>(new ProgramSeeds.FixturePublicationAuthority());
+                services.AddSingleton<IAccessAdmissionAuthority>(new ProgramSeeds.FixtureAdmissionAuthority(TimeProvider.System));
+            });
         await using var scope = provider.CreateAsyncScope();
         var tenant = Uuid.CreateVersion4();
         var program = Uuid.CreateVersion4();
         var actor = ProgramManagementServices.Actor(Uuid.CreateVersion4());
         // The selected creation identity is required authored input; unrelated dispatch traces do not allocate another program.
-        var json = """{"program_id":"__program__","tenant_id":"__tenant__","name":"SOC 2","plan":{"target_readiness_date":null,"target_type_i_as_of_date":null,"target_type_ii_start_date":null,"target_type_ii_end_date":null,"readiness_advisor":null,"audit_firm":null}}"""
+        var json = """{"program_id":"__program__","tenant_id":"__tenant__","name":"SOC 2","plan":{"target_readiness_date":null,"target_type_i_as_of_date":null,"target_type_ii_start_date":null,"target_type_ii_end_date":null,"readiness_advisor":null,"audit_firm":null},"edition_id":"__edition__"}"""
             .Replace("__program__", program.ToString(), StringComparison.Ordinal)
-            .Replace("__tenant__", tenant.ToString(), StringComparison.Ordinal);
+            .Replace("__tenant__", tenant.ToString(), StringComparison.Ordinal)
+            .Replace("__edition__", Uuid.CreateVersion4().ToString(), StringComparison.Ordinal);
         var request = JsonSerializer.Deserialize(json, ComplianceCoreJsonContext.Default.CreateProgram)!;
         var bus = scope.ServiceProvider.GetRequiredService<IRequestBus>();
         var first = await bus.SendAsync(request, actor, TestContext.Current.CancellationToken);

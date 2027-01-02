@@ -91,9 +91,8 @@ public sealed class ClientService : Aggregate
             return ready;
         if (programId == Uuid.Empty)
             return Failure(RequestErrorKind.Validation, "A service requires its owning program.");
-        Emit(new ClientServiceCreated(_tenantId, Id, programId, 1, content, operation.AcceptedAt,
+        return Append(new ClientServiceCreated(_tenantId, Id, programId, 1, content, operation.AcceptedAt,
             operation, first, result, NativeSequence + 1));
-        return Result.Success;
     }
 
     public Result Revise(OperationProvenance operation, ImmutableContentRef content,
@@ -102,9 +101,8 @@ public sealed class ClientService : Aggregate
         var ready = PrepareAppend(operation);
         if (!ready.IsSuccess)
             return ready;
-        Emit(new ClientServiceRevised(_tenantId, Id, _programId, Revision + 1, content, operation.AcceptedAt,
+        return Append(new ClientServiceRevised(_tenantId, Id, _programId, Revision + 1, content, operation.AcceptedAt,
             operation, first, result, NativeSequence + 1));
-        return Result.Success;
     }
 
     public Result Retire(OperationProvenance operation, ImmutableContentRef retirement,
@@ -113,9 +111,8 @@ public sealed class ClientService : Aggregate
         var ready = PrepareAppend(operation);
         if (!ready.IsSuccess)
             return ready;
-        Emit(new ClientServiceRetired(_tenantId, Id, _programId, Revision + 1, _value!.Content, retirement,
+        return Append(new ClientServiceRetired(_tenantId, Id, _programId, Revision + 1, _value!.Content, retirement,
             operation.AcceptedAt, operation, first, result, NativeSequence + 1));
-        return Result.Success;
     }
 
     Result PrepareAppend(OperationProvenance operation)
@@ -140,8 +137,11 @@ public sealed class ClientService : Aggregate
             NativeCut.Observe(ev, _emitting);
     }
 
-    void Emit(DomainEvent fact)
+    Result Append<TFact>(TFact fact) where TFact : DomainEvent, IProductClientServiceFact
     {
+        if (!ProductClientServiceHistory.HasValidHeader(fact))
+            return Failure(RequestErrorKind.Validation,
+                "A service change requires its exact native root, member and immutable references.");
         _emitting = true;
         try
         {
@@ -151,26 +151,22 @@ public sealed class ClientService : Aggregate
         {
             _emitting = false;
         }
+        return Result.Success;
     }
 
     void ApplyFact(IProductClientServiceFact fact)
     {
-        ProductClientServiceHistory.ValidateHeader(fact);
-
         switch (fact)
         {
             case ClientServiceCreated:
-
                 _created = true;
                 _programId = fact.ProgramId;
                 _value = fact;
                 break;
             case ClientServiceRevised:
-
                 _value = fact;
                 break;
             case ClientServiceRetired retired:
-
                 _retired = true;
                 _retirement = retired;
                 break;
@@ -181,5 +177,4 @@ public sealed class ClientService : Aggregate
     }
 
     static Result Failure(RequestErrorKind kind, string message) => Result.Failure(new RequestError(kind, message));
-    static InvalidOperationException Invalid() => new("The client service fact differs from its exact scope, predecessor or native transition.");
 }

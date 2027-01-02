@@ -89,6 +89,13 @@ public static class ProductClientServiceHistory
 
     public static void ValidateHeader(IProductClientServiceFact fact)
     {
+        if (!HasValidHeader(fact))
+            throw new ImmutableContentIntegrityException("The service header differs from its exact native root, scope, member or immutable references.");
+    }
+
+    /// <summary>Whether the fact carries its exact native root, scope, member and immutable references.</summary>
+    public static bool HasValidHeader(IProductClientServiceFact fact)
+    {
         var owner = new ClientService(fact.TenantId, fact.ServiceId);
         var operation = fact.Operation;
         var kind = fact switch
@@ -96,9 +103,9 @@ public static class ProductClientServiceHistory
             ClientServiceCreated => nameof(CreateClientService),
             ClientServiceRevised => nameof(ReviseClientService),
             ClientServiceRetired => nameof(RetireClientService),
-            _ => throw new ImmutableContentIntegrityException("The service has another native fact kind."),
+            _ => null,
         };
-        if (fact.TenantId == Uuid.Empty || fact.ServiceId == Uuid.Empty || fact.ProgramId == Uuid.Empty ||
+        return !(kind is null || fact.TenantId == Uuid.Empty || fact.ServiceId == Uuid.Empty || fact.ProgramId == Uuid.Empty ||
             fact.Revision < 1 || fact.NativeSequence < 1 || operation is null || operation.Actor is null ||
             operation.Actor.Display is null || operation.Actor.Kind != "member" || operation.AuthoredIntentSha256 is not { Length: 64 } ||
             !Uuid.TryParse(operation.Actor.Id, CultureInfo.InvariantCulture, out var member) || member == Uuid.Empty ||
@@ -107,8 +114,7 @@ public static class ProductClientServiceHistory
                 : operation.OriginalExpectedRevision is not { } expected || expected > long.MaxValue) ||
             fact.ChangedAt != operation.AcceptedAt || !Reference(fact.Content, ProductClientServiceContent.Schema) ||
             !Reference(fact.FirstResponse, FirstResponses.Schema) || !Reference(fact.OperationResult, "mutation-result-content.v1") ||
-            fact is ClientServiceRetired retired && !Reference(retired.Retirement, ProductClientServiceRetirement.Schema))
-            throw new ImmutableContentIntegrityException("The service header differs from its exact native root, scope, member or immutable references.");
+            fact is ClientServiceRetired retired && !Reference(retired.Retirement, ProductClientServiceRetirement.Schema));
     }
 
     static bool Reference(ImmutableContentRef? reference, string schema) => reference is not null &&

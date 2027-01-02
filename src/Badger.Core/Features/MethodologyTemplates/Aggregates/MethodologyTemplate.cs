@@ -298,7 +298,6 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateCreatedV4 fact)
     {
-
         _lineCreated = true;
         _lineName = fact.Name;
         _linePurpose = fact.Purpose;
@@ -308,20 +307,18 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateDraftStarted fact)
     {
-
         OpenDraftId = fact.DraftId;
-        _lineDraftStarts.Add(fact.DraftId, fact);
+        _lineDraftStarts[fact.DraftId] = fact;
         _revision++;
     }
 
     void ApplyLine(MethodologyTemplateVersionPublishedV4 fact)
     {
-
         PublishedVersionNumber = fact.Version;
         PublishedVersionId = PublishedVersionIdentity(Id, fact.Version);
         PublishedEntriesContent = fact.EntriesContent;
         _publishedEntryKeys = fact.EntryKeys.ToArray();
-        _linePublications.Add(fact.DraftId, fact);
+        _linePublications[fact.DraftId] = fact;
         _hasPublished = true;
         OpenDraftId = null;
         _revision++;
@@ -329,15 +326,13 @@ public sealed class MethodologyTemplate : Aggregate
 
     void ApplyLine(MethodologyTemplateDraftClosed fact)
     {
-
-        _lineClosures.Add(fact.DraftId, fact);
+        _lineClosures[fact.DraftId] = fact;
         OpenDraftId = null;
         _revision++;
     }
 
     void ApplyLine(MethodologyTemplateRetiredV4 fact)
     {
-
         _retired = true;
         _lineRetiredBy = fact.RetiredBy;
         _lineRetireReason = fact.Reason;

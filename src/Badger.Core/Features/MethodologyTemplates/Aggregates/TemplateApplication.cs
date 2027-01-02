@@ -133,8 +133,7 @@ public sealed class TemplateApplication : Aggregate
 
     void ApplyVersionFact(MethodologyTemplateAppliedV4 fact)
     {
-
-        _versionApplications.Add(fact.CommandId, fact);
+        _versionApplications[fact.CommandId] = fact;
         LastAppliedVersion = fact.TemplateVersion;
         CurrentApplicationCommandId = fact.CommandId;
         IsVersionCompleted = false;
@@ -142,8 +141,7 @@ public sealed class TemplateApplication : Aggregate
 
     void ApplyCompletionFact(TemplateApplicationCompleted fact)
     {
-
-        _versionCompletions.Add(fact.ApplicationCommandId, fact);
+        _versionCompletions[fact.ApplicationCommandId] = fact;
         IsVersionCompleted = true;
     }
 

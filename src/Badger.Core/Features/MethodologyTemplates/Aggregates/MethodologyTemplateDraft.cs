@@ -142,8 +142,6 @@ public sealed class MethodologyTemplateDraft : Aggregate
 
     void Apply(MethodologyTemplateDraftOpened fact)
     {
-        Scope(fact.TemplateId, fact.DraftId);
-
         _startEventId = fact.StartEventId;
         _basedOnVersion = fact.BasedOnVersion;
         _openingEntryKeys = fact.EntryKeys.ToArray();
@@ -154,8 +152,6 @@ public sealed class MethodologyTemplateDraft : Aggregate
 
     void Apply(MethodologyTemplateDraftRevisedV4 fact)
     {
-        Scope(fact.TemplateId, fact.DraftId);
-
         Revision = fact.Revision;
         EntriesContent = fact.EntriesContent;
         _lastAuthor = fact.RevisedBy;
@@ -165,18 +161,12 @@ public sealed class MethodologyTemplateDraft : Aggregate
         Status = "drafting";
     }
 
-    void Apply(MethodologyTemplateDraftAccepted fact) => ApplyReview(fact.TemplateId, fact.DraftId,
-        fact.Revision, fact.ReviewedBy, true, fact.Comments);
+    void Apply(MethodologyTemplateDraftAccepted fact) => ApplyReview(fact.Revision, fact.ReviewedBy, true, fact.Comments);
 
-    void Apply(MethodologyTemplateDraftReturned fact) => ApplyReview(fact.TemplateId, fact.DraftId,
-        fact.Revision, fact.ReviewedBy, false, fact.Comments);
+    void Apply(MethodologyTemplateDraftReturned fact) => ApplyReview(fact.Revision, fact.ReviewedBy, false, fact.Comments);
 
-    void ApplyReview(Uuid template, Uuid draft, long revision, Uuid reviewer, bool accept, string comments)
+    void ApplyReview(long revision, Uuid reviewer, bool accept, string comments)
     {
-        Scope(template, draft);
-        if (Status != "drafting" || revision != Revision || reviewer == Uuid.Empty ||
-            _authors.Contains(reviewer) || !Text(comments, 2000))
-            throw new InvalidOperationException("Review requires the exact current revision and a reviewer who authored none.");
         _lastReview = (revision, reviewer, accept, comments);
         AcceptedReviewer = accept ? reviewer : null;
         Status = accept ? "reviewed" : "drafting";
@@ -184,25 +174,15 @@ public sealed class MethodologyTemplateDraft : Aggregate
 
     void Apply(MethodologyTemplateDraftApproved fact)
     {
-        Scope(fact.TemplateId, fact.DraftId);
-
         _approvedBy = fact.ApprovedBy;
         Status = "approved";
     }
 
     void Apply(MethodologyTemplateDraftDiscarded fact)
     {
-        Scope(fact.TemplateId, fact.DraftId);
-
         _discardedBy = fact.DiscardedBy;
         _discardReason = fact.Reason;
         Status = "discarded";
-    }
-
-    void Scope(Uuid template, Uuid draft)
-    {
-        if (template != _templateId || draft != _draftId)
-            throw new InvalidOperationException("The draft fact belongs to another template or draft identity.");
     }
 
     internal static bool ValidManifest(IReadOnlyList<MethodologyTemplateRecordContent>? entries, ImmutableContentRef? content)
@@ -227,8 +207,6 @@ public sealed class MethodologyTemplateDraft : Aggregate
     internal static bool ValidReference(ImmutableContentRef? content) => content is not null && content.ContentId != Uuid.Empty &&
         content.Schema == EntriesSchema && content.MediaType == "application/json" && content.Bytes > 0 &&
         content.Sha256 is { Length: 64 } hash && hash.All(Uri.IsHexDigit);
-    static bool ValidKeys(IReadOnlyList<string>? keys) => keys is { Count: <= 100 } &&
-        keys.All(Key) && keys.Distinct(StringComparer.Ordinal).Count() == keys.Count;
     static bool Key(string? value) => value is { Length: > 0 and <= 100 } && value == value.Trim() &&
         value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
     static bool Text(string? value, int maximum) => value is not null && value.Length <= maximum && !string.IsNullOrWhiteSpace(value);

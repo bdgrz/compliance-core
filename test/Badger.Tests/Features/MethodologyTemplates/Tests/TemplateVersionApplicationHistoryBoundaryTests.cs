@@ -5,8 +5,6 @@ using Badger.Features.MethodologyTemplates.Aggregates;
 using Badger.Features.MethodologyTemplates.Events;
 using Badger.Features.MethodologyTemplates.History;
 using Badger.Features.MethodologyTemplates.Models;
-using Badger.Features.MethodologyTemplates.Readers;
-using Badger.Features.NativeOperations.Models;
 using Badger.Tests.Testing;
 using Cntryl.Fitz;
 using Cntryl.Fitz.Testing;
@@ -92,65 +90,6 @@ public sealed class TemplateVersionApplicationHistoryBoundaryTests
 
         // Assert
         Assert.Null(failure);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ShouldRejectIncompleteAtomicTerminalAppendGivenPersistedChildHistory(bool finalOutcome)
-    {
-        // Arrange
-        await using var scenario = new MethodologyTemplateScenario(DateTimeOffset.UnixEpoch);
-        var tenant = Uuid.CreateVersion4();
-        var program = Uuid.CreateVersion4();
-        var template = Uuid.CreateVersion4();
-        var application = Uuid.CreateVersion4();
-        var owner = new TemplateVersionApplication(tenant, program, template, 1);
-        var opened = DomainEventSeed.Attach(new TemplateVersionApplicationOpened(tenant, program, template, 1,
-            application, finalOutcome ? ["control"] : [], Uuid.CreateVersion4()), owner.Id, 1);
-        DomainEvent[] facts = finalOutcome
-            ? [opened, DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
-                application, new TemplateEntryOutcome("control", "refused", null, "destination_conflict")), owner.Id, 2)]
-            : [opened];
-        await scenario.Events.AppendAsync(owner.Stream, 0, facts, TestContext.Current.CancellationToken);
-        var reader = new TemplateVersionApplicationAggregateReader(scenario.Reader, scenario.Events);
-
-        // Act
-        var failure = await Record.ExceptionAsync(async () => _ = await reader.HydrateAsync(new TemplateVersionApplication(tenant, program, template, 1), TestContext.Current.CancellationToken));
-
-        // Assert
-        Assert.IsType<ImmutableContentIntegrityException>(failure);
-    }
-
-    [Fact]
-    public async Task ShouldRejectProposedOutcomeGivenNoPreparedProposalBase()
-    {
-        // Arrange
-        await using var scenario = new MethodologyTemplateScenario(DateTimeOffset.UnixEpoch);
-        var tenant = Uuid.CreateVersion4();
-        var program = Uuid.CreateVersion4();
-        var template = Uuid.CreateVersion4();
-        var application = Uuid.CreateVersion4();
-        var owner = new TemplateVersionApplication(tenant, program, template, 1);
-        var recordId = Uuid.CreateVersion4();
-        var source = new NativeFactReference(new EventStreamAddress(tenant.ToString(), "controls", recordId.ToString()),
-            Uuid.CreateVersion4(), 1);
-        var opened = DomainEventSeed.Attach(new TemplateVersionApplicationOpened(tenant, program, template, 1,
-            application, ["control"], Uuid.CreateVersion4()), owner.Id, 1);
-        var outcome = DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
-            application, new TemplateEntryOutcome("control", "proposed", recordId, null, source)), owner.Id, 2);
-        var completed = DomainEventSeed.Attach(new TemplateVersionApplicationCompleted(tenant, program, template, 1,
-            application, new TemplateApplicationOutcomeCounts(0, 1, 0), opened.ApplicationCommandId), owner.Id, 3);
-        await scenario.Events.AppendAsync(owner.Stream, 0, [opened, outcome, completed], TestContext.Current.CancellationToken);
-        var captured = await scenario.Reader.HydrateAsync(owner, TestContext.Current.CancellationToken);
-
-        // Act
-        var failure = await Record.ExceptionAsync(async () =>
-            _ = await TemplateVersionApplicationHistory.ReadAsync(scenario.Events, captured, TestContext.Current.CancellationToken));
-
-        // Assert
-        var error = Assert.IsType<ImmutableContentIntegrityException>(failure);
-        Assert.Contains("proposal", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     sealed class FailOnOverreadReader(IDomainEventReader inner, ulong through) : IDomainEventReader

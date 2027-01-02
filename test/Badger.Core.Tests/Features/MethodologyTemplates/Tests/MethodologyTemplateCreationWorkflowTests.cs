@@ -13,6 +13,7 @@ using Badger.Features.MethodologyTemplates.Models;
 using Badger.Features.MethodologyTemplates.Readers;
 using Badger.Features.NativeOperations.Models;
 using Badger.Features.SourceFacts.Contracts;
+using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Readers;
 using Badger.Features.SourceFacts.Services;
 using Badger.Features.Tenants.Contracts;
@@ -185,7 +186,10 @@ public sealed class MethodologyTemplateCreationWorkflowTests
         create = create with { CommandId = Uuid.CreateVersion5(create.Claim.EventId, nameof(CreateMethodologyTemplateLine)) };
 
         // Act
-        if (fault is "event" or "position")
+        if (fault == "position")
+            await Assert.ThrowsAsync<SourceFactUnavailableException>(() => fixture.Bus.DispatchAsync(create,
+                new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken).AsTask());
+        else if (fault == "event")
             await Assert.ThrowsAsync<SourceFactVerificationException>(() => fixture.Bus.DispatchAsync(create,
                 new RequestDispatchContext(RequestActor.System), TestContext.Current.CancellationToken).AsTask());
         else

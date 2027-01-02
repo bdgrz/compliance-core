@@ -7,7 +7,6 @@ using Badger.Features.MethodologyTemplates.Models;
 using Badger.Features.MethodologyTemplates.Readers;
 using Badger.Features.NativeOperations.Models;
 using Badger.Features.Proofs.Models;
-using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Services;
 using Badger.Tests.Testing;
 using Cntryl.Portia;
@@ -18,16 +17,12 @@ namespace Badger.Tests.Features.MethodologyTemplates.Tests;
 public sealed class TemplateApplicationCompletionHistoryTests
 {
     // The valid case here covers a refusal; the accepted-destination test covers a real risk creation.
-    // A successful proposal still needs a real persisted destination acceptance and approved base.
+    // TemplateVersionApplication itself refuses a canonical outcome without its destination fact or prepared base.
     [Theory]
     [InlineData("valid", false)]
     [InlineData("valid", true)]
     [InlineData("missing", false)]
     [InlineData("missing", true)]
-    [InlineData("missing_destination", false)]
-    [InlineData("missing_destination", true)]
-    [InlineData("nonexistent_destination", false)]
-    [InlineData("nonexistent_destination", true)]
     [InlineData("foreign_plan", false)]
     [InlineData("foreign_plan", true)]
     [InlineData("wrong_kind", false)]
@@ -58,25 +53,14 @@ public sealed class TemplateApplicationCompletionHistoryTests
         var child = new TemplateVersionApplication(tenant, program, template, 1);
         var hasOutcome = history != "missing";
         var entryKey = history == "foreign_plan" ? "other" : "control";
-        var outcomeKind = history switch
-        {
-            "wrong_kind" => "proposed",
-            "missing_destination" or "nonexistent_destination" => "created",
-            _ => "refused",
-        };
-        var destinationId = Uuid.CreateVersion4();
-        var destination = history == "nonexistent_destination"
-            ? new NativeFactReference(new EventStreamAddress(tenant.ToString(), "controls", destinationId.ToString()),
-                Uuid.CreateVersion4(), 1)
-            : null;
-        var outcome = outcomeKind == "refused"
-            ? new TemplateEntryOutcome(entryKey, "refused", null, "destination_conflict")
-            : new TemplateEntryOutcome(entryKey, outcomeKind, destinationId, null, destination);
+        var proposed = history == "wrong_kind";
+        var outcome = proposed
+            ? new TemplateEntryOutcome(entryKey, "proposed", Uuid.CreateVersion4(), null)
+            : new TemplateEntryOutcome(entryKey, "refused", null, "destination_conflict");
         var opened = DomainEventSeed.Attach(new TemplateVersionApplicationOpened(tenant, program, template, 1,
             applicationEvent, [entryKey], command), child.Id, 1);
         var completed = DomainEventSeed.Attach(new TemplateVersionApplicationCompleted(tenant, program, template, 1,
-            applicationEvent, outcomeKind == "proposed" ? new TemplateApplicationOutcomeCounts(0, 1, 0) :
-                outcomeKind == "created" ? new TemplateApplicationOutcomeCounts(1, 0, 0) :
+            applicationEvent, proposed ? new TemplateApplicationOutcomeCounts(0, 1, 0) :
                 new TemplateApplicationOutcomeCounts(0, 0, 1), command), child.Id, hasOutcome ? 3UL : 2UL);
         DomainEvent[] facts = hasOutcome
             ? [opened, DomainEventSeed.Attach(new TemplateEntryOutcomeRecorded(tenant, program, template, 1,
@@ -111,8 +95,6 @@ public sealed class TemplateApplicationCompletionHistoryTests
         {
             if (history == "wrong_offset")
                 Assert.IsAssignableFrom<SourceFactVerificationException>(failure);
-            else if (history == "nonexistent_destination")
-                Assert.IsType<SourceFactUnavailableException>(failure);
             else
                 Assert.IsType<ImmutableContentIntegrityException>(failure);
             Assert.Null(result);
