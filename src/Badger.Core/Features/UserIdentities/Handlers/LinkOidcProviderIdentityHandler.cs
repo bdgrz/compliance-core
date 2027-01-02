@@ -30,6 +30,6 @@ public sealed class LinkOidcProviderIdentityHandler(IAggregateExecutor executor)
 
         return executor.ExecuteAsync(new UserIdentity(provider, identifier),
             identity => AggregateOutcome.CommitOnSuccess(identity.Register(userId, emailAddress)),
-            context, ct);
+            SelectedActorContext.ForSession(context), ct);
     }
 }

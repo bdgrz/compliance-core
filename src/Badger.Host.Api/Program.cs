@@ -101,6 +101,7 @@ static async Task RunApiAsync(string[] args)
 
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseSessionActor();
 
     app.MapPortiaOpenApi();
     app.MapCriteriaAuthoringEndpoints();

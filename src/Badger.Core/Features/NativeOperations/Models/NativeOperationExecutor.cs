@@ -32,6 +32,7 @@ using Badger.Features.SourceFacts.Rules;
 using Badger.Features.TechnologyInventory.Models;
 using Badger.Features.Tenants.Processes;
 using Badger.Features.UserIdentities.Models;
+using Badger.Features.UserIdentities.Services;
 using Badger.Features.AccessControl.Aggregates;
 using Badger.Features.AttestRecords.Commands;
 using Badger.Features.Examinations.Aggregates;
@@ -139,7 +140,7 @@ public sealed class NativeOperationExecutor(IAggregateReader reader, IAggregateE
                     return AggregateOutcome.Commit(Result<Step>.Success(new Step(
                         new AcceptedAppendResult.Committed(NativeFactReference.Of(aggregate.Stream, fact), 0, frozen,
                             prepared.Value!), null)));
-                }, context, ct).ConfigureAwait(false);
+                }, SelectedActorContext.ForSession(context), ct).ConfigureAwait(false);
                 if (!step.IsSuccess)
                     return await ResolveFailureAsync(operation, step.Error!, ct).ConfigureAwait(false);
                 if (step.Value!.Replay is { } replay)

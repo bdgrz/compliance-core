@@ -471,6 +471,7 @@ public sealed class McpProgram
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseSessionActor();
 
         app.MapPortiaMcp(AuthorizationDenialLog.McpPath)
             .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser);

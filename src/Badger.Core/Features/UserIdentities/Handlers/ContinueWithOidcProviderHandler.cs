@@ -41,7 +41,7 @@ public sealed class ContinueWithOidcProviderHandler(UserIdentityContinuation con
             // An existing session is not consent to link a second external identity.
             // Identity linking needs its own reviewed, authorized request.
             existingUserId: null,
-            context,
+            SelectedActorContext.ForProvider(context),
             ct, observeProfile: true, displayName);
     }
 }

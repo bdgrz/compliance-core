@@ -190,7 +190,7 @@ public sealed class ProgramOperations(NativeOperationExecutor operations, IImmut
                             return AggregateOutcome.Discard(Result.Success);
                         var applied = current.FenceCreationAttempt(position, generation, operation, admission!);
                         return applied.IsSuccess ? AggregateOutcome.Commit(applied) : AggregateOutcome.Discard(applied);
-                    }, context, ct).ConfigureAwait(false);
+                    }, SelectedActorContext.ForSession(context), ct).ConfigureAwait(false);
                     if (!fenced.IsSuccess)
                         return Result<TOut>.Failure(fenced.Error!);
                     creationGeneration = checked(generation + 1);
