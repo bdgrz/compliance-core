@@ -276,6 +276,8 @@ public sealed class CriteriaEntry : Aggregate
             if (executionGeneration == prior.ExecutionGeneration)
                 return Result.Success;
         }
+        if (_draftGeneration != Uuid.Empty && _draftGeneration != intent.DraftGeneration)
+            return Failure(RequestErrorKind.Conflict, "The entry belongs to another edition draft generation.");
         if (executionGeneration <= _fencedExecutionGeneration)
             return Failure(RequestErrorKind.Conflict, "The execution generation was already fenced.");
         var fenced = new CriterionOperationAttemptFenced(intent, executionGeneration, actor, admission);
@@ -472,32 +474,27 @@ public sealed class CriteriaEntry : Aggregate
 
     void Apply(CriterionChangeProposed ev)
     {
-
-        BindDraft(ev.Intent.DraftGeneration);
+        _draftGeneration = ev.Intent.DraftGeneration;
         _pending = new PendingProposal(ev.Intent, ev.ExecutionGeneration, ev.IncarnationId, ev.ParentAcceptedEventId, ev);
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedProposal = _pending;
         }
     }
 
     void Apply(CriterionSeedProposed ev)
     {
-
-        BindDraft(ev.Intent.DraftGeneration);
+        _draftGeneration = ev.Intent.DraftGeneration;
         _pending = new PendingProposal(ev.Intent, ev.ExecutionGeneration, ev.IncarnationId, ev.ParentAcceptedEventId, ev);
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedProposal = _pending;
         }
     }
 
     void Apply(CriterionChanged ev)
     {
-
-        var proposal = RequirePending(ev.EditionId, ev.Identifier, ev.OperationId, ev.ExecutionGeneration, ev.ProposalEventId);
+        var proposal = _pending!;
         var intent = proposal.Intent;
         if (intent.Action == "remove")
         {
@@ -525,8 +522,6 @@ public sealed class CriteriaEntry : Aggregate
 
     void Apply(CriterionChangeRefused ev)
     {
-        _ = RequirePending(ev.EditionId, ev.Identifier, ev.OperationId, ev.ExecutionGeneration, ev.ProposalEventId);
-
         _pending = null;
         if (ev.OperationId == _selectedOperationId)
             _selectedOutcome = ev;
@@ -534,107 +529,81 @@ public sealed class CriteriaEntry : Aggregate
 
     void Apply(CriterionOperationAttemptFenced ev)
     {
-
-        BindDraft(ev.Intent.DraftGeneration);
+        _draftGeneration = ev.Intent.DraftGeneration;
         _fencedExecutionGeneration = ev.ExecutionGeneration;
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedFence = ev;
         }
     }
 
     void Apply(CriterionWitnessPinned ev)
     {
-
         _activePin = ev;
         if (ev.PublicationAttemptId == _selectedPublicationAttemptId)
         {
-
             _selectedPin = ev;
         }
     }
 
     void Apply(CriterionWitnessPinFenced ev)
     {
-
-
-
-        BindDraft(ev.DraftGeneration);
+        _draftGeneration = ev.DraftGeneration;
         if (_activePin is { } pin && pin.PublicationAttemptId == ev.PublicationAttemptId &&
             pin.AttemptOrdinal == ev.AttemptOrdinal)
             _activePin = null;
         _fencedAttemptOrdinal = Math.Max(_fencedAttemptOrdinal, ev.AttemptOrdinal);
         if (ev.PublicationAttemptId == _selectedPublicationAttemptId)
         {
-
             _selectedPinFence = ev;
         }
     }
 
     void Apply(CriterionWitnessRefused ev)
     {
-
         if (ev.PublicationAttemptId == _selectedPublicationAttemptId)
         {
-
             _selectedWitnessRefusal = ev;
         }
-        BindDraft(ev.DraftGeneration);
+        _draftGeneration = ev.DraftGeneration;
         _fencedAttemptOrdinal = ev.AttemptOrdinal;
     }
 
     void Apply(CriterionSummaryCorrected ev)
     {
-
         _summary = ev.Intent.Summary;
         _revision = checked(_revision + 1);
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedSummary = ev;
         }
     }
 
     void Apply(CriterionSummaryUnchanged ev)
     {
-
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedSummaryUnchanged = ev;
         }
     }
 
     void Apply(CriterionSummaryRefused ev)
     {
-
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedSummaryRefused = ev;
         }
     }
 
     void Apply(CriterionSummaryAttemptFenced ev)
     {
-
         _fencedExecutionGeneration = ev.ExecutionGeneration;
         if (ev.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedSummaryFence = ev;
         }
     }
 
-    PendingProposal RequirePending(Uuid editionId, string identifier, Uuid operationId,
-        long executionGeneration, Uuid proposalEventId)
-    {
-        if (!Owns(editionId, identifier) || _pending is null || _pending.Intent.OperationId != operationId ||
-            _pending.ExecutionGeneration != executionGeneration || _pending.Source.Metadata.EventId != proposalEventId)
-            throw new InvalidOperationException("An outcome must answer its exact pending entry proposal.");
-        return _pending;
-    }
 
     bool ValidClaim(CriterionChangeIntent intent, long generation, ActorAttribution actor,
         AccessAdmissionEvidence admission, CriterionEntryOperationClaimed? claim)
@@ -792,12 +761,6 @@ public sealed class CriteriaEntry : Aggregate
             _ => false
         };
 
-    void BindDraft(Uuid draftGeneration)
-    {
-        if (_draftGeneration != Uuid.Empty && _draftGeneration != draftGeneration)
-            throw new InvalidOperationException("An entry cannot change its edition draft generation.");
-        _draftGeneration = draftGeneration;
-    }
 
     static Result Failure(RequestErrorKind kind, string message) => Result.Failure(new RequestError(kind, message));
 }

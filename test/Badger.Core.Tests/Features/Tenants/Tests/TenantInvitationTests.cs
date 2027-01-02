@@ -172,36 +172,6 @@ public sealed class TenantInvitationTests
     }
 
     [Fact]
-    public void ShouldRejectGuestAcceptanceReplayGivenInvitationTokenWasExpired()
-    {
-        // Arrange
-        var tenantId = Uuid.CreateVersion4();
-        var invitationId = Uuid.CreateVersion4();
-        var userId = Uuid.CreateVersion4();
-        var replay = new TenantInvitation(tenantId, invitationId);
-        var scope = TenantInvitationFacts.Scope("TenantMemberInvited.GuestProgramIdsManifest.v1");
-        var expiresAt = Now.AddDays(7);
-        var guestExpiresOn = DateOnly.FromDateTime(Now.UtcDateTime).AddDays(30);
-        var invited = new TenantMemberInvited(tenantId, invitationId, "guest@example.com", "guest", false,
-            TenantInvitationFacts.HashOf("guest-token"), expiresAt, Uuid.CreateVersion4(), null, "current", scope,
-            guestExpiresOn, Now, "Org Admin", 1,
-            TenantInvitationFacts.Provenance(replay, invitationId), null);
-        var acceptedAfterExpiry = new TenantInvitationAccepted(tenantId, invitationId, userId, "guest@example.com", "guest",
-            false, null, scope, guestExpiresOn, expiresAt, invited.InvitedBy, "Org Admin",
-            TenantInvitationFacts.Provenance(replay, TenantInvitationIds.AcceptanceOf(invitationId),
-                "AcceptTenantInvitation"), null);
-
-        // Act
-        var error = Record.Exception(() => new AggregateScenario<TenantInvitation>(replay).Given(
-            DomainEventSeed.Attach(Fresh(invited), replay.Id, 1),
-            DomainEventSeed.Attach(acceptedAfterExpiry, replay.Id, 2)));
-
-        // Assert
-        Assert.Contains("expired", Assert.IsType<InvalidOperationException>(error).Message,
-            StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void ShouldRejectGuestInvitationGivenMissingOrInvalidScopeAndExpiry()
     {
         // Arrange
@@ -408,6 +378,25 @@ public sealed class TenantInvitationTests
         // Act
         var result = invitation.Accept(invitationId, Uuid.CreateVersion4(), "guest@example.com", "guest-token",
             scope: widened);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, Assert.IsType<RequestError>(result.Error).Kind);
+        Assert.DoesNotContain(scenario.PendingEvents, item => item is TenantInvitationAccepted);
+    }
+
+    [Fact]
+    public void ShouldRefuseAcceptanceWithoutFactGivenTimeOtherThanReserved()
+    {
+        // Arrange
+        var invitationId = Uuid.CreateVersion4();
+        var userId = Uuid.CreateVersion4();
+        var invitation = new TenantInvitation(Uuid.CreateVersion4(), invitationId);
+        var scenario = new AggregateScenario<TenantInvitation>(invitation);
+        Assert.True(invitation.Invite(invitationId, TenantInvitationFacts.Member(), "token").IsSuccess);
+        Assert.True(invitation.StartAcceptance(userId, "member@example.com", "token", Now, null).IsSuccess);
+
+        // Act
+        var result = invitation.Accept(invitationId, userId, "member@example.com", "token", Now.AddMinutes(1));
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, Assert.IsType<RequestError>(result.Error).Kind);

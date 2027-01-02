@@ -176,7 +176,6 @@ public sealed class CommitmentDraft : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (ICommitmentFact)value;
-        Validate(value, fact);
         _header = fact.Header;
         CurrentAuthority = fact.Authority;
         NativeSequence = fact.NativeSequence;

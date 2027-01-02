@@ -116,7 +116,6 @@ public sealed class IndependenceRuleRatificationCatalog : Aggregate, ISourceUseO
     }
     void Apply(IndependenceRuleRatificationRecorded fact)
     {
-        Validate(fact);
         Header = fact.Header;
         CurrentContent = fact.RatificationContent;
         LatestRatification = fact;

@@ -130,20 +130,17 @@ public sealed class CriteriaEditionValue : Aggregate
 
     void Apply(CriteriaEditionValueProposed fact)
     {
-
         _draftGeneration = fact.Intent.DraftGeneration;
         _pending = fact;
         if (fact.Intent.OperationId == _selectedOperationId)
         {
-
             _selectedProposal = fact;
         }
     }
 
     void Apply(CriteriaEditionValueAccepted fact)
     {
-        var pending = RequirePending(fact.EditionId, fact.OperationId, fact.ExecutionGeneration, fact.ProposalEventId);
-
+        var pending = _pending!;
         _textValue = pending.Intent.TextValue;
         _booleanValue = pending.Intent.BooleanValue;
         _revision = checked(_revision + 1);
@@ -154,20 +151,11 @@ public sealed class CriteriaEditionValue : Aggregate
 
     void Apply(CriteriaEditionValueRefused fact)
     {
-        _ = RequirePending(fact.EditionId, fact.OperationId, fact.ExecutionGeneration, fact.ProposalEventId);
-
         _pending = null;
         if (fact.OperationId == _selectedOperationId)
             _selectedOutcome = fact;
     }
 
-    CriteriaEditionValueProposed RequirePending(Uuid editionId, Uuid operationId, long generation, Uuid proposalId)
-    {
-        if (editionId != _editionId || _pending is null || _pending.Intent.OperationId != operationId ||
-            _pending.ExecutionGeneration != generation || _pending.Metadata.EventId != proposalId)
-            throw new InvalidOperationException("The outcome must identify the exact pending proposal.");
-        return _pending;
-    }
 
     bool MatchesTarget(CriteriaEditionValueIntent intent) => CriteriaEditionValueRules.Shape(intent) &&
         intent.EditionId == _editionId && IdentityOf(intent.EditionId, intent.TargetKind, intent.Field, intent.Category, intent.Code) == Id;

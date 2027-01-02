@@ -142,26 +142,6 @@ public sealed class CriteriaContentBoundsTests
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
         Assert.Contains("8192", result.Error!.Message, StringComparison.Ordinal);
         Assert.Empty(scenario.PendingEvents);
-        var replay = new CriteriaEntry(Edition, "CC6.1", operation);
-        candidate.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), replay.Id, 1, Now));
-        Assert.Throws<InvalidOperationException>(() => new AggregateScenario<CriteriaEntry>(replay).Given(candidate));
-    }
-
-    [Fact]
-    public void ShouldRejectOversizedContentGivenReplayedCriterionProposal()
-    {
-        // Arrange
-        var operation = Uuid.CreateVersion4();
-        var owner = new CriteriaEntry(Edition, "CC6.1", operation);
-        var intent = Create(operation, new string('x', CriteriaContentBounds.SummaryBytes + 1));
-        var proposed = new CriterionChangeProposed(intent, 1,
-            CriteriaEntry.IncarnationOf(Edition, "CC6.1", operation), Actor, Admission(owner, intent), null,
-            Uuid.CreateVersion4());
-        proposed.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), owner.Id, 1, Now));
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => new AggregateScenario<CriteriaEntry>(owner).Given(proposed));
     }
 
     [Fact]
@@ -178,6 +158,30 @@ public sealed class CriteriaContentBoundsTests
 
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
+        Assert.Empty(scenario.PendingEvents);
+    }
+
+    [Fact]
+    public void ShouldRefuseFenceWithoutFactGivenAnotherDraftGeneration()
+    {
+        // Arrange
+        var operation = Uuid.CreateVersion4();
+        var owner = new CriteriaEntry(Edition, "CC6.1", operation);
+        var earlier = Create(Uuid.CreateVersion4(), "Earlier");
+        var fenced = new CriterionOperationAttemptFenced(earlier, 1, Actor, Admission(owner, earlier));
+        fenced.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), owner.Id, 1, Now));
+        var scenario = new AggregateScenario<CriteriaEntry>(owner).Given(fenced);
+        var intent = Create(operation, "Later") with { DraftGeneration = Uuid.CreateVersion4() };
+        var admission = Admission(owner, intent) with
+        {
+            IntentSha256 = CriteriaEdition.BindAdmissionDigest(AuthoredIntentDigest.Compute(intent), 2),
+        };
+
+        // Act
+        var result = owner.FenceOperation(intent, 2, Actor, admission);
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
         Assert.Empty(scenario.PendingEvents);
     }
 
@@ -238,17 +242,13 @@ public sealed class CriteriaContentBoundsTests
     }
 
     [Fact]
-    public void ShouldRejectOversizedDisclosureGivenNewAndReplayedFact()
+    public void ShouldRejectOversizedDisclosureGivenNewFact()
     {
         // Arrange
         var owner = new CriteriaSeedDisclosure(Edition, "privacy", "partial");
         var oversized = new string('x', CriteriaContentBounds.DisclosureNoteBytes + 1);
         var operation = Uuid.CreateVersion4();
         var request = Uuid.CreateVersion4();
-        var replayOwner = new CriteriaSeedDisclosure(Edition, "privacy", "partial");
-        var fact = new CriteriaSeedDisclosureRecorded(Edition, "privacy", "partial", operation, "seed-v1",
-            Fingerprint, request, oversized, Actor);
-        fact.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), replayOwner.Id, 1, Now));
 
         // Act
         var result = owner.Record(operation, "seed-v1", Fingerprint, request, oversized, Actor);
@@ -256,22 +256,16 @@ public sealed class CriteriaContentBoundsTests
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
         Assert.Empty(new AggregateScenario<CriteriaSeedDisclosure>(owner).PendingEvents);
-        Assert.Throws<InvalidOperationException>(() =>
-            new AggregateScenario<CriteriaSeedDisclosure>(replayOwner).Given(fact));
     }
 
     [Fact]
-    public void ShouldRejectOversizedSeedMetadataGivenNewAndReplayedFact()
+    public void ShouldRejectOversizedSeedMetadataGivenNewFact()
     {
         // Arrange
         var owner = new CriteriaSeedMetadata(Edition);
-        var replayOwner = new CriteriaSeedMetadata(Edition);
         var operation = Uuid.CreateVersion4();
         var request = Uuid.CreateVersion4();
         var oversizedUrl = new string('u', CriteriaContentBounds.SourceUrlBytes + 1);
-        var fact = new CriteriaSeedMetadataRecorded(Edition, operation, "seed-v1", Fingerprint, request,
-            "tsc", Now, "coverage", oversizedUrl, "identifiers_and_original_summaries", true, Actor);
-        fact.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), replayOwner.Id, 1, Now));
 
         // Act
         var result = owner.Record(operation, "seed-v1", Fingerprint, request, "tsc", Now, "coverage",
@@ -280,8 +274,6 @@ public sealed class CriteriaContentBoundsTests
         // Assert
         Assert.Equal(RequestErrorKind.Validation, result.Error?.Kind);
         Assert.Empty(new AggregateScenario<CriteriaSeedMetadata>(owner).PendingEvents);
-        Assert.Throws<InvalidOperationException>(() =>
-            new AggregateScenario<CriteriaSeedMetadata>(replayOwner).Given(fact));
     }
 
     [Fact]

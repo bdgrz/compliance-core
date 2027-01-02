@@ -90,7 +90,6 @@ public sealed class TypeIIObservationCalendar : Aggregate
     void Apply(TypeIIPeriodRangeSettled value) => ApplyFact(value);
     void ApplyFact(DomainEvent value)
     {
-        Validate(value);
         Header = TypeIICalendarContent.FactHeader(value);
         CurrentAuthority = TypeIICalendarContent.FactAuthority(value);
         NativeSequence++;

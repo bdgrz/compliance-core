@@ -110,7 +110,6 @@ public sealed class IndependenceRuleCatalog : Aggregate, ISourceUseOwner
     }
     void Apply(IndependenceRulesRevised fact)
     {
-        Validate(fact);
         Header = fact.Header;
         CurrentContent = fact.RuleContent;
         LatestRevision = fact;

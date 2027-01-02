@@ -84,8 +84,6 @@ public sealed class DeclaredSystemInstance : Aggregate
         On<SystemInstanceRegistered>(ev =>
         {
             Acceptance.Observe(ev);
-            RequireOwnOperation(ev.Operation);
-
 
             _created = true;
             _applicationId = ev.ApplicationId;
@@ -258,19 +256,9 @@ public sealed class DeclaredSystemInstance : Aggregate
             "A system instance operation requires its own logical operation."))
         : Result.Success;
 
-    void RequireOwnOperation(OperationProvenance operation)
-    {
-        if (!CheckOwnOperation(operation).IsSuccess)
-            throw new InvalidOperationException("The system instance fact does not carry an operation of this owner.");
-    }
-
     void ApplyRetirement(SystemInstanceRetired ev)
     {
         Acceptance.Observe(ev);
-        RequireOwnOperation(ev.Operation);
-        var reason = ev.Reason?.Trim() ?? string.Empty;
-        var actorDisplay = ev.ActorDisplay?.Trim() ?? string.Empty;
-
         _revision = ev.Revision;
         _retired = true;
     }
@@ -278,14 +266,10 @@ public sealed class DeclaredSystemInstance : Aggregate
     void ApplyRevision(SystemInstanceRevised ev)
     {
         Acceptance.Observe(ev);
-        RequireOwnOperation(ev.Operation);
         var name = ev.Name?.Trim() ?? string.Empty;
         var kind = ev.Kind?.Trim() ?? string.Empty;
         var boundary = NormalizeOptional(ev.AccessBoundaryReference);
         var source = NormalizeOptional(ev.SourceIdentifier);
-        var rationale = ev.Rationale?.Trim() ?? string.Empty;
-        var actorDisplay = ev.ActorDisplay?.Trim() ?? string.Empty;
-
         _name = name;
         _kind = kind;
         _accessBoundaryReference = boundary;

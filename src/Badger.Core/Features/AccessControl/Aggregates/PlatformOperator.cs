@@ -209,9 +209,6 @@ public sealed class PlatformOperator : Aggregate
 
     void Apply(PlatformOperatorAccessGranted ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version && ev.OperationId != Uuid.Empty &&
-            ValidActor(ev.ActorUserId, ev.Actor) && PlatformOperatorContentBounds.CanonicalReason(ev.Reason) &&
-            PlatformOperatorContentBounds.Payload(ev) && !IsActive);
         _grantEpisodeId = ev.OperationId;
         _everGranted = true;
         Select(ev.OperationId, ev);
@@ -219,19 +216,12 @@ public sealed class PlatformOperator : Aggregate
 
     void Apply(PlatformOperatorAccessRevoked ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version && ev.OperationId != Uuid.Empty &&
-            ValidActor(ev.ActorUserId, ev.Actor) && PlatformOperatorContentBounds.CanonicalReason(ev.Reason) && PlatformOperatorContentBounds.Payload(ev) &&
-            IsActive && _grantEpisodeId == ev.GrantEpisodeId && !IsPrimary);
         _grantEpisodeId = Uuid.Empty;
         Select(ev.OperationId, ev);
     }
 
     void Apply(PlatformOperatorBootstrapGrantAndMarkAccepted ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version && !_everGranted && !IsActive && !IsPrimary &&
-            Shape(ev.OperationId, ev.GrantEpisodeId, ev.LineageId, ev.Generation, ev.ReservationEventId) &&
-            SameLineage(ev.LineageId) && ev.Generation > _highestGeneration &&
-            ev.Actor == new ActorAttribution("portia:system", "Portia") && PlatformOperatorContentBounds.Payload(ev));
         _grantEpisodeId = ev.GrantEpisodeId;
         _everGranted = true;
         SetMark(ev.LineageId, ev.Generation, ev.ReservationEventId);
@@ -240,9 +230,6 @@ public sealed class PlatformOperator : Aggregate
 
     void Apply(PlatformOperatorBootstrapAccessGranted ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version && ev.OperationId != Uuid.Empty &&
-            ev.BootstrapPlanId != Uuid.Empty && ev.Actor == new ActorAttribution("portia:system", "Portia") &&
-            !_everGranted && !IsActive && !IsPrimary && PlatformOperatorContentBounds.Payload(ev));
         _grantEpisodeId = ev.OperationId;
         _everGranted = true;
         Select(ev.OperationId, ev);
@@ -250,19 +237,12 @@ public sealed class PlatformOperator : Aggregate
 
     void Apply(PlatformOperatorPrimaryMarkAccepted ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version &&
-            Shape(ev.OperationId, ev.GrantEpisodeId, ev.LineageId, ev.Generation, ev.ReservationEventId) &&
-            IsActive && _grantEpisodeId == ev.GrantEpisodeId && !IsPrimary && SameLineage(ev.LineageId) &&
-            ev.Generation > _highestGeneration && PlatformOperatorContentBounds.Payload(ev));
         SetMark(ev.LineageId, ev.Generation, ev.ReservationEventId);
         Select(ev.OperationId, ev);
     }
 
     void Apply(PlatformOperatorPrimaryMarkFenced ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version &&
-            Shape(ev.OperationId, ev.GrantEpisodeId, ev.LineageId, ev.Generation, ev.ReservationEventId) && SameLineage(ev.LineageId) &&
-            (!IsPrimary || _primaryGeneration != ev.Generation) && PlatformOperatorContentBounds.Payload(ev));
         _primaryLineageId = ev.LineageId;
         _highestGeneration = Math.Max(_highestGeneration, ev.Generation);
         Select(ev.OperationId, ev);
@@ -270,10 +250,6 @@ public sealed class PlatformOperator : Aggregate
 
     void Apply(PlatformOperatorPrimaryUnmarked ev)
     {
-        Require(ev.UserId == _userId && ev.ExpectedRevision == Version && ev.ReleaseEventId != Uuid.Empty &&
-            Shape(ev.OperationId, ev.GrantEpisodeId, ev.LineageId, ev.Generation, ev.ReservationEventId) && IsActive &&
-            _grantEpisodeId == ev.GrantEpisodeId && _primaryLineageId == ev.LineageId &&
-            _primaryGeneration == ev.Generation && _reservationEventId == ev.ReservationEventId && PlatformOperatorContentBounds.Payload(ev));
         _primaryGeneration = 0;
         _reservationEventId = Uuid.Empty;
         Select(ev.OperationId, ev);
@@ -300,18 +276,12 @@ public sealed class PlatformOperator : Aggregate
     {
         if (operationId != _selectedOperationId)
             return;
-        Require(_selectedOutcome is null);
         _selectedOutcome = outcome;
     }
     bool Matches(Uuid userId, Uuid priorOperation, ulong priorRevision, Uuid priorGrant, Uuid priorLineage,
         ulong priorGeneration, Uuid priorReservation, Uuid operation, ulong revision, Uuid grant, Uuid lineage,
         ulong generation, Uuid reservation) => userId == _userId && priorOperation == operation && priorRevision == revision &&
         priorGrant == grant && priorLineage == lineage && priorGeneration == generation && priorReservation == reservation;
-    static void Require(bool condition)
-    {
-        if (!condition)
-            throw new InvalidOperationException("The platform operator fact does not match its owner and lifecycle.");
-    }
     static Result Invalid() => Failure(RequestErrorKind.Validation, "The selected operation and exact bounded intent are required.");
     static Result PayloadTooLarge() => Failure(RequestErrorKind.Validation, "A platform operator event's JSON business payload must fit within 8192 bytes.");
     static Result ChangedIntent() => Failure(RequestErrorKind.Conflict, "The operation identity is already bound to different intent.");

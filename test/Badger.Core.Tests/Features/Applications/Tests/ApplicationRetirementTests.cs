@@ -228,33 +228,6 @@ public sealed class ApplicationRetirementTests
         Assert.Empty(new AggregateScenario<DeclaredSystemInstance>(instance).PendingEvents.Skip(1));
     }
 
-    [Fact]
-    public void ShouldRejectMalformedRetirementEventGivenSystemInstanceHistoryReplay()
-    {
-        // Arrange
-        var tenantId = Uuid.CreateVersion4();
-        var applicationId = Uuid.CreateVersion4();
-        var instanceId = Uuid.CreateVersion4();
-        var source = new DeclaredSystemInstance(tenantId, instanceId);
-        Assert.True(source.Declare(applicationId, "Slack", "saas_tenant", null, "T123",
-            ActorId, "Manager", Now).IsSuccess);
-        Assert.Null(source.Retire(1, Now, "Workspace closed", ActorId, "Manager", Now));
-        var history = new AggregateScenario<DeclaredSystemInstance>(source).PendingEvents
-            .Select(ev => ev is SystemInstanceRetired retired
-                ? retired with { EffectiveAt = default }
-                : ev).ToArray();
-        var replay = new DeclaredSystemInstance(tenantId, instanceId);
-
-        // Act
-        var exception = Record.Exception(() => new AggregateScenario<DeclaredSystemInstance>(replay)
-            .Given(history));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(exception);
-        Assert.False(replay.IsRetired);
-        Assert.Equal(1, replay.Revision);
-    }
-
     static DeclaredApplication Application()
     {
         var application = new DeclaredApplication(Uuid.CreateVersion4(), Uuid.CreateVersion4());

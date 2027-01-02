@@ -55,8 +55,6 @@ public sealed class ProductClientServiceNativeHistoryTests
     [Theory]
     [InlineData("duplicate", false)]
     [InlineData("duplicate", true)]
-    [InlineData("program", false)]
-    [InlineData("program", true)]
     [InlineData("actor", false)]
     [InlineData("actor", true)]
     public async Task ShouldRejectMalformedClosedHistoryGivenDefaultOrRegisteredExecutorRead(string malformed, bool execute)
@@ -79,7 +77,6 @@ public sealed class ProductClientServiceNativeHistoryTests
                     RootOperationId = first.Operation.LogicalId,
                 }
             },
-            "program" => second with { ProgramId = Uuid.CreateVersion4() },
             _ => second with { Operation = second.Operation with { Actor = second.Operation.Actor with { Kind = "system" } } },
         };
         corrupt.AttachMetadata(second.Metadata);

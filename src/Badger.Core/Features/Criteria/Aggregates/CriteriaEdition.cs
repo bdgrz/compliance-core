@@ -485,32 +485,16 @@ public sealed class CriteriaEdition : Aggregate
         value.All(static c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     static Result Fail(RequestErrorKind kind, string message) => Result.Failure(new RequestError(kind, message));
     static Result Conflict(string message) => Fail(RequestErrorKind.Conflict, message);
-    static void Require(bool condition, string message)
-    {
-        if (!condition)
-            throw new InvalidOperationException(message);
-    }
-
     void ApplyDraftRequested(CriteriaEditionDraftRequested e)
     {
-        Require(e.EditionId == _editionId && _editionId != Uuid.Empty && _status == "empty" && e.OperationId != Uuid.Empty &&
-            e.DraftGeneration == e.OperationId && e.ExecutionGeneration >= _executionFloor && e.Framework == "tsc" &&
-            EditionLabelClaim.TryNormalize(e.Label, out var normalized) &&
-            normalized == e.Label && !IsRecorded(e.OperationId), "Invalid edition draft history.");
         var seed = e.SeedVersion is not null || e.SeedFingerprint is not null;
         if (seed)
         {
-            Require(e.Admission is null && e.Actor == new ActorAttribution("criteria-seed-bootstrap", "system") &&
-                e.SeedVersion == CriteriaSeedFingerprint.Version && IsDigest(e.SeedFingerprint) &&
-                _editionId == PlatformCriteriaCatalog.SeedEdition().EditionId, "Invalid seed binding in edition history.");
             Record(e.OperationId, new("seed-draft", e.SeedFingerprint!, e.Actor, "pending", null));
         }
         else
         {
             var digest = AuthoredIntentDigest.Compute(new DraftCriteriaEdition(_editionId, e.OperationId, e.Framework, e.Label));
-            Require(e.Admission is not null && ValidReplayAdmission(e.OperationId, e.ExecutionGeneration, e.Actor, e.Admission, digest), "Invalid draft admission.");
-            Require(_initialFenceOperationId == Uuid.Empty ||
-                (_initialFenceOperationId == e.OperationId && _initialFenceIntent == digest), "Draft does not match its recovery fence.");
             Record(e.OperationId, new("draft", digest, e.Actor, "pending", null));
         }
         _framework = e.Framework;
@@ -525,16 +509,11 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyFence(CriteriaEditionOperationAttemptFenced e)
     {
-        Require(e.EditionId == _editionId && e.OperationId != Uuid.Empty && e.ExecutionGeneration >= _executionFloor && IsDigest(e.IntentSha256) &&
-            !IsRecorded(e.OperationId) && (!Selected(e.OperationId) || _selectedFence is not { } old ||
-            (old.Generation < e.ExecutionGeneration && old.Intent == e.IntentSha256)), "Invalid edition operation fence history.");
         if (Selected(e.OperationId))
             _selectedFence = (e.ExecutionGeneration, e.IntentSha256);
         _executionFloor = checked(e.ExecutionGeneration + 1);
         if (_status == "empty")
         {
-            Require(_initialFenceOperationId == Uuid.Empty ||
-                (_initialFenceOperationId == e.OperationId && _initialFenceIntent == e.IntentSha256), "Conflicting initial recovery fence.");
             _initialFenceOperationId = e.OperationId;
             _initialFenceIntent = e.IntentSha256;
         }
@@ -543,9 +522,6 @@ public sealed class CriteriaEdition : Aggregate
     void ApplyInitialLabelRequested(CriteriaInitialLabelRequested e)
     {
         var digest = AuthoredIntentDigest.Compute(new ChooseInitialEditionLabel(_editionId, e.OperationId, e.Label));
-        Require(e.EditionId == _editionId && _status == "needs_label" && EditionLabelClaim.TryNormalize(e.Label, out var normalized) &&
-            normalized == e.Label && ValidReplayAdmission(e.OperationId, e.ExecutionGeneration, e.Actor, e.Admission, digest) &&
-            !IsRecorded(e.OperationId), "Invalid initial label selection history.");
         Record(e.OperationId, new("initial-label", digest, e.Actor, "pending", null));
         _pendingParticipantAdmissionCurrent = AccessAdmissionEvidenceBinding.IsCurrentFormat(e.Admission);
         _pendingOperationId = e.OperationId;
@@ -555,8 +531,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyInitialLabelRefused(CriteriaInitialLabelRefused e)
     {
-        Require(e.EditionId == _editionId && _status == "pending" && _pendingOperationId == e.OperationId &&
-            e.Label == _requestedLabel && e.RefusalEventId != Uuid.Empty && !string.IsNullOrWhiteSpace(e.Reason), "Invalid initial label refusal history.");
         RecordParticipant(e.OperationId, "initial-refusal", e.RefusalEventId, reason: e.Reason);
         SetOutcome(e.OperationId, "refused", e.Reason);
         _status = "needs_label";
@@ -564,9 +538,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyDraftActivated(CriteriaEditionDraftActivated e)
     {
-        Require(e.EditionId == _editionId && e.DraftGeneration == _draftGeneration && e.Framework == _framework && _framework == "tsc" && _status == "pending" &&
-            _pendingOperationId == e.OperationId && e.Label == _requestedLabel && e.LabelGeneration > 0 && e.ReservationEventId != Uuid.Empty,
-            "Invalid draft activation history.");
         RecordParticipant(e.OperationId, "activate", e.ReservationEventId, e.LabelGeneration);
         _label = e.Label;
         _labelGeneration = e.LabelGeneration;
@@ -576,9 +547,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyDrafted(CriteriaEditionDrafted e)
     {
-        Require(e.EditionId == _editionId && e.DraftGeneration == _draftGeneration && e.Framework == _framework && _framework == "tsc" && _status == "activating" &&
-            _pendingOperationId == e.OperationId && e.Label == _label && e.LabelGeneration == _labelGeneration && e.ConfirmationEventId != Uuid.Empty,
-            "Invalid draft confirmation history.");
         RecordParticipant(e.OperationId, "drafted", e.ConfirmationEventId, e.LabelGeneration);
         _lastLabelConfirmationEventId = e.ConfirmationEventId;
         SetOutcome(e.OperationId, "accepted", null);
@@ -590,9 +558,6 @@ public sealed class CriteriaEdition : Aggregate
     void ApplyDraftCancelled(CriteriaEditionDraftRequestCancelled e)
     {
         var digest = AuthoredIntentDigest.Compute(new CancelCriteriaEditionDraftRequest(_editionId, e.OperationId, e.TargetOperationId));
-        Require(e.EditionId == _editionId && e.OperationId != e.TargetOperationId && _status is ("pending" or "needs_label" or "activating") &&
-            _pendingOperationId == e.TargetOperationId && ValidReplayAdmission(e.OperationId, e.ExecutionGeneration, e.Actor, e.Admission, digest) &&
-            !IsRecorded(e.OperationId), "Invalid draft cancellation history.");
         Record(e.OperationId, new("cancel-draft", digest, e.Actor, "accepted", null));
         if (Selected(e.TargetOperationId) && _selectedOperation is { Status: "pending" })
             SetOutcome(e.TargetOperationId, "refused", "cancelled");
@@ -603,10 +568,6 @@ public sealed class CriteriaEdition : Aggregate
     void ApplyRenameRequested(CriteriaEditionRenameRequested e)
     {
         var digest = AuthoredIntentDigest.Compute(new BeginCriteriaEditionRename(_editionId, e.OperationId, e.NewLabel));
-        Require(e.EditionId == _editionId && _status == "draft" && e.OldLabel == _label && e.OldLabelGeneration == _labelGeneration &&
-            EditionLabelClaim.TryNormalize(e.NewLabel, out var normalized) && normalized == e.NewLabel && e.NewLabel != e.OldLabel &&
-            ValidReplayAdmission(e.OperationId, e.ExecutionGeneration, e.Actor, e.Admission, digest) && !IsRecorded(e.OperationId),
-            "Invalid edition rename history.");
         Record(e.OperationId, new("rename", digest, e.Actor, "pending", null));
         _pendingParticipantAdmissionCurrent = AccessAdmissionEvidenceBinding.IsCurrentFormat(e.Admission);
         _pendingOperationId = e.OperationId;
@@ -616,9 +577,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyDraftRenamed(CriteriaEditionDraftRenamed e)
     {
-        Require(e.EditionId == _editionId && _status == "renaming" && _pendingOperationId == e.OperationId &&
-            e.OldLabel == _label && e.OldLabelGeneration == _labelGeneration && e.NewLabel == _requestedLabel &&
-            e.NewLabelGeneration > 0 && e.ReservationEventId != Uuid.Empty, "Invalid edition rename commit history.");
         RecordParticipant(e.OperationId, "rename-commit", e.ReservationEventId, e.NewLabelGeneration);
         _label = e.NewLabel;
         _labelGeneration = e.NewLabelGeneration;
@@ -628,8 +586,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyRenameCompleted(CriteriaEditionRenameCompleted e)
     {
-        Require(e.EditionId == _editionId && _status == "confirming" && _pendingOperationId == e.OperationId &&
-            e.Label == _label && e.LabelGeneration == _labelGeneration && e.ConfirmationEventId != Uuid.Empty, "Invalid edition rename confirmation history.");
         RecordParticipant(e.OperationId, "rename-complete", e.ConfirmationEventId);
         _lastLabelConfirmationEventId = e.ConfirmationEventId;
         SetOutcome(e.OperationId, "accepted", null);
@@ -640,8 +596,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyRenameRefused(CriteriaEditionRenameRefused e)
     {
-        Require(e.EditionId == _editionId && _status == "renaming" && _pendingOperationId == e.OperationId &&
-            e.RefusalEventId != Uuid.Empty && !string.IsNullOrWhiteSpace(e.Reason), "Invalid edition rename refusal history.");
         RecordParticipant(e.OperationId, "rename-refusal", e.RefusalEventId, reason: e.Reason);
         SetOutcome(e.OperationId, "refused", e.Reason);
         _pendingOperationId = Uuid.Empty;
@@ -652,9 +606,6 @@ public sealed class CriteriaEdition : Aggregate
     void ApplyRenameCancelled(CriteriaEditionRenameCancelled e)
     {
         var digest = AuthoredIntentDigest.Compute(new CancelCriteriaEditionRename(_editionId, e.OperationId, e.RenameOperationId));
-        Require(e.EditionId == _editionId && e.OperationId != e.RenameOperationId && _status == "renaming" && _pendingOperationId == e.RenameOperationId &&
-            ValidReplayAdmission(e.OperationId, e.ExecutionGeneration, e.Actor, e.Admission, digest) && !IsRecorded(e.OperationId),
-            "Invalid edition rename cancellation history.");
         Record(e.OperationId, new("cancel-rename", digest, e.Actor, "accepted", null));
         SetOutcome(e.RenameOperationId, "refused", "cancelled");
         _pendingOperationId = Uuid.Empty;
@@ -664,20 +615,13 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyPublicationStarted(CriteriaPublicationStarted e)
     {
-        Require(e.EditionId == _editionId && _status == "draft" && e.DraftGeneration == _draftGeneration &&
-            e.PublicationAttemptId != Uuid.Empty && e.ExecutionGeneration >= _executionFloor && e.AttemptOrdinal == _attemptOrdinal + 1 &&
-            !string.IsNullOrWhiteSpace(e.WitnessIdentifier) && e.WitnessIncarnationId != Uuid.Empty && e.Label == _label &&
-            e.LabelGeneration == _labelGeneration && e.LabelConfirmationEventId == _lastLabelConfirmationEventId &&
-            e.LabelConfirmationEventId != Uuid.Empty && !IsRecorded(e.PublicationAttemptId), "Invalid publication attempt history.");
         if (e.Admission is null)
         {
-            Require(IsSeedBound && e.Actor == new ActorAttribution("criteria-seed-bootstrap", "system"), "Only trusted seed may omit human admission.");
             Record(e.PublicationAttemptId, new("seed-publish", e.WitnessIdentifier + ":" + e.WitnessIncarnationId, e.Actor, "pending", null));
         }
         else
         {
             var digest = AuthoredIntentDigest.Compute(new BeginCriteriaPublication(_editionId, e.PublicationAttemptId, e.WitnessIdentifier, e.WitnessIncarnationId));
-            Require(ValidReplayAdmission(e.PublicationAttemptId, e.ExecutionGeneration, e.Actor, e.Admission, digest), "Invalid publication admission.");
             Record(e.PublicationAttemptId, new("publish", digest, e.Actor, "pending", null));
         }
         _attempt = e;
@@ -688,10 +632,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyPublicationAborted(CriteriaPublicationAborted e)
     {
-        Require(e.EditionId == _editionId && _status == "publishing" && _attempt is not null &&
-            e.DraftGeneration == _draftGeneration && e.PublicationAttemptId == _attempt.PublicationAttemptId && e.AttemptOrdinal == _attempt.AttemptOrdinal &&
-            e.WitnessIdentifier == _attempt.WitnessIdentifier && e.WitnessIncarnationId == _attempt.WitnessIncarnationId && !string.IsNullOrWhiteSpace(e.Reason),
-            "Invalid publication abort history.");
         if (Selected(e.PublicationAttemptId))
             _selectedAbort = e;
         SetOutcome(e.PublicationAttemptId, "refused", e.Reason);
@@ -700,10 +640,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyAbortCleanup(CriteriaPublicationAbortCleanupCompleted e)
     {
-        Require(e.EditionId == _editionId && _status == "abort_cleanup" && _attempt is not null &&
-            e.DraftGeneration == _draftGeneration && e.PublicationAttemptId == _attempt.PublicationAttemptId && e.AttemptOrdinal == _attempt.AttemptOrdinal &&
-            e.WitnessIdentifier == _attempt.WitnessIdentifier && e.WitnessIncarnationId == _attempt.WitnessIncarnationId && e.WitnessFenceEventId != Uuid.Empty,
-            "Invalid publication abort cleanup history.");
         RecordParticipant(e.PublicationAttemptId, "abort-cleanup", e.WitnessFenceEventId);
         _attempt = null;
         _pendingOperationId = Uuid.Empty;
@@ -712,11 +648,6 @@ public sealed class CriteriaEdition : Aggregate
 
     void ApplyPublished(CriteriaEditionPublished e)
     {
-        Require(e.EditionId == _editionId && _status == "publishing" && _attempt is not null &&
-            e.DraftGeneration == _draftGeneration && e.PublicationAttemptId == _attempt.PublicationAttemptId && e.AttemptOrdinal == _attempt.AttemptOrdinal &&
-            e.WitnessIdentifier == _attempt.WitnessIdentifier && e.WitnessIncarnationId == _attempt.WitnessIncarnationId && e.Label == _label &&
-            e.LabelGeneration == _labelGeneration && e.LabelConfirmationEventId == _lastLabelConfirmationEventId &&
-            e.WitnessPinEventId != Uuid.Empty && e.PublishedBy == _attempt.Actor, "Invalid edition publication history.");
         _publication = e;
         SetOutcome(e.PublicationAttemptId, "accepted", null);
         _pendingOperationId = Uuid.Empty;
@@ -726,21 +657,9 @@ public sealed class CriteriaEdition : Aggregate
     void ApplyAbandoned(CriteriaEditionDraftAbandoned e)
     {
         var digest = AuthoredIntentDigest.Compute(new AbandonCriteriaEditionDraft(_editionId, e.OperationId));
-        Require(e.EditionId == _editionId && _status == "draft" && e.DraftGeneration == _draftGeneration && e.Label == _label &&
-            e.LabelGeneration == _labelGeneration && ValidReplayAdmission(e.OperationId, e.ExecutionGeneration, e.Actor, e.Admission, digest) &&
-            !IsRecorded(e.OperationId), "Invalid edition abandonment history.");
         Record(e.OperationId, new("abandon", digest, e.Actor, "accepted", null));
         _status = "abandoned";
     }
-
-    bool ValidReplayAdmission(Uuid operationId, long generation, ActorAttribution actor, AccessAdmissionEvidence admission, string digest) =>
-        operationId != Uuid.Empty && generation >= _executionFloor && actor is not null && admission is not null &&
-        AccessAdmissionEvidenceBinding.IsHistoricalFormat(admission) &&
-        admission.UserId != Uuid.Empty && admission.OperationId == operationId && admission.Target == Stream.ToString() &&
-        admission.Operator is not null && admission.Identity is not null && admission.Policy is not null &&
-        actor.Subject == admission.ActorSubject && actor.Issuer == admission.ActorIssuer &&
-        admission.IntentSha256 == BindAdmissionDigest(digest, generation) &&
-        (!Selected(operationId) || _selectedFence is not { } fence || (fence.Intent == digest && generation > fence.Generation));
 
     bool Selected(Uuid operationId) => operationId != Uuid.Empty && operationId == _selectedOperationId;
     bool IsRecorded(Uuid operationId) => Selected(operationId) && _selectedOperation is not null;
@@ -754,15 +673,14 @@ public sealed class CriteriaEdition : Aggregate
     void RecordParticipant(Uuid operationId, string stage, Uuid eventId, long generation = 0, string? reason = null)
     {
         if (Selected(operationId))
-            _selectedParticipantFacts.Add(stage, new ParticipantOutcome(eventId, generation, reason));
+            _selectedParticipantFacts[stage] = new ParticipantOutcome(eventId, generation, reason);
     }
 
     void SetOutcome(Uuid operationId, string status, string? reason)
     {
         if (!Selected(operationId))
             return;
-        var previous = _selectedOperation ?? throw new InvalidOperationException("The selected operation has no source intent.");
-        _selectedOperation = previous with { Status = status, Reason = reason };
+        _selectedOperation = _selectedOperation! with { Status = status, Reason = reason };
     }
 
     sealed record Operation(string Kind, string Digest, ActorAttribution Actor, string Status, string? Reason);

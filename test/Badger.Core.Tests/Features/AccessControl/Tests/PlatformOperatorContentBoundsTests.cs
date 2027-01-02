@@ -78,24 +78,6 @@ public sealed class PlatformOperatorContentBoundsTests
     }
 
     [Fact]
-    public void ShouldRejectBusinessPayloadGivenReplayContainsOversizedContent()
-    {
-        // Arrange
-        var user = Uuid.CreateVersion4();
-        var actorId = Uuid.CreateVersion4();
-        var operation = Uuid.CreateVersion4();
-        var actor = new ActorAttribution(actorId.ToString(), new string('\u0001', 1300));
-        var fact = new PlatformOperatorAccessGranted(user, operation, 0, actorId, actor, new string('\u0001', 200));
-        fact.AttachMetadata(new DomainEventMetadata(Uuid.CreateVersion4(), PlatformOperator.IdentityOf(user), 1,
-            new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero)));
-        var scenario = new AggregateScenario<PlatformOperator>(new PlatformOperator(user, operation));
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => scenario.Given(fact));
-    }
-
-    [Fact]
     public void ShouldPreserveTrimmedReasonSemanticsGivenLongSurroundingWhitespace()
     {
         // Arrange

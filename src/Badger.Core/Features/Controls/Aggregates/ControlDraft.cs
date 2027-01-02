@@ -179,7 +179,6 @@ public sealed class ControlDraft : Aggregate, ISourceUseOwner
     void ApplyFact(DomainEvent value)
     {
         var fact = (IControlFact)value;
-        Validate(value, fact);
         if (fact.ChangeCount > 0)
         {
             if (value is ControlDraftCreated or ControlSuccessorProposed or ControlRetirementProposed)

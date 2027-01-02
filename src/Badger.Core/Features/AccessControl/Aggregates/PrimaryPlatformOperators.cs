@@ -211,16 +211,6 @@ public sealed class PrimaryPlatformOperators : Aggregate
 
     void Apply(PrimaryPlatformOperatorSeatReserved ev)
     {
-        Require(ev.ExpectedRevision == Version && ev.Metadata.EventId != Uuid.Empty && ev.OperationId != Uuid.Empty && ev.UserId != Uuid.Empty &&
-            ev.GrantEpisodeId != Uuid.Empty && ev.LineageId != Uuid.Empty && ev.Generation > 0 &&
-            _lastGeneration != ulong.MaxValue && ev.Generation == _lastGeneration + 1 && OccupiedSeats < 2 &&
-            FindUser(ev.UserId) is null && (_lineage == Uuid.Empty || _lineage == ev.LineageId) &&
-            (ev.Bootstrap ? !_everConfirmed && OccupiedSeats == 0 && ev.BootstrapPlanId != Uuid.Empty &&
-                (_bootstrapPlan == Uuid.Empty || _bootstrapPlan == ev.BootstrapPlanId) &&
-                (ev.InitialExistingGrant ? ev.ActorUserId == ev.UserId && HumanActor(ev.ActorUserId, ev.Actor) :
-                    ev.ActorUserId == Uuid.Empty && SystemActor(ev.Actor)) :
-                !ev.InitialExistingGrant && _everConfirmed && ConfirmedSeats > 0 && ev.BootstrapPlanId == Uuid.Empty && HumanActor(ev.ActorUserId, ev.Actor)) &&
-            PlatformOperatorContentBounds.Payload(ev));
         _lineage = ev.LineageId;
         _lastGeneration = ev.Generation;
         if (ev.Bootstrap)
@@ -233,10 +223,6 @@ public sealed class PrimaryPlatformOperators : Aggregate
     void Apply(PrimaryPlatformOperatorAppointed ev)
     {
         var seat = FindOperation(ev.OperationId);
-        Require(seat is not null && seat.State == "pending" && ev.TargetEventId != Uuid.Empty &&
-            Matches(seat.Operation, seat.UserId, seat.Grant, seat.Lineage, seat.Generation, seat.Reservation,
-                ev.OperationId, ev.UserId, ev.GrantEpisodeId, ev.LineageId, ev.Generation, ev.ReservationEventId) &&
-            PlatformOperatorContentBounds.Payload(ev));
         Put(seat! with { State = "confirmed" });
         _everConfirmed = true;
         SelectOutcome(ev.OperationId, ev);
@@ -245,10 +231,6 @@ public sealed class PrimaryPlatformOperators : Aggregate
     void Apply(PrimaryPlatformOperatorSeatRefused ev)
     {
         var seat = FindOperation(ev.OperationId);
-        Require(seat is not null && seat.State == "pending" && ev.TargetEventId != Uuid.Empty &&
-            Matches(seat.Operation, seat.UserId, seat.Grant, seat.Lineage, seat.Generation, seat.Reservation,
-                ev.OperationId, ev.UserId, ev.GrantEpisodeId, ev.LineageId, ev.Generation, ev.ReservationEventId) &&
-            PlatformOperatorContentBounds.Payload(ev));
         Remove(seat!);
         SelectOutcome(ev.OperationId, ev);
     }
@@ -256,13 +238,6 @@ public sealed class PrimaryPlatformOperators : Aggregate
     void Apply(PrimaryPlatformOperatorSeatReleased ev)
     {
         var seat = FindUser(ev.UserId);
-        var other = Other(seat);
-        Require(ev.ExpectedRevision == Version && ev.Metadata.EventId != Uuid.Empty && ev.OperationId != Uuid.Empty && HumanActor(ev.ActorUserId, ev.Actor) &&
-            PlatformOperatorContentBounds.CanonicalReason(ev.Reason) && seat is not null && seat.State == "confirmed" &&
-            seat.Grant == ev.GrantEpisodeId && seat.Lineage == ev.LineageId && seat.Generation == ev.Generation &&
-            seat.Reservation == ev.ReservationEventId && other is not null && other.State == "confirmed" &&
-            other.UserId == ev.ReplacementUserId && other.Generation == ev.ReplacementGeneration &&
-            PlatformOperatorContentBounds.Payload(ev));
         Put(seat! with { State = "releasing", ReleaseOperation = ev.OperationId, ReleaseEvent = ev.Metadata.EventId });
         SelectCommand(ev.OperationId, ev);
     }
@@ -270,20 +245,12 @@ public sealed class PrimaryPlatformOperators : Aggregate
     void Apply(PrimaryPlatformOperatorSeatVacated ev)
     {
         var seat = FindUser(ev.UserId);
-        Require(seat is not null && seat.State == "releasing" && ev.TargetEventId != Uuid.Empty &&
-            seat.ReleaseOperation == ev.OperationId && seat.ReleaseEvent == ev.ReleaseEventId && seat.Grant == ev.GrantEpisodeId &&
-            seat.Lineage == ev.LineageId && seat.Generation == ev.Generation && seat.Reservation == ev.ReservationEventId &&
-            ConfirmedSeats >= 1 && PlatformOperatorContentBounds.Payload(ev));
         Remove(seat!);
         SelectOutcome(ev.OperationId, ev);
     }
 
-    void Apply(PlatformOperatorBootstrapCompleted ev)
-    {
-        Require(!_bootstrapComplete && _everConfirmed && ConfirmedSeats > 0 && ev.BootstrapPlanId != Uuid.Empty &&
-            ev.BootstrapPlanId == _bootstrapPlan && PlatformOperatorContentBounds.Payload(ev));
+    void Apply(PlatformOperatorBootstrapCompleted ev) =>
         _bootstrapComplete = true;
-    }
 
     static bool TryTarget(DomainEvent target, out Uuid id, out Uuid operation, out Uuid user, out Uuid grant,
         out Uuid lineage, out ulong generation, out Uuid reservation, out bool accepted, out bool bootstrap)
@@ -343,13 +310,11 @@ public sealed class PrimaryPlatformOperators : Aggregate
     {
         if (_first == seat)
             _first = null;
-        else if (_second == seat)
-            _second = null;
         else
-            throw new InvalidOperationException("The primary seat is not current.");
+            _second = null;
     }
-    void SelectCommand(Uuid operation, DomainEvent fact) { if (operation == _selectedOperationId) { Require(_selectedCommand is null); _selectedCommand = fact; } }
-    void SelectOutcome(Uuid operation, DomainEvent fact) { if (operation == _selectedOperationId) { Require(_selectedOutcome is null); _selectedOutcome = fact; } }
+    void SelectCommand(Uuid operation, DomainEvent fact) { if (operation == _selectedOperationId) { _selectedCommand = fact; } }
+    void SelectOutcome(Uuid operation, DomainEvent fact) { if (operation == _selectedOperationId) { _selectedOutcome = fact; } }
     bool Selected(Uuid operation) => operation != Uuid.Empty && operation == _selectedOperationId;
     static bool SystemActor(ActorAttribution? actor) => actor == new ActorAttribution("portia:system", "Portia");
     static bool HumanActor(Uuid user, ActorAttribution? actor) => user != Uuid.Empty && actor is not null &&
@@ -358,7 +323,6 @@ public sealed class PrimaryPlatformOperators : Aggregate
         Uuid otherOperation, Uuid otherUser, Uuid otherGrant, Uuid otherLineage, ulong otherGeneration, Uuid otherReservation) =>
         operation == otherOperation && user == otherUser && grant == otherGrant && lineage == otherLineage &&
         generation == otherGeneration && reservation == otherReservation;
-    static void Require(bool condition) { if (!condition) throw new InvalidOperationException("The primary seat fact violates its owner and lifecycle."); }
     static Result Invalid() => Failure(RequestErrorKind.Validation, "The exact selected operation and participant evidence are required.");
     static Result ChangedIntent() => Conflict("The operation identity already names another intent or outcome.");
     static Result Conflict(string message) => Failure(RequestErrorKind.Conflict, message);

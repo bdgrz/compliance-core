@@ -97,7 +97,6 @@ public sealed class SystemDescription : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (ISystemDescriptionFact)value;
-        Validate(value, fact);
         Header = fact.Header;
         CurrentVersionContent = fact.CurrentVersionContent;
         CurrentAuthorityContent = fact.CurrentAuthorityContent;

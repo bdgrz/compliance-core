@@ -378,43 +378,6 @@ public sealed class FindingClosureProposalTests
         Assert.Empty(new AggregateScenario<FindingAggregate>(replayed).PendingEvents);
     }
 
-    [Theory]
-    [InlineData("proposal")]
-    [InlineData("revision")]
-    [InlineData("author")]
-    [InlineData("expected-revision")]
-    [InlineData("intent")]
-    public void ShouldRefuseCorruptAcceptedReviewGivenOwnerReplay(string difference)
-    {
-        // Arrange
-        var owner = Raised();
-        var closure = Uuid.CreateVersion4();
-        Assert.True(Propose(owner, closure, 0, Author).IsSuccess);
-        Assert.True(Review(owner, closure, 1, Reviewer, true).IsSuccess);
-        var facts = NativeFacts.Raised(owner);
-        var accepted = Assert.IsType<FindingClosureAccepted>(facts[^1]);
-        facts[^1] = difference switch
-        {
-            "proposal" => accepted with { Review = accepted.Review! with { ClosureId = Uuid.CreateVersion4() } },
-            "revision" => accepted with { Review = accepted.Review! with { ProposalRevision = 2 } },
-            "author" => accepted with
-            {
-                Review = accepted.Review! with { ReviewerMemberId = Uuid.Parse(Author.Id, System.Globalization.CultureInfo.InvariantCulture), ReviewedBy = Author },
-                Operation = accepted.Operation with { Actor = Author },
-            },
-            "expected-revision" => accepted with { Operation = accepted.Operation with { OriginalExpectedRevision = 0 } },
-            "intent" => accepted with { Intent = NativeFacts.Ref("other-intent.v1") },
-            _ => throw new ArgumentOutOfRangeException(nameof(difference)),
-        };
-
-        // Act
-        var refusal = Assert.Throws<InvalidOperationException>(() => NativeFacts.Replay(
-            new FindingAggregate(owner.TenantId, owner.ProgramId, owner.FindingId), facts));
-
-        // Assert
-        Assert.Contains("closure is accepted", refusal.Message, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void ShouldPreserveEarlierClosureAndRequireNewReviewGivenReasonedReopen()
     {

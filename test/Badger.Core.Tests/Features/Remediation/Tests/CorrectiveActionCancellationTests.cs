@@ -199,29 +199,6 @@ public sealed class CorrectiveActionCancellationTests
         Assert.Empty(new AggregateScenario<CorrectiveAction>(owner).PendingEvents);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ShouldRejectCancellationFactGivenWrongIdentityOrMissingReason(bool wrongIdentity)
-    {
-        // Arrange
-        var source = Open();
-        Assert.True(Cancel(source, "Duplicate action.").IsSuccess);
-        var cancelled = source.Cancelled! with
-        {
-            TenantId = wrongIdentity ? Uuid.CreateVersion4() : source.Cancelled!.TenantId,
-            Reason = wrongIdentity ? source.Cancelled!.Reason : " ",
-        };
-        var owner = new AggregateScenario<CorrectiveAction>(new CorrectiveAction(source.Added!.TenantId,
-            source.Added.ProgramId, source.FindingId, source.ActionId));
-
-        // Act
-        var failure = Record.Exception(() => owner.Given(source.Added, cancelled));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(failure);
-    }
-
     static CorrectiveAction NewAction() => new(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
         Uuid.CreateVersion4(), Uuid.CreateVersion4());
 

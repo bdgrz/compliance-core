@@ -152,38 +152,6 @@ public sealed class DeclaredApplicationImportHoldTests
     }
 
     [Fact]
-    public async Task ShouldRejectCorruptReplayGivenImportFactsWithoutTheirHold()
-    {
-        // Arrange: a real reservation to copy facts from, replayed onto streams that never held the target.
-        await using var host = new ApplicationImportHost();
-        var id = Uuid.CreateVersion4();
-        var batch = await host.StageBatchAsync();
-        await host.SealPlanAsync(batch.Id, [ApplicationImportHost.Create(id, "record-1")]);
-        var record = await host.StartProcessAsync(batch.Id);
-        await StepAsync(host, record, "claim", nameof(ClaimApplicationImportSource), record.Targets[0]);
-        await StepAsync(host, record, "reserve", nameof(ReserveApplicationImportTarget), record.Targets[1]);
-        var reserved = (await host.ApplicationAsync(id)).FindImportHold(batch.Id)!.Reserved!;
-        var effect = new ApplicationImportEffectPending(host.TenantId, id, 1, new string('0', 64), reserved.Intent,
-            ApplicationImportHost.Create(id, "record-x"), host.Clock.GetUtcNow(), reserved.Operation, reserved.Intent,
-            null, null, batch.Id, 1);
-        var settled = new ApplicationImportTargetSettled(reserved.Owner, 0, 1, reserved.Intent, null,
-            reserved.Operation, null, null, batch.Id, id, ApplicationImportDisposition.Published);
-
-        // Act
-        var effectWithoutHold = Record.Exception(() => Replay(new DeclaredApplication(host.TenantId, id), effect));
-        var settledWithoutHold = Record.Exception(() => Replay(new DeclaredApplication(host.TenantId, id), settled));
-        var reservedTwice = Record.Exception(() => Replay(new DeclaredApplication(host.TenantId, id), reserved, reserved));
-        var publishedUnapplied = Record.Exception(() => Replay(new DeclaredApplication(host.TenantId, id), reserved,
-            settled));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(effectWithoutHold);
-        Assert.IsType<InvalidOperationException>(settledWithoutHold);
-        Assert.IsType<InvalidOperationException>(reservedTwice);
-        Assert.IsType<InvalidOperationException>(publishedUnapplied);
-    }
-
-    [Fact]
     public async Task ShouldPromoteCandidateOnceGivenPublishedSettlementAndKeepRevisionOnReplay()
     {
         // Arrange

@@ -90,7 +90,6 @@ public sealed class ComplianceIncident : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (IComplianceIncidentFact)value;
-        Validate(value, fact);
         Header = fact.Header;
         CurrentContent = fact.CurrentContent;
         NativeSequence = fact.NativeSequence;

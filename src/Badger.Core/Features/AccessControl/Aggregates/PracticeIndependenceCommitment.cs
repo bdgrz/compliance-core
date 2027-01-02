@@ -190,31 +190,15 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
 
     void ApplyReservation(PracticeIndependenceReserved reserved)
     {
-        RequireFactIdentity(reserved.Owner, reserved.Operation, reserved.Generation);
-        if (reserved.Revision != (long)_revision || reserved.EngagementId == Uuid.Empty ||
-            reserved.Practice is not (Advisory or Attest) ||
-            _first is not null && _first.Practice != reserved.Practice ||
-            ActiveReservations().Any(other => other.Practice != reserved.Practice))
-            throw new InvalidOperationException("A practice reservation must match its owner, current revision, and practice authority.");
-
         Acceptance.Observe(reserved);
         Uses.ApplyGranted(SourceUsePurpose.ActualStaffAssignment, reserved);
     }
 
     void ApplyCommitment(PracticeIndependenceCommitted committed)
     {
-        RequireFactIdentity(committed.Owner, committed.Operation, committed.Generation);
         var slot = Slot(committed.Operation, committed.Generation);
-        var reservation = ActiveReservations().SingleOrDefault(value => Slot(value.Operation, value.Generation) == slot);
-        if (committed.Revision != (long)_revision + 1 || committed.EngagementId == Uuid.Empty ||
-            committed.Practice is not (Advisory or Attest) || reservation is null ||
-            reservation.Practice != committed.Practice || reservation.EngagementId != committed.EngagementId ||
-            !SameRoot(committed.Operation, reservation.Operation) ||
-            _first is not null && _first.Practice != committed.Practice || _liveCommitted.ContainsKey(slot))
-            throw new InvalidOperationException("A permanent practice commitment must follow its exact live reservation.");
-
         Acceptance.Observe(committed);
-        _liveCommitted.Add(slot, committed);
+        _liveCommitted[slot] = committed;
         _first ??= committed;
         _latest = committed;
         _revision++;
@@ -224,20 +208,9 @@ public sealed class PracticeIndependenceCommitment : Aggregate, ISourceUseOwner
 
     void ApplySettlement(PracticeIndependenceReservationSettled settled)
     {
-        RequireFactIdentity(settled.Owner, settled.Operation, settled.Generation);
-        if (settled.Revision != (long)_revision)
-            throw new InvalidOperationException("A practice reservation settlement must match its current owner revision.");
-
         Acceptance.Observe(settled);
         Uses.ApplySettled(SourceUsePurpose.ActualStaffAssignment, settled);
         _liveCommitted.Remove(Slot(settled.Operation, settled.Generation));
-    }
-
-    void RequireFactIdentity(EventStreamAddress owner, OperationProvenance operation, long generation)
-    {
-        if (owner != Stream || operation is null || operation.Owner != Stream || operation.LogicalId == Uuid.Empty ||
-            operation.RootOperationId == Uuid.Empty || generation < 0)
-            throw new InvalidOperationException("A practice fact must identify this owner and a valid operation generation.");
     }
 
     protected override void Apply(DomainEvent ev)

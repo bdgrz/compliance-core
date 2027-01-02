@@ -470,34 +470,18 @@ public sealed class EmailAddress : Aggregate
         CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(token)),
             Convert.FromHexString(_tokenHash!));
 
-    void Learn(string address)
-    {
-        if (_address is not null)
-        {
-            if (!string.Equals(address, _address, StringComparison.Ordinal))
-                throw new InvalidOperationException("The email fact does not match its address.");
-            return;
-        }
-
-        if (!EmailAddresses.TryNormalize(address, out var normalized) ||
-            !string.Equals(normalized, address, StringComparison.Ordinal) || CreateId(normalized) != Id)
-            throw new InvalidOperationException("The email fact does not match its address stream.");
-        _address = normalized;
-    }
 
     void Apply(EmailAddressReserved reserved)
     {
         Acceptance.Observe(reserved);
-        Learn(reserved.EmailAddress);
-
+        _address = reserved.EmailAddress;
         _owner = reserved.UserId;
     }
 
     void Apply(EmailChallengeIssued issued)
     {
         Acceptance.Observe(issued);
-        Learn(issued.EmailAddress);
-
+        _address = issued.EmailAddress;
         _challengeId = issued.ChallengeId;
         _issued = issued;
         _tokenHash = issued.TokenHash;
@@ -507,17 +491,14 @@ public sealed class EmailAddress : Aggregate
     void Apply(EmailAddressVerified verified)
     {
         Acceptance.Observe(verified);
-        Learn(verified.EmailAddress);
-
+        _address = verified.EmailAddress;
         _isVerified = true;
     }
 
     void Apply(IdentityRecoveryChallengeIssued issued)
     {
         Acceptance.Observe(issued);
-        Learn(issued.EmailAddress);
-
-
+        _address = issued.EmailAddress;
         _recoveryChallengeId = issued.ChallengeId;
         _recoveryTokenHash = issued.TokenHash;
         _recoveryTokenKeyId = issued.TokenKeyId;
@@ -530,9 +511,7 @@ public sealed class EmailAddress : Aggregate
     void Apply(IdentityRecoveryChallengeClaimed claimed)
     {
         Acceptance.Observe(claimed);
-        Learn(claimed.EmailAddress);
-
-
+        _address = claimed.EmailAddress;
         _currentClaim = new RecoveryClaim(claimed.OldIdentityId, claimed.ReplacementIdentityId, claimed);
         if (claimed.ChallengeId == _selectedChallengeId)
             _selectedClaim = _currentClaim;
@@ -541,7 +520,7 @@ public sealed class EmailAddress : Aggregate
     void Apply(IdentityRecoveryChallengeCompleted completed)
     {
         Acceptance.Observe(completed);
-        Learn(completed.EmailAddress);
+        _address = completed.EmailAddress;
         var claim = completed.ChallengeId == _recoveryChallengeId ? _currentClaim
             : completed.ChallengeId == _selectedChallengeId ? _selectedClaim : null;
 

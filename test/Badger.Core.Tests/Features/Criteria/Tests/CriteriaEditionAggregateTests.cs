@@ -88,28 +88,6 @@ public sealed class CriteriaEditionAggregateTests
     }
 
     [Fact]
-    public void ShouldRejectMismatchedFrameworkGivenDraftActivationReplay()
-    {
-        // Arrange
-        var edition = Uuid.CreateVersion4();
-        var operation = Uuid.CreateVersion4();
-        var owner = new CriteriaEdition(edition, operation);
-        var request = new DraftCriteriaEdition(edition, operation, "tsc", Label);
-        Assert.True(owner.Draft(operation, "tsc", Label, Actor, Admission(owner, operation, request)).IsSuccess);
-        Assert.True(owner.ActivateDraft(operation, 1, Uuid.CreateVersion4()).IsSuccess);
-        var facts = new AggregateScenario<CriteriaEdition>(owner).PendingEvents.ToArray();
-        var activation = Assert.IsType<CriteriaEditionDraftActivated>(facts[1]);
-        var corrupted = activation with { Framework = "other" };
-
-        // Act
-        var failure = Record.Exception(() =>
-            new AggregateScenario<CriteriaEdition>(new CriteriaEdition(edition, operation)).Given([facts[0], corrupted]));
-
-        // Assert
-        Assert.IsType<InvalidOperationException>(failure);
-    }
-
-    [Fact]
     public void ShouldReplayDraftGivenTheIntentIsExactAndRejectChangedIntent()
     {
         // Arrange

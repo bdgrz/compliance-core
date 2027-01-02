@@ -293,6 +293,8 @@ public sealed class TenantInvitation : Aggregate
             return prepared;
         if (!SameScope(_guestProgramIdsManifest, acceptedGuestProgramIdsManifest))
             return Failure(RequestErrorKind.Conflict, "The accepted guest scope differs from the offer.");
+        if (_acceptanceStarted is { } started && started.StartedAt != now)
+            return Failure(RequestErrorKind.Conflict, "The acceptance must keep the time it was reserved at.");
         RaiseEvent(new TenantInvitationAccepted(_tenantId, _invitationId, userId, _emailAddress!, _affiliation!,
             _administrator, _builtInRole, acceptedGuestProgramIdsManifest, _guestExpiresOn, now, _invitedBy,
             _invitedByDisplay, operation, firstResponse));
@@ -302,11 +304,6 @@ public sealed class TenantInvitation : Aggregate
     void ApplyInvitation(TenantMemberInvited invited)
     {
         Acceptance.Observe(invited);
-
-
-        var isGuest = invited.Affiliation == "guest";
-
-
         _created = true;
         _emailAddress = invited.EmailAddress;
         _tokenHash = invited.TokenHash;
@@ -324,49 +321,16 @@ public sealed class TenantInvitation : Aggregate
 
     void ApplyAcceptance(TenantInvitationAccepted accepted)
     {
-        if (!_created || _accepted || _acceptanceRefused is not null || accepted.TenantId != _tenantId || accepted.InvitationId != _invitationId ||
-            accepted.UserId == Uuid.Empty || accepted.Operation is null || accepted.Operation.Owner != Stream ||
-            accepted.Operation.LogicalId != TenantInvitationIds.AcceptanceOf(_invitationId))
-            throw new InvalidOperationException("An invitation acceptance must identify its pending owner and its own operation.");
-        if (_acceptanceStarted is { } started &&
-            (started.UserId != accepted.UserId || started.StartedAt != accepted.AcceptedAt ||
-             !SameScope(started.AcceptedGuestProgramIdsManifest, accepted.GuestProgramIdsManifest)))
-            throw new InvalidOperationException("An invitation acceptance must complete its exact reserved user, time and scope.");
-        if (accepted.AcceptedAt >= _expiresAt ||
-            _guestExpiresOn is { } guestEnd && DateOnly.FromDateTime(accepted.AcceptedAt.UtcDateTime) > guestEnd)
-            throw new InvalidOperationException("An invitation acceptance cannot be recorded after the invitation or guest membership expired.");
-        if (accepted.AcceptedAt < _invitedAt || accepted.EmailAddress != _emailAddress ||
-            accepted.Affiliation != _affiliation || accepted.Administrator != _administrator ||
-            accepted.BuiltInRole != _builtInRole || !SameScope(_guestProgramIdsManifest, accepted.GuestProgramIdsManifest) ||
-            accepted.GuestExpiresOn != _guestExpiresOn || accepted.InvitedBy != _invitedBy ||
-            accepted.InvitedByDisplay != _invitedByDisplay)
-            throw new InvalidOperationException("An invitation acceptance must preserve the exact issued invitation terms.");
-
         Acceptance.Observe(accepted);
         _accepted = true;
         _acceptedUserId = accepted.UserId;
     }
 
-    void ApplyAcceptanceStarted(TenantInvitationAcceptanceStarted started)
-    {
-        if (!_created || _accepted || _acceptanceStarted is not null || _acceptanceRefused is not null ||
-            started.TenantId != _tenantId || started.InvitationId != _invitationId || started.UserId == Uuid.Empty ||
-            started.StartedAt < _invitedAt || started.StartedAt >= _expiresAt ||
-            _guestExpiresOn is { } guestEnd && DateOnly.FromDateTime(started.StartedAt.UtcDateTime) > guestEnd ||
-            !SameScope(_guestProgramIdsManifest, started.AcceptedGuestProgramIdsManifest))
-            throw new InvalidOperationException("An invitation acceptance reservation must preserve its live offer and exact scope.");
+    void ApplyAcceptanceStarted(TenantInvitationAcceptanceStarted started) =>
         _acceptanceStarted = started;
-    }
 
-    void ApplyAcceptanceRefused(TenantInvitationAcceptanceRefused refused)
-    {
-        if (!_created || _accepted || _acceptanceStarted is null || _acceptanceRefused is not null ||
-            refused.TenantId != _tenantId || refused.InvitationId != _invitationId ||
-            refused.UserId != _acceptanceStarted.UserId || refused.EmailAddress != _emailAddress ||
-            refused.Reason != MemberLiveEpisodeReason)
-            throw new InvalidOperationException("An invitation acceptance refusal must resolve its reserved user.");
+    void ApplyAcceptanceRefused(TenantInvitationAcceptanceRefused refused) =>
         _acceptanceRefused = refused;
-    }
 
     // The accepted manifest is separate content under its own schema; equal scope means equal bytes and digest.
     static bool SameScope(ImmutableContentRef? offered, ImmutableContentRef? accepted) =>

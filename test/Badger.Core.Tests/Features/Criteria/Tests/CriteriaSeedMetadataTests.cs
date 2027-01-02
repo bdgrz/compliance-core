@@ -124,23 +124,6 @@ public sealed class CriteriaSeedMetadataTests
     }
 
     [Fact]
-    public void ShouldRejectForeignEditionGivenPersistedEventAddressedToThisOwner()
-    {
-        // Arrange
-        var edition = Uuid.CreateVersion4();
-        var owner = new CriteriaSeedMetadata(edition);
-        var forged = new CriteriaSeedMetadataRecorded(Uuid.CreateVersion4(), Uuid.CreateVersion4(), "seed-v1",
-            Fingerprint, Uuid.CreateVersion4(), "tsc", PublishedAt, "Partial points of focus.",
-            "https://example.test/criteria", "identifiers_and_original_summaries", true, Actor);
-        var persisted = DomainEventSeed.Attach(forged, owner.Id, 1);
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() =>
-            new AggregateScenario<CriteriaSeedMetadata>(owner).Given(persisted));
-    }
-
-    [Fact]
     public async Task ShouldCommitOnlyOneMetadataFactGivenCompetingAppends()
     {
         // Arrange

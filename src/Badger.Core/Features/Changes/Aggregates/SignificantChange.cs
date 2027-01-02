@@ -96,7 +96,6 @@ public sealed class SignificantChange : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (ISignificantChangeFact)value;
-        Validate(value, fact);
         Header = fact.Header;
         CurrentContent = fact.CurrentContent;
         NativeSequence = fact.NativeSequence;

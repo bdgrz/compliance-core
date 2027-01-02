@@ -77,7 +77,6 @@ public sealed class RiskDraft : Aggregate
     void ApplyFact(DomainEvent value)
     {
         var fact = (IRiskDraftFact)value;
-        Validate(value, fact);
         Header = fact.Header;
         CurrentContent = fact.Content;
         NativeSequence = fact.NativeSequence;

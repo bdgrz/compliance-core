@@ -123,21 +123,6 @@ public sealed class CriteriaSeedDisclosureTests
     }
 
     [Fact]
-    public void ShouldRejectReplayGivenAForeignEditionPayload()
-    {
-        // Arrange
-        var owner = Open();
-        var foreign = new CriteriaSeedDisclosureRecorded(Uuid.CreateVersion4(), "privacy",
-            "privacy_lifecycle_unsupported", Uuid.CreateVersion4(), "seed-v1", Fingerprint,
-            Uuid.CreateVersion4(), "Privacy is limited.", Actor);
-        var fact = DomainEventSeed.Attach(foreign, owner.Id, 1);
-
-        // Act
-        // Assert
-        Assert.Throws<InvalidOperationException>(() => new AggregateScenario<CriteriaSeedDisclosure>(owner).Given(fact));
-    }
-
-    [Fact]
     public async Task ShouldCommitOnlyOneFactGivenCompetingEmptyStreamAppends()
     {
         // Arrange
