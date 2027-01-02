@@ -360,15 +360,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RegisterFirmStaff, OperationAcceptedResponse>(
             "/v1/system/firm-staff/{staff_member_id}/register-firm-staff",
             config => config
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RegisterFirmStaff>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RegisterFirmStaff>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Service engagements");
     app.MapPortiaPut<SetFirmStaffStatus, FirmStaffMemberView>(
@@ -378,29 +370,13 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RecordFirmProfessionalDutyDesignation, OperationAcceptedResponse>(
             "/v1/system/firm-professional-duties/{designation_id}/assertions/{assertion_id}",
             config => config
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordFirmProfessionalDutyDesignation>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordFirmProfessionalDutyDesignation>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Firm independence");
     app.MapPortiaPut<RevokeFirmProfessionalDutyDesignation, OperationAcceptedResponse>(
             "/v1/system/firm-professional-duties/{designation_id}/assertion-revocations/{assertion_id}",
             config => config
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RevokeFirmProfessionalDutyDesignation>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RevokeFirmProfessionalDutyDesignation>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Firm independence");
     app.MapPortiaGet<GetFirmProfessionalDutyCatalog, FirmProfessionalDutyCatalogView>(
@@ -450,57 +426,25 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<AcknowledgeEngagementManagement, OperationAcceptedResponse>(
             "/v1/service-engagements/{engagement_id}/management-acknowledgements/{acknowledgement_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AcknowledgeEngagementManagement>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AcknowledgeEngagementManagement>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Service engagements");
     app.MapPortiaPut<RecordPartnerIndependenceEvaluation, OperationAcceptedResponse>(
             "/v1/service-engagements/{engagement_id}/partner-evaluations/{evaluation_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordPartnerIndependenceEvaluation>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordPartnerIndependenceEvaluation>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Service engagements");
     app.MapPortiaPut<AcceptServiceEngagement, OperationAcceptedResponse>(
             "/v1/service-engagements/{engagement_id}/acceptance/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AcceptServiceEngagement>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AcceptServiceEngagement>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Service engagements");
     app.MapPortiaPut<AssignServiceEngagementStaff, OperationAcceptedResponse>(
             "/v1/service-engagements/{engagement_id}/actual-assignments/{staff_member_id}/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AssignServiceEngagementStaff>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AssignServiceEngagementStaff>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Service engagements");
     app.MapPortiaPut<CloseServiceEngagement, ServiceEngagementView>(
@@ -542,15 +486,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<EvaluateClientIndependence, OperationAcceptedResponse>(
             "/v1/client-independence-evaluations/evaluate-client-independence/{evaluation_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<EvaluateClientIndependence>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<EvaluateClientIndependence>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Firm independence");
     app.MapPortiaGet<GetClientIndependenceHistory, IndependenceHistoryView>(
@@ -892,58 +828,26 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RecordTrainingCompletion, OperationAcceptedResponse>(
             "/v1/campaigns/{campaign_id}/completions/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordTrainingCompletion>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordTrainingCompletion>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Policy distribution");
     app.MapPortiaPut<CloseCampaign, OperationAcceptedResponse>(
             "/v1/campaigns/{campaign_id}/closure/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<CloseCampaign>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<CloseCampaign>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Policy distribution");
     // Personal acknowledgements and exception approvals stay HTTP-only.
     app.MapPortiaPut<AcknowledgePolicy, OperationAcceptedResponse>(
             "/v1/campaigns/{campaign_id}/acknowledgements/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AcknowledgePolicy>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AcknowledgePolicy>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Policy distribution");
     app.MapPortiaPut<ApproveCampaignWaiver, OperationAcceptedResponse>(
             "/v1/campaigns/{campaign_id}/waivers/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<ApproveCampaignWaiver>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<ApproveCampaignWaiver>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Policy distribution");
     app.MapPortiaPut<CreateRiskDraft, RiskRegistration>(
@@ -1040,15 +944,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<ReviewRiskTreatmentActionCompletion, OperationAcceptedResponse>(
             "/v1/risks/{risk_id}/treatment-actions/{action_id}/completion-reviews/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<ReviewRiskTreatmentActionCompletion>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<ReviewRiskTreatmentActionCompletion>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Risks");
     app.MapPortiaGet<GetRiskGovernance, RiskGovernanceView>(
@@ -1058,15 +954,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RunReadinessAssessment, OperationAcceptedResponse>(
             "/v1/readiness/assessments/{assessment_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RunReadinessAssessment>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RunReadinessAssessment>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Readiness");
     app.MapPortiaGet<ListReadinessAssessments, Page<ReadinessAssessmentSummaryView>>(
@@ -1084,15 +972,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<DecideReadiness, OperationAcceptedResponse>(
             "/v1/readiness/assessments/{assessment_id}/decision/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<DecideReadiness>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<DecideReadiness>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Readiness");
     app.MapPortiaPut<PlanReadinessGap, ReadinessGapPlanView>(
@@ -1104,15 +984,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<DecideTypeIEntry, OperationAcceptedResponse>(
             "/v1/readiness/assessments/{assessment_id}/type-i-entry-decision/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<DecideTypeIEntry>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<DecideTypeIEntry>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Readiness");
     app.MapPortiaGet<ListTypeIEntryDecisions, Page<TypeIEntryDecisionView>>(
@@ -1297,15 +1169,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<AddCorrectiveAction, OperationAcceptedResponse>(
             "/v1/corrective-actions/{action_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AddCorrectiveAction>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AddCorrectiveAction>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
     app.MapPortiaPut<CompleteCorrectiveAction, FindingView>(
@@ -1327,15 +1191,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<CloseFinding, OperationAcceptedResponse>(
             "/v1/findings/{finding_id}/closures/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<CloseFinding>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<CloseFinding>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Findings");
     app.MapPortiaPut<ReopenFinding, FindingView>(
@@ -1416,71 +1272,31 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<ResolveAuditorRequest, OperationAcceptedResponse>(
             "/v1/auditor-requests/{request_id}/resolve-auditor-request/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<ResolveAuditorRequest>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<ResolveAuditorRequest>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Auditor requests");
     app.MapPortiaPut<CreateAuditResponseDraft, OperationAcceptedResponse>(
             "/v1/audit-responses/{response_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<CreateAuditResponseDraft>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<CreateAuditResponseDraft>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Auditor requests");
     app.MapPortiaPut<RecordAuditorRequestComment, OperationAcceptedResponse>(
             "/v1/auditor-request-comments/{comment_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordAuditorRequestComment>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordAuditorRequestComment>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Auditor requests");
     app.MapPortiaPut<RecordSampleSelection, OperationAcceptedResponse>(
             "/v1/auditor-requests/{auditor_request_id}/sample-selections/record-sample-selection/{selection_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordSampleSelection>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordSampleSelection>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Auditor requests");
     app.MapPortiaPut<AmendSampleSelection, OperationAcceptedResponse>(
             "/v1/auditor-requests/{auditor_request_id}/sample-selections/amend-sample-selection/{selection_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AmendSampleSelection>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AmendSampleSelection>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Auditor requests");
     app.MapPortiaPut<OpenAccessPopulation, AccessPopulationRegistration>(
@@ -1566,15 +1382,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RecordBulkAccessDecision, OperationAcceptedResponse>(
             "/v1/access-review-campaigns/{campaign_id}/bulk-decisions/{decision_batch_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordBulkAccessDecision>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordBulkAccessDecision>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("AccessReviews");
     app.MapPortiaPut<RecordAccessRemediationChange, AccessRemediationChangeView>(
@@ -1596,15 +1404,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<CompleteAccessReviewCampaign, OperationAcceptedResponse>(
             "/v1/access-review-campaigns/{campaign_id}/completion/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<CompleteAccessReviewCampaign>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<CompleteAccessReviewCampaign>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("AccessReviews");
     app.MapPortiaGet<ListWork, WorkQueueView>(
@@ -1882,15 +1682,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RecordProviderReview, OperationAcceptedResponse>(
             "/v1/providers/{provider_id}/reviews/{review_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordProviderReview>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordProviderReview>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Providers");
     app.MapPortiaGet<ListProviderReviews, Page<ProviderReviewView>>(
@@ -1910,15 +1702,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<LinkProviderCoverageGapRiskAcceptance, OperationAcceptedResponse>(
             "/v1/providers/{provider_id}/coverage-gaps/{gap_id}/risk-acceptances/link-provider-coverage-gap-risk-acceptance/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<LinkProviderCoverageGapRiskAcceptance>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<LinkProviderCoverageGapRiskAcceptance>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Providers");
     app.MapPortiaGet<GetProviderCoverageGap, ProviderCoverageGapView>(
@@ -2248,30 +2032,14 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<AcceptApplicationImport, OperationAcceptedResponse>(
             "/v1/application-imports/{batch_id}/status",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AcceptApplicationImport>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AcceptApplicationImport>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithSummary("Personally accept a resolved whole application import batch")
         .WithTags("Application imports");
     app.MapPortiaPut<CancelApplicationImport, OperationAcceptedResponse>(
             "/v1/application-imports/{batch_id}/cancellations/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<CancelApplicationImport>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<CancelApplicationImport>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Application imports");
     app.MapPortiaPut<CorrelateApplicationImportRow>(
@@ -2639,29 +2407,13 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RequestAuditPackageBuild, OperationAcceptedResponse>(
             "/v1/audit-packages/{package_id}/versions/{package_version}/builds/{build_key}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RequestAuditPackageBuild>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RequestAuditPackageBuild>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Audit packages");
     app.MapPortiaPut<RecordAuditPackageDelivery, OperationAcceptedResponse>(
             "/v1/audit-package-deliveries/{delivery_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordAuditPackageDelivery>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordAuditPackageDelivery>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Audit packages");
     app.MapPortiaPut<CreateExaminationEngagement>(
@@ -2727,29 +2479,13 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<StartTypeIIObservationPeriod, OperationAcceptedResponse>(
             "/v1/type-ii-periods/{period_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<StartTypeIIObservationPeriod>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<StartTypeIIObservationPeriod>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Observation periods");
     app.MapPortiaPut<AmendTypeIIObservationPeriod, OperationAcceptedResponse>(
             "/v1/type-ii-periods/{period_id}/amendments/{command_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<AmendTypeIIObservationPeriod>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<AmendTypeIIObservationPeriod>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Observation periods");
     app.MapPortiaPut<CancelTypeIIPeriodAmendment, UnitResult>(
@@ -2843,15 +2579,7 @@ static async Task RunApiAsync(string[] args)
     app.MapPortiaPut<RecordAdvisorFeedback, OperationAcceptedResponse>(
             "/v1/advisor-handoffs/{handoff_id}/feedback/{feedback_id}",
             config => config.FromHeader(x => x.TenantId, "Tenant-Id")
-                .Produces<OperationAcceptedResponse>(StatusCodes.Status202Accepted, "application/json")
-                .OnNativeResult((http, result) =>
-                {
-                    if (!result.IsSuccess)
-                        return null;
-                    http.Response.Headers.Location = result.Value.StatusUrl;
-                    return Results.Json(result.Value, ComplianceJsonContext.Default.OperationAcceptedResponse,
-                        statusCode: StatusCodes.Status202Accepted);
-                })).WithNativeFirstResponse<RecordAdvisorFeedback>()
+                .OnAcceptedOperation()).WithNativeFirstResponse<RecordAdvisorFeedback>()
         .RequireAuthorization(ComplianceAuthorizationPolicies.ApiUser)
         .WithTags("Advisor collaboration");
     app.MapPortiaPut<CorrectAdvisorFeedback>(
