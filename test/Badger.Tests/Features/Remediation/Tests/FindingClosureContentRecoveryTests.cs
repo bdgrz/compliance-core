@@ -42,8 +42,7 @@ public sealed class FindingClosureContentRecoveryTests
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
-        var close = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, close);
+        var close = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var record = await fixture.StartClosureAsync(finding.FindingId, close.CommandId);
         var request = Assert.IsType<AuthorizeCorrectiveActionFindingClosureUse>(await fixture.ClosureStepAsync(record,
             "acquire", nameof(AuthorizeCorrectiveActionFindingClosureUse), Assert.Single(record.Targets)));

@@ -277,8 +277,7 @@ public sealed class WorkSourceCompositionTests
         var closureItem = Assert.Single(after.Value.Items, item => item.Kind == "finding_closure_review");
         await Scenario().When(new AssignWorkItem(Uuid.CreateVersion4(), fixture.TenantId, fixture.ProgramId, closureItem.WorkItemId,
             0, fixture.ApproverMemberId), TestContext.Current.CancellationToken).ExpectSuccess();
-        var closure = fixture.Close(verified);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, closure);
+        var closure = await fixture.AcceptClosureAsync(fixture.ApproverUserId, verified);
         await FindingProcesses.RunClosureAsync(provider, fixture.TenantId, fixture.ProgramId, verified.FindingId, closure.CommandId, TestContext.Current.CancellationToken);
         await Scenario().When(list, TestContext.Current.CancellationToken).ExpectFailure(RequestErrorKind.Conflict);
         await CatchUpAccountableProjectorsAsync(provider, fixture.TenantId);

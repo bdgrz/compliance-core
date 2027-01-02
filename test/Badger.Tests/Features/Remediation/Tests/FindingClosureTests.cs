@@ -1,3 +1,4 @@
+using Badger.Features.Remediation.Models;
 using Badger.Tests.Testing;
 using Cntryl.Portia;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,8 +101,7 @@ public sealed class FindingClosureTests
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
         var actionId = finding.CorrectiveActions[0].ActionId;
-        var close = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var close = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var record = await fixture.StartClosureAsync(finding.FindingId, close.CommandId);
         var target = Assert.Single(record.Targets);
         var untouched = await fixture.ActionAsync(finding.FindingId, actionId);
@@ -158,7 +158,7 @@ public sealed class FindingClosureTests
         var oldAcquire = await fixture.SendReceiverAsync(acquire);
         var lateAcquire = await fixture.SendReceiverAsync(acquire with { CommandId = Uuid.CreateVersion4() });
         var oldComplete = await fixture.SendReceiverAsync(completeCommand);
-        var retry = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var retry = await fixture.ReviewClosureAsync(fixture.ApproverUserId, close);
         var after = await fixture.FindingStreamAsync(finding.FindingId);
         var action = await fixture.ActionAsync(finding.FindingId, actionId);
 
@@ -186,13 +186,11 @@ public sealed class FindingClosureTests
         finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(5), "Second.",
             materialize: false);
         var second = finding.CorrectiveActions.Single(item => item.Revision == 0);
-        var close = fixture.Close(finding);
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        var refused = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
-            close, RequestErrorKind.Conflict);
-        var pending = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
+        var refused = await fixture.ProposeClosureAsync(fixture.LeadUserId, finding);
+        var pending = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Assert
         Assert.False(refused.IsSuccess);
@@ -201,7 +199,7 @@ public sealed class FindingClosureTests
         Assert.Equal(1, pending.UnresolvedActionCount);
         Assert.Null(pending.PendingClosure);
         Assert.Null(pending.Closed);
-        Assert.Null(pending.TerminalClosure(close.CommandId));
+        Assert.Null(pending.ClosureProposal);
 
         // Act: the admitted action materializes and reports completion, then a new closure is proposed.
         await fixture.MaterializeAsync(finding.FindingId);
@@ -221,13 +219,11 @@ public sealed class FindingClosureTests
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
         finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(5), "Second.");
-        var close = fixture.Close(finding);
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        var refused = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
-            close, RequestErrorKind.Conflict);
-        var canceled = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
+        var refused = await fixture.ProposeClosureAsync(fixture.LeadUserId, finding);
+        var unchanged = await fixture.FindingStreamAsync(finding.FindingId);
         var actions = new List<CorrectiveAction>();
         foreach (var action in finding.CorrectiveActions)
             actions.Add(await fixture.ActionAsync(finding.FindingId, action.ActionId));
@@ -235,10 +231,10 @@ public sealed class FindingClosureTests
         // Assert
         Assert.False(refused.IsSuccess);
         Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);
-        Assert.Equal(before.Version, canceled.Version);
-        Assert.Null(canceled.TerminalClosure(close.CommandId));
-        Assert.Null(canceled.PendingClosure);
-        Assert.Null(canceled.Closed);
+        Assert.Equal(before.Version, unchanged.Version);
+        Assert.Null(unchanged.ClosureProposal);
+        Assert.Null(unchanged.PendingClosure);
+        Assert.Null(unchanged.Closed);
         Assert.All(actions, action =>
         {
             Assert.False(action.Uses.HasActiveUse);
@@ -261,8 +257,7 @@ public sealed class FindingClosureTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId,
-            fixture.Close(finding));
+        await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var sealedFinding = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
@@ -296,14 +291,12 @@ public sealed class FindingClosureTests
     }
 
     [Fact]
-    public async Task ShouldCloseGivenExactWaiverProofForInvolvedCloser()
+    public async Task ShouldCloseGivenExactWaiverProofForProposalAuthor()
     {
-        // Arrange: the lead owns the finding, so only an exact waiver for this finding revision can authorize the closure.
+        // Arrange: the lead owns the finding and authors its proposal, so only an exact waiver authorizes their review.
         var fixture = await OperationsFixture.CreateAsync();
-        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture, fixture.LeadMemberId);
-        var waiverId = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
-            SeparationOfDutiesRecordTypes.Finding, finding.FindingId, finding.FindingId, finding.Revision,
-            SeparationOfDutiesActions.Approve), fixture.LeadMemberId);
+        var finding = await ProposedByLeadAsync(fixture);
+        var waiverId = await fixture.ApprovedWaiverAsync(ProposalScope(finding), fixture.LeadMemberId);
 
         // Act
         var closed = await fixture.CloseAsync(fixture.LeadUserId, finding, waiverId);
@@ -315,55 +308,34 @@ public sealed class FindingClosureTests
     }
 
     [Fact]
-    public async Task ShouldRejectClosureGivenWaiverForAnotherFindingRevisionOrActor()
+    public async Task ShouldRejectClosureGivenWaiverForAnotherProposalRevisionActorOrRecord()
     {
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
-        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture, fixture.LeadMemberId);
-        var wrongRevision = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
-            SeparationOfDutiesRecordTypes.Finding, finding.FindingId, finding.FindingId, finding.Revision + 1,
-            SeparationOfDutiesActions.Approve), fixture.LeadMemberId);
-        var wrongActor = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
-            SeparationOfDutiesRecordTypes.Finding, finding.FindingId, finding.FindingId, finding.Revision,
-            SeparationOfDutiesActions.Approve), fixture.OwnerMemberId);
+        var finding = await ProposedByLeadAsync(fixture);
+        var scope = ProposalScope(finding);
+        var wrongRevision = await fixture.ApprovedWaiverAsync(scope with { Revision = scope.Revision + 1 },
+            fixture.LeadMemberId);
+        var wrongActor = await fixture.ApprovedWaiverAsync(scope, fixture.OwnerMemberId);
         var wrongRecord = await fixture.ApprovedWaiverAsync(new SeparationOfDutiesWaiverScope(
-            SeparationOfDutiesRecordTypes.Finding, Uuid.CreateVersion4(), Uuid.CreateVersion4(), finding.Revision,
+            SeparationOfDutiesRecordTypes.Finding, Uuid.CreateVersion4(), Uuid.CreateVersion4(), scope.Revision,
             SeparationOfDutiesActions.Approve), fixture.LeadMemberId);
 
         // Act
         var results = new List<Result<OperationAcceptedResponse>>();
         foreach (var waiver in new[] { wrongRevision, wrongActor, wrongRecord })
-            results.Add(await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.LeadUserId,
-                fixture.Close(finding, waiver), RequestErrorKind.Forbidden));
-        var none = await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.LeadUserId,
-            fixture.Close(finding), RequestErrorKind.Forbidden);
+            results.Add(await fixture.ReviewClosureAsync(fixture.LeadUserId, fixture.ReviewOf(finding, waiver)));
+        var none = await fixture.ReviewClosureAsync(fixture.LeadUserId, fixture.ReviewOf(finding));
 
         // Assert
-        Assert.All(results, result => Assert.Contains("waiver is not active", result.Error!.Message,
-            StringComparison.Ordinal));
-        Assert.Contains("cannot verify and close their own remediation", none.Error!.Message, StringComparison.Ordinal);
+        Assert.All(results, result =>
+        {
+            Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
+            Assert.Contains("waiver is not active", result.Error!.Message, StringComparison.Ordinal);
+        });
+        Assert.Equal(RequestErrorKind.Forbidden, none.Error?.Kind);
+        Assert.Contains("proposal author needs a waiver", none.Error!.Message, StringComparison.Ordinal);
         Assert.Null((await fixture.FindingStreamAsync(finding.FindingId)).PendingClosure);
-    }
-
-    [Fact]
-    public async Task ShouldCancelClosureGivenCompleterIsCloserWithoutWaiverProof()
-    {
-        // Arrange: a program manager who is neither owner nor admitted-action owner completed the work and then closes it.
-        var fixture = await OperationsFixture.CreateAsync();
-        var raised = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
-        var finding = await fixture.AddActionAsync(raised, fixture.OwnerMemberId, fixture.Today.AddDays(5));
-        finding = await fixture.CompleteActionAsync(fixture.ApproverUserId, finding, finding.CorrectiveActions[0].ActionId);
-        var close = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
-
-        // Act
-        var ended = await fixture.RunClosureAsync(finding.FindingId, close.CommandId);
-        var after = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
-
-        // Assert
-        Assert.Equal(ProcessState.Completed, ended.State);
-        Assert.IsType<FindingClosureCanceled>(after.TerminalClosure(close.CommandId));
-        Assert.Null(after.Closed);
     }
 
     [Fact]
@@ -381,8 +353,7 @@ public sealed class FindingClosureTests
                 finding.CorrectiveActions.Single(item => item.Status == "open").ActionId);
         }
 
-        var close = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var close = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var record = await fixture.StartClosureAsync(finding.FindingId, close.CommandId);
         crash.ArmAfterReplaceCount(5);
 
@@ -433,4 +404,18 @@ public sealed class FindingClosureTests
         Assert.Equal(appended.Version, action.Version);
         Assert.Equal(1, action.Revision);
     }
+
+    static async Task<FindingView> ProposedByLeadAsync(OperationsFixture fixture)
+    {
+        var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture, fixture.LeadMemberId);
+        await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        finding = await fixture.GetFindingAsync(finding.FindingId);
+        var proposed = await fixture.ProposeClosureAsync(fixture.LeadUserId, finding);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
+        return proposed.Value;
+    }
+
+    static SeparationOfDutiesWaiverScope ProposalScope(FindingView finding) => new(SeparationOfDutiesRecordTypes.Finding,
+        finding.FindingId, finding.ClosureProposal!.ClosureId, finding.ClosureProposal.ProposalRevision,
+        SeparationOfDutiesActions.Approve);
 }

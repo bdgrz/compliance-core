@@ -42,26 +42,27 @@ public sealed class FindingCancellationProofBindingTests
     [Fact]
     public async Task ShouldPreserveLaterPendingClosureAndHeldSourcesGivenEarlierUnboundFailureProof()
     {
-        // Arrange: resolved work is admitted for closure, but its completer's self-review causes a bound refusal.
+        // Arrange: resolved work is admitted for closure, then a bound source refusal cancels it.
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await fixture.RaiseFindingAsync(fixture.OwnerMemberId);
         finding = await fixture.AddActionAsync(finding, fixture.OwnerMemberId, fixture.Today.AddDays(7));
         var actionId = Assert.Single(finding.CorrectiveActions).ActionId;
         finding = await fixture.CompleteActionAsync(fixture.ApproverUserId, finding, actionId);
-        var first = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, first);
-        Assert.Equal(ProcessState.Completed, (await fixture.RunClosureAsync(finding.FindingId, first.CommandId)).State);
+        var first = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
+        var admitted = await fixture.FindingStreamAsync(finding.FindingId, first.CommandId);
+        var accepted = admitted.PendingClosure!;
+        var bound = new FindingClosureFailureProof(fixture.ProgramId, finding.FindingId, "A source refused.", actionId,
+            NativeFactReference.Of(admitted.Stream, accepted), accepted.Intent, first.CommandId, accepted.Generation);
+        var boundProof = await fixture.Content.WriteJsonAsync(fixture.TenantId.ToString(), Uuid.CreateVersion4(),
+            FindingContent.FailureSchema, bound, TestContext.Current.CancellationToken);
+        var canceled = await fixture.SendReceiverAsync(new AbortFindingClosure(Uuid.CreateVersion4(), first.CommandId,
+            admitted.Stream, accepted.Generation, 0, boundProof));
+        Assert.True(canceled.IsSuccess, canceled.Error?.Message);
         var firstOwner = await fixture.FindingStreamAsync(finding.FindingId, first.CommandId);
-        var firstCanceled = Assert.IsType<FindingClosureCanceled>(firstOwner.TerminalClosure(first.CommandId));
-        var bound = await fixture.Content.ReadJsonAsync<FindingClosureFailureProof>(fixture.TenantId.ToString(),
-            firstCanceled.SourceProofs!, TestContext.Current.CancellationToken);
-        Assert.Equal(first.CommandId, bound.RootOperationId);
-        Assert.Equal(actionId, bound.ActionId);
-        Assert.Contains("resolution author", bound.Reason, StringComparison.Ordinal);
+        Assert.IsType<FindingClosureCanceled>(firstOwner.TerminalClosure(first.CommandId));
         finding = await fixture.GetFindingAsync(finding.FindingId);
-        var later = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.LeadUserId, later);
+        var later = await fixture.AcceptClosureAsync(fixture.LeadUserId, finding);
         var process = await fixture.StartClosureAsync(finding.FindingId, later.CommandId);
         var acquire = await fixture.ClosureStepAsync(process, "acquire", nameof(AuthorizeCorrectiveActionFindingClosureUse),
             Assert.Single(process.Targets));

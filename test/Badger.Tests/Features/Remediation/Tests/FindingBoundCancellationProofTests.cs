@@ -48,8 +48,7 @@ public sealed class FindingBoundCancellationProofTests
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
-        var close = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, close);
+        var close = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var owner = await fixture.FindingStreamAsync(finding.FindingId, close.CommandId);
         var accepted = owner.PendingClosure!;
         var proof = new FindingClosureFailureProof(fixture.ProgramId, finding.FindingId, "A source refused.",

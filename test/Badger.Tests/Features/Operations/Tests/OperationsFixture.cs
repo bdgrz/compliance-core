@@ -609,43 +609,54 @@ sealed class OperationsFixture
     /// <summary>Accepts a closure as a reviewer over personal HTTP, runs its process, and returns the finding view.</summary>
     public async Task<FindingView> CloseAsync(Uuid userId, FindingView finding, Uuid? waiverId = null)
     {
+        var review = await AcceptClosureAsync(userId, finding, waiverId);
+        await RunClosureAsync(finding.FindingId, review.CommandId);
+        return await GetFindingAsync(finding.FindingId);
+    }
+
+    /// <summary>Proposes the closure when needed and accepts it as a reviewer, leaving its process to the caller.</summary>
+    public async Task<ReviewFindingClosure> AcceptClosureAsync(Uuid userId, FindingView finding, Uuid? waiverId = null)
+    {
         await ReportCorrectiveActionOutcomesAsync(finding.FindingId);
         finding = await GetFindingAsync(finding.FindingId);
         if (finding.ClosureProposal is null)
         {
-            var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(
-                this,
-                EvidenceInspectionOutcome.Clean
-            );
             var proposer = userId == LeadUserId && finding.OwnerMemberId != LeadMemberId
                 ? User(finding.OwnerMemberId)
                 : LeadUserId;
-            finding = await AsAsync(
-                proposer,
-                ProposeFindingClosureHandlerTests.Command(this, finding, artifact)
-            );
+            var proposed = await ProposeClosureAsync(proposer, finding);
+            Assert.True(proposed.IsSuccess, proposed.Error?.Message);
+            finding = proposed.Value;
         }
-        var proposal = finding.ClosureProposal!;
-        var review = new ReviewFindingClosure(
-            Uuid.CreateVersion4(),
-            TenantId,
-            ProgramId,
-            finding.FindingId,
-            finding.Revision,
-            proposal.ClosureId,
-            proposal.ProposalRevision,
-            true,
-            SeparationOfDutiesWaiverId: waiverId
-        );
+
+        var review = ReviewOf(finding, waiverId);
+        var accepted = await ReviewClosureAsync(userId, review);
+        Assert.True(accepted.IsSuccess, accepted.Error?.Message);
+        return review;
+    }
+
+    /// <summary>Proposes closure of the finding as it stands.</summary>
+    public async Task<Result<FindingView>> ProposeClosureAsync(Uuid userId, FindingView finding)
+    {
+        var artifact = await ProposeFindingClosureHandlerTests.ArtifactAsync(this, EvidenceInspectionOutcome.Clean);
+        await using var scope = Provider.CreateAsyncScope();
+        var handler = ActivatorUtilities.CreateInstance<ProposeFindingClosureHandler>(scope.ServiceProvider);
+        return await handler.HandleAsync(ProposeFindingClosureHandlerTests.Context(
+            ProposeFindingClosureHandlerTests.Command(this, finding, artifact), userId), CancellationToken.None);
+    }
+
+    /// <summary>The approval of the finding's current closure proposal.</summary>
+    public ReviewFindingClosure ReviewOf(FindingView finding, Uuid? waiverId = null) =>
+        new(Uuid.CreateVersion4(), TenantId, ProgramId, finding.FindingId, finding.Revision,
+            finding.ClosureProposal!.ClosureId, finding.ClosureProposal.ProposalRevision, true,
+            SeparationOfDutiesWaiverId: waiverId);
+
+    /// <summary>Submits a closure review over personal HTTP.</summary>
+    public async Task<Result<OperationAcceptedResponse>> ReviewClosureAsync(Uuid userId, ReviewFindingClosure review)
+    {
         await using var scope = Provider.CreateAsyncScope();
         var handler = ActivatorUtilities.CreateInstance<ReviewFindingClosureHandler>(scope.ServiceProvider);
-        var accepted = await handler.HandleAsync(
-            ProposeFindingClosureHandlerTests.Context(review, userId),
-            CancellationToken.None
-        );
-        Assert.True(accepted.IsSuccess, accepted.Error?.Message);
-        await RunClosureAsync(finding.FindingId, review.CommandId);
-        return await GetFindingAsync(finding.FindingId);
+        return await handler.HandleAsync(ProposeFindingClosureHandlerTests.Context(review, userId), CancellationToken.None);
     }
 
     Uuid User(Uuid memberId)

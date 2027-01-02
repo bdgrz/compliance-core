@@ -39,15 +39,13 @@ public sealed class FindingHistoricalClosureTests
         var fixture = await OperationsFixture.CreateAsync();
         await using var provider = fixture.Provider;
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
-        var first = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, first);
+        var first = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var original = await fixture.StartClosureAsync(finding.FindingId, first.CommandId);
         await fixture.RunClosureAsync(finding.FindingId, first.CommandId);
         var closed = await fixture.GetFindingAsync(finding.FindingId);
         var reopened = await fixture.AsAsync(fixture.LeadUserId, new ReopenFinding(Uuid.CreateVersion4(), fixture.TenantId,
             fixture.ProgramId, finding.FindingId, closed.Revision, "A later recurrence needs verification."));
-        var later = fixture.Close(reopened);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, later);
+        var later = await fixture.AcceptClosureAsync(fixture.ApproverUserId, reopened);
         var lateAcquire = (AuthorizeCorrectiveActionFindingClosureUse)await fixture.ClosureStepAsync(original, "acquire",
             nameof(AuthorizeCorrectiveActionFindingClosureUse), Assert.Single(original.Targets));
         await using var scope = provider.CreateAsyncScope();

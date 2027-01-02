@@ -198,7 +198,7 @@ public sealed class CorrectiveActionChangeWorkflowTests
     }
 
     [Fact]
-    public async Task ShouldRefuseClosureGivenCurrentActionOwnerAttemptsVerification()
+    public async Task ShouldRefuseClosureReviewGivenCurrentActionOwnerAuthoredTheProposal()
     {
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
@@ -206,14 +206,18 @@ public sealed class CorrectiveActionChangeWorkflowTests
         var finding = await OpenAsync(fixture);
         var changed = await fixture.AsAsync(fixture.LeadUserId, Change(fixture, finding) with { OwnerMemberId = fixture.ApproverMemberId });
         changed = await fixture.CompleteActionAsync(fixture.LeadUserId, changed, Assert.Single(changed.CorrectiveActions).ActionId);
+        await fixture.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        changed = await fixture.GetFindingAsync(finding.FindingId);
+        var proposed = await fixture.ProposeClosureAsync(fixture.ApproverUserId, changed);
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
         var before = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Act
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId,
-            fixture.Close(changed), RequestErrorKind.Forbidden);
+        var refused = await fixture.ReviewClosureAsync(fixture.ApproverUserId, fixture.ReviewOf(proposed.Value));
         var after = await fixture.FindingStreamAsync(finding.FindingId);
 
         // Assert
+        Assert.Equal(RequestErrorKind.Forbidden, refused.Error?.Kind);
         Assert.Equal(before.Version, after.Version);
         Assert.Null(after.PendingClosure);
         Assert.Null(after.Closed);

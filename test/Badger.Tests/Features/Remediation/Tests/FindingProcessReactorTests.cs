@@ -114,8 +114,7 @@ public sealed class FindingProcessReactorTests
         // Arrange
         var fixture = await OperationsFixture.CreateAsync();
         var finding = await FindingTests.RaiseWithCompletedActionAsync(fixture);
-        var close = fixture.Close(finding);
-        await PersonalReadinessClosureTransportTests.CloseHttpAsync(fixture.Provider, fixture.ApproverUserId, close);
+        var close = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
         var stream = new FindingAggregate(fixture.TenantId, fixture.ProgramId, finding.FindingId).Stream;
         DomainEventRecord? record = null;
         await foreach (var candidate in fixture.Provider.GetRequiredService<IDomainEventReader>().ReadAsync(stream, 0))

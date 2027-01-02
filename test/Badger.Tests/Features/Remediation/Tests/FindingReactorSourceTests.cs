@@ -85,9 +85,8 @@ public sealed class FindingReactorSourceTests
         Uuid root;
         if (closure)
         {
-            var close = fixture.Close(finding);
+            var close = await fixture.AcceptClosureAsync(fixture.ApproverUserId, finding);
             root = close.CommandId;
-            await PersonalReadinessClosureTransportTests.CloseHttpAsync(provider, fixture.ApproverUserId, close);
         }
         else
         {
