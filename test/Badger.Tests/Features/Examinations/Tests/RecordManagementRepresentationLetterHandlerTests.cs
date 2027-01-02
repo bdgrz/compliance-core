@@ -246,6 +246,32 @@ public sealed class RecordManagementRepresentationLetterHandlerTests
         Assert.Equal(Now.AddMinutes(12), saved.Current!.RecordedAt);
     }
 
+    [Fact]
+    public async Task ShouldAnswerRetryFromRecordedLetterGivenOriginalArtifactNoLongerAvailable()
+    {
+        // Arrange
+        await using var fixture = new AmendAuditPackageHandlerTests.Fixture();
+        var request = Request(fixture, await SeedSourcesAsync(fixture));
+        var first = await Handler(fixture).HandleAsync(
+            AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId, request), CancellationToken.None);
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        var later = new RecordManagementRepresentationLetterHandler(fixture.Executor,
+            new ReaderWithoutArtifacts(fixture.Reader), fixture.Packages, new FixedTimeProvider(Now.AddMinutes(14)));
+
+        // Act
+        var retry = await later.HandleAsync(AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId, request),
+            CancellationToken.None);
+        var changed = await later.HandleAsync(AmendAuditPackageHandlerTests.Fixture.Context(fixture.UserId,
+            request with { SourceReference = "another-reference" }), CancellationToken.None);
+        var saved = await fixture.Reader.HydrateAsync(new ManagementRepresentationLetter(fixture.TenantId,
+            fixture.ProgramId, request.LetterId), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(1, saved.Revision);
+    }
+
     static RecordManagementRepresentationLetterHandler Handler(
         AmendAuditPackageHandlerTests.Fixture fixture) =>
         new(fixture.Executor, fixture.Reader, fixture.Packages, new FixedTimeProvider(Now.AddMinutes(12)));

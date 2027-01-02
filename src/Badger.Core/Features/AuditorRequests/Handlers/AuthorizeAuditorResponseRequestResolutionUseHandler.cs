@@ -58,11 +58,11 @@ namespace Badger.Features.AuditorRequests.Handlers;
 ///     The auditor response pair of the generic acquire receiver: it holds the exact response a resolution pinned. A
 ///     response that is not materialized yet is a transient wait, so an accepted but unmaterialized response blocks the
 ///     resolution without ever failing it. A response without an accepted external disposition for its delivered version,
-///     or a resolution that ended, aborts the resolution and fences every use.
+///     or a resolution that was canceled, rejects the process: its abort receiver cancels the resolution and its settle
+///     stage fences every use, one owner at a time.
 /// </summary>
 sealed class AuthorizeAuditorResponseRequestResolutionUseHandler(IAggregateReader reader, IAggregateExecutor executor,
-    IImmutableContentStore content, TimeProvider clock, AuditorRequestResolutionVerifier verifier,
-    AuditorRequestResolutionFences fences)
+    IImmutableContentStore content, TimeProvider clock, AuditorRequestResolutionVerifier verifier)
     : AuthorizeSourceUseHandler<AuditorResponse, AuthorizeAuditorResponseRequestResolutionUse>(reader, executor, content,
         clock)
 {
@@ -98,24 +98,29 @@ sealed class AuthorizeAuditorResponseRequestResolutionUseHandler(IAggregateReade
             return Fail("The authorization differs from the frozen resolution response set.", false);
 
         var terminal = auditorRequest.TerminalResolution(request.OperationId);
-        var superseded = terminal is AuditorRequestResolved ? "The resolution already resolved the request." : null;
+        var ended = terminal switch
+        {
+            AuditorRequestResolved => "The resolution already resolved the request.",
+            AuditorRequestResolutionCanceled => "The resolution was canceled.",
+            _ => null,
+        };
         var response = await verifier.HydrateAsync(Open(request, request.CommandId), ct).ConfigureAwait(false);
         var key = AuditorRequestResolutionEffects.UseKey(intent, response.Stream);
-        if (superseded is not null)
+        if (ended is not null)
             return Result<SourceUseSource>.Success(new SourceUseSource(intent.Header, request.Intent, key,
-                Placeholder(response, intent), nameof(AuthorizeAuditorResponseRequestResolutionUse), null, superseded));
+                Placeholder(response, intent), nameof(AuthorizeAuditorResponseRequestResolutionUse), null, ended)
+            { RequiresAbort = terminal is AuditorRequestResolutionCanceled });
         if (!response.IsMaterialized)
             return Fail("The auditor response is not materialized yet.", true);
         if (response.CurrentContentFactById(request.SourceContentEventId) is not { } pinned)
-            return Fail("The pinned auditor response fact does not exist.", false);
+            return Fail("The auditor response changed after this step was built; the next attempt pins its current fact.", true);
         if (resolution.History!.Responses.All(fact => fact.Operation.LogicalId != request.SourceOwnerId))
             return Fail("The response was not admitted by this request.", false);
 
         var disposition = response.Disposition;
-        var refusal = terminal is AuditorRequestResolutionCanceled ? "The resolution was canceled."
-            : response.Delivery is null || disposition is not { Outcome: "accepted" }
-                ? "The response has no accepted external disposition for its delivered version."
-                : null;
+        var refusal = response.Delivery is null || disposition is not { Outcome: "accepted" }
+            ? "The response has no accepted external disposition for its delivered version."
+            : null;
         var facts = new ResponseResolutionFacts(request.SourceOwnerId, (int)(response.Delivery?.Version ?? 0),
             disposition?.Outcome ?? string.Empty,
             disposition is null ? null : NativeFactReference.Of(response.Stream, disposition), refusal);
@@ -167,17 +172,10 @@ sealed class AuthorizeAuditorResponseRequestResolutionUseHandler(IAggregateReade
         (AuditorResponse response, OperationProvenance provenance, ImmutableContentRef intent, long generation) =>
             response.AuthorizeResolutionUse(provenance, intent, generation);
 
-    protected override async ValueTask<Result<ReceiverOutcome>> RefuseAsync(
+    protected override ValueTask<Result<ReceiverOutcome>> RefuseAsync(
         AuthorizeAuditorResponseRequestResolutionUse request, SourceUseSource source, string reason,
-        IExecutionContext context, CancellationToken ct)
-    {
-        var resolution = await verifier.VerifyAcceptedAsync(request.Source, request.Intent, request.OperationId,
-            request.CommandId, ct).ConfigureAwait(false);
-        return resolution.Error is not null
-            ? Result<ReceiverOutcome>.Failure(resolution.Error)
-            : await fences.AbortAsync(resolution, request.Source, request.Intent, reason, request.SourceOwnerId, context,
-                ct).ConfigureAwait(false);
-    }
+        IExecutionContext context, CancellationToken ct) =>
+        ValueTask.FromResult(Result<ReceiverOutcome>.Success(new ReceiverOutcome.Rejected(reason, null)));
 
     /// <summary>A superseded acquisition is a no-op, so its requirement is never pinned or granted.</summary>
     static SourceUseRequirement Placeholder(AuditorResponse response, ClosureIntent intent) =>

@@ -158,8 +158,7 @@ public sealed class TypeIIPlan : Aggregate
             return CommandFailure.MissingRecord("The Type II plan version was not found.");
         if (current.Reviews.FirstOrDefault(item => item.PlanVersion == planVersion) is { } prior)
             return prior.Outcome == outcome && prior.Comments == comments &&
-                   prior.ReviewerMemberId == reviewerMemberId && prior.ReviewerDisplay == reviewerDisplay.Trim() &&
-                   prior.ReviewedAt == reviewedAt
+                   prior.ReviewerMemberId == reviewerMemberId
                 ? null
                 : CommandFailure.StateConflict("A plan version has one immutable review decision.");
         if (expectedRevision != Revision)

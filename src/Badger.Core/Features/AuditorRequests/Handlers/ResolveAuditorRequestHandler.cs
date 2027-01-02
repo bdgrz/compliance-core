@@ -56,8 +56,8 @@ namespace Badger.Features.AuditorRequests.Handlers;
 
 /// <summary>
 ///     Accepts the resolution of a request at its owner revision. Admission seals response, comment and sample admission
-///     for the request generation, requires the response selection to equal every admitted response, and freezes the
-///     complete admitted child manifest, the authored decision and the exact source uses before the 202 acknowledgment.
+///     for the request generation, requires the response selection to equal every current response (neither discarded
+///     nor superseded), and freezes the child manifest of those responses and every admitted comment and selection, the authored decision and the exact source uses before the 202 acknowledgment.
 ///     A response that is already materialized without an accepted external disposition is refused here; everything else
 ///     is proven by <c>AuditorRequestResolutionProcess</c>, which appends the resolution once every response is held.
 /// </summary>
@@ -90,6 +90,7 @@ public sealed class ResolveAuditorRequestHandler(NativeOperationExecutor operati
         FirstResponseDescriptor? response = null;
         AuditorRequestPreparedCut? preparedCut = null;
         AuditorRequestHistorySnapshot? history = null;
+        IReadOnlySet<Uuid>? discarded = null;
 
         var outcome = await operations.ExecuteAsync(new NativeOperation<AuditorRequest>(binding,
             () => new AuditorRequest(request.TenantId, request.ProgramId, request.RequestId, request.CommandId),
@@ -101,7 +102,7 @@ public sealed class ResolveAuditorRequestHandler(NativeOperationExecutor operati
                     .ConfigureAwait(false);
                 if (!frozen.IsSuccess)
                     return Result<FirstResponseDescriptor>.Failure(frozen.Error!);
-                (intent, response) = frozen.Value;
+                (intent, response, discarded) = frozen.Value;
                 preparedCut = AuditorRequestPreparedCut.Capture(snapshot);
                 return Result<FirstResponseDescriptor>.Success(response!);
             },
@@ -109,20 +110,21 @@ public sealed class ResolveAuditorRequestHandler(NativeOperationExecutor operati
             {
                 if (preparedCut?.Matches(auditorRequest) != true)
                     return AuditorRequestPreparedCut.Changed();
-                return auditorRequest.AcceptResolution(provenance, intent!, request.ResponseIds, acknowledgment, history!);
+                return auditorRequest.AcceptResolution(provenance, intent!, request.ResponseIds, discarded!,
+                    acknowledgment, history!);
             }), context, ct)
             .ConfigureAwait(false);
         return await AuditorContent.ResponseAsync<OperationAcceptedResponse>(content, request.TenantId, outcome, ct)
             .ConfigureAwait(false);
     }
 
-    async ValueTask<Result<(ImmutableContentRef Intent, FirstResponseDescriptor Response)>> FreezeAsync(
+    async ValueTask<Result<(ImmutableContentRef Intent, FirstResponseDescriptor Response, IReadOnlySet<Uuid> Discarded)>> FreezeAsync(
         ResolveAuditorRequest request, AuditorRequest snapshot, AuditorRequestHistorySnapshot history, OperationProvenance provenance, Uuid actorMemberId,
         ActorReference actor, DateTimeOffset now, CancellationToken ct)
     {
         var scoped = await AuditorCommands.TermsAsync(content, request.TenantId, snapshot, ct).ConfigureAwait(false);
         if (!scoped.IsSuccess)
-            return Result<(ImmutableContentRef, FirstResponseDescriptor)>.Failure(scoped.Error!);
+            return Result<(ImmutableContentRef, FirstResponseDescriptor, IReadOnlySet<Uuid>)>.Failure(scoped.Error!);
         if (request.ResponseIds is null || request.ResponseIds.Count == 0 ||
             request.ResponseIds.Any(static id => id == Uuid.Empty) ||
             request.ResponseIds.Distinct().Count() != request.ResponseIds.Count)
@@ -131,24 +133,26 @@ public sealed class ResolveAuditorRequestHandler(NativeOperationExecutor operati
         var resolution = AuditorRequestRules.CleanText(request.Resolution);
         if (!AuditorRequestRules.Bounded(resolution, 1, AuditorRequestRules.MaximumRationaleLength))
             return Fail(RequestErrorKind.Validation, "Request resolution needs a bounded explanation.");
-        var prepared = snapshot.PrepareResolution(request.ExpectedRevision, request.ResponseIds, history);
+        var tenant = request.TenantId;
+        var owners = new Dictionary<Uuid, AuditorResponse>();
+        foreach (var admitted in history.Responses)
+            owners.Add(admitted.Operation.LogicalId, await reader.HydrateAsync(new AuditorResponse(tenant,
+                request.ProgramId, request.RequestId, admitted.Operation.LogicalId), ct).ConfigureAwait(false));
+        var discarded = owners.Where(static owner => owner.Value.IsDiscarded).Select(static owner => owner.Key).ToHashSet();
+        var prepared = snapshot.PrepareResolution(request.ExpectedRevision, request.ResponseIds, discarded, history);
         if (!prepared.IsSuccess)
-            return Result<(ImmutableContentRef, FirstResponseDescriptor)>.Failure(prepared.Error!);
+            return Result<(ImmutableContentRef, FirstResponseDescriptor, IReadOnlySet<Uuid>)>.Failure(prepared.Error!);
 
         // A response that is already materialized without an accepted external disposition can never be held, so the
         // resolution is refused instead of accepted and canceled. Unmaterialized responses are proven by the process.
-        var tenant = request.TenantId;
-        foreach (var admitted in history.Responses)
-        {
-            var owner = await reader.HydrateAsync(new AuditorResponse(tenant, request.ProgramId, request.RequestId,
-                admitted.Operation.LogicalId), ct).ConfigureAwait(false);
-            if (owner.IsMaterialized && owner.Disposition?.Outcome != "accepted")
-                return Fail(RequestErrorKind.Conflict,
-                    "A request can be resolved only after every response has an accepted external disposition.");
-        }
+        var current = history.CurrentResponses(discarded);
+        if (current.Select(fact => owners[fact.Operation.LogicalId]).Any(static owner =>
+                owner.IsMaterialized && owner.Disposition?.Outcome != "accepted"))
+            return Fail(RequestErrorKind.Conflict,
+                "A request can be resolved only after every current response has an accepted external disposition.");
 
         var tenantRealm = tenant.ToString();
-        var children = history.Responses.Select(fact => new AdmittedRequestChild(fact.Operation.LogicalId,
+        var children = current.Select(fact => new AdmittedRequestChild(fact.Operation.LogicalId,
                 AdmittedRequestChildKind.Response, NativeFactReference.Of(snapshot.Stream, fact)))
             .Concat(history.Comments.Select(fact => new AdmittedRequestChild(fact.Operation.LogicalId,
                 AdmittedRequestChildKind.Comment, NativeFactReference.Of(snapshot.Stream, fact))))
@@ -156,7 +160,7 @@ public sealed class ResolveAuditorRequestHandler(NativeOperationExecutor operati
                 AdmittedRequestChildKind.SampleSelection, NativeFactReference.Of(snapshot.Stream, fact))))
             .OrderBy(child => (int)child.Kind).ThenBy(child => child.ChildId.ToString(), StringComparer.Ordinal)
             .ToArray();
-        var uses = history.Responses
+        var uses = current
             .Select(fact => new SourceUseRequirement(new AuditorResponse(tenant, request.ProgramId, request.RequestId,
                     fact.Operation.LogicalId).Stream, NativeFactReference.Of(snapshot.Stream, fact), 0,
                 SourceUsePurpose.RequestResolution, fact.Intent))
@@ -176,9 +180,9 @@ public sealed class ResolveAuditorRequestHandler(NativeOperationExecutor operati
             (ulong)snapshot.Generation, childManifest, decisionReference, useManifest, null), ct).ConfigureAwait(false);
         var acknowledgment = await AuditorContent.AcceptedResponseAsync(content, tenant, request.CommandId, now, ct)
             .ConfigureAwait(false);
-        return Result<(ImmutableContentRef, FirstResponseDescriptor)>.Success((intent, acknowledgment));
+        return Result<(ImmutableContentRef, FirstResponseDescriptor, IReadOnlySet<Uuid>)>.Success((intent, acknowledgment, discarded));
     }
 
-    static Result<(ImmutableContentRef, FirstResponseDescriptor)> Fail(RequestErrorKind kind, string message) =>
-        Result<(ImmutableContentRef, FirstResponseDescriptor)>.Failure(new RequestError(kind, message));
+    static Result<(ImmutableContentRef, FirstResponseDescriptor, IReadOnlySet<Uuid>)> Fail(RequestErrorKind kind, string message) =>
+        Result<(ImmutableContentRef, FirstResponseDescriptor, IReadOnlySet<Uuid>)>.Failure(new RequestError(kind, message));
 }

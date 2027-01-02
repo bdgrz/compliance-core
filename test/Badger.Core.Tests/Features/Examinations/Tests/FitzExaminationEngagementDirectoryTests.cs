@@ -145,4 +145,55 @@ public sealed class FitzExaminationEngagementDirectoryTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             directory.ApplyAsync(conflictingEvent, TestContext.Current.CancellationToken).AsTask());
     }
+    [Theory]
+    [InlineData(11, 0)]
+    [InlineData(1, 200)]
+    public async Task ShouldProjectEveryCommittedAmendmentGivenDeepLineageOrLargeChange(int amendments, int controls)
+    {
+        // Arrange
+        await using var scenario = new ExaminationScenario();
+        var tenantId = Uuid.CreateVersion4();
+        var boundaryId = Uuid.CreateVersion4();
+        var actorId = Uuid.CreateVersion4();
+        var now = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero);
+        var rules = new ExaminationEngagementRules(tenantId, Uuid.CreateVersion4(), Uuid.CreateVersion4());
+        Assert.Null(rules.Create(new ExaminationEngagementContent("type_i", "Audit LLP", new DateOnly(2026, 9, 30),
+            null, ["security"], boundaryId, []), actorId, "Examiner", now));
+        var preview = Preview(1);
+        Assert.Null(rules.FreezeBaseline(1, Uuid.CreateVersion4(), preview, "Confirmed exact sources", actorId,
+            "Examiner", now.AddMinutes(1)));
+        for (var version = 2; version <= amendments + 1; version++)
+        {
+            var next = Preview(version);
+            var changed = preview.Sources.Concat(next.Sources).Select(static source => source.RecordId).Distinct().ToArray();
+            Assert.Null(rules.AmendBaseline(rules.Revision, Uuid.CreateVersion4(), next, changed, [],
+                $"Amend exact source {version}", actorId, "Examiner", now.AddMinutes(version)));
+            preview = next;
+        }
+        await scenario.SaveAsync(rules);
+        var facts = await scenario.FactsAsync(rules);
+        var directory = new FitzExaminationEngagementDirectory(new InMemoryKvClient(), scenario.Content);
+        var identity = new CheckpointIdentity(FitzExaminationEngagementDirectory.ProjectorName,
+            EventStreamPattern.ForPattern(tenantId.ToString(), "examinations"));
+
+        // Act
+        await using (var batch = await directory.BeginAsync(new ProjectionBatchContext(identity,
+                         ProjectionCheckpoint.Start), TestContext.Current.CancellationToken))
+        {
+            foreach (var fact in facts)
+                await directory.ApplyAsync(fact, TestContext.Current.CancellationToken);
+            await batch.CommitAsync(ProjectionCheckpoint.Start, TestContext.Current.CancellationToken);
+        }
+        var latest = await directory.GetBaselineAsync(tenantId, rules.Id, rules.Baseline!.TypeIBaselineId,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(amendments, latest?.AmendmentDepth);
+        Assert.Equal((controls * 2) + 1, latest?.ChangedRecordIds.Count);
+        TypeIBaselinePreview Preview(int version) => TypeIBaselinePreviewTestFactory.Create(tenantId,
+            rules.Current!.ProgramId, rules.Id, [new TypeIBaselineSourceReference("approved_boundary", boundaryId,
+                Uuid.CreateVersion4(), version, new string('a', 64)),
+                .. Enumerable.Range(0, controls).Select(_ => new TypeIBaselineSourceReference("control",
+                    Uuid.CreateVersion4(), Uuid.CreateVersion4(), 1, new string('b', 64)))]);
+    }
 }

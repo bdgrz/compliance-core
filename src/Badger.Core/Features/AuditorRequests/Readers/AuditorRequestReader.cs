@@ -242,6 +242,7 @@ public sealed class AuditorRequestReader(IAggregateReader reader, IDomainEventRe
                     draft.AuthorDisplay, draft.At, null, null, null));
             AuditorResponseDeliveryView? delivery = null;
             AuditorResponseDispositionView? disposition = null;
+            AuditorResponseDiscardView? discard = null;
             foreach (var fact in facts)
             {
                 switch (fact)
@@ -285,12 +286,20 @@ public sealed class AuditorRequestReader(IAggregateReader reader, IDomainEventRe
                         if (disposition.Version != recorded.Version || disposition.Outcome != recorded.Outcome)
                             throw Invalid("The response disposition names another delivered version or decision.");
                         break;
+                    case AuditorResponseDiscarded discarded:
+                        discard = await AuditorContent.ReadAsync<AuditorResponseDiscardView>(content, tenant,
+                            discarded.Change, ct).ConfigureAwait(false);
+                        if (discard.ActorMemberId != discarded.ActorMemberId)
+                            throw Invalid("The response discard differs from its native actor.");
+                        versions[^1] = versions[^1] with { Status = "discarded" };
+                        break;
                 }
             }
             if (!AuditorResponseVersionNumber.TryGet(owner.BusinessVersion, out var currentVersion) && owner.IsMaterialized)
                 throw Invalid("The response business version exceeds the public view range.");
             result.Add(new(draft.ResponseId, currentVersion, delivery?.Version,
-                owner.IsMaterialized ? owner.Status : "pending", versions.AsReadOnly(), delivery, disposition));
+                owner.IsMaterialized ? owner.Status : "pending", versions.AsReadOnly(), delivery, disposition,
+                admitted.SupersedesResponseId, discard));
         }
         return result.AsReadOnly();
     }
@@ -308,10 +317,17 @@ public sealed class AuditorRequestReader(IAggregateReader reader, IDomainEventRe
     }
 
     internal static string WorkStatus(AuditorRequest owner, IReadOnlyList<AuditorRequestResponseHistoryView> responses,
-        DateOnly due, DateOnly asOf) => owner.Resolved is not null ? "resolved" :
-        responses.Any(static response => response.Disposition?.Outcome == "accepted") ? "accepted" :
-        responses.Any(static response => response.Status == "rejected") ? "blocked" :
-        responses.Any(static response => response.Status is "submitted" or "approved" or "delivered") ? "submitted" :
-        asOf > due ? "overdue" : "open";
+        DateOnly due, DateOnly asOf)
+    {
+        var standing = responses.Where(static response => response.Discard is null).ToArray();
+        var superseded = standing.Select(static response => response.SupersedesResponseId).OfType<Uuid>().ToHashSet();
+        var current = standing.Where(response => !superseded.Contains(response.ResponseId)).ToArray();
+        return owner.Resolved is not null ? "resolved" :
+            current.Any(static response => response.Disposition?.Outcome == "accepted") ? "accepted" :
+            current.Any(static response => response.Status == "rejected") ? "blocked" :
+            current.Any(static response => response.Status is "submitted" or "approved" or "delivered") ? "submitted" :
+            asOf > due ? "overdue" : "open";
+    }
+
     static ImmutableContentIntegrityException Invalid(string message) => new(message);
 }

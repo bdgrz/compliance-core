@@ -32,9 +32,9 @@ public sealed class AuditorRequestHistoryTests
         var history = await fixture.RequestHistoryAsync(id);
 
         // Act
-        var refused = fresh.PrepareResolution(fresh.Revision, [responseId], stale);
-        var exact = fresh.PrepareResolution(fresh.Revision, [responseId], history);
-        var omitted = fresh.PrepareResolution(fresh.Revision, [], history);
+        var refused = fresh.PrepareResolution(fresh.Revision, [responseId], new HashSet<Uuid>(), stale);
+        var exact = fresh.PrepareResolution(fresh.Revision, [responseId], new HashSet<Uuid>(), history);
+        var omitted = fresh.PrepareResolution(fresh.Revision, [], new HashSet<Uuid>(), history);
 
         // Assert
         Assert.Equal(RequestErrorKind.Conflict, refused.Error?.Kind);

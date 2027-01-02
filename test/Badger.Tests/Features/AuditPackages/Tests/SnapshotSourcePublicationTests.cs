@@ -417,7 +417,7 @@ public sealed class SnapshotSourcePublicationTests
         public Cntryl.Portia.RequestContext<T> Context<T>(T request) where T : IRequestBase => new(request,
             new RequestDispatchContext(new ClaimsPrincipal(new ClaimsIdentity([new Claim("iss", "bdgrz"),
                 new Claim("sub", UserId.ToString()), new Claim("email", "publisher@example.test")], "BdgrzSession")),
-                new HttpInvocation("PUT", "/api/v1/source-test", "/api/v1/source-test", "source-test")));
+                new HttpInvocation("PUT", "/v1/source-test", "/v1/source-test", "source-test")));
         public async ValueTask DisposeAsync()
         {
             if (_production is not null)

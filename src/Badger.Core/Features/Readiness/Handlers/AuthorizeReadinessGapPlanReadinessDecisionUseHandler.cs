@@ -49,11 +49,11 @@ namespace Badger.Features.Readiness.Handlers;
 /// <summary>
 ///     The gap plan pair of the generic acquire receiver: it holds the exact plan, or the exact absence of one, that a
 ///     decision froze at admission. A plan that changed before it was held, a decision that was canceled, or frozen
-///     content that cannot be proven refuses the use and fences the decision instead of silently reauthoring it. A
+///     content that cannot be proven rejects the use, so the process cancels the decision instead of reauthoring it. A
 ///     decision that is already recorded makes the acquisition a terminal no-op.
 /// </summary>
 sealed class AuthorizeReadinessGapPlanReadinessDecisionUseHandler(IAggregateReader reader, IAggregateExecutor executor,
-    IImmutableContentStore content, TimeProvider clock, ReadinessVerifier verifier, ReadinessDecisionFences fences)
+    IImmutableContentStore content, TimeProvider clock, ReadinessVerifier verifier)
     : AuthorizeSourceUseHandler<ReadinessGapPlan, AuthorizeReadinessGapPlanReadinessDecisionUse>(reader, executor,
         content, clock)
 {
@@ -144,17 +144,10 @@ sealed class AuthorizeReadinessGapPlanReadinessDecisionUseHandler(IAggregateRead
         (ReadinessGapPlan plan, OperationProvenance provenance, ImmutableContentRef intent, long generation) =>
             plan.AuthorizeReadinessDecisionUse(provenance, intent, generation);
 
-    protected override async ValueTask<Result<ReceiverOutcome>> RefuseAsync(
+    protected override ValueTask<Result<ReceiverOutcome>> RefuseAsync(
         AuthorizeReadinessGapPlanReadinessDecisionUse request, SourceUseSource source, string reason,
-        IExecutionContext context, CancellationToken ct)
-    {
-        var decision = await verifier.VerifyAcceptedAsync(request.Source, request.Intent, request.OperationId,
-            request.CommandId, ct).ConfigureAwait(false);
-        return decision.Error is not null
-            ? Result<ReceiverOutcome>.Failure(decision.Error)
-            : await fences.AbortAsync(decision, request.Source, request.Intent, reason, request.SourceOwnerId, context, ct)
-                .ConfigureAwait(false);
-    }
+        IExecutionContext context, CancellationToken ct) => ValueTask.FromResult(
+        Result<ReceiverOutcome>.Success(new ReceiverOutcome.Rejected(reason, null)));
 
     static Uuid Tenant(EventStreamAddress stream) => Uuid.Parse(stream.Realm, CultureInfo.InvariantCulture);
 

@@ -42,10 +42,10 @@ public sealed class AuditorRequestReadHttpTests
             }));
         using var client = factory.CreateClient();
         await TenantInvitationTestSupport.LoginAsync(client, "auditor-request-reader@example.test");
-        var route = $"/api/v1/tenants/{fixture.TenantId}/programs/{fixture.ProgramId}/auditor-requests/{requestId}";
+        var route = $"/v1/auditor-requests/{requestId}?program_id={fixture.ProgramId}";
 
         // Act
-        using var response = await client.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
+        using var response = await client.ForTenant(fixture.TenantId).GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert

@@ -59,9 +59,9 @@ namespace Badger.Features.Readiness.Processes;
 ///     The ordered readiness decision process: hold every frozen gap plan in canonical stream-key order, record the
 ///     decision once all are held, then settle every use as released. The root is the decision acceptance, so the
 ///     complete frozen intent exists on the program readiness before any gap plan is touched. A permanent proof
-///     mismatch cancels the decision through <see cref="ReadinessDecisionFences" />, which also settles every use as
-///     canceled. Recovery after that cancellation fences the decision again and settles every use before the process
-///     becomes terminal. Exactly one of the two completing receivers applies, by decision kind.
+///     mismatch rejects the step: the abort receiver cancels the decision, which fences its delayed completion, and the
+///     settle stage then settles every use as canceled, including uses that were never acquired, each in its own
+///     command. Exactly one of the two completing receivers applies, by decision kind.
 /// </summary>
 static class ReadinessDecisionProcess
 {
@@ -140,7 +140,7 @@ static class ReadinessDecisionProcess
                         var held = await ReadinessDecisionProofs.HeldAsync(reader, content, decision, ct).ConfigureAwait(false);
                         if (held.Proofs is null && held.Transient)
                             throw new SourceFactVerificationException(held.Reason!);
-                        // A permanent mismatch reaches the receiver, which cancels through its fence.
+                        // A permanent mismatch reaches the receiver, which rejects the decision.
                         proofs = await ReadinessContent.WriteDeterministicAsync(content, tenant, step.CommandId,
                             ReadinessContent.DecisionProofsSchema, held.Proofs ?? [], ct).ConfigureAwait(false);
                     }
@@ -152,33 +152,33 @@ static class ReadinessDecisionProcess
                 }
             case nameof(SettleReadinessGapPlanReadinessDecisionUse):
                 {
-                    // A decision canceled by a fence settles its uses as canceled; otherwise the recorded fact the
-                    // completing receiver kept releases them after the irreversible decision.
-                    var canceled = program.TerminalDecision(root) is ReadinessDecisionCanceled fence
-                        ? NativeFactReference.Of(program.Stream, fence)
-                        : null;
-                    var terminal = canceled ?? record.Facts.GetValueOrDefault(nameof(CompleteReadinessDecision)) ??
-                        record.Facts.GetValueOrDefault(nameof(CompleteTypeIEntryDecision))
-                        ?? throw new SourceFactVerificationException(
-                            "The recorded decision is not kept on the process yet.");
+                    var terminal = program.TerminalDecision(root)
+                        ?? throw new SourceFactVerificationException("The decision has not ended yet.");
                     var (gapId, plan, _) = await GapOfAsync(content, tenant, intent, step, ct).ConfigureAwait(false) ??
                         (Uuid.Empty, null, null);
                     return plan is null
                         ? null
-                        : new SettleReadinessGapPlanReadinessDecisionUse(step.CommandId, terminal, plan.Stream, root,
-                            generation, null, record.Intent, gapId, intent.ProgramId, canceled is null
-                                ? SourceUseSettlementDisposition.IrreversibleDecision
-                                : SourceUseSettlementDisposition.Canceled);
+                        : new SettleReadinessGapPlanReadinessDecisionUse(step.CommandId,
+                            NativeFactReference.Of(program.Stream, terminal), plan.Stream, root, generation, null,
+                            record.Intent, gapId, intent.ProgramId, terminal is ReadinessDecisionCanceled
+                                ? SourceUseSettlementDisposition.Canceled
+                                : SourceUseSettlementDisposition.IrreversibleDecision);
                 }
             case nameof(AbortReadinessDecision):
                 {
+                    var gaps = await ImmutableSelectionManifests.ReadAsync<ReadinessGapView>(content, tenant.ToString(),
+                        intent.GapSelection, ct).ConfigureAwait(false);
+                    var refused = record.StageIndex == 0 && record.TargetIndex < record.Targets.Count
+                        ? gaps.FirstOrDefault(gap => ReadinessEffects.GapKey(tenant, intent.ProgramId, gap.GapId) ==
+                            record.Targets[record.TargetIndex])?.GapId
+                        : null;
+                    // The process note can change between attempts, so each attempt freezes its own proof.
                     var proof = program.TerminalDecision(root) is ReadinessDecisionCanceled canceled
                         ? canceled.SourceProofs ?? throw new SourceFactVerificationException(
                             "The readiness cancellation has no failure proof.")
-                        : await ReadinessContent.WriteDeterministicAsync(content, tenant,
-                            Uuid.CreateVersion5(record.Source.EventId, "process-abort-proof"), ReadinessContent.FailureSchema,
+                        : await ReadinessContent.WriteAsync(content, tenant, ReadinessContent.FailureSchema,
                             new ReadinessDecisionFailureProof(intent.ProgramId, intent.AssessmentId,
-                                record.Note ?? "The readiness decision process was aborted.", null, record.Source, root, generation, record.Intent), ct)
+                                record.Note ?? "The readiness decision process was aborted.", refused, record.Source, root, generation, record.Intent), ct)
                             .ConfigureAwait(false);
                     return new AbortReadinessDecision(step.CommandId, root, program.Stream, generation, 0, proof);
                 }

@@ -397,13 +397,13 @@ public sealed class AuditPackageCommandHandlerTests
 
         public static Cntryl.Portia.RequestContext<T> Context<T>(Uuid userId, T request)
             where T : IRequestBase => new(request, new RequestDispatchContext(Actor(userId),
-            new HttpInvocation("POST", "/api/v1/audit-packages/command",
-                "/api/v1/audit-packages/command", "audit-package-test")));
+            new HttpInvocation("POST", "/v1/audit-packages/command",
+                "/v1/audit-packages/command", "audit-package-test")));
 
         public static Cntryl.Portia.RequestContext<T> SystemContext<T>(T request)
             where T : IRequestBase => new(request, new RequestDispatchContext(RequestActor.System,
-            new HttpInvocation("POST", "/api/v1/audit-packages/command",
-                "/api/v1/audit-packages/command", "audit-package-test")));
+            new HttpInvocation("POST", "/v1/audit-packages/command",
+                "/v1/audit-packages/command", "audit-package-test")));
 
         static ClaimsPrincipal Actor(Uuid userId) => new(new ClaimsIdentity(
             [new Claim("iss", "bdgrz"), new Claim("sub", userId.ToString()),

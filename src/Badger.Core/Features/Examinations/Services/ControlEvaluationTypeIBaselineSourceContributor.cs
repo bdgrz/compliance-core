@@ -174,7 +174,7 @@ public sealed class ControlEvaluationTypeIBaselineSourceContributor(ControlEvalu
                 scopeDifferences.Add($"Control {controlId} has an accepted evaluation with exceptions on the Type I date.");
 
             if (matching.Any(evaluation => evaluation.StartedAt > accepted.StartedAt &&
-                    evaluation.State != ControlEvaluationStates.Accepted))
+                    evaluation.State is not (ControlEvaluationStates.Accepted or ControlEvaluationStates.Cancelled)))
                 scopeDifferences.Add($"Control {controlId} has a newer evaluation awaiting an accepted review on the Type I date.");
         }
 

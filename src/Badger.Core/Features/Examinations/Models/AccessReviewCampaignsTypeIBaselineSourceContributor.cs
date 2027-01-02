@@ -617,11 +617,12 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributor(
                 !AccessReviewVocabulary.PrincipalKinds.Contains(item.PrincipalKind) ||
                 !AccessReviewVocabulary.IsBoundedText(item.SubjectDisplayName, 500) ||
                 !AccessReviewVocabulary.Classifications.Contains(item.Classification) ||
-                item.SubjectPersonId == Uuid.Empty || item.SubjectUserId == Uuid.Empty ||
+                item.SubjectPersonId == Uuid.Empty || item.SubjectUserIds is null ||
+                item.SubjectUserIds.Contains(Uuid.Empty) ||
                 item.Classification == AccessReviewVocabulary.Human &&
                 item.SubjectPersonId is null ||
                 item.Classification != AccessReviewVocabulary.Human &&
-                (item.SubjectPersonId is not null || item.SubjectUserId is not null) ||
+                (item.SubjectPersonId is not null || item.SubjectUserIds.Count > 0) ||
                 !ValidText(item.ProviderEntitlementId, 512) ||
                 !AccessReviewVocabulary.EntitlementKinds.Contains(item.EntitlementKind) ||
                 !AccessReviewVocabulary.IsBoundedText(item.EntitlementDisplayName, 500) ||

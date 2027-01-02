@@ -93,7 +93,7 @@ public sealed class EvidenceGovernanceTypeIBaselineSourceContributorTests
     static readonly Uuid UnmatchedSupportId = Uuid.CreateVersion4();
     static readonly Uuid LaterSupportId = Uuid.CreateVersion4();
     static readonly Uuid MemberId = Uuid.CreateVersion4();
-    static readonly Uuid LaterDownloadRequestId = Uuid.CreateVersion4();
+    static readonly Uuid LaterDisclosureId = Uuid.CreateVersion4();
     static readonly DateOnly TypeIDate = new(2026, 1, 31);
     static readonly DateTimeOffset BeforeTypeIDate = new(2026, 1, 30, 12, 0, 0,
         TimeSpan.Zero);
@@ -476,11 +476,10 @@ public sealed class EvidenceGovernanceTypeIBaselineSourceContributorTests
         };
         if (includeFutureHandlingPolicy)
         {
-            var download = new EvidenceArtifactDownloadIssued(TenantId, ArtifactId, 3,
-                LaterDownloadRequestId, ContentSha256, 123, "Later examination request",
-                ActorReference.ForMember(MemberId, "Evidence custodian"), AfterTypeIDate);
-            artifactEventList.Add(DomainEventSeed.Attach(download, ArtifactId, 3,
-                eventId: Uuid.CreateVersion5(ArtifactId, "later_download"),
+            var released = new EvidenceArtifactDisclosureReleased(TenantId, ArtifactId, 3,
+                LaterDisclosureId, 2, "internal", AfterTypeIDate);
+            artifactEventList.Add(DomainEventSeed.Attach(released, ArtifactId, 3,
+                eventId: Uuid.CreateVersion5(ArtifactId, "later_disclosure_release"),
                 occurredOn: AfterTypeIDate));
         }
         var artifactEvents = artifactEventList.ToArray();
@@ -624,7 +623,7 @@ public sealed class EvidenceGovernanceTypeIBaselineSourceContributorTests
                 receipts.Record(record, record.Event switch
                 {
                     EvidenceSupportWithdrawn => cutoff.AddMilliseconds(withdrawalReceiptMilliseconds ?? -1),
-                    EvidenceArtifactDownloadIssued when lateArtifactReceipt => cutoff.AddMilliseconds(1),
+                    EvidenceArtifactDisclosureReleased when lateArtifactReceipt => cutoff.AddMilliseconds(1),
                     _ => cutoff.AddMilliseconds(-1),
                 });
             context = context with

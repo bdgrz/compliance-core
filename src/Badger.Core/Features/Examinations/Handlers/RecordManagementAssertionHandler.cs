@@ -86,6 +86,16 @@ public sealed class RecordManagementAssertionHandler(IAggregateExecutor executor
         if (request.ExaminationId != content.ExaminationId)
             return Conflict("The examination route identity must match the assertion's frozen source content.");
 
+        // A recorded assertion answers its retry before any package, description or artifact state that may have moved on.
+        var existing = await reader.HydrateAsync(new ManagementAssertion(request.TenantId, request.ProgramId,
+            request.AssertionId), ct).ConfigureAwait(false);
+        if (existing.Current is { } recorded)
+            return recorded.ProgramId != request.ProgramId
+                ? Conflict("The management assertion already exists with different content.")
+                : existing.Create(content, actorMemberId, actorDisplay, clock.GetUtcNow()) is { } failure
+                    ? Result.Failure(failure.ToRequestError())
+                    : Result.Success;
+
         var package = await ExaminationSignOffSourceValidator.ReadPackageAsync(packages, request.TenantId,
             request.ProgramId, content.PackageId, ct)
             .ConfigureAwait(false);

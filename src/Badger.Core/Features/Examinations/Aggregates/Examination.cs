@@ -11,7 +11,8 @@ namespace Badger.Features.Examinations.Aggregates;
 /// <summary>Owns one examination's permanent program/type, setup, named signers and terminal close.</summary>
 public sealed class Examination : Aggregate
 {
-    public const string Area = "examinations";
+    /// <summary>Its own area: <see cref="ExaminationEngagement" /> already owns the "examinations" streams.</summary>
+    public const string Area = "examination-lifecycles";
     readonly Uuid _tenantId;
     readonly Dictionary<Uuid, (string Digest, Uuid Actor)> _accepted = [];
     public ExaminationView? Current { get; private set; }

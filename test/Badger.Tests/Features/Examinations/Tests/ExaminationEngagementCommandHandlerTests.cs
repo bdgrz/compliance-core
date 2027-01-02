@@ -595,7 +595,7 @@ public sealed class ExaminationEngagementCommandHandlerTests
         public Cntryl.Portia.RequestContext<T> Context<T>(T request,
             RequestInvocation? invocation = null) where T : IRequestBase => new(request,
             new RequestDispatchContext(Actor, invocation ?? new HttpInvocation("POST",
-                "/api/v1/examinations", "/api/v1/examinations", "examination-engagement-test")));
+                "/v1/examinations", "/v1/examinations", "examination-engagement-test")));
 
         public async Task SeedEngagementAsync(IReadOnlyList<Uuid>? managementContactMemberIds = null)
         {

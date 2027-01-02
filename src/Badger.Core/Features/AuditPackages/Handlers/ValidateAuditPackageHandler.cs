@@ -49,11 +49,20 @@ public sealed class ValidateAuditPackageHandler(AuditPackageRootOperation operat
                     return PackageChanges.Conflict("The validation key already exists; replay its original command id.");
                 var resolved = await sources.ResolveAsync(request.TenantId, request.ProgramId,
                     PackageChanges.Content(view, version), token).ConfigureAwait(false);
+                // A validation fact is permanent, so a source or archive that cannot be read now is retried, not recorded.
+                if (resolved.Error is { IsTransient: true } unreadable)
+                    return Result<PreparedPackageDelta>.Failure(unreadable);
                 var failureCode = resolved.IsSuccess ? null : "frozen_source_mismatch";
                 if (failureCode is null)
-                    failureCode = version.BuildAttempts.LastOrDefault(attempt => attempt.Status == "built") is { } build
-                        ? await AuditPackageArchiveVerifier.FailureCodeAsync(artifacts, request.TenantId, build,
-                            version.Manifest, token).ConfigureAwait(false) : "archive_content_unavailable";
+                {
+                    if (version.BuildAttempts.LastOrDefault(attempt => attempt.Status == "built") is not { } build)
+                        return PackageChanges.Conflict("Build the package archive before validating it.");
+                    failureCode = await AuditPackageArchiveVerifier.FailureCodeAsync(artifacts, request.TenantId, build,
+                        version.Manifest, token).ConfigureAwait(false);
+                    if (failureCode == "archive_content_unavailable")
+                        return Result<PreparedPackageDelta>.Failure(new RequestError(RequestErrorKind.Conflict,
+                            "The package archive cannot be read now; retry the validation.", true));
+                }
                 AuditPackageValidationFinding[] findings = failureCode is null ? [] :
                     [new AuditPackageValidationFinding(Uuid.CreateVersion5(request.PackageId,
                         $"{request.PackageVersion}\n{request.ValidationKey}\n{failureCode}"), failureCode, "error", true,

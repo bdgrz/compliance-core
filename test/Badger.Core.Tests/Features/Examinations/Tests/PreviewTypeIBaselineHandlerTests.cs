@@ -181,7 +181,7 @@ public sealed class PreviewTypeIBaselineHandlerTests
 
         public Cntryl.Portia.RequestContext<T> Context<T>(T request) where T : IRequestBase => new(request,
             new RequestDispatchContext(Actor, new HttpInvocation("GET",
-                "/api/v1/type-i-baseline-preview", "/api/v1/type-i-baseline-preview",
+                "/v1/type-i-baseline-preview", "/v1/type-i-baseline-preview",
                 "type-i-baseline-preview-test")));
 
         public async ValueTask DisposeAsync()

@@ -101,7 +101,7 @@ public sealed class ValidateAuditPackageHandlerTests
     }
 
     [Fact]
-    public async Task ShouldBlockUnavailableArchiveGivenExactFrozenSourceSelection()
+    public async Task ShouldRecordNoValidationAndAllowRetryGivenUnavailableArchive()
     {
         // Arrange
         await using var fixture = new Fixture();
@@ -118,10 +118,10 @@ public sealed class ValidateAuditPackageHandlerTests
         var saved = await fixture.ReadPackageAsync(packageId);
 
         // Assert
-        Assert.True(result.IsSuccess, result.Error?.Message);
-        var validation = Assert.Single(saved.Current!.Versions[0].Validations);
-        Assert.Equal("blocked", validation.Status);
-        Assert.Equal("archive_content_unavailable", Assert.Single(validation.Findings).Code);
+        Assert.Equal(RequestErrorKind.Conflict, result.Error?.Kind);
+        Assert.True(result.Error!.IsTransient);
+        Assert.Empty(saved.Current!.Versions[0].Validations);
+        Assert.Equal(command.ExpectedRevision, await fixture.ManifestRevisionAsync(packageId));
     }
 
     [Fact]

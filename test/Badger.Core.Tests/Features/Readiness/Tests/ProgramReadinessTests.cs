@@ -171,6 +171,36 @@ public sealed class ProgramReadinessTests
     }
 
     [Fact]
+    public void ShouldAdmitNewRunAndFenceDelayedAdoptionGivenFailedRun()
+    {
+        // Arrange
+        var scenario = Open();
+        var owner = scenario.Aggregate;
+        var run = Run(owner);
+
+        // Act
+        var wrongIntent = owner.FailRun(Child(run.Operation), Ref(), owner.AdoptionGeneration, "Unknown rules.");
+        var noReason = owner.FailRun(Child(run.Operation), run.Intent, owner.AdoptionGeneration, " ");
+        var refusedFacts = scenario.PendingEvents.Count;
+        var failed = owner.FailRun(Child(run.Operation), run.Intent, owner.AdoptionGeneration, "Unknown rules.");
+        var delayed = owner.Adopt(Child(run.Operation), run.Intent, owner.AdoptionGeneration, Ref(), Ref());
+        var again = owner.FailRun(Child(run.Operation), run.Intent, owner.AdoptionGeneration, "Unknown rules.");
+        var facts = scenario.PendingEvents.Count;
+        _ = Run(owner);
+
+        // Assert
+        Assert.False(wrongIntent.IsSuccess);
+        Assert.False(noReason.IsSuccess);
+        Assert.Equal(1, refusedFacts);
+        Assert.True(failed.IsSuccess);
+        Assert.False(delayed.IsSuccess);
+        Assert.False(again.IsSuccess);
+        Assert.Equal(2, facts);
+        Assert.Null(owner.LatestAssessmentId);
+        Assert.Equal(2, owner.PendingAdoption!.Generation);
+    }
+
+    [Fact]
     public void ShouldRefuseDecisionWithoutFactGivenUnknownAssessment()
     {
         // Arrange

@@ -60,7 +60,7 @@ namespace Badger.Features.AuditorRequests.Aggregates;
 
 /// <summary>
 ///     One response of a request, identified by its request and response. It is materialized from the request's
-///     admission at revision one; draft revision, submission, disclosure review, delivery and external disposition are
+///     admission at revision one; draft revision, submission, disclosure review, delivery, external disposition and discard are
 ///     its own facts, each at the next revision. A resolution holds it through <see cref="SourceUseReservations" />: an
 ///     active use does not advance the public revision but blocks changes until it is settled, and a settlement for a
 ///     resolved parent installs the closed-generation fence that releasing the temporary use never removes. Reducers never
@@ -79,6 +79,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     const string Approved = "approved";
     const string Rejected = "rejected";
     const string Delivered = "delivered";
+    const string Discarded = "discarded";
 
     readonly Uuid _tenantId;
     readonly Uuid _programId;
@@ -109,6 +110,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
         On<AuditorResponseDisclosureReviewed>(Apply);
         On<AuditorResponseDelivered>(Apply);
         On<AuditorResponseDispositionRecorded>(Apply);
+        On<AuditorResponseDiscarded>(Apply);
         On<AuditorResponseRequestResolutionUseAuthorized>(granted =>
         {
             Acceptance.Observe(granted);
@@ -156,7 +158,7 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     /// <summary>The business version of the current draft, submission or delivery; zero before materialization.</summary>
     public long BusinessVersion => _version;
 
-    /// <summary>The status of the current version: draft, submitted, approved, rejected or delivered.</summary>
+    /// <summary>The status of the current version: draft, submitted, approved, rejected, delivered or discarded.</summary>
     public string Status => _status;
 
     /// <summary>The member who authored the current version.</summary>
@@ -168,7 +170,10 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     /// <summary>The external disposition of the delivered version, once recorded.</summary>
     public AuditorResponseDispositionRecorded? Disposition => _disposition;
 
-    /// <summary>The latest content fact: the last draft, submission, review, delivery or disposition.</summary>
+    /// <summary>True once the undelivered response was discarded, which is final.</summary>
+    public bool IsDiscarded => _status == Discarded;
+
+    /// <summary>The latest content fact: the last draft, submission, review, delivery, disposition or discard.</summary>
     public DomainEvent? Latest => _latest;
 
     /// <summary>The first resolved parent generation whose verified settlement permanently fenced this response.</summary>
@@ -266,6 +271,20 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
             : Result.Success;
     }
 
+    /// <summary>Checks that an undelivered response can be discarded at the expected revision.</summary>
+    public Result PrepareDiscard(long expectedRevision)
+    {
+        var guard = PrepareWrite(expectedRevision);
+        if (!guard.IsSuccess)
+            return guard;
+        if (_delivery is not null)
+            return Fail(CommandFailure.StateConflict(
+                "A delivered response cannot be discarded; answer with a response that supersedes it."));
+        return IsDiscarded
+            ? Fail(CommandFailure.StateConflict("The auditor response was already discarded."))
+            : Result.Success;
+    }
+
     /// <summary>Records the next draft version as the root native fact of its operation.</summary>
     public Result Revise(OperationProvenance operation, ImmutableContentRef version, Uuid authorMemberId,
         DateTimeOffset at, ImmutableContentRef firstResponse, ImmutableContentRef operationResult)
@@ -325,6 +344,18 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
             return prepared;
         RaiseEvent(new AuditorResponseDispositionRecorded(_tenantId, _responseId, _revision + 1, actorMemberId,
             disposition, at, operation, version, outcome, firstResponse, operationResult));
+        return Result.Success;
+    }
+
+    /// <summary>Discards the undelivered response as the root native fact of its operation.</summary>
+    public Result Discard(OperationProvenance operation, ImmutableContentRef discard, Uuid actorMemberId,
+        DateTimeOffset at, ImmutableContentRef firstResponse, ImmutableContentRef operationResult)
+    {
+        var prepared = PrepareOwnWrite(operation, PrepareDiscard);
+        if (!prepared.IsSuccess)
+            return prepared;
+        RaiseEvent(new AuditorResponseDiscarded(_tenantId, _responseId, _revision + 1, actorMemberId, discard, at,
+            operation, firstResponse, operationResult));
         return Result.Success;
     }
 
@@ -403,6 +434,13 @@ public sealed class AuditorResponse : Aggregate, ISourceUseOwner
     {
         Acceptance.Observe(ev);
         _disposition = ev;
+        Advance(ev, ev.Revision);
+    }
+
+    void Apply(AuditorResponseDiscarded ev)
+    {
+        Acceptance.Observe(ev);
+        _status = Discarded;
         Advance(ev, ev.Revision);
     }
 

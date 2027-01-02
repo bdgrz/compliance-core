@@ -166,8 +166,8 @@ sealed class FitzExaminationEngagementDirectory(IKvClient client, IImmutableCont
                 if (baseline.Status != "amended" || baseline.AmendsBaselineId is not { } predecessorId ||
                     predecessorId == Uuid.Empty || predecessorId == baseline.TypeIBaselineId ||
                     string.IsNullOrWhiteSpace(baseline.AmendmentReason) ||
-                    baseline.AmendmentReason.Length > 2000 || baseline.AmendmentDepth is <= 0 or > 8 ||
-                    baseline.ChangedRecordIds.Count is 0 or > 256 ||
+                    baseline.AmendmentReason.Length > 2000 || baseline.AmendmentDepth <= 0 ||
+                    baseline.ChangedRecordIds.Count == 0 ||
                     baseline.ChangedRecordIds.Any(static id => id == Uuid.Empty) ||
                     baseline.ChangedRecordIds.Distinct().Count() != baseline.ChangedRecordIds.Count ||
                     baseline.AffectedPackageMaterialIds.Any(static id => id == Uuid.Empty) ||

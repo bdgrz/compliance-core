@@ -357,15 +357,15 @@ public sealed class EvidenceGovernanceTypeIBaselineSourceContributor(
                 state = EvidenceArtifactStates.Available;
                 reason = null;
                 return true;
-            case EvidenceArtifactDownloadIssued ev when registration is not null &&
-                state == EvidenceArtifactStates.Available && reason is null &&
-                ev.TenantId == tenantId && ev.ArtifactId == artifactId && ev.Revision > 0 &&
-                ev.RequestId != Uuid.Empty && ev.ContentSha256 == registration.ContentSha256 &&
-                ev.ContentLength == registration.ContentLength && !string.IsNullOrWhiteSpace(ev.Purpose) &&
-                ev.Purpose == ev.Purpose.Trim() && ev.IssuedBy is
-                { Kind: "member", Id.Length: > 0, Display.Length: > 0 } &&
-                Uuid.TryParse(ev.IssuedBy.Id, out var issuerId) && issuerId != Uuid.Empty &&
-                ev.IssuedAt >= registration.RegisteredAt && ev.IssuedAt == occurredOn:
+            case ArtifactHandlingClassChanged ev when registration is not null &&
+                state is not (null or EvidenceArtifactStates.Rejected or EvidenceArtifactStates.Disposed) &&
+                ev.TenantId == tenantId && ev.ArtifactId == artifactId && ev.Revision > 1 &&
+                ev.HandlingClass != ev.PreviousClass && ev.ChangedAt == occurredOn:
+                return true;
+            case EvidenceArtifactDisclosureReleased ev when registration is not null &&
+                state == EvidenceArtifactStates.Available && ev.TenantId == tenantId &&
+                ev.ArtifactId == artifactId && ev.DisclosureId != Uuid.Empty && ev.ArtifactRevision > 0 &&
+                ev.ArtifactRevision < ev.Revision:
                 return true;
             default:
                 return false;
@@ -669,6 +669,18 @@ public sealed class EvidenceGovernanceTypeIBaselineSourceContributor(
         isHoldEvent = false;
         switch (domainEvent)
         {
+            case ArtifactDisclosureRequested ev when area == "artifact-disclosures" &&
+                ev.TenantId == tenantId && ev.SubjectId == aggregateId && ev.State is { } requested:
+                occurredAt = ev.OccurredAt;
+                artifactIds = [requested.ArtifactId];
+                return requested.Source?.SourceId == requested.ArtifactId &&
+                    requested.Revision == ev.Revision && ev.Revision == 1;
+            case ArtifactDisclosureRefused ev when area == "artifact-disclosures" &&
+                ev.TenantId == tenantId && ev.SubjectId == aggregateId && ev.State is { } refused:
+                occurredAt = ev.OccurredAt;
+                artifactIds = [refused.ArtifactId];
+                return refused.Source?.SourceId == refused.ArtifactId &&
+                    refused.Revision == ev.Revision && ev.Revision > 1;
             case ArtifactDisclosureApproved ev when area == "artifact-disclosures" &&
                 ev.TenantId == tenantId && ev.SubjectId == aggregateId && ev.State is { } disclosure:
                 occurredAt = ev.OccurredAt;
@@ -903,8 +915,14 @@ public sealed class EvidenceGovernanceTypeIBaselineSourceContributor(
                 JsonSerializer.SerializeToElement(ev, context.EvidenceArtifactInspected)),
             EvidenceArtifactQuarantineReleased ev => ("evidence_artifact_quarantine_released",
                 JsonSerializer.SerializeToElement(ev, context.EvidenceArtifactQuarantineReleased)),
-            EvidenceArtifactDownloadIssued ev => ("evidence_artifact_download_issued",
-                JsonSerializer.SerializeToElement(ev, context.EvidenceArtifactDownloadIssued)),
+            ArtifactHandlingClassChanged ev => ("artifact_handling_class_changed",
+                JsonSerializer.SerializeToElement(ev, ComplianceCoreAdditionalJsonContext.Default.ArtifactHandlingClassChanged)),
+            EvidenceArtifactDisclosureReleased ev => ("evidence_artifact_disclosure_released",
+                JsonSerializer.SerializeToElement(ev, context.EvidenceArtifactDisclosureReleased)),
+            ArtifactDisclosureRequested ev => ("artifact_disclosure_requested",
+                JsonSerializer.SerializeToElement(ev, context.ArtifactDisclosureRequested)),
+            ArtifactDisclosureRefused ev => ("artifact_disclosure_refused",
+                JsonSerializer.SerializeToElement(ev, context.ArtifactDisclosureRefused)),
             ArtifactDisclosureApproved ev => ("artifact_disclosure_approved",
                 JsonSerializer.SerializeToElement(ev, context.ArtifactDisclosureApproved)),
             ArtifactDisclosureDelivered ev => ("artifact_disclosure_delivered",

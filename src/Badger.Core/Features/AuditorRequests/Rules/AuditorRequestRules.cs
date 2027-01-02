@@ -169,6 +169,14 @@ with(StringComparer.Ordinal),         "accepted", "rejected", "changes_requested
         return (text, Frozen(evidenceArtifactIds));
     }
 
+    /// <summary>The normalized reason for discarding a response, or null when unsupported.</summary>
+    public static string? DiscardReason(string? reason)
+    {
+        var normalized = CleanText(reason);
+        return Bounded(normalized, 1, MaximumRationaleLength) ? normalized : null;
+    }
+
+    /// <summary>The normalized submission note, or null when unsupported.</summary>
     public static string? SubmissionNote(string? note)
     {
         var normalized = CleanText(note);

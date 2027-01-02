@@ -94,8 +94,8 @@ public sealed class AuditPackageReadHttpTests
         var packageId = await fixture.SeedAsync();
 
         // Act
-        using var response = await fixture.GetAsync($"/{packageId}?audit_package_id={Uuid.CreateVersion4()}&" +
-            $"tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}");
+        using var response = await fixture.GetAsync($"/{packageId}", query: $"&audit_package_id={Uuid.CreateVersion4()}&" +
+            $"package_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -167,16 +167,22 @@ public sealed class AuditPackageReadHttpTests
 
         // Assert
         var paths = document.RootElement.GetProperty("paths");
-        var route = paths.GetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/audit-packages/{package_id}");
+        var route = paths.GetProperty("/v1/audit-packages/{package_id}");
         var get = route.GetProperty("get");
         Assert.True(route.TryGetProperty("put", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/tenants/{tenant_id}/programs/{program_id}/audit-packages/{audit_package_id}", out _));
+        Assert.False(paths.TryGetProperty("/v1/audit-packages/{audit_package_id}", out _));
         var parameters = get.GetProperty("parameters").EnumerateArray().ToArray();
-        Assert.Equal(["package_id", "program_id", "tenant_id"],
+        Assert.Equal(["Tenant-Id", "package_id", "program_id"],
             parameters.Select(value => value.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
         Assert.All(parameters, value =>
         {
-            Assert.Equal("path", value.GetProperty("in").GetString());
+            var location = value.GetProperty("name").GetString() switch
+            {
+                "Tenant-Id" => "header",
+                "program_id" => "query",
+                _ => "path",
+            };
+            Assert.Equal(location, value.GetProperty("in").GetString());
             Assert.True(value.GetProperty("required").GetBoolean());
         });
     }
@@ -226,7 +232,7 @@ public sealed class AuditPackageReadHttpTests
         {
             using var loginBody = new StringContent("{\"email_address\":\"package-reader@example.com\"}",
                 Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", loginBody);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", loginBody);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await SeedProgramAsync(Program);
             await using var scope = _factory.Services.CreateAsyncScope();
@@ -270,8 +276,8 @@ public sealed class AuditPackageReadHttpTests
 
         public Task<string> OpenApiAsync() => _client.GetStringAsync("/openapi/v1.json");
 
-        public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null) =>
-            _client.GetAsync($"/api/v1/tenants/{Tenant}/programs/{program ?? Program}/audit-packages{suffix}");
+        public Task<HttpResponseMessage> GetAsync(string suffix, Uuid? program = null, string query = "") =>
+            _client.ForTenant(Tenant).GetAsync($"/v1/audit-packages{suffix}?program_id={program ?? Program}{query}");
 
         public async ValueTask DisposeAsync()
         {

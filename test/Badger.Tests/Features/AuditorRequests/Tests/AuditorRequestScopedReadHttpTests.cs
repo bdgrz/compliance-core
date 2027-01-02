@@ -108,13 +108,13 @@ public sealed class AuditorRequestScopedReadHttpTests
         await fixture.ProjectAsync();
         var path = route switch
         {
-            "requests" => fixture.Prefix,
-            "responses" => $"{fixture.Prefix}/{fixture.RequestId}/responses",
-            _ => $"{fixture.ProgramPrefix}/sample-selections/{selection}",
+            "requests" => fixture.RequestsPath(),
+            "responses" => fixture.ResponsesPath(),
+            _ => fixture.SelectionPath(selection),
         };
 
         // Act
-        using var result = await fixture.Client.GetAsync(path, cancellationToken: TestContext.Current.CancellationToken);
+        using var result = await fixture.Api.GetAsync(path, cancellationToken: TestContext.Current.CancellationToken);
         var json = await result.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
@@ -154,14 +154,14 @@ public sealed class AuditorRequestScopedReadHttpTests
         var population = await fixture.Native.SeedFrozenPopulationAsync();
         var selection = Uuid.CreateVersion4();
         await fixture.SelectAsync(selection, population.PopulationId, population.IncludedRowId);
-        var route = $"{fixture.ProgramPrefix}/sample-selections/{selection}";
+        var route = fixture.SelectionPath(selection);
 
         // Act
-        using var behind = await fixture.Client.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
+        using var behind = await fixture.Api.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
         await fixture.ProjectAsync();
-        using var pending = await fixture.Client.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
+        using var pending = await fixture.Api.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
         await fixture.Native.MaterializeAsync(selection);
-        using var complete = await fixture.Client.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
+        using var complete = await fixture.Api.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Conflict, behind.StatusCode);
@@ -181,17 +181,17 @@ public sealed class AuditorRequestScopedReadHttpTests
         await fixture.ProjectAsync();
         var path = kind switch
         {
-            "request" => $"{fixture.Prefix}/{fixture.RequestId}",
-            "requests" => fixture.Prefix,
-            "responses" => $"{fixture.Prefix}/{fixture.RequestId}/responses",
-            _ => $"{fixture.ProgramPrefix}/sample-selections/{Uuid.CreateVersion4()}",
+            "request" => fixture.RequestPath(fixture.RequestId),
+            "requests" => fixture.RequestsPath(),
+            "responses" => fixture.ResponsesPath(),
+            _ => fixture.SelectionPath(Uuid.CreateVersion4()),
         };
         fixture.Permissions.Allowed = false;
         using var anonymous = fixture.Factory.CreateClient();
 
         // Act
-        using var denied = await fixture.Client.GetAsync(path, cancellationToken: TestContext.Current.CancellationToken);
-        using var unauthenticated = await anonymous.GetAsync(path, cancellationToken: TestContext.Current.CancellationToken);
+        using var denied = await fixture.Api.GetAsync(path, cancellationToken: TestContext.Current.CancellationToken);
+        using var unauthenticated = await anonymous.ForTenant(fixture.Native.TenantId).GetAsync(path, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
@@ -205,10 +205,10 @@ public sealed class AuditorRequestScopedReadHttpTests
     {
         // Arrange
         await using var fixture = await HttpFixture.CreateAsync(affiliation);
-        var route = $"{fixture.Prefix}/{fixture.RequestId}";
+        var route = fixture.RequestPath(fixture.RequestId);
 
         // Act
-        using var result = await fixture.Client.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
+        using var result = await fixture.Api.GetAsync(route, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, result.StatusCode);
@@ -221,12 +221,12 @@ public sealed class AuditorRequestScopedReadHttpTests
         await using var fixture = await HttpFixture.CreateAsync();
         var otherProgram = Uuid.CreateVersion4();
         await fixture.SeedProgramAsync(otherProgram);
-        var other = $"/api/v1/tenants/{fixture.Native.TenantId}/programs/{otherProgram}/auditor-requests/{fixture.RequestId}";
+        var other = $"/v1/auditor-requests/{fixture.RequestId}?program_id={otherProgram}";
 
         // Act
-        using var wrongScope = await fixture.Client.GetAsync(other, cancellationToken: TestContext.Current.CancellationToken);
-        using var malformed = await fixture.Client.GetAsync($"{fixture.Prefix}/not-a-uuid", cancellationToken: TestContext.Current.CancellationToken);
-        using var empty = await fixture.Client.GetAsync($"{fixture.Prefix}/{Uuid.Empty}", cancellationToken: TestContext.Current.CancellationToken);
+        using var wrongScope = await fixture.Api.GetAsync(other, cancellationToken: TestContext.Current.CancellationToken);
+        using var malformed = await fixture.Api.GetAsync(fixture.RequestPath("not-a-uuid"), cancellationToken: TestContext.Current.CancellationToken);
+        using var empty = await fixture.Api.GetAsync(fixture.RequestPath(Uuid.Empty), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, wrongScope.StatusCode);
@@ -243,18 +243,18 @@ public sealed class AuditorRequestScopedReadHttpTests
         Assert.True((await fixture.Native.Handler<RecordAuditorRequestHandler>()
             .HandleAsync(fixture.Native.Context(second), CancellationToken.None)).IsSuccess);
         await fixture.ProjectAsync();
-        using var first = await fixture.Client.GetAsync(fixture.Prefix + "?limit=1", cancellationToken: TestContext.Current.CancellationToken);
+        using var first = await fixture.Api.GetAsync(fixture.RequestsPath() + "&limit=1", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var page = JsonSerializer.Deserialize(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Page<AuditorRequestSummaryView>>)ComplianceCoreJsonMetadata.Default.GetTypeInfo(typeof(Page<AuditorRequestSummaryView>))!)!;
         Assert.NotNull(page.NextCursor);
         var otherProgram = Uuid.CreateVersion4();
         await fixture.SeedProgramAsync(otherProgram);
-        var other = $"/api/v1/tenants/{fixture.Native.TenantId}/programs/{otherProgram}/auditor-requests";
+        var other = $"/v1/auditor-requests?program_id={otherProgram}";
 
         // Act
-        using var next = await fixture.Client.GetAsync(fixture.Prefix + "?limit=1&cursor=" + Uri.EscapeDataString(page.NextCursor), cancellationToken: TestContext.Current.CancellationToken);
-        using var wrong = await fixture.Client.GetAsync(other + "?limit=1&cursor=" + Uri.EscapeDataString(page.NextCursor), cancellationToken: TestContext.Current.CancellationToken);
+        using var next = await fixture.Api.GetAsync(fixture.RequestsPath() + "&limit=1&cursor=" + Uri.EscapeDataString(page.NextCursor), cancellationToken: TestContext.Current.CancellationToken);
+        using var wrong = await fixture.Api.GetAsync(other + "&limit=1&cursor=" + Uri.EscapeDataString(page.NextCursor), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, next.StatusCode);
@@ -272,11 +272,13 @@ public sealed class AuditorRequestScopedReadHttpTests
     {
         // Arrange
         await using var fixture = await HttpFixture.CreateAsync();
-        var route = $"{fixture.Prefix}/{fixture.RequestId}" + (responses ? "/responses" : string.Empty);
-        var query = $"?tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}&auditor_request_id={Uuid.CreateVersion4()}";
+        // The responses read takes auditor_request_id from the query, so only the tenant misleads there.
+        var route = responses ? fixture.ResponsesPath() : fixture.RequestPath(fixture.RequestId);
+        var query = $"&tenant_id={Uuid.CreateVersion4()}" +
+                    (responses ? string.Empty : $"&auditor_request_id={Uuid.CreateVersion4()}");
 
         // Act
-        using var result = await fixture.Client.GetAsync(route + query, cancellationToken: TestContext.Current.CancellationToken);
+        using var result = await fixture.Api.GetAsync(route + query, cancellationToken: TestContext.Current.CancellationToken);
         var json = await result.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
@@ -299,8 +301,14 @@ public sealed class AuditorRequestScopedReadHttpTests
         public WebApplicationFactory<global::Program> Factory { get; }
         public HttpClient Client { get; }
         public Uuid RequestId { get; private set; }
-        public string ProgramPrefix => $"/api/v1/tenants/{Native.TenantId}/programs/{Native.ProgramId}";
-        public string Prefix => ProgramPrefix + "/auditor-requests";
+        public TenantHttpClient Api => Client.ForTenant(Native.TenantId);
+
+        public string RequestsPath() => $"/v1/auditor-requests?program_id={Native.ProgramId}";
+        public string RequestPath(object requestId) => $"/v1/auditor-requests/{requestId}?program_id={Native.ProgramId}";
+        public string ResponsesPath() =>
+            $"/v1/audit-responses?program_id={Native.ProgramId}&auditor_request_id={RequestId}";
+        public string SelectionPath(Uuid selection) =>
+            $"/v1/sample-selections/{selection}?program_id={Native.ProgramId}";
 
         HttpFixture(string affiliation)
         {

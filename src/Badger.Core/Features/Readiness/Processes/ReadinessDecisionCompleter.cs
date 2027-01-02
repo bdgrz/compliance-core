@@ -59,13 +59,13 @@ namespace Badger.Features.Readiness.Processes;
 ///     Records an admitted decision once every frozen gap plan is held under this decision's grant. The held plan proofs
 ///     are re-derived from the authoritative gap plans and must equal the manifest the command carries; every rule and
 ///     the exact waiver proof, when one was required, is verified again at the declared decision instant over the frozen
-///     gap set. A decision canceled by a fence is a terminal no-op, a plan that is no longer exactly the frozen plan or
-///     a waiver that no longer verifies is a permanent mismatch that cancels the decision, and a grant that is not
-///     visible yet is a transient wait. The decision is appended before any use is settled.
+///     gap set. A canceled decision, a plan that is no longer exactly the frozen plan and a waiver that no longer
+///     verifies reject the completion, so the process cancels the decision and settles its uses in their own commands.
+///     A grant that is not visible yet is a transient wait. The decision is appended before any use is settled.
 /// </summary>
 sealed class ReadinessDecisionCompleter(IAggregateReader reader, IAggregateExecutor executor,
     IImmutableContentStore content, ISeparationOfDutiesWaiverProofResolver waivers, ReadinessVerifier verifier,
-    ReadinessDecisionFences fences, ReadinessReader readiness, TimeProvider clock)
+    ReadinessReader readiness, TimeProvider clock)
 {
     const int MaximumAttempts = 4;
 
@@ -95,8 +95,7 @@ sealed class ReadinessDecisionCompleter(IAggregateReader reader, IAggregateExecu
         if (held.Proofs is null)
             return held.Transient || held.GapId is null
                 ? Result<ReceiverOutcome>.Failure(held.Error)
-                : await fences.AbortAsync(decision, source, intentReference, held.Reason!, held.GapId, context, ct)
-                    .ConfigureAwait(false);
+                : Rejected(held.Reason!);
         var proofs = await ReadinessContent.WriteDeterministicAsync(content, tenant, commandId,
             ReadinessContent.DecisionProofsSchema, held.Proofs, ct).ConfigureAwait(false);
         if (proofs != planProofs)
@@ -140,17 +139,14 @@ sealed class ReadinessDecisionCompleter(IAggregateReader reader, IAggregateExecu
             if (!verified.IsSuccess)
                 return verified.Error!.IsTransient
                     ? Result<ReceiverOutcome>.Failure(verified.Error)
-                    : await fences.AbortAsync(decision, source, intentReference,
-                        "The separation-of-duties waiver proof no longer verifies.", null, context, ct)
-                        .ConfigureAwait(false);
+                    : Rejected("The separation-of-duties waiver proof no longer verifies.");
         }
 
         var decider = ReadinessContent.MemberOf(intent.Header);
         var failure = ReadinessDecisionRules.Validate(kind, intent.Outcome, intent.Rationale, gaps, acknowledged,
             intent.RuleVersion, decidedOutcome, enteredType1, recorded.RunnerMemberId != decider || waiverProof is not null);
         if (failure is not null)
-            return await fences.AbortAsync(decision, source, intentReference, failure.Message!, null, context, ct)
-                .ConfigureAwait(false);
+            return Rejected(failure.Message!);
 
         var (contentReference, result) = await WriteDecisionAsync(kind, tenant, commandId, intent, recorded, gaps,
             acknowledged, decider, waiverProof, ct).ConfigureAwait(false);
@@ -219,6 +215,9 @@ sealed class ReadinessDecisionCompleter(IAggregateReader reader, IAggregateExecu
             new MutationResultContent(viewSchema, new StandardResponseBody(body)), ct).ConfigureAwait(false);
         return (body, result);
     }
+
+    static Result<ReceiverOutcome> Rejected(string reason) =>
+        Result<ReceiverOutcome>.Success(new ReceiverOutcome.Rejected(reason, null));
 
     /// <summary>An exact replay, or a decision that was canceled and so can never be recorded.</summary>
     static Result<ReceiverOutcome>? Decide(ProgramReadiness program, AcceptedOperationBinding binding, Uuid operationId)

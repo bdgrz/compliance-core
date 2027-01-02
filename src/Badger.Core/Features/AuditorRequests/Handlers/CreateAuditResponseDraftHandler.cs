@@ -8,6 +8,7 @@ using Badger.Features.AuditPackages.Rules;
 using Badger.Features.AuditorRequests.History;
 using Badger.Features.AuditorRequests.Models;
 using Badger.Features.AuditorRequests.Processes;
+using Badger.Features.AuditorRequests.Projections;
 using Badger.Features.AuditorRequests.Rules;
 using Badger.Features.AuditorRequests.Services;
 using Badger.Features.Content.Contracts;
@@ -46,12 +47,12 @@ namespace Badger.Features.AuditorRequests.Handlers;
 ///     exact retry replays the original acknowledgment even after the request changed; the response owner is then
 ///     materialized by <c>IndependentChildMaterialization</c>. A request that is resolving or resolved admits nothing.
 /// </summary>
-sealed class CreateAuditResponseDraftHandler(NativeOperationExecutor operations, IDomainEventReader events,
+sealed class CreateAuditResponseDraftHandler(NativeOperationExecutor operations, IAggregateReader reader,
+    IDomainEventReader events,
     AuditorResponseEvidence evidence, IImmutableContentStore content, TimeProvider clock)
     : IRequestHandler<CreateAuditResponseDraft, OperationAcceptedResponse>
 {
     const string CommandKind = "CreateAuditResponseDraft";
-    const string ClosedMessage = "A response can only be drafted for an open request.";
 
     public async ValueTask<Result<OperationAcceptedResponse>> HandleAsync(
         IRequestContext<CreateAuditResponseDraft> context, CancellationToken ct)
@@ -74,19 +75,24 @@ sealed class CreateAuditResponseDraftHandler(NativeOperationExecutor operations,
         ImmutableContentRef? intent = null;
         FirstResponseDescriptor? response = null;
         AuditorRequestPreparedCut? preparedCut = null;
+        AuditorRequestHistorySnapshot? history = null;
 
         var outcome = await operations.ExecuteAsync(new NativeOperation<AuditorRequest>(binding,
             () => new AuditorRequest(request.TenantId, request.ProgramId, request.RequestId, request.ResponseId),
             auditorRequest => auditorRequest.Acceptance,
             async (snapshot, prepareCt) =>
             {
-                _ = await AuditorRequestHistory.ReadAsync(events, snapshot, prepareCt).ConfigureAwait(false);
+                history = await AuditorRequestHistory.ReadAsync(events, snapshot, prepareCt).ConfigureAwait(false);
                 var terms = await AuditorCommands.TermsAsync(content, request.TenantId, snapshot, prepareCt).ConfigureAwait(false);
                 if (!terms.IsSuccess)
                     return Result<FirstResponseDescriptor>.Failure(terms.Error!);
-                var prepared = snapshot.PrepareWrite(request.ExpectedRequestRevision, ClosedMessage);
+                var prepared = snapshot.PrepareResponse(request.ExpectedRequestRevision, request.SupersedesResponseId,
+                    history);
                 if (!prepared.IsSuccess)
                     return Result<FirstResponseDescriptor>.Failure(prepared.Error!);
+                var superseded = await RequireSupersedableAsync(request, prepareCt).ConfigureAwait(false);
+                if (!superseded.IsSuccess)
+                    return Result<FirstResponseDescriptor>.Failure(superseded.Error!);
                 var normalized = AuditorRequestRules.Response(request.Summary, request.EvidenceArtifactIds);
                 if (normalized is not { } draft)
                     return AuditorCommands.Validation<FirstResponseDescriptor>(
@@ -113,9 +119,26 @@ sealed class CreateAuditResponseDraftHandler(NativeOperationExecutor operations,
             {
                 if (preparedCut?.Matches(auditorRequest) != true)
                     return AuditorRequestPreparedCut.Changed();
-                return auditorRequest.AdmitResponse(provenance, intent!, acknowledgment);
+                return auditorRequest.AdmitResponse(provenance, intent!, request.SupersedesResponseId, acknowledgment,
+                    history!);
             }), context, ct).ConfigureAwait(false);
         return await AuditorContent.ResponseAsync<OperationAcceptedResponse>(content, request.TenantId, outcome, ct)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     A response is superseded only after the auditor declined it. Its disposition is final on its own stream, so
+    ///     this answer cannot change before the admission commits.
+    /// </summary>
+    async ValueTask<Result> RequireSupersedableAsync(CreateAuditResponseDraft request, CancellationToken ct)
+    {
+        if (request.SupersedesResponseId is not { } supersededId)
+            return Result.Success;
+        var superseded = await reader.HydrateAsync(new AuditorResponse(request.TenantId, request.ProgramId,
+            request.RequestId, supersededId), ct).ConfigureAwait(false);
+        return superseded.Disposition is { } disposition && disposition.Outcome != "accepted"
+            ? Result.Success
+            : Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "Only a delivered response with a disposition other than accepted can be superseded."));
     }
 }

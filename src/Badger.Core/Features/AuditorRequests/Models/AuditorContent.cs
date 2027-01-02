@@ -73,6 +73,7 @@ static class AuditorContent
     public const string ReviewSchema = "AuditorResponseDisclosureReviewed.ReviewContent.v1";
     public const string DeliverySchema = "AuditorResponseDelivered.DeliveryContent.v1";
     public const string DispositionSchema = "AuditorResponseDispositionRecorded.DispositionContent.v1";
+    public const string DiscardSchema = "AuditorResponseDiscarded.DiscardContent.v1";
     public const string DecisionSchema = "ResolveAuditorRequest.AuthoredDecision.v1";
     public const string AdmittedChildSchema = "admitted-request-child.v1";
     public const string ResponseFactsSchema = "AuditorResponse.ResolutionFacts.v1";

@@ -54,10 +54,9 @@ namespace Badger.Features.AuditorRequests.Processes;
 ///     The ordered request resolution process: drain every admitted comment and sample selection, hold every admitted
 ///     response in canonical stream-key order, append the resolution once all are held, then settle every use as resolved.
 ///     The root is the resolution acceptance, so the complete intent exists on the request before any response is
-///     touched; a response that is not materialized yet is a wait, not a failure. A permanent proof mismatch cancels the
-///     resolution through <see cref="AuditorRequestResolutionFences" />, which also settles every use as canceled; the
-///     abort receiver is therefore dispatched by the receivers that prove the mismatch and the factory builds no command
-///     for it.
+///     touched; a response that is not materialized yet is a wait, not a failure. A receiver that proves the
+///     resolution can never complete rejects it: the abort receiver cancels the resolution, which opens the request
+///     again, and the settle stage then settles every use as canceled, each in its own command.
 /// </summary>
 static class AuditorRequestResolutionProcess
 {
@@ -116,7 +115,7 @@ static class AuditorRequestResolutionProcess
                         decision.ProgramId, intent.ParentId, ct).ConfigureAwait(false);
                     if (!drained.IsSuccess)
                         throw new SourceFactVerificationException(drained.Error!.Message);
-                    var responseId = ResponseOf(step, tenant, decision, intent, children);
+                    var responseId = ResponseOf(step.Target, tenant, decision, intent, children);
                     var response = await reader.HydrateAsync(new AuditorResponse(tenant, decision.ProgramId,
                         intent.ParentId, responseId), ct).ConfigureAwait(false);
                     // An accepted response that is not materialized yet blocks the resolution until it is.
@@ -143,25 +142,51 @@ static class AuditorRequestResolutionProcess
                 }
             case nameof(SettleAuditorResponseRequestResolutionUse):
                 {
-                    var resolved = record.Facts.GetValueOrDefault(nameof(CompleteAuditorRequestResolution))
-                        ?? throw new SourceFactVerificationException("The resolved fact is not recorded on the process yet.");
-                    var responseId = ResponseOf(step, tenant, decision, intent, children);
-                    return new SettleAuditorResponseRequestResolutionUse(step.CommandId, resolved,
+                    var owner = await reader.HydrateAsync(new AuditorRequest(tenant, decision.ProgramId, intent.ParentId,
+                        step.CommandId, root), ct).ConfigureAwait(false);
+                    var terminal = owner.TerminalResolution(root)
+                        ?? throw new SourceFactVerificationException("The resolution has not ended yet.");
+                    var responseId = ResponseOf(step.Target, tenant, decision, intent, children);
+                    return new SettleAuditorResponseRequestResolutionUse(step.CommandId,
+                        NativeFactReference.Of(owner.Stream, terminal),
                         new AuditorResponse(tenant, decision.ProgramId, intent.ParentId, responseId).Stream, root,
                         generation, null, record.Intent, responseId, intent.ParentId, decision.ProgramId,
-                        Badger.Features.SourceUse.Models.SourceUseSettlementDisposition.ParentClosed);
+                        terminal is AuditorRequestResolved ? SourceUseSettlementDisposition.ParentClosed
+                            : SourceUseSettlementDisposition.Canceled);
                 }
             case nameof(AbortAuditorRequestResolution):
-                return null;
+                {
+                    var owner = await reader.HydrateAsync(new AuditorRequest(tenant, decision.ProgramId, intent.ParentId,
+                        step.CommandId, root), ct).ConfigureAwait(false);
+                    if (owner.AcceptedResolution(root) is not { } accepted)
+                        throw new SourceFactVerificationException("The accepted resolution is not visible yet.");
+                    var terminal = owner.TerminalResolution(root);
+                    // A resolution that already resolved the request recovers forward: only its settlements remain.
+                    if (terminal is AuditorRequestResolved)
+                        return null;
+                    var refused = record.StageIndex == 0 && record.TargetIndex < record.Targets.Count
+                        ? ResponseOf(record.Targets[record.TargetIndex], tenant, decision, intent, children)
+                        : (Uuid?)null;
+                    // A cancellation that committed before the process recorded it keeps its original proof.
+                    var proof = terminal is AuditorRequestResolutionCanceled canceled
+                        ? canceled.SourceProofs ?? throw new ImmutableContentIntegrityException(
+                            "The original cancellation has no failure proof.")
+                        : await AuditorContent.WriteAsync(content, tenant, AuditorContent.FailureSchema,
+                            new AuditorRequestFailureProof(decision.ProgramId, intent.ParentId,
+                                record.Note ?? "The resolution cannot hold every response it names.", refused, root,
+                                generation, NativeFactReference.Of(owner.Stream, accepted), record.Intent), ct)
+                            .ConfigureAwait(false);
+                    return new AbortAuditorRequestResolution(step.CommandId, root, request.Stream, generation, 0, proof);
+                }
             default:
                 throw new InvalidOperationException($"{step.Receiver} is not a request resolution receiver.");
         }
     }
 
-    static Uuid ResponseOf(ProcessStep step, Uuid tenant, AuditorResolutionDecision decision, ClosureIntent intent,
+    static Uuid ResponseOf(string? target, Uuid tenant, AuditorResolutionDecision decision, ClosureIntent intent,
         IReadOnlyList<AdmittedRequestChild> children) =>
         children.FirstOrDefault(child => child.Kind == AdmittedRequestChildKind.Response &&
             AuditorRequestResolutionEffects.ResponseKey(tenant, decision.ProgramId, intent.ParentId, child.ChildId) ==
-            step.Target)?.ChildId
-        ?? throw new InvalidOperationException($"{step.Target} is not a response of the frozen resolution.");
+            target)?.ChildId
+        ?? throw new InvalidOperationException($"{target} is not a response of the frozen resolution.");
 }

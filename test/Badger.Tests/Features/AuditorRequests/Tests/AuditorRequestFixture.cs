@@ -133,7 +133,6 @@ sealed class AuditorRequestFixture : IAsyncDisposable
         services.AddScoped<ProcessDriver>();
         services.AddScoped<ProcessRootReaction>();
         services.AddScoped<AuditorRequestResolutionVerifier>();
-        services.AddScoped<AuditorRequestResolutionFences>();
         services.AddScoped<SampleSelectionAdmission>();
         services.AddScoped<AuditPopulationReader>();
         services.AddSingleton<IChildMaterializationReceiver, AuditorResponseMaterializationReceiver>();
@@ -178,7 +177,7 @@ sealed class AuditorRequestFixture : IAsyncDisposable
 
     public Cntryl.Portia.RequestContext<T> Context<T>(T request, Uuid? userId = null) where T : IRequestBase => new(request,
         new RequestDispatchContext(Actor(userId ?? UserId),
-            new HttpInvocation("POST", "/api/v1/auditor-requests", "/api/v1/auditor-requests", "auditor-test")));
+            new HttpInvocation("POST", "/v1/auditor-requests", "/v1/auditor-requests", "auditor-test")));
 
     public static ClaimsPrincipal Actor(Uuid userId) => new(new ClaimsIdentity(
         [new Claim("iss", "bdgrz"), new Claim("sub", userId.ToString()),
@@ -222,10 +221,11 @@ sealed class AuditorRequestFixture : IAsyncDisposable
         Content.ReadJsonAsync<T>(TenantId.ToString(), reference);
 
     public async Task<Result<OperationAcceptedResponse>> DraftAsync(Uuid requestId, Uuid responseId,
-        string summary = "Complete response", IReadOnlyList<Uuid>? evidence = null, long? expected = null)
+        string summary = "Complete response", IReadOnlyList<Uuid>? evidence = null, long? expected = null,
+        Uuid? supersedes = null)
     {
         var request = new CreateAuditResponseDraft(TenantId, ProgramId, requestId, responseId, summary,
-            evidence ?? [], expected ?? (await RequestAsync(requestId)).Revision);
+            evidence ?? [], expected ?? (await RequestAsync(requestId)).Revision, supersedes);
         return await Handler<CreateAuditResponseDraftHandler>().HandleAsync(Context(request), CancellationToken.None);
     }
 
@@ -253,12 +253,23 @@ sealed class AuditorRequestFixture : IAsyncDisposable
             "External auditor", "delivery-001", owner.Revision)), CancellationToken.None);
     }
 
-    public async Task<Result> AcceptAsync(Uuid requestId, Uuid responseId)
+    public async Task<Result> AcceptAsync(Uuid requestId, Uuid responseId) =>
+        await RecordDispositionAsync(requestId, responseId, "accepted");
+
+    public async Task<Result> DiscardAsync(Uuid requestId, Uuid responseId, Uuid? commandId = null, long? expected = null)
+    {
+        var owner = await ResponseAsync(requestId, responseId);
+        return await Handler<DiscardAuditResponseDraftHandler>().HandleAsync(Context(new DiscardAuditResponseDraft(
+            commandId ?? Uuid.CreateVersion4(), TenantId, ProgramId, requestId, responseId,
+            "The draft was abandoned.", expected ?? owner.Revision)), CancellationToken.None);
+    }
+
+    public async Task<Result> RecordDispositionAsync(Uuid requestId, Uuid responseId, string outcome)
     {
         var owner = await ResponseAsync(requestId, responseId);
         return await Handler<RecordAuditorResponseDispositionHandler>().HandleAsync(Context(
             new RecordAuditorResponseDisposition(Uuid.CreateVersion4(), TenantId, ProgramId, requestId, responseId,
-                owner.BusinessVersion, "accepted", "receipt-001", owner.Revision)), CancellationToken.None);
+                owner.BusinessVersion, outcome, "receipt-001", owner.Revision)), CancellationToken.None);
     }
 
     public async Task<ProcessRecord> MaterializeAsync(Uuid operationId)
@@ -280,9 +291,14 @@ sealed class AuditorRequestFixture : IAsyncDisposable
     public async Task<(Result<OperationAcceptedResponse> Result, Uuid CommandId)> ResolveAsync(Uuid requestId)
     {
         var request = await RequestAsync(requestId);
+        var history = await RequestHistoryAsync(requestId);
+        var discarded = new HashSet<Uuid>();
+        foreach (var admitted in history.Responses)
+            if ((await ResponseAsync(requestId, admitted.Operation.LogicalId)).IsDiscarded)
+                discarded.Add(admitted.Operation.LogicalId);
         var command = new ResolveAuditorRequest(Uuid.CreateVersion4(), TenantId, ProgramId, requestId,
             "The delivered responses were accepted.", request.Revision,
-            (await RequestHistoryAsync(requestId)).Responses.Select(static response => response.Operation.LogicalId).ToArray());
+            history.CurrentResponses(discarded).Select(static response => response.Operation.LogicalId).ToArray());
         return (await Handler<ResolveAuditorRequestHandler>().HandleAsync(Context(command), CancellationToken.None),
             command.CommandId);
     }

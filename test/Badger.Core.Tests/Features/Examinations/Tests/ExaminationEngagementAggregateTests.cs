@@ -38,6 +38,20 @@ public sealed class ExaminationEngagementAggregateTests
     }
 
     [Fact]
+    public void ShouldOwnSeparateStreamsGivenLifecycleAndEngagementOfOneExamination()
+    {
+        // Arrange
+        var engagement = Fresh();
+
+        // Act
+        var lifecycle = new Examination(Tenant, Examination);
+
+        // Assert
+        Assert.Equal(engagement.Id, lifecycle.Id);
+        Assert.NotEqual(engagement.Stream, lifecycle.Stream);
+    }
+
+    [Fact]
     public void ShouldRaiseOpenedFactGivenFirstCreateAndRefuseSecondCreate()
     {
         // Arrange

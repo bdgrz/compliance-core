@@ -68,6 +68,15 @@ public sealed class RecordExaminationOutcomeHandler(IAggregateExecutor executor,
             request.ReportArtifactId == Uuid.Empty)
             return Invalid("An examination outcome requires exact examination, package, version, and outcome identities.");
 
+        // A recorded outcome answers its retry before any package or artifact state that may have moved on.
+        var existing = await reader.HydrateAsync(new AuditOutcome(request.TenantId, request.ProgramId,
+            request.OutcomeId), ct).ConfigureAwait(false);
+        if (existing.Current is { } recorded)
+            return recorded.ProgramId == request.ProgramId && recorded.RecordedByMemberId == actorMemberId &&
+                   SameRequest(recorded.Content, request)
+                ? Result.Success
+                : Conflict("An audit outcome is immutable once recorded.");
+
         var package = await ExaminationSignOffSourceValidator.ReadPackageAsync(packages, request.TenantId,
             request.ProgramId, request.PackageId, ct)
             .ConfigureAwait(false);
@@ -136,6 +145,14 @@ public sealed class RecordExaminationOutcomeHandler(IAggregateExecutor executor,
                 outcome.Record(content, actorMemberId, actorDisplay, recordedAt)), context, ct)
             .ConfigureAwait(false);
     }
+
+    static bool SameRequest(AuditOutcomeContent recorded, RecordExaminationOutcome request) =>
+        recorded.ExaminationId == request.ExaminationId && recorded.PackageId == request.PackageId &&
+        recorded.PackageVersion == request.PackageVersion &&
+        recorded.OutcomeCode == request.OutcomeCode?.Trim().ToLowerInvariant() &&
+        recorded.OutcomeSummary == request.OutcomeSummary &&
+        recorded.ReportReference == request.IssuedReportReference?.Trim() &&
+        recorded.ReportArtifactId == request.ReportArtifactId && recorded.IssuedOn == request.IssuedOn;
 
     static Result Invalid(string message) =>
         Result.Failure(new RequestError(RequestErrorKind.Validation, message));

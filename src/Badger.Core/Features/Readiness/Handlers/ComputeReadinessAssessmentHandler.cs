@@ -59,7 +59,8 @@ namespace Badger.Features.Readiness.Handlers;
 ///     intent and its complete input snapshot are read from verified immutable content and evaluated with the rule
 ///     version they name; no live source is read, so a replay or a rerun after a crash produces the identical assessment.
 ///     An exact replay returns the original fact, a run that is not visible yet is transient, and a changed intent is a
-///     permanent conflict.
+///     permanent conflict. A run this version cannot evaluate, or whose frozen inputs are damaged, is rejected, so the
+///     process ends the run instead of holding the program.
 /// </summary>
 sealed class ComputeReadinessAssessmentHandler(IAggregateReader reader, IAggregateExecutor executor,
     IImmutableContentStore content, ReadinessVerifier verifier, TimeProvider clock)
@@ -83,8 +84,14 @@ sealed class ComputeReadinessAssessmentHandler(IAggregateReader reader, IAggrega
         if (command.ProgramId != intent.ProgramId || command.AssessmentId != intent.AssessmentId ||
             command.Generation != (long)intent.AdoptionGeneration || command.Target != assessment.Stream)
             return SourceUseReceiverSupport.Permanent("The computation differs from the frozen run intent.");
+        var provenance = ReadinessEffects.Child(command.CommandId, nameof(ComputeReadinessAssessment),
+            command.Source.EventId, intent.Header, assessment.Stream, clock.GetUtcNow());
+        var binding = AcceptedOperationBinding.Of(provenance);
+        var existing = await reader.HydrateAsync(assessment, ct).ConfigureAwait(false);
+        if (Decide(existing, binding) is { } computed)
+            return computed;
         if (intent.RuleVersion != ReadinessRules.Version)
-            return SourceUseReceiverSupport.Permanent(
+            return Rejected(
                 "The frozen run names rules this version cannot evaluate; it never re-evaluates under other rules.");
 
         ReadinessEvaluation evaluation;
@@ -92,10 +99,14 @@ sealed class ComputeReadinessAssessmentHandler(IAggregateReader reader, IAggrega
         {
             evaluation = await EvaluateAsync(tenant, intent, ct).ConfigureAwait(false);
         }
+        catch (ImmutableContentUnavailableException exception)
+        {
+            return SourceUseReceiverSupport.Transient(
+                $"The frozen run inputs cannot be verified yet: {exception.Message}");
+        }
         catch (ImmutableContentIntegrityException exception)
         {
-            return Result<ReceiverOutcome>.Failure(new RequestError(RequestErrorKind.Conflict,
-                $"The frozen run inputs cannot be verified yet: {exception.Message}", exception is ImmutableContentUnavailableException));
+            return Rejected($"The frozen run inputs cannot be verified: {exception.Message}");
         }
 
         var inputs = await ReadinessContent.WriteDeterministicAsync(content, tenant, command.CommandId,
@@ -108,9 +119,6 @@ sealed class ComputeReadinessAssessmentHandler(IAggregateReader reader, IAggrega
             ReadinessContent.AccessReviewScopesSchema, evaluation.AccessReviewScopes, ct).ConfigureAwait(false);
         var snapshot = await ReadinessContent.ReadAsync<ReadinessInputSnapshot>(content, tenant, intent.Inputs, ct)
             .ConfigureAwait(false);
-        var provenance = ReadinessEffects.Child(command.CommandId, nameof(ComputeReadinessAssessment),
-            command.Source.EventId, intent.Header, assessment.Stream, clock.GetUtcNow());
-        var binding = AcceptedOperationBinding.Of(provenance);
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -163,6 +171,9 @@ sealed class ComputeReadinessAssessmentHandler(IAggregateReader reader, IAggrega
         return ReadinessRules.Evaluate(intent.ProgramId, snapshot.AsOf, snapshot.EditionId, criteria, mappings,
             controls, sources, catalogEdition);
     }
+
+    static Result<ReceiverOutcome> Rejected(string reason) =>
+        Result<ReceiverOutcome>.Success(new ReceiverOutcome.Rejected(reason, null));
 
     /// <summary>An exact replay of this receiver command, or the permanent conflict of an assessment computed otherwise.</summary>
     static Result<ReceiverOutcome>? Decide(ReadinessAssessment assessment, AcceptedOperationBinding binding)

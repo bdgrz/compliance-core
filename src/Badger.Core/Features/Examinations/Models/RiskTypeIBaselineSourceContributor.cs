@@ -56,6 +56,7 @@ using Badger.Features.Risks.Services;
 using Badger.Features.Snapshots.Projections;
 using Badger.Features.SourceFacts.Models;
 using Badger.Features.SourceFacts.Rules;
+using Badger.Features.SourceUse.Contracts;
 using Badger.Features.SystemDescription.Projections;
 using Badger.Features.TechnologyInventory.Models;
 using Badger.Features.Tenants.Models;
@@ -334,6 +335,9 @@ public sealed class RiskTypeIBaselineSourceContributor(
                 if (metadata.IsAudit)
                     continue;
                 expectedVersion++;
+                // A pending or refused decision changed nothing the baseline reads.
+                if (record.Event is RiskDecisionRequested or RiskDecisionCanceled)
+                    continue;
                 if (record.Event is not IRiskEvaluationFact fact || fact.NativeSequence != expectedRevision)
                     return InvalidHistory<EvaluationHistory>();
                 var mutation = await RiskEvaluationContent.ReadMutationAsync(content, record.Event, ct).ConfigureAwait(false);
@@ -408,6 +412,11 @@ public sealed class RiskTypeIBaselineSourceContributor(
                 return InvalidHistory<MethodHistory>();
             if (metadata.IsAudit)
                 continue;
+            if (record.Event is ISourceUseFact)
+            {
+                expectedVersion++;
+                continue;
+            }
             if (record.Event is not RiskMethodVersionPublished published || published.TenantId != tenantId ||
                 published.ProgramId != programId || published.PublishedVersion != versions.Count + 1)
                 return InvalidHistory<MethodHistory>();

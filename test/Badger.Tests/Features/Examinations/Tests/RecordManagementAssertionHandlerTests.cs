@@ -280,6 +280,30 @@ public sealed class RecordManagementAssertionHandlerTests
     }
 
     [Fact]
+    public async Task ShouldAnswerRetryFromRecordedAssertionGivenWordingArtifactNoLongerAvailable()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var sources = await fixture.SeedSourcesAsync();
+        var request = fixture.Request(sources.Content);
+        Assert.True((await fixture.Handler().HandleAsync(fixture.Context(request), CancellationToken.None)).IsSuccess);
+        var later = new RecordManagementAssertionHandler(fixture.Executor, new ReaderWithoutArtifacts(fixture.Reader),
+            fixture.Packages, fixture.Periods, fixture.Clock, fixture.Descriptions, fixture.Examinations);
+
+        // Act
+        var retry = await later.HandleAsync(fixture.Context(request), CancellationToken.None);
+        var changed = await later.HandleAsync(fixture.Context(request with
+        { Content = request.Content with { AssertionText = "Different wording." } }), CancellationToken.None);
+        var saved = await fixture.Reader.HydrateAsync(new ManagementAssertionAggregate(
+            fixture.TenantId, fixture.ProgramId, request.AssertionId), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(1, saved.Revision);
+    }
+
+    [Fact]
     public async Task ShouldRejectSystemActorGivenAssertionRequest()
     {
         // Arrange
@@ -453,8 +477,8 @@ public sealed class RecordManagementAssertionHandlerTests
             new RequestDispatchContext(RequestActor.System, Invocation()));
 
         static HttpInvocation Invocation() => new("POST",
-            "/api/v1/tenants/test/programs/test/examinations/test/assertions/test",
-            "/api/v1/tenants/test/programs/test/examinations/test/assertions/test",
+            "/v1/examinations/test/assertions/test",
+            "/v1/examinations/test/assertions/test",
             "record-management-assertion-test");
 
         static SystemDescriptionDraftContent DescriptionContent() => new("System Description",

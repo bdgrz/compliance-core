@@ -91,6 +91,12 @@ public static class ReadinessHistory
                     adopted = adoption;
                     run = null;
                     break;
+                case ReadinessAssessmentFailed failed:
+                    valid = run is not null && failed.Owner == owner.Stream && failed.Revision == revision &&
+                        failed.Generation == run.Generation && failed.Intent == run.Intent &&
+                        Child(operation, run.Operation, owner.Stream);
+                    run = null;
+                    break;
                 case ReadinessDecisionAccepted decisionAccepted:
                     valid = Decision(decisionAccepted.Owner, decisionAccepted.Revision, decisionAccepted.Generation, operation,
                         nameof(DecideReadiness));

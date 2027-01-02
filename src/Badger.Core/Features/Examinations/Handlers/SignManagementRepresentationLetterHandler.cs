@@ -43,9 +43,15 @@ public sealed class SignManagementRepresentationLetterHandler(IAggregateExecutor
 
         var letter = await reader.HydrateAsync(new ManagementRepresentationLetter(request.TenantId,
             request.ProgramId, request.LetterId), ct).ConfigureAwait(false);
-        if (letter.Current is null)
+        if (letter.Current is not { } current || current.ProgramId != request.ProgramId)
             return Result.Failure(new RequestError(RequestErrorKind.NotFound,
                 "The management representation letter was not found."));
+        // A retained signature answers its retry even when the artifact is no longer available.
+        if (current.Signatures.FirstOrDefault(item => item.SignerMemberId == actorMemberId) is { } signed)
+            return signed.SignedArtifactId == request.SignedArtifactId && signed.SignedAt == request.SignedAt
+                ? Result.Success
+                : Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                    "A signer's retained letter artifact is immutable."));
 
         var artifact = await reader.HydrateAsync(new EvidenceArtifact(request.TenantId,
             request.SignedArtifactId), ct).ConfigureAwait(false);

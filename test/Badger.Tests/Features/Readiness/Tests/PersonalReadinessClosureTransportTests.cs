@@ -112,7 +112,8 @@ public sealed class PersonalReadinessClosureTransportTests
         // Arrange
         var source = await OperationsFixture.CreateAsync();
         await using var sourceProvider = source.Provider;
-        var finding = await FindingTests.RaiseWithCompletedActionAsync(source);
+        var finding = await ProposedAsync(source, source.LeadUserId,
+            await FindingTests.RaiseWithCompletedActionAsync(source));
         await using var provider = await ComposeAsync(source.Provider, source.TenantId, source.ProgramId);
         var before = await ProgramManagementServices.HydrateAsync(provider,
             new FindingAggregate(source.TenantId, source.ProgramId, finding.FindingId));
@@ -120,7 +121,7 @@ public sealed class PersonalReadinessClosureTransportTests
 
         // Act
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(
-            source.Close(finding), Context(source.ApproverUserId, transport), CancellationToken.None);
+            source.ReviewOf(finding), Context(source.ApproverUserId, transport), CancellationToken.None);
         var after = await ProgramManagementServices.HydrateAsync(provider,
             new FindingAggregate(source.TenantId, source.ProgramId, finding.FindingId));
 
@@ -128,6 +129,7 @@ public sealed class PersonalReadinessClosureTransportTests
         Assert.Equal(RequestErrorKind.Forbidden, result.Error?.Kind);
         Assert.Contains("personal HTTP", result.Error!.Message, StringComparison.Ordinal);
         Assert.Null(after.Closed);
+        Assert.Null(after.PendingClosure);
         Assert.Equal(before.Version, after.Version);
     }
 
@@ -160,11 +162,12 @@ public sealed class PersonalReadinessClosureTransportTests
         // Arrange
         var source = await OperationsFixture.CreateAsync();
         await using var sourceProvider = source.Provider;
-        var finding = await FindingTests.RaiseWithCompletedActionAsync(source);
+        var finding = await ProposedAsync(source, source.LeadUserId,
+            await FindingTests.RaiseWithCompletedActionAsync(source));
         await using var provider = await ComposeAsync(source.Provider, source.TenantId, source.ProgramId);
         await using var scope = provider.CreateAsyncScope();
 
-        var request = source.Close(finding);
+        var request = source.ReviewOf(finding);
 
         // Act
         var accepted = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,
@@ -219,27 +222,37 @@ public sealed class PersonalReadinessClosureTransportTests
     }
 
     [Fact]
-    public async Task ShouldPreserveOwnerSeparationGivenNativeHttpClosure()
+    public async Task ShouldPreserveProposerSeparationGivenNativeHttpClosure()
     {
         // Arrange
         var source = await OperationsFixture.CreateAsync();
         await using var sourceProvider = source.Provider;
-        var finding = await FindingTests.RaiseWithCompletedActionAsync(source, source.LeadMemberId);
+        var finding = await ProposedAsync(source, source.LeadUserId,
+            await FindingTests.RaiseWithCompletedActionAsync(source, source.LeadMemberId));
         await using var provider = await ComposeAsync(source.Provider, source.TenantId, source.ProgramId);
 
         // Act
-        var result = await CloseHttpAsync(provider, source.LeadUserId, source.Close(finding), RequestErrorKind.Forbidden);
+        var result = await CloseHttpAsync(provider, source.LeadUserId, source.ReviewOf(finding), RequestErrorKind.Forbidden);
         var retained = await ProgramManagementServices.HydrateAsync(provider,
             new FindingAggregate(source.TenantId, source.ProgramId, finding.FindingId));
 
         // Assert
-        Assert.Contains("owner cannot verify and close their own remediation", result.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("A proposal author needs a waiver", result.Error!.Message, StringComparison.Ordinal);
         Assert.Null(retained.Closed);
         Assert.Null(retained.PendingClosure);
     }
 
-    internal static async Task<Result<OperationAcceptedResponse>> CloseHttpAsync(IServiceProvider provider, Uuid actor,
-        CloseFinding request, RequestErrorKind? expectedFailure = null)
+    static async Task<FindingView> ProposedAsync(OperationsFixture source, Uuid proposer, FindingView finding)
+    {
+        await source.ReportCorrectiveActionOutcomesAsync(finding.FindingId);
+        var proposed = await source.ProposeClosureAsync(proposer, await source.GetFindingAsync(finding.FindingId));
+        Assert.True(proposed.IsSuccess, proposed.Error?.Message);
+        return proposed.Value;
+    }
+
+    internal static async Task<Result<OperationAcceptedResponse>> CloseHttpAsync<TRequest>(IServiceProvider provider,
+        Uuid actor, TRequest request, RequestErrorKind? expectedFailure = null)
+        where TRequest : IRequest<OperationAcceptedResponse>
     {
         await using var scope = provider.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<IRequestBus>().DispatchAsync(request,

@@ -70,13 +70,34 @@ public sealed class AuditorRequestHistorySnapshot
     public AuditorSampleSelectionAdmitted? Selection(Uuid id) => Selections.SingleOrDefault(fact => fact.Operation.LogicalId == id);
     public DomainEvent? FactById(Uuid id) => Facts.SingleOrDefault(fact => fact.Metadata.EventId == id);
 
-    internal Result ValidateResponses(AuditorRequest owner, IReadOnlyCollection<Uuid> ids)
+    /// <summary>
+    ///     The responses a resolution must name: every admitted response that was not discarded and that no other response
+    ///     answers in place of. A discarded response supersedes nothing, so the one it named is current again.
+    /// </summary>
+    public IReadOnlyList<AuditorResponseAdmitted> CurrentResponses(IReadOnlySet<Uuid> discarded)
+    {
+        ArgumentNullException.ThrowIfNull(discarded);
+        var standing = Responses.Where(fact => !discarded.Contains(fact.Operation.LogicalId)).ToArray();
+        var superseded = standing.Select(static fact => fact.SupersedesResponseId).OfType<Uuid>().ToHashSet();
+        return Array.AsReadOnly(standing.Where(fact => !superseded.Contains(fact.Operation.LogicalId)).ToArray());
+    }
+
+    internal Result ValidateSupersededResponse(AuditorRequest owner, Uuid? supersedesId)
     {
         if (!Matches(owner))
             return Stale();
-        var admitted = Responses.Select(static fact => fact.Operation.LogicalId).ToHashSet();
-        return admitted.Count == 0 || ids.Count != admitted.Count || !admitted.SetEquals(ids)
-            ? Conflict("A resolution must name exactly every admitted response, and at least one response must exist.")
+        return supersedesId is { } prior && Responses.All(fact => fact.Operation.LogicalId != prior)
+            ? Result.Failure(new RequestError(RequestErrorKind.NotFound, "The superseded response was not found on this request."))
+            : Result.Success;
+    }
+
+    internal Result ValidateResponses(AuditorRequest owner, IReadOnlyCollection<Uuid> ids, IReadOnlySet<Uuid> discarded)
+    {
+        if (!Matches(owner))
+            return Stale();
+        var current = CurrentResponses(discarded).Select(static fact => fact.Operation.LogicalId).ToHashSet();
+        return current.Count == 0 || ids.Count != current.Count || !current.SetEquals(ids)
+            ? Conflict("A resolution must name exactly every current response, and at least one response must exist.")
             : Result.Success;
     }
 

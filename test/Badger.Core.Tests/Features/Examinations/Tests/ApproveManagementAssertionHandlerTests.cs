@@ -336,8 +336,8 @@ public sealed class ApproveManagementAssertionHandlerTests
             var actor = new ClaimsPrincipal(new ClaimsIdentity(claims, "BdgrzSession"));
             return new Cntryl.Portia.RequestContext<ApproveManagementAssertion>(request,
                 new RequestDispatchContext(actor, new HttpInvocation("POST",
-                    "/api/v1/management-assertions/approve",
-                    "/api/v1/management-assertions/approve", "assertion-approval-test")));
+                    "/v1/management-assertions/approve",
+                    "/v1/management-assertions/approve", "assertion-approval-test")));
         }
     }
 

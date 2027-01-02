@@ -106,6 +106,7 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
     static readonly Uuid CampaignSnapshotId = Uuid.CreateVersion4();
     static readonly Uuid SystemInstanceId = Uuid.CreateVersion4();
     static readonly Uuid SubjectPersonId = Uuid.CreateVersion4();
+    static readonly Uuid[] SubjectUserIds = [Uuid.CreateVersion4(), Uuid.CreateVersion4()];
     static readonly Uuid ReviewerMemberId = Uuid.CreateVersion4();
     static readonly Uuid ReviewerUserId = Uuid.CreateVersion4();
     static readonly Uuid RemediationOwnerMemberId = Uuid.CreateVersion4();
@@ -378,7 +379,7 @@ public sealed class AccessReviewCampaignsTypeIBaselineSourceContributorTests
             ReviewerMemberId, false, null);
         var item = new AccessReviewItemView(ItemId, PopulationId, PopulationSnapshotId,
             SystemInstanceId, ReviewerMemberId, "alice", "user_account", "Alice",
-            AccessReviewVocabulary.Human, SubjectPersonId, null, "admin",
+            AccessReviewVocabulary.Human, SubjectPersonId, SubjectUserIds, "admin",
             "admin_privilege", "Administrator", true,
             AccessVarianceEvaluator.Unexpected,
             [new EffectiveAccessPathView([new EffectiveAccessHop("access_assignment",

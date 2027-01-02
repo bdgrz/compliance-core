@@ -80,8 +80,8 @@ public static class AuditorResponseHistory
                     _ => -1,
                 };
                 if (kind.Purpose != SourceUsePurpose.RequestResolution || source.Owner != owner.Stream ||
-                    heldRevision != revision || revision == 0 || source.Generation < 1)
-                    throw Invalid("A resolution use belongs to the exact materialized content revision.");
+                    heldRevision != revision || kind.Granted && revision == 0 || source.Generation < 1)
+                    throw Invalid("A resolution use belongs to the exact content revision, and only a materialized response is held.");
                 uses.Observe(kind.Purpose, kind.Granted, source);
                 if (fact is AuditorResponseRequestResolutionUseSettled { Disposition: SourceUseSettlementDisposition.ParentClosed } settled)
                     closedByGeneration ??= settled.Generation;
@@ -135,6 +135,12 @@ public static class AuditorResponseHistory
                         (recorded.Outcome is "accepted" or "rejected" or "changes_requested") &&
                         NativeOwnerHistory.IsOwnRoot(owner, operation, nameof(RecordAuditorResponseDisposition), (ulong)revision);
                     disposition = recorded;
+                    break;
+                case AuditorResponseDiscarded discarded:
+                    valid = revision > 0 && delivery is null && status != "discarded" &&
+                        Scope(discarded.TenantId, discarded.SubjectId) && discarded.Revision == next &&
+                        NativeOwnerHistory.IsOwnRoot(owner, operation, nameof(DiscardAuditResponseDraft), (ulong)revision);
+                    status = "discarded";
                     break;
                 default:
                     valid = false;

@@ -220,6 +220,35 @@ public sealed class RecordExaminationOutcomeHandlerTests
         Assert.Equal(Now.AddMinutes(8), saved.Current!.RecordedAt);
     }
 
+    [Fact]
+    public async Task ShouldAnswerRetryFromRecordedOutcomeGivenReportArtifactNoLongerAvailable()
+    {
+        // Arrange
+        await using var fixture = new AmendAuditPackageHandlerTests.Fixture();
+        var packageId = Uuid.CreateVersion4();
+        await SeedDeliveredPackageAsync(fixture, packageId);
+        var request = Request(fixture, packageId, await SeedReportArtifactAsync(fixture, EvidenceInspectionOutcome.Clean));
+        var clock = new FixedTimeProvider(Now.AddMinutes(8));
+        Assert.True((await Handler(fixture, clock).HandleAsync(Context(fixture.UserId, request),
+            CancellationToken.None)).IsSuccess);
+        var later = new RecordExaminationOutcomeHandler(fixture.Executor, new ReaderWithoutArtifacts(fixture.Reader),
+            fixture.Packages, clock);
+
+        // Act
+        var retry = await later.HandleAsync(Context(fixture.UserId, request), CancellationToken.None);
+        var changed = await later.HandleAsync(Context(fixture.UserId, request with { OutcomeSummary = "Another opinion." }),
+            CancellationToken.None);
+        var otherActor = await later.HandleAsync(Context(Uuid.CreateVersion4(), request), CancellationToken.None);
+        var saved = await fixture.Reader.HydrateAsync(new AuditOutcome(fixture.TenantId, fixture.ProgramId,
+            request.OutcomeId), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(RequestErrorKind.Conflict, otherActor.Error?.Kind);
+        Assert.Equal(1, saved.Revision);
+    }
+
     static RecordExaminationOutcomeHandler Handler(AmendAuditPackageHandlerTests.Fixture fixture,
         TimeProvider clock) => new(fixture.Executor, fixture.Reader, fixture.Packages, clock);
 
@@ -250,8 +279,8 @@ public sealed class RecordExaminationOutcomeHandlerTests
         new RequestDispatchContext(new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("iss", "bdgrz"), new Claim("sub", userId.ToString()),
                 new Claim("email", "audit-manager@example.test")], "BdgrzSession")),
-            new HttpInvocation("POST", "/api/v1/tenants/test/programs/test/examinations/outcomes",
-                "/api/v1/tenants/test/programs/test/examinations/outcomes", "audit-outcome-test")));
+            new HttpInvocation("POST", "/v1/examinations/outcomes",
+                "/v1/examinations/outcomes", "audit-outcome-test")));
 
     sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {

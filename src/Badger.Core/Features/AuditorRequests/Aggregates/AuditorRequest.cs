@@ -188,15 +188,28 @@ public sealed class AuditorRequest : Aggregate
         return _resolved is not null ? Fail(CommandFailure.StateConflict(resolvedMessage)) : Result.Success;
     }
 
-    /// <summary>Checks that a resolution of exactly the admitted responses can be accepted at the expected revision.</summary>
+    /// <summary>
+    ///     Checks that a response can be admitted at the expected revision: a superseded response must be one this request
+    ///     admitted earlier.
+    /// </summary>
+    public Result PrepareResponse(long expectedRevision, Uuid? supersedesResponseId, AuditorRequestHistorySnapshot history)
+    {
+        var prepared = PrepareWrite(expectedRevision, "A response can only be drafted for an open request.");
+        return prepared.IsSuccess ? history.ValidateSupersededResponse(this, supersedesResponseId) : prepared;
+    }
+
+    /// <summary>
+    ///     Checks that a resolution of exactly the current responses can be accepted at the expected revision.
+    ///     <paramref name="discarded" /> names the admitted responses whose owners recorded a discard, which is final.
+    /// </summary>
     public Result PrepareResolution(long expectedRevision, IReadOnlyCollection<Uuid> responseIds,
-        AuditorRequestHistorySnapshot history)
+        IReadOnlySet<Uuid> discarded, AuditorRequestHistorySnapshot history)
     {
         ArgumentNullException.ThrowIfNull(responseIds);
         var prepared = PrepareWrite(expectedRevision, "The auditor request is already resolved.");
         if (!prepared.IsSuccess)
             return prepared;
-        return history.ValidateResponses(this, responseIds);
+        return history.ValidateResponses(this, responseIds, discarded);
     }
 
     /// <summary>Checks that a resolved request can be reopened at the expected revision.</summary>
@@ -263,14 +276,19 @@ public sealed class AuditorRequest : Aggregate
     }
 
     /// <summary>Admits one response draft for the current generation as the root native fact of its operation.</summary>
-    public Result AdmitResponse(OperationProvenance operation, ImmutableContentRef intent, ImmutableContentRef firstResponse)
+    public Result AdmitResponse(OperationProvenance operation, ImmutableContentRef intent, Uuid? supersedesResponseId,
+        ImmutableContentRef firstResponse, AuditorRequestHistorySnapshot history)
     {
+        ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
-        var prepared = PrepareOwnWrite(operation, "A response can only be drafted for an open request.");
+        if (operation.Owner != Stream || operation.OriginalExpectedRevision is not { } expected)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation,
+                "A request write is a root operation of its own request with an expected revision."));
+        var prepared = PrepareResponse((long)expected, supersedesResponseId, history);
         if (!prepared.IsSuccess)
             return prepared;
         return Append(operation, new AuditorResponseAdmitted(Stream, _revision + 1, _generation, intent, null, operation,
-            firstResponse, null));
+            firstResponse, null, supersedesResponseId));
     }
 
     /// <summary>Admits one comment for the current generation as the root native fact of its operation.</summary>
@@ -304,14 +322,15 @@ public sealed class AuditorRequest : Aggregate
 
     /// <summary>Accepts a resolution as the root native fact of its operation; it seals admission for the generation.</summary>
     public Result AcceptResolution(OperationProvenance operation, ImmutableContentRef intent,
-        IReadOnlyCollection<Uuid> responseIds, ImmutableContentRef firstResponse, AuditorRequestHistorySnapshot history)
+        IReadOnlyCollection<Uuid> responseIds, IReadOnlySet<Uuid> discarded, ImmutableContentRef firstResponse,
+        AuditorRequestHistorySnapshot history)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(intent);
         if (operation.Owner != Stream || operation.OriginalExpectedRevision is not { } expected)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A resolution is a root operation of its own request with an expected revision."));
-        var prepared = PrepareResolution((long)expected, responseIds, history);
+        var prepared = PrepareResolution((long)expected, responseIds, discarded, history);
         if (!prepared.IsSuccess)
             return prepared;
         return Append(operation, new AuditorRequestResolutionAccepted(Stream, _revision + 1, _generation, intent, null, operation,

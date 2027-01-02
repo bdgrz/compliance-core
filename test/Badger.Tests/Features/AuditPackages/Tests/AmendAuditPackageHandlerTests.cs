@@ -360,8 +360,8 @@ public sealed class AmendAuditPackageHandlerTests
                 Invocation()));
 
         static HttpInvocation Invocation() => new("POST",
-            "/api/v1/tenants/test/programs/test/audit-packages/test/amendments",
-            "/api/v1/tenants/test/programs/test/audit-packages/test/amendments",
+            "/v1/audit-packages/test/amendments",
+            "/v1/audit-packages/test/amendments",
             "audit-package-amend-test");
 
         static ClaimsPrincipal Actor(Uuid userId) => new(new ClaimsIdentity(

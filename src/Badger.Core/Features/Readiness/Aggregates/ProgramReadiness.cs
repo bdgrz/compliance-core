@@ -127,6 +127,7 @@ public sealed class ProgramReadiness : Aggregate
         Acceptance = new NativeAcceptance(selectedLogicalId);
         On<ReadinessAssessmentRequested>(Apply);
         On<ReadinessAssessmentAdopted>(Apply);
+        On<ReadinessAssessmentFailed>(Apply);
         On<ReadinessDecisionAccepted>(ev => ApplyAccepted(ev, ev.Operation));
         On<TypeIEntryDecisionAccepted>(ev => ApplyAccepted(ev, ev.Operation));
         On<ReadinessDecisionRecorded>(Apply);
@@ -156,7 +157,7 @@ public sealed class ProgramReadiness : Aggregate
     /// <summary>The last fact at the captured native and physical cut.</summary>
     public DomainEvent? Latest { get; private set; }
 
-    /// <summary>The run admitted and not yet adopted.</summary>
+    /// <summary>The run admitted and neither adopted nor failed yet.</summary>
     public ReadinessAssessmentRequested? PendingAdoption => _pendingAdoption;
 
     /// <summary>The one accepted decision still awaiting completion or cancellation.</summary>
@@ -271,6 +272,21 @@ public sealed class ProgramReadiness : Aggregate
         return Result.Success;
     }
 
+    /// <summary>Ends the exact pending run that can never be computed; its adoption generation is released.</summary>
+    public Result FailRun(OperationProvenance operation, ImmutableContentRef intent, long generation, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        if (string.IsNullOrWhiteSpace(reason))
+            return Result.Failure(new RequestError(RequestErrorKind.Validation, "A failed run needs its reason."));
+        if (_pendingAdoption is null || _pendingAdoption.Operation.RootOperationId != operation.RootOperationId ||
+            _pendingAdoption.Generation != generation || _pendingAdoption.Intent != intent || operation.Owner != Stream)
+            return Result.Failure(new RequestError(RequestErrorKind.Conflict,
+                "Only the exact pending adoption generation of this run can fail.", false));
+        RaiseEvent(new ReadinessAssessmentFailed(Stream, _revision + 1, generation, intent, reason.Trim(), operation,
+            null, null));
+        return Result.Success;
+    }
+
     /// <summary>Accepts a decision as the root native fact of its operation; it seals the latest adoption.</summary>
     public Result AcceptDecision(ReadinessDecisionKind kind, Uuid assessmentId, OperationProvenance operation,
         ImmutableContentRef intent, ImmutableContentRef firstResponse)
@@ -361,6 +377,13 @@ public sealed class ProgramReadiness : Aggregate
         _latestEntryDecision = null;
         if (ev.Operation.RootOperationId == _selectedRoot || ev.Operation.RootOperationId == _selectedAssessment)
             _selectedAdoption = ev;
+        _pendingAdoption = null;
+        Advance(ev);
+    }
+
+    void Apply(ReadinessAssessmentFailed ev)
+    {
+        Acceptance.Observe(ev);
         _pendingAdoption = null;
         Advance(ev);
     }

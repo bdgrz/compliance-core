@@ -73,6 +73,15 @@ public sealed class RecordManagementRepresentationLetterHandler(IAggregateExecut
             request.RequiredSignerIds.Distinct().Count() != request.RequiredSignerIds.Count)
             return Invalid("A representation letter requires exact source identities, a bounded source reference, date, and unique signers.");
 
+        // A recorded letter answers its retry before any assertion, package or artifact state that may have moved on.
+        var existingLetter = await reader.HydrateAsync(new ManagementRepresentationLetter(
+            request.TenantId, request.ProgramId, request.LetterId), ct).ConfigureAwait(false);
+        if (existingLetter.Current is { } existing)
+            return existing.ProgramId == request.ProgramId && existing.RecordedByMemberId == actorMemberId &&
+                   SameRequest(existing.Content, request)
+                ? Result.Success
+                : Conflict("The representation letter identity already contains a different immutable record.");
+
         var assertion = await reader.HydrateAsync(new ManagementAssertion(request.TenantId,
             request.ProgramId, request.AssertionId), ct).ConfigureAwait(false);
         if (assertion.Current is not { } assertionView || assertionView.CurrentVersion is not { } assertionVersion)
@@ -158,13 +167,6 @@ public sealed class RecordManagementRepresentationLetterHandler(IAggregateExecut
             request.AssertionId, assertionVersion.Version, assertionVersion.ContentSha256,
             "auditor", request.SourceReference, request.ArtifactId, artifactSha256,
             request.LetterDate, assertedSigners);
-        var existingLetter = await reader.HydrateAsync(new ManagementRepresentationLetter(
-            request.TenantId, request.ProgramId, request.LetterId), ct).ConfigureAwait(false);
-        if (existingLetter.Current is { } existing)
-            return SameContent(existing.Content, content) &&
-                   existing.RecordedByMemberId == actorMemberId
-                ? Result.Success
-                : Conflict("The representation letter identity already contains a different immutable record.");
 
         return await executor.ExecuteAsync(new ManagementRepresentationLetter(request.TenantId,
                 request.ProgramId, request.LetterId), aggregate =>
@@ -178,16 +180,10 @@ public sealed class RecordManagementRepresentationLetterHandler(IAggregateExecut
     static Result Conflict(string message) =>
         Result.Failure(new RequestError(RequestErrorKind.Conflict, message));
 
-    static bool SameContent(ManagementRepresentationLetterContent left,
-        ManagementRepresentationLetterContent right) =>
-        left.ExaminationId == right.ExaminationId && left.ScopeKind == right.ScopeKind &&
-        left.PackageId == right.PackageId && left.PackageVersion == right.PackageVersion &&
-        left.PackageManifestId == right.PackageManifestId &&
-        StringComparer.OrdinalIgnoreCase.Equals(left.PackageManifestSha256, right.PackageManifestSha256) &&
-        left.AssertionId == right.AssertionId && left.AssertionVersion == right.AssertionVersion &&
-        StringComparer.OrdinalIgnoreCase.Equals(left.AssertionContentSha256, right.AssertionContentSha256) &&
-        left.SourceKind == right.SourceKind && left.SourceReference == right.SourceReference &&
-        left.OriginalArtifactId == right.OriginalArtifactId &&
-        StringComparer.OrdinalIgnoreCase.Equals(left.OriginalArtifactSha256, right.OriginalArtifactSha256) &&
-        left.LetterDate == right.LetterDate && left.RequiredSigners.SequenceEqual(right.RequiredSigners);
+    static bool SameRequest(ManagementRepresentationLetterContent recorded,
+        RecordManagementRepresentationLetter request) =>
+        recorded.ExaminationId == request.ExaminationId && recorded.AssertionId == request.AssertionId &&
+        recorded.OriginalArtifactId == request.ArtifactId &&
+        recorded.SourceReference == request.SourceReference.Trim() && recorded.LetterDate == request.LetterDate &&
+        recorded.RequiredSigners.Select(static signer => signer.MemberId).ToHashSet().SetEquals(request.RequiredSignerIds);
 }

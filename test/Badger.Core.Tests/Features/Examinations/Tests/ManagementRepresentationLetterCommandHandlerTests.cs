@@ -100,6 +100,35 @@ public sealed class ManagementRepresentationLetterCommandHandlerTests
     }
 
     [Fact]
+    public async Task ShouldAnswerRetryFromRetainedSignatureGivenArtifactNoLongerAvailable()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var request = new SignManagementRepresentationLetter(fixture.TenantId, fixture.ProgramId,
+            await fixture.SeedLetterAsync(), fixture.SignerMemberId,
+            await fixture.SeedArtifactAsync(EvidenceInspectionOutcome.Clean), Now.AddMinutes(2));
+        Assert.True((await fixture.Handler().HandleAsync(Fixture.Context(fixture.SignerUserId, request),
+            CancellationToken.None)).IsSuccess);
+        var later = new SignManagementRepresentationLetterHandler(fixture.Executor,
+            new ReaderWithoutArtifacts(fixture.Reader), new FixedTimeProvider(Now.AddMinutes(9)));
+
+        // Act
+        var retry = await later.HandleAsync(Fixture.Context(fixture.SignerUserId, request), CancellationToken.None);
+        var changed = await later.HandleAsync(Fixture.Context(fixture.SignerUserId,
+            request with { SignedArtifactId = Uuid.CreateVersion4() }), CancellationToken.None);
+        var otherProgram = await later.HandleAsync(Fixture.Context(fixture.SignerUserId,
+            request with { ProgramId = Uuid.CreateVersion4() }), CancellationToken.None);
+        var saved = await fixture.Reader.HydrateAsync(new LetterAggregate(fixture.TenantId, fixture.ProgramId,
+            request.LetterId), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(RequestErrorKind.NotFound, otherProgram.Error?.Kind);
+        Assert.Equal(2, saved.Revision);
+    }
+
+    [Fact]
     public async Task ShouldRejectDifferentPersonalActorGivenNamedSignerIdentity()
     {
         // Arrange
@@ -185,8 +214,8 @@ public sealed class ManagementRepresentationLetterCommandHandlerTests
 
         public static Cntryl.Portia.RequestContext<T> Context<T>(Uuid userId, T request)
             where T : IRequestBase => new(request, new RequestDispatchContext(Actor(userId),
-            new HttpInvocation("POST", "/api/v1/examinations/representation-letters/sign",
-                "/api/v1/examinations/representation-letters/sign", "representation-letter-test")));
+            new HttpInvocation("POST", "/v1/examinations/representation-letters/sign",
+                "/v1/examinations/representation-letters/sign", "representation-letter-test")));
 
         static ClaimsPrincipal Actor(Uuid userId) => new(new ClaimsIdentity(
             [new Claim("iss", "bdgrz"), new Claim("sub", userId.ToString()),
@@ -199,6 +228,14 @@ public sealed class ManagementRepresentationLetterCommandHandlerTests
             await _scope.DisposeAsync();
             await _provider.DisposeAsync();
         }
+    }
+
+    /// <summary>Reads as if every evidence artifact had been removed since the first attempt.</summary>
+    sealed class ReaderWithoutArtifacts(IAggregateReader inner) : IAggregateReader
+    {
+        public ValueTask<TAggregate> HydrateAsync<TAggregate>(TAggregate aggregate, CancellationToken ct = default)
+            where TAggregate : Aggregate =>
+            aggregate is EvidenceArtifact ? ValueTask.FromResult(aggregate) : inner.HydrateAsync(aggregate, ct);
     }
 
     sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

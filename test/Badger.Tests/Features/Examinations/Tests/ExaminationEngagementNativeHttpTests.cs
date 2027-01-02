@@ -101,7 +101,7 @@ public sealed class ExaminationEngagementNativeHttpTests
         await fixture.SeedEntryAsync(ProgramReadiness.Defer);
         var before = await fixture.ReadAsync();
         using var replay = await fixture.PutAsync(create);
-        using var read = await fixture.GetAsync($"?examination_engagement_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}&program_id={Uuid.CreateVersion4()}");
+        using var read = await fixture.GetAsync($"?examination_engagement_id={Uuid.CreateVersion4()}&tenant_id={Uuid.CreateVersion4()}");
         var after = await fixture.ReadAsync();
 
         // Assert
@@ -171,7 +171,7 @@ public sealed class ExaminationEngagementNativeHttpTests
         public Uuid Program { get; } = Uuid.CreateVersion4();
         public Uuid Examination { get; } = Uuid.CreateVersion4();
         public MutablePermissions Permissions { get; } = new();
-        string Route => $"/api/v1/tenants/{Tenant}/programs/{Program}/examinations/{Examination}";
+        string Route => $"/v1/examinations/{Examination}";
 
         public Fixture(string affiliation = "client_personnel")
         {
@@ -207,7 +207,7 @@ public sealed class ExaminationEngagementNativeHttpTests
         public async Task SeedAsync()
         {
             using var body = new StringContent("{\"email_address\":\"examination-lead@example.test\"}", Encoding.UTF8, "application/json");
-            using var login = await _client.PostAsync("/api/v1/developer-user-sessions", body);
+            using var login = await _client.PostAsync("/v1/developer-user-sessions", body);
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             await using var scope = _factory.Services.CreateAsyncScope();
             var program = new ProgramRules(Tenant, Program);
@@ -238,14 +238,15 @@ public sealed class ExaminationEngagementNativeHttpTests
             new DateOnly(2026, 9, 30), null, ["security"], _boundary);
         public Task<HttpResponseMessage> PutAsync(CreateExaminationEngagement request) => SendAsync(Route,
             JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.CreateExaminationEngagement));
-        public Task<HttpResponseMessage> ReviseAsync(ReviseExaminationEngagement request) => SendAsync(Route + "/revisions",
+        public Task<HttpResponseMessage> ReviseAsync(ReviseExaminationEngagement request) => SendAsync(Route + "/engagement",
             JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.ReviseExaminationEngagement));
         async Task<HttpResponseMessage> SendAsync(string route, string json)
         {
             using var body = new StringContent(json, Encoding.UTF8, "application/json");
-            return await _client.PutAsync(route, body);
+            return await _client.ForTenant(Tenant).PutAsync(route, body);
         }
-        public Task<HttpResponseMessage> GetAsync(string query = "") => _client.GetAsync(Route + query);
+        public Task<HttpResponseMessage> GetAsync(string query) =>
+            _client.ForTenant(Tenant).GetAsync($"{Route}{query}&program_id={Program}");
         public async Task<ExaminationEngagementReadSnapshot> ReadAsync()
         {
             await using var scope = _factory.Services.CreateAsyncScope();

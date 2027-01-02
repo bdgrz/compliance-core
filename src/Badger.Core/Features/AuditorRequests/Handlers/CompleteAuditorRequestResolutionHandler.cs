@@ -54,7 +54,8 @@ namespace Badger.Features.AuditorRequests.Handlers;
 ///     Appends <see cref="AuditorRequestResolved" /> once every admitted comment and sample selection is materialized and
 ///     every response is held under this resolution's grant with an accepted external disposition. The held proofs are
 ///     re-derived from the authoritative responses and must equal the manifest the command carries. A resolution that was
-///     canceled is a terminal no-op, and a grant or child that is not visible yet is a transient wait. The resolved
+///     canceled, or that can never hold its proofs, is rejected so the process settles every use; a grant or child that
+///     is not visible yet is a transient wait. The resolved
 ///     request is appended before any use is settled.
 /// </summary>
 sealed class CompleteAuditorRequestResolutionHandler(IAggregateReader reader, IAggregateExecutor executor,
@@ -118,12 +119,13 @@ sealed class CompleteAuditorRequestResolutionHandler(IAggregateReader reader, IA
         var held = await AuditorRequestResolutionProofs.HeldAsync(reader, children, intent, decision, tenant,
             auditorRequest.RequestId, command.CommandId, ct).ConfigureAwait(false);
         if (!held.IsSuccess)
-            return Result<ReceiverOutcome>.Failure(held.Error!);
+            return held.Error!.IsTransient
+                ? Result<ReceiverOutcome>.Failure(held.Error)
+                : Rejected(held.Error.Message, null);
         var proofs = await AuditorContent.WriteDeterministicAsync(content, tenant, command.CommandId,
             AuditorContent.ProofsSchema, held.Value!, ct).ConfigureAwait(false);
         if (proofs != command.ResponseProofManifest)
-            return SourceUseReceiverSupport.Permanent(
-                "The held disposition proofs differ from the manifest the resolution was completed with.");
+            return Rejected("The held disposition proofs differ from the manifest the resolution was completed with.", null);
 
         var result = await AuditorContent.UnitResultAsync(content, tenant, command.OperationId, ct).ConfigureAwait(false);
         var resolver = Uuid.Parse(intent.Header.OriginalActor.Id, CultureInfo.InvariantCulture);
@@ -165,12 +167,15 @@ sealed class CompleteAuditorRequestResolutionHandler(IAggregateReader reader, IA
 
         return request.TerminalResolution(operationId) switch
         {
-            AuditorRequestResolutionCanceled canceled => SourceUseReceiverSupport.Superseded(
+            AuditorRequestResolutionCanceled canceled => Rejected(
                 "The resolution was canceled; its fence stands.", NativeFactReference.Of(request.Stream, canceled)),
             AuditorRequestResolved => SourceUseReceiverSupport.Permanent("The request was resolved by another operation."),
             _ => default(Result<ReceiverOutcome>?),
         };
     }
+
+    static Result<ReceiverOutcome> Rejected(string reason, NativeFactReference? evidence) =>
+        Result<ReceiverOutcome>.Success(new ReceiverOutcome.Rejected(reason, evidence));
 
     sealed record Decided(Result<ReceiverOutcome> Outcome);
 }

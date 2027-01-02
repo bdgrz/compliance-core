@@ -382,7 +382,7 @@ public sealed class AuditPopulationCommandHandlerTests
         public static Cntryl.Portia.RequestContext<T> Context<T>(Uuid userId, T request) where T : IRequestBase =>
             new(request, new RequestDispatchContext(new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim("iss", "bdgrz"), new Claim("sub", userId.ToString()), new Claim("email", "compliance-lead@example.test")],
-                "BdgrzSession")), new HttpInvocation("POST", "/api/v1/audit-populations/command", "/api/v1/audit-populations/command", "audit-population-test")));
+                "BdgrzSession")), new HttpInvocation("POST", "/v1/audit-populations/command", "/v1/audit-populations/command", "audit-population-test")));
         public ValueTask DisposeAsync() => _canonical.DisposeAsync();
     }
 }

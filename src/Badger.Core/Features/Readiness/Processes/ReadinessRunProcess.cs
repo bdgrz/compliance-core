@@ -33,7 +33,8 @@ namespace Badger.Features.Readiness.Processes;
 ///     adopt the exact computed assessment under the exact pending adoption generation the admission reserved. The
 ///     root is the run admission, so the complete input snapshot exists on the program readiness before anything is
 ///     computed. The adopting receiver builds its proofs from the recorded computation the process kept, so a crash
-///     between the two receivers never loses it.
+///     between the two receivers never loses it. A run that can never be computed rejects the process: the abort
+///     receiver records the failure on the program, which releases the pending generation for a new run.
 /// </summary>
 static class ReadinessRunProcess
 {
@@ -46,7 +47,7 @@ static class ReadinessRunProcess
             new ProcessStageDefinition(Compute, [nameof(ComputeReadinessAssessment)],
                 "Pure child computation from the frozen snapshot."),
             new ProcessStageDefinition(Adopt, [nameof(AdoptReadinessAssessment)], "Exact pending adoption generation."),
-        ], [], Receiver);
+        ], [nameof(AbortReadinessRun)], Receiver);
 
     static async ValueTask<IRequest<ReceiverOutcome>?> Receiver(ProcessStep step, IServiceProvider services,
         CancellationToken ct)
@@ -82,6 +83,10 @@ static class ReadinessRunProcess
                         new ProgramReadiness(tenant, intent.ProgramId).Stream, root, generation, null, record.Intent,
                         intent.ProgramId, intent.AssessmentId, generation, record.Source);
                 }
+            case nameof(AbortReadinessRun):
+                return new AbortReadinessRun(step.CommandId, record.Source,
+                    new ProgramReadiness(tenant, intent.ProgramId).Stream, root, generation, record.Intent,
+                    intent.ProgramId, record.Note ?? "The readiness run was aborted.");
             default:
                 throw new InvalidOperationException($"{step.Receiver} is not a readiness run receiver.");
         }

@@ -98,6 +98,7 @@ public static class AuditorRequestHistory
                     break;
                 case AuditorResponseAdmitted response:
                     valid = writable && Admission(response.Owner, response.Revision, response.Generation) &&
+                        (response.SupersedesResponseId is not { } earlier || responses.Contains(earlier)) &&
                         responses.Add(operation.LogicalId) &&
                         NativeOwnerHistory.IsOwnRoot(owner, operation, nameof(CreateAuditResponseDraft), (ulong)revision);
                     break;

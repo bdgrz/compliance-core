@@ -209,6 +209,45 @@ public sealed class ControlEvaluationTypeIBaselineSourceContributorTests
         Assert.Equal(RequestErrorKind.Conflict, result.Error.Kind);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ShouldReportNewerEvaluationOnlyWhileUnfinishedGivenAcceptedEvaluation(bool cancelled, bool reported)
+    {
+        // Arrange
+        var fixture = await Fixture(async history =>
+        {
+            await AcceptedHistory(history);
+            await history.StartNewerAsync(BeforePeriod.AddHours(3), cancelled);
+        });
+
+        // Act
+        var result = await fixture.Contributor.ReadAsync(Engagement(), fixture.Context, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(2, result.Value.Sources.Count);
+        Assert.Empty(result.Value.Blockers);
+        Assert.Equal(reported, result.Value.ScopeDifferences.Any(static difference =>
+            difference.Contains("newer evaluation", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ShouldBlockControlGivenOnlyCancelledEvaluation()
+    {
+        // Arrange
+        var fixture = await Fixture(static history => history.StartNewerAsync(BeforePeriod, true));
+
+        // Act
+        var result = await fixture.Contributor.ReadAsync(Engagement(), fixture.Context, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Single(result.Value.Sources);
+        Assert.Contains(result.Value.Blockers,
+            static blocker => blocker.Contains("no accepted evaluation", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ShouldIgnoreOutOfScopeEvaluationGivenMalformedOtherControlHistory()
     {
@@ -277,17 +316,34 @@ public sealed class ControlEvaluationTypeIBaselineSourceContributorTests
         readonly ActorReference _actor = ActorReference.ForMember(EvaluatorId, "Evaluator");
         readonly Dictionary<int, EvaluationStepResultView> _results = [];
 
-        public async Task StartAsync(DateTimeOffset at)
+        public Task StartAsync(DateTimeOffset at) => StartAsync(_owner, EvaluationId, at);
+
+        /// <summary>Starts another evaluation of the same control version and optionally cancels it a minute later.</summary>
+        public async Task StartNewerAsync(DateTimeOffset at, bool cancelled)
+        {
+            var evaluationId = Uuid.CreateVersion4();
+            await StartAsync(new ControlEvaluation(TenantId, evaluationId, evaluationId), evaluationId, at);
+            if (!cancelled)
+                return;
+            var commandId = Uuid.CreateVersion4();
+            var owner = await ReplayAsync(evaluationId, commandId);
+            Assert.True(owner.Cancel(NativeFacts.Root(owner, commandId, "CancelControlEvaluation", owner.Revision,
+                EvaluatorId, at.AddMinutes(1)), "Started against the wrong sample.", NativeFacts.Ref(),
+                NativeFacts.Ref()).IsSuccess);
+            await SaveAsync(owner, at.AddMinutes(1));
+        }
+
+        async Task StartAsync(ControlEvaluation owner, Uuid evaluationId, DateTimeOffset at)
         {
             var steps = await NativeContent.WriteAsync(content, TenantId, ControlEvaluationContent.StepsSchema,
                 (IReadOnlyList<EvaluationProcedureStep>)ProcedureSteps());
             var none = await NativeContent.WriteAsync(content, TenantId, ControlEvaluationContent.RetestDeviationsSchema,
                 (IReadOnlyList<Uuid>)[]);
-            Assert.True(_owner.Start(NativeFacts.Root(_owner, EvaluationId, "StartControlEvaluation", null, EvaluatorId,
+            Assert.True(owner.Start(NativeFacts.Root(owner, evaluationId, "StartControlEvaluation", null, EvaluatorId,
                 at) with
             { Actor = _actor }, ProgramId, ControlId, ControlVersionId, PlanVersionId, 1, steps, EvaluatorId, _actor, at, null,
                 null, none, NativeFacts.Ref(), NativeFacts.Ref()).IsSuccess);
-            await SaveAsync(_owner, at);
+            await SaveAsync(owner, at);
         }
 
         public async Task StepAsync(DateTimeOffset at, int index, string result = ControlEvaluationStates.Met)
@@ -359,13 +415,17 @@ public sealed class ControlEvaluationTypeIBaselineSourceContributorTests
             await SaveAsync(other, at);
         }
 
-        async Task OpenAsync(Uuid commandId)
+        async Task OpenAsync(Uuid commandId) => _owner = await ReplayAsync(EvaluationId, commandId);
+
+        async Task<ControlEvaluation> ReplayAsync(Uuid evaluationId, Uuid commandId)
         {
+            var owner = new ControlEvaluation(TenantId, evaluationId, commandId);
             var facts = new List<DomainEvent>();
-            await foreach (var record in store.ReadAsync(_owner.Stream, 0, CancellationToken.None))
+            await foreach (var record in store.ReadAsync(owner.Stream, 0, CancellationToken.None))
                 facts.Add(record.Event);
-            _owner = NativeFacts.Replay(new ControlEvaluation(TenantId, EvaluationId, commandId), facts);
-            _ = await ControlEvaluationHistory.ReadAsync(store, _owner);
+            owner = NativeFacts.Replay(owner, facts);
+            _ = await ControlEvaluationHistory.ReadAsync(store, owner);
+            return owner;
         }
 
         async Task SaveAsync(ControlEvaluation owner, DateTimeOffset at)

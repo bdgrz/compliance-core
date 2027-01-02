@@ -85,20 +85,19 @@ public sealed class ReadinessNativeHttpTests
         await ProgramManagementServices.SeedAsync(source, new Member(tenant, user), member => member.Register());
         var request = new PlanReadinessGap(Uuid.CreateVersion4(), tenant, program, gap.GapId, 0,
             RbacIds.Member(tenant, user), DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), "Original plan.");
-        var prefix = $"/api/v1/tenants/{tenant}/programs/{program}/readiness/gaps/{gap.GapId}/plan-readiness-gap";
-        var route = $"{prefix}/{request.CommandId}";
-        using var first = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
+        var route = $"/v1/readiness-gap-plans/{request.CommandId}";
+        using var first = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
         var original = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         var later = request with { CommandId = Uuid.CreateVersion4(), ExpectedRevision = 1, Action = "Later plan." };
-        using var advanced = await PutAsync(client, $"{prefix}/{later.CommandId}", JsonSerializer.Serialize(later, ComplianceCoreJsonContext.Default.PlanReadinessGap));
+        using var advanced = await PutAsync(client, tenant, $"/v1/readiness-gap-plans/{later.CommandId}", JsonSerializer.Serialize(later, ComplianceCoreJsonContext.Default.PlanReadinessGap));
 
         // Act
-        using var replay = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
-        using var changed = await PutAsync(client, route, JsonSerializer.Serialize(request with { Action = "Changed intent." }, ComplianceCoreJsonContext.Default.PlanReadinessGap));
+        using var replay = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
+        using var changed = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request with { Action = "Changed intent." }, ComplianceCoreJsonContext.Default.PlanReadinessGap));
         permissions.Allowed = false;
-        using var denied = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
+        using var denied = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
         using var anonymous = factory.CreateClient();
-        using var unauthenticated = await PutAsync(anonymous, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
+        using var unauthenticated = await PutAsync(anonymous, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.PlanReadinessGap));
         var owner = await reader.HydrateAsync(new ReadinessGapPlan(tenant, program, gap.GapId, request.CommandId), TestContext.Current.CancellationToken);
 
         // Assert
@@ -137,8 +136,8 @@ public sealed class ReadinessNativeHttpTests
         var user = Uuid.Parse(await TenantInvitationTestSupport.LoginAsync(client, "readiness-run-native@example.test"), CultureInfo.InvariantCulture);
         await ProgramManagementServices.SeedAsync(source, new Member(tenant, user), member => member.Register());
         var request = new RunReadinessAssessment(Uuid.CreateVersion4(), tenant, program, 0);
-        var route = $"/api/v1/tenants/{tenant}/programs/{program}/readiness/assessments/{request.AssessmentId}";
-        using var first = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
+        var route = $"/v1/readiness/assessments/{request.AssessmentId}";
+        using var first = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
         var original = await first.Content.ReadAsByteArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         var completed = await ReadinessProcesses.RunRunAsync(source, tenant, program, request.AssessmentId,
@@ -150,9 +149,9 @@ public sealed class ReadinessNativeHttpTests
         var before = await reader.HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId), TestContext.Current.CancellationToken);
 
         // Act
-        using var replay = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
+        using var replay = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
         permissions.Allowed = false;
-        using var denied = await PutAsync(client, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
+        using var denied = await PutAsync(client, tenant, route, JsonSerializer.Serialize(request, ComplianceCoreJsonContext.Default.RunReadinessAssessment));
         var after = await reader.HydrateAsync(new ProgramReadiness(tenant, program, request.AssessmentId), TestContext.Current.CancellationToken);
 
         // Assert
@@ -194,10 +193,10 @@ public sealed class ReadinessNativeHttpTests
             services.AddSingleton<IAccessGrantPermissionAuthorizer>(new PermissionBackedAccessGrantPermissionAuthorizer(permissions));
         }));
 
-    static async Task<HttpResponseMessage> PutAsync(HttpClient client, string route, string json)
+    static async Task<HttpResponseMessage> PutAsync(HttpClient client, Uuid tenant, string route, string json)
     {
         using var body = new StringContent(json, Encoding.UTF8, "application/json");
-        return await client.PutAsync(route, body);
+        return await client.ForTenant(tenant).PutAsync(route, body);
     }
 
     sealed class EmptySources : IReadinessSourceReader

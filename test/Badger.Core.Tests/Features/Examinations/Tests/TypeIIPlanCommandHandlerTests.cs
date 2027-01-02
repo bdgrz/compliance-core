@@ -95,6 +95,33 @@ public sealed class TypeIIPlanCommandHandlerTests
     }
 
     [Fact]
+    public async Task ShouldTreatReviewRetryAsIdempotentGivenSameIntentAndLaterClockTime()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var planId = await fixture.SeedPlanAsync(fixture.AuthorUserId);
+        var request = new ReviewTypeIIOperatingPlan(fixture.TenantId, fixture.ProgramId, planId, 1, "approve",
+            "All control owners and gaps were reviewed.");
+        Assert.True((await fixture.ReviewHandler().HandleAsync(Fixture.Context(fixture.ReviewerUserId, request),
+            CancellationToken.None)).IsSuccess);
+        fixture.Clock.Set(Now.AddHours(1));
+
+        // Act
+        var retry = await fixture.ReviewHandler().HandleAsync(Fixture.Context(fixture.ReviewerUserId, request),
+            CancellationToken.None);
+        var changed = await fixture.ReviewHandler().HandleAsync(Fixture.Context(fixture.ReviewerUserId,
+            request with { Comments = "Another rationale." }), CancellationToken.None);
+        var saved = await fixture.Reader.HydrateAsync(new TypeIIPlanAggregate(fixture.TenantId,
+            fixture.ProgramId, planId), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.Equal(RequestErrorKind.Conflict, changed.Error?.Kind);
+        Assert.Equal(2, saved.Revision);
+        Assert.Equal(Now, Assert.Single(saved.Current!.Reviews).ReviewedAt);
+    }
+
+    [Fact]
     public async Task ShouldRejectPlanProposerReviewGivenProposedPlan()
     {
         // Arrange
@@ -248,11 +275,11 @@ public sealed class TypeIIPlanCommandHandlerTests
             where T : IRequestBase => new(request,
             new RequestDispatchContext(Actor(userId, roleClaim),
                 new HttpInvocation("POST", request is ApproveTypeIIOperatingPlan
-                        ? "/api/v1/type-ii-plans/approve"
-                        : "/api/v1/type-ii-plans/review",
+                        ? "/v1/type-ii-plans/approve"
+                        : "/v1/type-ii-plans/review",
                     request is ApproveTypeIIOperatingPlan
-                        ? "/api/v1/type-ii-plans/approve"
-                        : "/api/v1/type-ii-plans/review",
+                        ? "/v1/type-ii-plans/approve"
+                        : "/v1/type-ii-plans/review",
                     request is ApproveTypeIIOperatingPlan
                         ? "approve-type-ii-plan-test"
                         : "type-ii-plan-test")));

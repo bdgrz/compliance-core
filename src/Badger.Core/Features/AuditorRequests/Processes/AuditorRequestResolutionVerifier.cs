@@ -137,7 +137,14 @@ sealed class AuditorRequestResolutionVerifier(IAggregateReader reader, IDomainEv
                 return AuditorRequestResolution.Failed(Permanent("The resolution intent differs from its original native admission."));
             if (history.AcceptedResolution(operationId) is { } accepted)
             {
-                var expected = history.Facts.TakeWhile(fact => fact.Metadata.EventId != accepted.Metadata.EventId)
+                var named = decision.ResponseIds.ToHashSet();
+                var admitted = history.Facts.TakeWhile(fact => fact.Metadata.EventId != accepted.Metadata.EventId).ToArray();
+                if (!await OmissionsAreSettledAsync(tenant, decision.ProgramId, request.Id, named,
+                        admitted.OfType<AuditorResponseAdmitted>().ToArray(), ct).ConfigureAwait(false))
+                    return AuditorRequestResolution.Failed(Permanent(
+                        "The frozen resolution omits a response that was neither discarded nor superseded."));
+                var expected = admitted.Where(fact => fact is not AuditorResponseAdmitted response ||
+                        named.Contains(response.Operation.LogicalId))
                     .Select(fact => fact switch
                     {
                         AuditorResponseAdmitted response => new AdmittedRequestChild(response.Operation.LogicalId,
@@ -170,6 +177,26 @@ sealed class AuditorRequestResolutionVerifier(IAggregateReader reader, IDomainEv
             return AuditorRequestResolution.Failed(new RequestError(RequestErrorKind.Conflict,
                 $"The exact request history cannot be verified: {error.Message}", error is ImmutableContentUnavailableException));
         }
+    }
+
+    /// <summary>
+    ///     True when every admitted response the resolution does not name was discarded, or is superseded by a response
+    ///     the resolution names or by another omitted response that still stands.
+    /// </summary>
+    async ValueTask<bool> OmissionsAreSettledAsync(Uuid tenant, Uuid programId, Uuid requestId, HashSet<Uuid> named,
+        IReadOnlyList<AuditorResponseAdmitted> admitted, CancellationToken ct)
+    {
+        var standing = new HashSet<Uuid>();
+        foreach (var omitted in admitted.Select(static fact => fact.Operation.LogicalId).Where(id => !named.Contains(id)))
+        {
+            var owner = await reader.HydrateAsync(new AuditorResponse(tenant, programId, requestId, omitted), ct)
+                .ConfigureAwait(false);
+            if (!owner.IsDiscarded)
+                standing.Add(omitted);
+        }
+
+        return standing.All(id => admitted.Any(fact => fact.SupersedesResponseId == id &&
+            (named.Contains(fact.Operation.LogicalId) || standing.Contains(fact.Operation.LogicalId))));
     }
 
     static RequestError Permanent(string message) => new(RequestErrorKind.Conflict, message, false);
