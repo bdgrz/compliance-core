@@ -564,8 +564,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingRevisedV2 ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
-
         _revised = ev;
         Advance(ev);
     }
@@ -573,8 +571,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingAnalysisRevised ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
-
         _analysis = ev;
         Advance(ev);
     }
@@ -593,8 +589,6 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingCorrectiveActionResolved ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
-
         _actionOutcomes[ev.ActionId] = ev;
         Advance(ev);
     }
@@ -602,14 +596,12 @@ public sealed class FindingAggregate : Aggregate
     void Apply(FindingAcceptanceLinkedV2 ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
         Advance(ev);
     }
 
     void Apply(FindingClosureProposed ev)
     {
         Acceptance.Observe(ev);
-        EnsureWritable(ev.TenantId, ev.ProgramId, ev.FindingId, ev.Revision, ev.Operation);
         var author = FindingClosureProposalRules.MemberId(ev.ProposedBy);
 
         _proposalRevisions[ev.ClosureId] = ev.ProposalRevision;
@@ -681,14 +673,6 @@ public sealed class FindingAggregate : Aggregate
         _closed = null;
         _generation++;
         Advance(ev);
-    }
-
-    void EnsureWritable(Uuid tenantId, Uuid programId, Uuid findingId, long revision, OperationProvenance operation)
-    {
-        if (_raised is null || _pending is not null || _closed is not null || _proposal is not null || tenantId != _tenantId ||
-            programId != _programId || findingId != _findingId || revision != _revision + 1 ||
-            operation.Owner != Stream)
-            throw new InvalidOperationException("A finding fact follows the raise at the next revision of an open finding.");
     }
 
     void Advance(DomainEvent fact)

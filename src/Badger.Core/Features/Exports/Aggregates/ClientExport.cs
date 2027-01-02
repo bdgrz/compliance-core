@@ -236,29 +236,11 @@ with(StringComparer.Ordinal),         "organization", "engagement_collaboration"
             "delivered");
     }
 
-    void Apply(ClientExportRequested ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, true, "request");
-    void Apply(ClientExportBuilt ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "built");
-    void Apply(ClientExportBuildFailed ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "build_failed");
-    void Apply(ClientExportAttestPackageDeliveryRecorded ev) => ApplyState(ev.TenantId,
-        ev.SubjectId, ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "attest_delivery");
-    void Apply(ClientExportDelivered ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "delivered");
-
-    void ApplyState(Uuid tenantId, Uuid subjectId, long revision, Uuid? actorMemberId,
-        ClientExportView state, DateTimeOffset occurredAt, bool creating, string transition)
-    {
-        if (tenantId != _tenantId || subjectId != Id || state is null || state.TenantId != _tenantId ||
-            state.ClientExportId != Id || state.Revision != revision || state.UpdatedAt != occurredAt ||
-            occurredAt == default || revision != Revision + 1 || creating != (_current is null) ||
-            actorMemberId == Uuid.Empty || state.ActorMemberId != actorMemberId || ValidateState(state) is not null ||
-            _current is null && (transition != "request" || !ValidInitialState(state)) ||
-            _current is { } prior && !ValidTransition(prior, state, actorMemberId, transition))
-            throw new InvalidOperationException("The client-export event is invalid.");
-        _current = Freeze(state);
-    }
+    void Apply(ClientExportRequested ev) => _current = Freeze(ev.State);
+    void Apply(ClientExportBuilt ev) => _current = Freeze(ev.State);
+    void Apply(ClientExportBuildFailed ev) => _current = Freeze(ev.State);
+    void Apply(ClientExportAttestPackageDeliveryRecorded ev) => _current = Freeze(ev.State);
+    void Apply(ClientExportDelivered ev) => _current = Freeze(ev.State);
 
     CommandFailure? Emit(ClientExportView state, Uuid? actorMemberId,
         DateTimeOffset occurredAt,
@@ -480,9 +462,6 @@ with(StringComparer.Ordinal),         "organization", "engagement_collaboration"
         prior.IncludedRecordCount == result.IncludedRecordCount && prior.WithheldRecordCount == result.WithheldRecordCount &&
         prior.SourceSnapshotId == result.SourceSnapshotId && prior.SourceSnapshotSha256 == NormalizeHash(result.SourceSnapshotSha256) &&
         prior.EffectiveCompletedBy == actor && prior.CompletedAt == at;
-
-    static bool ValidInitialState(ClientExportView state) => state.Status == "requested" && state.Revision == 1 &&
-        state.BuildAttempts.Count == 0 && state.AttestPackageDeliveries.Count == 0 && state.Delivery is null && !state.IsComplete;
 
     static bool ValidStatus(ClientExportView state)
     {

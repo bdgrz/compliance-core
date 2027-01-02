@@ -176,74 +176,15 @@ public sealed class ArtifactEngagementHold : Aggregate
     public bool IsActive(DateOnly asOf) => _current is { Status: "active" } current &&
         (current.ReleaseEligibleOn is not { } expiry || asOf < expiry);
 
-    void Apply(ArtifactEngagementHoldPlaced ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "placed");
-
-    void Apply(EngagementReportIssued ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "report_issued");
-
-    void Apply(ArtifactEngagementHoldReleased ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "released");
-
-    void ApplyState(Uuid tenantId, Uuid holdId, long revision, Uuid? actorMemberId,
-        ArtifactEngagementHoldView state, DateTimeOffset occurredAt, string transition)
+    void Apply(ArtifactEngagementHoldPlaced ev)
     {
-        if (tenantId != _tenantId || holdId != Id || state is null ||
-            state.TenantId != _tenantId || state.HoldId != Id || state.Revision != revision ||
-            state.UpdatedAt != occurredAt || actorMemberId != TransitionActor(state, transition) ||
-            ValidateState(state) is not null ||
-            transition == "placed" && (_current is not null || revision != 1 || state.PlacedAt != occurredAt) ||
-            transition == "report_issued" && (_current is null || revision != Revision + 1 ||
-                !SamePlacedHold(_current, state) || state.ReportIssuedAt != occurredAt ||
-                _current.ReportIssuedAt is not null || state.ReportArtifactId != _current.ReportArtifactId &&
-                    _current.ReportArtifactId is not null) ||
-            transition == "released" && (_current is null || revision != Revision + 1 ||
-                !SamePlacedHold(_current, state) || state.ReleasedAt != occurredAt ||
-                state.Status != "released" || _current.Status != "active"))
-            throw new InvalidOperationException("The artifact engagement hold event is invalid.");
-        if (transition == "placed")
-            _placedReportArtifactId = state.ReportArtifactId;
-        _current = state with { };
+        _placedReportArtifactId = ev.State.ReportArtifactId;
+        _current = ev.State with { };
     }
 
-    static RequestError? ValidateState(ArtifactEngagementHoldView state)
-    {
-        if (state.EngagementId == Uuid.Empty || state.ReportArtifactId == Uuid.Empty ||
-            !Bounded(state.Scope, 1, MaximumTextLength) ||
-            !Bounded(state.Authority, 1, MaximumTextLength) || !Bounded(state.Reason, 1, MaximumTextLength) ||
-            state.Status is not ("active" or "released") || !ValidMember(state.PlacedBy) ||
-            state.PlacedAt == default || state.PlacedAt.Year > 9992 ||
-            state.ReportIssuedAt is { } issuedAt && (state.ReportArtifactId is null ||
-                !ValidMember(state.ReportIssuedBy) ||
-                !Bounded(state.IssuerReference, 1, MaximumReferenceLength) || issuedAt < state.PlacedAt ||
-                state.ReleaseEligibleOn != DateOnly.FromDateTime(issuedAt.UtcDateTime).AddYears(1)) ||
-            state.ReportIssuedAt is null && (state.IssuerReference is not null ||
-                state.ReportIssuedBy is not null ||
-                state.ReleaseEligibleOn is not null) ||
-            state.Status == "released" && (!ValidMember(state.ReleasedBy) ||
-                !Bounded(state.ReleaseAuthority, 1, MaximumTextLength) ||
-                !Bounded(state.ReleaseRationale, 1, MaximumTextLength) ||
-                state.ReleasedAt is null || state.ReleaseEligibleOn is null ||
-                DateOnly.FromDateTime(state.ReleasedAt.Value.UtcDateTime) < state.ReleaseEligibleOn) ||
-            state.Status == "active" && (state.ReleasedBy is not null || state.ReleaseAuthority is not null ||
-                state.ReleaseRationale is not null || state.ReleasedAt is not null))
-            return new(RequestErrorKind.Validation, "The retained engagement hold state is invalid.");
-        return null;
-    }
+    void Apply(EngagementReportIssued ev) => _current = ev.State with { };
 
-    static bool SamePlacedHold(ArtifactEngagementHoldView first, ArtifactEngagementHoldView second) =>
-        first.TenantId == second.TenantId && first.HoldId == second.HoldId &&
-        first.EngagementId == second.EngagementId && first.Scope == second.Scope &&
-        first.Authority == second.Authority && first.Reason == second.Reason &&
-        first.PlacedBy == second.PlacedBy && first.PlacedAt == second.PlacedAt;
-
-    static Uuid? TransitionActor(ArtifactEngagementHoldView state, string transition) => transition switch
-    {
-        "placed" => MemberId(state.PlacedBy),
-        "report_issued" => state.ReportIssuedBy is null ? null : MemberId(state.ReportIssuedBy),
-        "released" => state.ReleasedBy is null ? null : MemberId(state.ReleasedBy),
-        _ => null,
-    };
+    void Apply(ArtifactEngagementHoldReleased ev) => _current = ev.State with { };
 
     static Uuid? MemberId(ActorReference actor) => Uuid.TryParse(actor.Id, out var id) ? id : null;
 

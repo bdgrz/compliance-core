@@ -235,28 +235,10 @@ public sealed class TypeIIPlan : Aggregate
                 new TypeIIPlanApproved(tenant, subject, revision, actor, snapshot, at));
     }
 
-    void Apply(TypeIIPlanProposed ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, creating: true);
-    void Apply(TypeIIPlanRevised ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
-    void Apply(TypeIIPlanReviewed ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
-    void Apply(TypeIIPlanApproved ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
-
-    void ApplyState(Uuid tenantId, Uuid subjectId, long revision, Uuid? actorMemberId,
-        TypeIIPlanView state, DateTimeOffset occurredAt, bool creating = false)
-    {
-        if (tenantId != _tenantId || subjectId != Id || state is null ||
-            state.TenantId != _tenantId || state.ProgramId != _programId || state.TypeIIPlanId != Id ||
-            state.Revision != revision || occurredAt == default || revision != Revision + 1 ||
-            creating != (_current is null) || actorMemberId == Uuid.Empty ||
-            ValidateState(state) is not null || _current is null &&
-                state.Current?.ProposedByMemberId != actorMemberId ||
-            _current is { } prior && !ValidTransition(prior, state, actorMemberId))
-            throw new InvalidOperationException("The Type II plan event is invalid.");
-        _current = Freeze(state);
-    }
+    void Apply(TypeIIPlanProposed ev) => _current = Freeze(ev.State);
+    void Apply(TypeIIPlanRevised ev) => _current = Freeze(ev.State);
+    void Apply(TypeIIPlanReviewed ev) => _current = Freeze(ev.State);
+    void Apply(TypeIIPlanApproved ev) => _current = Freeze(ev.State);
 
     CommandFailure? Emit(TypeIIPlanView state, Uuid actorMemberId, DateTimeOffset occurredAt,
         Func<Uuid, Uuid, long, Uuid?, TypeIIPlanView, DateTimeOffset, DomainEvent> createEvent,

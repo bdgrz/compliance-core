@@ -122,6 +122,8 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
             return StaleRevision();
         if (current.Status != "approved")
             return Conflict("Only an approved disclosure can be delivered.");
+        if (deliveredAt < current.ApprovedAt)
+            return Invalid("A disclosure cannot be delivered before it was approved.");
         if (ValidateSource(source, requireAvailable: true) is { } sourceError)
             return Result.Failure(sourceError);
         if (!SameSource(current, source))
@@ -158,6 +160,8 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
             return StaleRevision();
         if (current.Status is not ("approved" or "delivered"))
             return Conflict("Only an approved disclosure can be revoked.");
+        if (revokedAt < current.ApprovedAt)
+            return Invalid("A disclosure cannot be revoked before it was approved.");
 
         var revoked = current with
         {
@@ -173,34 +177,11 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         return Result.Success;
     }
 
-    void Apply(ArtifactDisclosureApproved ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "approved");
+    void Apply(ArtifactDisclosureApproved ev) => _current = FreezeView(ev.State);
 
-    void Apply(ArtifactDisclosureDelivered ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "delivered");
+    void Apply(ArtifactDisclosureDelivered ev) => _current = FreezeView(ev.State);
 
-    void Apply(ArtifactDisclosureRevoked ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "revoked");
-
-    void ApplyState(Uuid tenantId, Uuid disclosureId, long revision, Uuid? actorMemberId,
-        ArtifactDisclosureView state, DateTimeOffset occurredAt, string transition)
-    {
-        if (tenantId != _tenantId || disclosureId != Id || state is null ||
-            state.TenantId != _tenantId || state.DisclosureId != Id ||
-            state.Revision != revision || state.Status != transition ||
-            state.ArtifactId != state.Source.SourceId || state.Source.TenantId != _tenantId ||
-            actorMemberId != TransitionActor(state, transition) ||
-            ValidateState(state) is not null ||
-            transition == "approved" && (_current is not null || revision != 1 || state.ApprovedAt != occurredAt) ||
-            transition != "approved" && (_current is null || revision != Revision + 1 ||
-                !SameApproval(_current, state) ||
-                transition == "delivered" && (state.Delivery is null || state.Delivery.DeliveredAt != occurredAt ||
-                    _current.Status != "approved") ||
-                transition == "revoked" && (state.RevokedAt != occurredAt ||
-                    _current.Status is not ("approved" or "delivered"))))
-            throw new InvalidOperationException("The artifact disclosure event is invalid.");
-        _current = FreezeView(state);
-    }
+    void Apply(ArtifactDisclosureRevoked ev) => _current = FreezeView(ev.State);
 
     RequestError? ValidateSource(ArtifactDisclosureSourceSnapshot source, bool requireAvailable)
     {
@@ -218,63 +199,15 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         return null;
     }
 
-    static RequestError? ValidateState(ArtifactDisclosureView state)
-    {
-        if (state.Source is null || state.Source.SourceKind != "evidence_artifact" ||
-            state.Source.ContentSha256 is not { Length: 64 } digest || !ValidDigest(digest) ||
-            state.ContentLength <= 0 || !HandlingClasses.Contains(state.HandlingClass) ||
-            state.HandlingPolicyRevision <= 0 || state.ApprovedSourcePosition == 0 ||
-            !Bounded(state.Recipient, 1, MaximumRecipientLength) ||
-            !Bounded(state.Purpose, 1, MaximumTextLength) ||
-            !Bounded(state.Rationale, 1, MaximumTextLength) || !ValidActor(state.ApprovedBy) ||
-            state.ApprovedAt == default || state.Revision is < 1 or > 3 ||
-            state.Status is not ("approved" or "delivered" or "revoked") ||
-            state.Status == "delivered" && state.Delivery is null ||
-            state.Status == "revoked" && state.Revision == 3 && state.Delivery is null ||
-            state.Status == "approved" && state.Revision != 1 ||
-            state.Status == "delivered" && state.Revision != 2 ||
-            state.Status == "revoked" && state.Revision is not (2 or 3) ||
-            state.Delivery is { } delivery && (string.IsNullOrWhiteSpace(delivery.DeliveryReference) ||
-                delivery.DeliveryReference.Length > MaximumRecipientLength || !ValidActor(delivery.DeliveredBy) ||
-                delivery.DeliveredAt < state.ApprovedAt || delivery.SourcePosition < state.ApprovedSourcePosition) ||
-            state.Status == "revoked" && (!ValidActor(state.RevokedBy) ||
-                !Bounded(state.RevocationRationale, 1, MaximumTextLength) ||
-                state.RevokedAt is null || state.RevokedAt < state.ApprovedAt) ||
-            state.Status != "revoked" && (state.RevokedBy is not null ||
-                state.RevocationRationale is not null || state.RevokedAt is not null) ||
-            state.DownloadedCopiesRecallable)
-            return new(RequestErrorKind.Validation, "The retained artifact disclosure state is invalid.");
-        return null;
-    }
-
     static bool SameSource(ArtifactDisclosureView view, ArtifactDisclosureSourceSnapshot source) =>
         view.Source == source.Source && view.ContentLength == source.ContentLength &&
         view.HandlingClass == source.HandlingClass &&
         view.HandlingPolicyRevision == source.HandlingPolicyRevision &&
         source.Position >= view.ApprovedSourcePosition;
 
-    static bool SameApproval(ArtifactDisclosureView first, ArtifactDisclosureView second) =>
-        first.TenantId == second.TenantId && first.DisclosureId == second.DisclosureId &&
-        first.ArtifactId == second.ArtifactId && first.Source == second.Source &&
-        first.ContentLength == second.ContentLength && first.HandlingClass == second.HandlingClass &&
-        first.HandlingPolicyRevision == second.HandlingPolicyRevision &&
-        first.ApprovedSourcePosition == second.ApprovedSourcePosition &&
-        first.Recipient == second.Recipient && first.Purpose == second.Purpose &&
-        first.Rationale == second.Rationale && first.ApprovedBy == second.ApprovedBy &&
-        first.ApprovedAt == second.ApprovedAt &&
-        first.DownloadedCopiesRecallable == second.DownloadedCopiesRecallable;
-
     static ArtifactDisclosureView FreezeView(ArtifactDisclosureView state) => state with
     {
         Source = state.Source with { },
-    };
-
-    static Uuid? TransitionActor(ArtifactDisclosureView state, string transition) => transition switch
-    {
-        "approved" => MemberId(state.ApprovedBy),
-        "delivered" => state.Delivery is null ? null : MemberId(state.Delivery.DeliveredBy),
-        "revoked" => state.RevokedBy is null ? null : MemberId(state.RevokedBy),
-        _ => null,
     };
 
     static Uuid? MemberId(ActorReference actor) => Uuid.TryParse(actor.Id, out var id) ? id : null;

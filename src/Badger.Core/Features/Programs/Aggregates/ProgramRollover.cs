@@ -239,30 +239,11 @@ with(StringComparer.OrdinalIgnoreCase),         "compliance_lead", "program_owne
             "period_created");
     }
 
-    void Apply(ProgramRolloverProposed ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, true, "propose");
-    void Apply(ProgramRolloverRevised ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "revise");
-    void Apply(ProgramRolloverApproved ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "approve");
-    void Apply(ProgramRolloverDecisionRecorded ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "reject");
-    void Apply(ProgramNextPeriodCreated ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, false, "period_created");
-
-    void ApplyState(Uuid tenantId, Uuid subjectId, long revision, Uuid? actorMemberId,
-        ProgramRolloverView state, DateTimeOffset occurredAt, bool creating, string transition)
-    {
-        if (tenantId != _tenantId || subjectId != Id || state is null ||
-            state.TenantId != _tenantId || state.ProgramId != _programId || state.ProgramRolloverId != Id ||
-            state.Revision != revision || state.UpdatedAt != occurredAt || occurredAt == default ||
-            revision != Revision + 1 || creating != (_current is null) || actorMemberId == Uuid.Empty ||
-            state.ActorMemberId != actorMemberId || ValidateState(state) is not null ||
-            _current is null && (transition != "propose" || !ValidInitialState(state)) ||
-            _current is { } prior && !ValidTransition(prior, state, actorMemberId, transition))
-            throw new InvalidOperationException("The program-rollover event is invalid.");
-        _current = Freeze(state);
-    }
+    void Apply(ProgramRolloverProposed ev) => _current = Freeze(ev.State);
+    void Apply(ProgramRolloverRevised ev) => _current = Freeze(ev.State);
+    void Apply(ProgramRolloverApproved ev) => _current = Freeze(ev.State);
+    void Apply(ProgramRolloverDecisionRecorded ev) => _current = Freeze(ev.State);
+    void Apply(ProgramNextPeriodCreated ev) => _current = Freeze(ev.State);
 
     CommandFailure? Emit(ProgramRolloverView state, Uuid actorMemberId, DateTimeOffset occurredAt,
         Func<Uuid, Uuid, long, Uuid?, ProgramRolloverView, DateTimeOffset, DomainEvent> createEvent,
@@ -445,10 +426,6 @@ with(StringComparer.OrdinalIgnoreCase),         "compliance_lead", "program_owne
         var status = state.CreatedPeriodId is not null ? "period_created" : approval?.Decision ?? "proposed";
         return state.Status == status && (state.CreatedPeriodId is null || approval?.Decision == "approved");
     }
-
-    static bool ValidInitialState(ProgramRolloverView state) => state.Status == "proposed" &&
-        state.Revision == 1 && state.Versions.Count == 1 && state.Approvals.Count == 0 &&
-        state.CreatedPeriodId is null && state.CreatedTypeIIPlanId is null && state.NextPeriodCreatedAt is null;
 
     static bool Prefix<T>(IReadOnlyList<T> prior, IReadOnlyList<T> next) => prior.Count <= next.Count &&
         prior.Zip(next).All(pair => Digest(pair.First) == Digest(pair.Second));

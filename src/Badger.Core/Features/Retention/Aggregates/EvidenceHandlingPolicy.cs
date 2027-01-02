@@ -150,28 +150,9 @@ with(StringComparer.Ordinal),         "pending_inspection", "available", "quaran
         return Result.Success;
     }
 
-    void Apply(ArtifactHandlingPolicyAssigned ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, creating: true);
+    void Apply(ArtifactHandlingPolicyAssigned ev) => _current = FreezeView(ev.State);
 
-    void Apply(ArtifactHandlingPolicyRevised ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
-
-    void ApplyState(Uuid tenantId, Uuid artifactId, long revision, Uuid? actorMemberId,
-        EvidenceHandlingPolicyView state, DateTimeOffset occurredAt, bool creating = false)
-    {
-        if (tenantId != _tenantId || artifactId != _artifactId || state is null ||
-            state.TenantId != _tenantId || state.ArtifactId != _artifactId ||
-            state.Revision != revision || state.AssignedAt != occurredAt ||
-            actorMemberId != MemberId(state.AssignedBy) || state.History is null ||
-            state.History.Count != revision || revision != (creating ? 1 : Revision + 1) ||
-            creating != (_current is null) || ValidateState(state) is not null ||
-            _current is { } current && (!SameSourceIdentity(current, Source(state)) ||
-                state.SourcePosition < current.SourcePosition ||
-                state.History.Count != current.History.Count + 1 ||
-                !state.History.Take(current.History.Count).SequenceEqual(current.History)))
-            throw new InvalidOperationException("The evidence handling policy event is invalid.");
-        _current = FreezeView(state);
-    }
+    void Apply(ArtifactHandlingPolicyRevised ev) => _current = FreezeView(ev.State);
 
     RequestError? ValidateSource(EvidenceHandlingPolicySourceSnapshot source)
     {
@@ -193,34 +174,6 @@ with(StringComparer.Ordinal),         "pending_inspection", "available", "quaran
         Uuid.TryParse(actor.Id, out var memberId) && memberId != Uuid.Empty
             ? null
             : new(RequestErrorKind.Validation, "Handling policy decisions require a named personal member.");
-
-    static RequestError? ValidateState(EvidenceHandlingPolicyView state)
-    {
-        if (state.Source is null || state.Source.SourceKind != "evidence_artifact" ||
-            state.Source.TenantId != state.TenantId || state.Source.SourceId != state.ArtifactId ||
-            !ValidDigest(state.Source.ContentSha256) || state.SourcePosition == 0 ||
-            state.ContentLength <= 0 || !AssignableSourceStates.Contains(state.SourceState) ||
-            !ValidClass(state.SourceHandlingClass) || !ValidClass(state.HandlingClass) ||
-            state.PolicyVersion != CurrentPolicyVersion || state.Revision <= 0 ||
-            state.History is null || state.History.Count != state.Revision ||
-            state.History.Count > MaximumHistory ||
-            !ValidActor(state.AssignedBy) || !ValidRationale(state.Rationale) || state.AssignedAt == default)
-            return new(RequestErrorKind.Validation, "The retained evidence handling policy is invalid.");
-        for (var index = 0; index < state.History.Count; index++)
-        {
-            var item = state.History[index];
-            if (item.Revision != index + 1 || !ValidClass(item.HandlingClass) ||
-                item.PolicyVersion != CurrentPolicyVersion || !ValidRationale(item.Rationale) ||
-                !ValidActor(item.AssignedBy) || item.AssignedAt == default)
-                return new(RequestErrorKind.Validation, "The handling policy history is invalid.");
-        }
-        var latest = state.History[^1];
-        return latest.HandlingClass == state.HandlingClass && latest.PolicyVersion == state.PolicyVersion &&
-               latest.Rationale == state.Rationale && latest.AssignedBy == state.AssignedBy &&
-               latest.AssignedAt == state.AssignedAt
-            ? null
-            : new(RequestErrorKind.Validation, "The handling policy does not match its latest decision.");
-    }
 
     static bool IsCommittedDecision(EvidenceHandlingPolicyHistoryEntry entry, string handlingClass,
         long policyVersion, string rationale, ActorReference assignedBy) =>
@@ -250,12 +203,7 @@ with(StringComparer.Ordinal),         "pending_inspection", "available", "quaran
 
     static Uuid? MemberId(ActorReference actor) => Uuid.TryParse(actor.Id, out var id) ? id : null;
 
-    static bool ValidActor(ActorReference actor) => ValidateActor(actor) is null;
-
     static bool ValidClass(string? value) => value is not null && HandlingClasses.Contains(value);
-
-    static bool ValidRationale(string? value) => value is { Length: > 0 and <= MaximumRationaleLength } &&
-        value == value.Trim();
 
     static bool ValidDigest(string? value) => value is { Length: 64 } && value.All(static character =>
         character is >= '0' and <= '9' or >= 'a' and <= 'f');

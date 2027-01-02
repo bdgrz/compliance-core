@@ -159,8 +159,6 @@ public sealed class RiskGovernance : Aggregate
 
     void Apply(RiskOwnerAssigned ev)
     {
-
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
         _owner = ev;
         Advance(ev);
@@ -168,21 +166,8 @@ public sealed class RiskGovernance : Aggregate
 
     void Apply(RiskReassessmentTriggered ev)
     {
-
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
         Advance(ev);
-    }
-
-    void EnsureNext(Uuid tenantId, Uuid programId, Uuid riskId, long revision, OperationProvenance operation)
-    {
-        if (tenantId != _tenantId || programId != _programId || riskId != _riskId || revision != _revision + 1 ||
-            operation.Owner != Stream || (operation.FirstOwner ?? operation.Owner) != Stream ||
-            !NativeOwnerHistory.IsOwnRoot(this, operation,
-                operation.CommandKind == nameof(AssignRiskOwner) ? nameof(AssignRiskOwner) : nameof(RaiseRiskReassessmentTriggers),
-                operation.CommandKind == nameof(AssignRiskOwner) ? (ulong)_revision : null) ||
-            operation.CommandKind is not (nameof(AssignRiskOwner) or nameof(RaiseRiskReassessmentTriggers)))
-            throw new InvalidOperationException("A risk governance fact follows the previous one at the next revision.");
     }
 
     void Advance(DomainEvent fact)

@@ -132,25 +132,9 @@ public sealed class ManagementRepresentationLetter : Aggregate
                 new ManagementRepresentationLetterSigned(tenant, subject, revision, actor, snapshot, at));
     }
 
-    void Apply(RepresentationLetterRecorded ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, creating: true);
+    void Apply(RepresentationLetterRecorded ev) => _current = Freeze(ev.State);
 
-    void Apply(ManagementRepresentationLetterSigned ev) => ApplyState(ev.TenantId,
-        ev.SubjectId, ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
-
-    void ApplyState(Uuid tenantId, Uuid subjectId, long revision, Uuid? actorMemberId,
-        ManagementRepresentationLetterView state, DateTimeOffset occurredAt, bool creating = false)
-    {
-        if (tenantId != _tenantId || subjectId != Id || state is null ||
-            state.TenantId != _tenantId || state.ProgramId != _programId || state.LetterId != Id ||
-            state.Revision != revision || occurredAt == default || revision != Revision + 1 ||
-            creating != (_current is null) || actorMemberId == Uuid.Empty || !ValidState(state) ||
-            _current is null && state.RecordedByMemberId != actorMemberId ||
-            _current is { } prior && (!ValidTransition(prior, state) ||
-                state.Signatures[^1].SignerMemberId != actorMemberId))
-            throw new InvalidOperationException("The representation letter event is invalid.");
-        _current = Freeze(state);
-    }
+    void Apply(ManagementRepresentationLetterSigned ev) => _current = Freeze(ev.State);
 
     CommandFailure? Emit(ManagementRepresentationLetterView state, Uuid? actorMemberId,
         DateTimeOffset occurredAt,

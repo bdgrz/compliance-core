@@ -206,32 +206,13 @@ public sealed class ManagementAssertion : Aggregate
                 new ManagementAssertionSigned(tenant, subject, revision, actor!.Value, snapshot, at));
     }
 
-    void Apply(ManagementAssertionSigned ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
+    void Apply(ManagementAssertionSigned ev) => _current = Freeze(ev.State);
 
-    void Apply(ManagementAssertionRecorded ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, creating: true);
+    void Apply(ManagementAssertionRecorded ev) => _current = Freeze(ev.State);
 
-    void Apply(ManagementAssertionRevised ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
+    void Apply(ManagementAssertionRevised ev) => _current = Freeze(ev.State);
 
-    void Apply(ManagementAssertionApproved ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt);
-
-    void ApplyState(Uuid tenantId, Uuid subjectId, long revision, Uuid? actorMemberId,
-        ManagementAssertionView state, DateTimeOffset occurredAt, bool creating = false)
-    {
-        if (tenantId != _tenantId || subjectId != Id || state is null ||
-            state.TenantId != _tenantId || state.ProgramId != _programId ||
-            state.ManagementAssertionId != Id || state.Revision != revision ||
-            occurredAt == default || revision != Revision + 1 ||
-            creating != (_current is null) || ValidateState(state) is not null ||
-            actorMemberId == Uuid.Empty || _current is null &&
-                state.CurrentVersion?.AuthoredByMemberId != actorMemberId ||
-            _current is { } prior && !ValidTransition(prior, state, actorMemberId))
-            throw new InvalidOperationException("The management assertion event is invalid.");
-        _current = Freeze(state);
-    }
+    void Apply(ManagementAssertionApproved ev) => _current = Freeze(ev.State);
 
     CommandFailure? Emit(ManagementAssertionView state, Uuid? actorMemberId,
         DateTimeOffset occurredAt,

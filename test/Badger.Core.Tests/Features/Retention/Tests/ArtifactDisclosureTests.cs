@@ -105,6 +105,24 @@ public sealed class ArtifactDisclosureTests
     }
 
     [Fact]
+    public void ShouldRefuseDeliveryAndRevocationWithoutFactGivenTimeBeforeApproval()
+    {
+        // Arrange
+        var disclosure = NewDisclosure();
+        Assert.True(Approve(disclosure).IsSuccess);
+
+        // Act
+        var delivered = disclosure.Deliver(Source(), 1, "delivery-early", Dispatcher, Now.AddMinutes(-1));
+        var revoked = disclosure.Revoke(1, "Access no longer needed", Approver, Now.AddMinutes(-1));
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, Kind(delivered));
+        Assert.Equal(RequestErrorKind.Validation, Kind(revoked));
+        Assert.Equal("approved", disclosure.Current!.Status);
+        Assert.Equal(1, PendingCount(disclosure));
+    }
+
+    [Fact]
     public void ShouldAllowOnlyExactApprovalRetryGivenDisclosureIdentity()
     {
         // Arrange

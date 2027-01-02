@@ -353,16 +353,12 @@ public sealed class RiskTreatmentAction : Aggregate
     void Apply(RiskTreatmentActionRevised ev)
     {
         Acceptance.Observe(ev);
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.ActionId, ev.Revision, ev.Operation);
-
         Advance(ev);
     }
 
     void Apply(RiskTreatmentActionCancelled ev)
     {
         Acceptance.Observe(ev);
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.ActionId, ev.Revision, ev.Operation);
-
         _cancelled = ev;
         _status = RiskStates.ActionCancelled;
         Advance(ev);
@@ -371,8 +367,6 @@ public sealed class RiskTreatmentAction : Aggregate
     void Apply(RiskTreatmentActionCompletionSubmitted ev)
     {
         Acceptance.Observe(ev);
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.ActionId, ev.Revision, ev.Operation);
-
         _submission = ev;
         _generation++;
         _status = RiskStates.ActionSubmitted;
@@ -411,14 +405,6 @@ public sealed class RiskTreatmentAction : Aggregate
             _selectedTerminal = ev;
         _pending = null;
         Advance(ev);
-    }
-
-    void EnsureNext(Uuid tenantId, Uuid programId, Uuid riskId, Uuid actionId, long revision, OperationProvenance operation)
-    {
-        if (_added is null || _pending is not null || _status == RiskStates.ActionCancelled ||
-            tenantId != _tenantId || programId != _programId || riskId != _riskId || actionId != _actionId ||
-            revision != _revision + 1 || operation.Owner != Stream)
-            throw new InvalidOperationException("An action fact follows the previous one at the next revision of unfinished work.");
     }
 
     void Advance(DomainEvent fact)

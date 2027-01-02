@@ -212,8 +212,6 @@ public sealed class RiskTreatmentAssertion : Aggregate
 
     void Apply(RiskControlTreatmentProposed ev)
     {
-
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
 
         _pending = new RiskTreatmentLine(ev);
@@ -222,8 +220,6 @@ public sealed class RiskTreatmentAssertion : Aggregate
 
     void Apply(RiskControlTreatmentReviewed ev)
     {
-
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
         var line = Pending!;
         line.Reviewed = ev;
@@ -236,24 +232,12 @@ public sealed class RiskTreatmentAssertion : Aggregate
 
     void Apply(RiskControlTreatmentRetired ev)
     {
-
-        EnsureNext(ev.TenantId, ev.ProgramId, ev.RiskId, ev.Revision, ev.Operation);
         Acceptance.Observe(ev);
         var line = Accepted!;
         line.Retired = ev;
         line.Status = RiskStates.TreatmentRetired;
         _accepted = null;
         Advance(ev);
-    }
-
-    void EnsureNext(Uuid tenantId, Uuid programId, Uuid riskId, long revision, OperationProvenance operation)
-    {
-        if (tenantId != _tenantId || programId != _programId || riskId != _riskId || revision != _revision + 1 ||
-            operation.Owner != Stream || (operation.FirstOwner ?? operation.Owner) != Stream || operation.Actor.Kind != "member" ||
-            !Uuid.TryParse(operation.Actor.Id, out var actor) || actor == Uuid.Empty ||
-            !NativeOwnerHistory.IsOwnRoot(this, operation, operation.CommandKind, (ulong)_revision) ||
-            operation.CommandKind is not (nameof(ProposeRiskControlTreatment) or nameof(ReviewRiskControlTreatment) or nameof(RetireRiskControlTreatment)))
-            throw new InvalidOperationException("A line fact follows the previous one at the next revision.");
     }
 
     void Advance(DomainEvent fact)
@@ -268,6 +252,10 @@ public sealed class RiskTreatmentAssertion : Aggregate
             operation.OriginalExpectedRevision is not { } expected)
             return Result.Failure(new RequestError(RequestErrorKind.Validation,
                 "A line write is a root operation of its own line with an expected revision."));
+        if (operation.Actor is not { Kind: "member" } member || !Uuid.TryParse(member.Id, out var memberId) ||
+            memberId == Uuid.Empty)
+            return Result.Failure(new RequestError(RequestErrorKind.Validation,
+                "A line write requires a personal member."));
         return prepare((long)expected);
     }
 

@@ -119,6 +119,27 @@ public sealed class RiskTreatmentAssertionAggregateTests
         Assert.Equal(treatmentId, owner.Pending!.TreatmentId);
     }
 
+    [Fact]
+    public void ShouldRefuseProposalWithoutFactGivenNonMemberActor()
+    {
+        // Arrange
+        var proposer = Uuid.CreateVersion4();
+        var proposalId = Uuid.CreateVersion4();
+        var owner = new RiskTreatmentAssertion(Uuid.CreateVersion4(), Uuid.CreateVersion4(),
+            Uuid.CreateVersion4(), Uuid.CreateVersion4(), proposalId);
+        var scenario = new AggregateScenario<RiskTreatmentAssertion>(owner);
+        var operation = NativeFacts.Root(owner, proposalId, nameof(ProposeRiskControlTreatment), 0, proposer);
+        operation = operation with { Actor = operation.Actor with { Kind = "system_process" } };
+
+        // Act
+        var result = owner.Propose(operation, NativeFacts.Ref(RiskContent.TreatmentSchema), proposer,
+            NativeFacts.Ref(), NativeFacts.Ref());
+
+        // Assert
+        Assert.Equal(RequestErrorKind.Validation, result.Error!.Kind);
+        Assert.Empty(scenario.PendingEvents);
+    }
+
     static RiskTreatmentAssertion PendingProposal(Uuid proposer, Uuid reviewId)
     {
         var proposalId = Uuid.CreateVersion4();

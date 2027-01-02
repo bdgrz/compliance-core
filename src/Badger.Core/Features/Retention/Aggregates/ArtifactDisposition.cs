@@ -214,34 +214,11 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         return Result.Success;
     }
 
-    void Apply(ArtifactDispositionApproved ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "approved");
+    void Apply(ArtifactDispositionApproved ev) => _current = FreezeView(ev.State);
 
-    void Apply(ArtifactDispositionExecutionRequested ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt, "executing");
+    void Apply(ArtifactDispositionExecutionRequested ev) => _current = FreezeView(ev.State);
 
-    void Apply(ArtifactDispositionResultRecorded ev) => ApplyState(ev.TenantId, ev.SubjectId,
-        ev.Revision, ev.ActorMemberId, ev.State, ev.OccurredAt,
-        ev.State?.Status ?? string.Empty);
-
-    void ApplyState(Uuid tenantId, Uuid dispositionId, long revision, Uuid? actorMemberId,
-        ArtifactDispositionView state, DateTimeOffset occurredAt, string transition)
-    {
-        if (tenantId != _tenantId || dispositionId != Id || state is null ||
-            state.TenantId != _tenantId || state.DispositionId != Id || state.Revision != revision ||
-            state.Status != transition || state.UpdatedAt != occurredAt ||
-            actorMemberId != TransitionActor(state, transition) || ValidateState(state) is not null ||
-            transition == "approved" && (_current is not null || revision != 1) ||
-            transition == "executing" && (_current is null || revision != Revision + 1 ||
-                state.Attempts.Count != _current.Attempts.Count + 1 ||
-                !SameApproval(_current, state) || state.Attempts[^1].Status != "requested") ||
-            transition is "failed" or "disposed" && (_current is null || revision != Revision + 1 ||
-                _current.Status != "executing" || state.Attempts.Count != _current.Attempts.Count ||
-                !SameApproval(_current, state) ||
-                state.Attempts[^1].Status != transition))
-            throw new InvalidOperationException("The artifact disposition event is invalid.");
-        _current = FreezeView(state);
-    }
+    void Apply(ArtifactDispositionResultRecorded ev) => _current = FreezeView(ev.State);
 
     static RequestError? ValidateEligibility(ArtifactDispositionEligibilitySnapshot eligibility)
     {
@@ -263,60 +240,6 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
             !eligibility.StorageDispositionReady)
             return new(RequestErrorKind.Conflict,
                 "Disposition is blocked until retention elapsed, all holds and reliance ended, and storage is ready.");
-        return null;
-    }
-
-    static RequestError? ValidateState(ArtifactDispositionView state)
-    {
-        if (state.ArtifactId == Uuid.Empty || state.Source is null ||
-            state.Source.TenantId != state.TenantId || state.Source.SourceId != state.ArtifactId ||
-            !ValidDigest(state.Source.ContentSha256) || state.SourcePosition == 0 || state.ContentLength <= 0 ||
-            !HandlingClasses.Contains(state.HandlingClass) || state.HandlingPolicyRevision <= 0 ||
-            !state.RetentionBasisRecorded || !RetentionPolicies.Contains(state.RetentionPolicy) ||
-            state.PeriodStart > state.PeriodEnd || state.RetainsThrough != state.PeriodEnd.AddYears(7) ||
-            state.ApprovedAsOf <= state.RetainsThrough || state.ActiveHoldIds is null ||
-            state.ActiveHoldIds.Count != 0 || state.HistoricalRelianceIds is null ||
-            state.HistoricalRelianceIds.Count != 0 || !Bounded(state.Rationale, 1, MaximumRationaleLength) ||
-            !ValidMember(state.ApprovedBy) || state.ApprovedAt == default ||
-            state.Attempts is null || state.Attempts.Count > MaximumAttempts ||
-            state.Status is not ("approved" or "executing" or "failed" or "disposed") ||
-            state.Status == "approved" && state.Attempts.Count != 0 ||
-            state.Status == "executing" && (state.Attempts.Count == 0 ||
-                state.Attempts[^1].Status != "requested") ||
-            state.Status == "failed" && (state.Attempts.Count == 0 ||
-                state.Attempts[^1].Status != "failed") ||
-            state.Status == "disposed" && (state.Attempts.Count == 0 ||
-                state.Attempts[^1].Status != "disposed") ||
-            state.Status == "disposed" != (state.Tombstone is not null))
-            return new(RequestErrorKind.Validation, "The retained artifact disposition state is invalid.");
-        for (var index = 0; index < state.Attempts.Count; index++)
-        {
-            var attempt = state.Attempts[index];
-            if (attempt.Number != index + 1 || !ValidActor(attempt.RequestedBy) ||
-                attempt.RequestedAt == default || attempt.SourcePosition == 0 ||
-                attempt.Status is not ("requested" or "failed" or "disposed") ||
-                attempt.Status == "requested" && (attempt.Outcome is not null || attempt.CompletedAt is not null ||
-                    attempt.CompletedBy is not null) ||
-                attempt.Status == "failed" && (attempt.Outcome != "failed" ||
-                    !Bounded(attempt.FailureCode, 1, MaximumFailureCodeLength) ||
-                    !ValidActor(attempt.CompletedBy) || attempt.CompletedAt is null) ||
-                attempt.Status == "disposed" && (attempt.Outcome != "disposed" ||
-                    attempt.FailureCode is not null || !ValidActor(attempt.CompletedBy) ||
-                    attempt.CompletedAt is null))
-                return new(RequestErrorKind.Validation, "A disposition attempt is invalid.");
-        }
-        if (state.Tombstone is { } tombstone &&
-            (tombstone.ArtifactId != state.ArtifactId ||
-             tombstone.ContentSha256 != state.Source.ContentSha256 ||
-             tombstone.ContentLength != state.ContentLength ||
-             tombstone.RetentionPolicy != state.RetentionPolicy ||
-             tombstone.PeriodStart != state.PeriodStart || tombstone.PeriodEnd != state.PeriodEnd ||
-             tombstone.RetainsThrough != state.RetainsThrough ||
-             tombstone.ApprovalRationale != state.Rationale || tombstone.ApprovedBy != state.ApprovedBy ||
-             tombstone.ApprovedAt != state.ApprovedAt || state.Attempts.Count == 0 ||
-             tombstone.DisposedBy != state.Attempts[^1].CompletedBy ||
-             tombstone.DisposedAt != state.Attempts[^1].CompletedAt))
-            return new(RequestErrorKind.Validation, "The disposition tombstone is invalid.");
         return null;
     }
 
@@ -343,31 +266,6 @@ with(StringComparer.Ordinal),         "public", "internal", "confidential", "res
         state.HistoricalRelianceIds.SequenceEqual(eligibility.HistoricalRelianceIds) &&
         eligibility.Position >= state.SourcePosition && eligibility.AsOf >= state.ApprovedAsOf &&
         eligibility.StorageDispositionReady;
-
-    static bool SameApproval(ArtifactDispositionView first, ArtifactDispositionView second) =>
-        first.TenantId == second.TenantId && first.DispositionId == second.DispositionId &&
-        first.ArtifactId == second.ArtifactId && first.Source == second.Source &&
-        first.ContentLength == second.ContentLength && first.ArtifactState == second.ArtifactState &&
-        first.StateReason == second.StateReason &&
-        first.HandlingPolicyRevision == second.HandlingPolicyRevision &&
-        first.HandlingClass == second.HandlingClass &&
-        first.RetentionBasisRecorded == second.RetentionBasisRecorded &&
-        first.RetentionPolicy == second.RetentionPolicy && first.PeriodStart == second.PeriodStart &&
-        first.PeriodEnd == second.PeriodEnd && first.RetainsThrough == second.RetainsThrough &&
-        first.Rationale == second.Rationale && first.ApprovedBy == second.ApprovedBy &&
-        first.ApprovedAt == second.ApprovedAt &&
-        first.ActiveHoldIds.SequenceEqual(second.ActiveHoldIds) &&
-        first.HistoricalRelianceIds.SequenceEqual(second.HistoricalRelianceIds);
-
-    static Uuid? TransitionActor(ArtifactDispositionView state, string transition) => transition switch
-    {
-        "approved" => MemberId(state.ApprovedBy),
-        "executing" => state.Attempts.Count == 0 ? null : MemberId(state.Attempts[^1].RequestedBy),
-        "failed" or "disposed" => state.Attempts.Count == 0 ||
-            state.Attempts[^1].CompletedBy is not { } completedBy
-                ? null : MemberId(completedBy),
-        _ => null,
-    };
 
     static ArtifactDispositionView FreezeView(ArtifactDispositionView state) => state with
     {
