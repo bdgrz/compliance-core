@@ -51,9 +51,42 @@ Each slice is a breaking contract change: clients must move to the new path, and
 | `ReviseTrainingRequirement` | `/v1/training-requirements/revise-training-requirement/{command_id}` | `/v1/training-requirement-revisions/{command_id}` | None |
 | `AbandonCriteriaEditionDraft` | `/v1/system/criteria-editions/{edition_id}/abandon-operations/{operation_id}` | `/v1/system/criteria-edition-abandonments/{operation_id}` | `edition_id` |
 
+## Slice 2: POST routes whose requests already carry an identity (2027-01-02)
+
+| Request | Old route | New route | Moved to body |
+| --- | --- | --- | --- |
+| `RecordManagementAssertion` | `POST /v1/examinations/{examination_id}/assertions/{assertion_id}` | `PUT /v1/management-assertions/{assertion_id}` | `examination_id` |
+| `RecordManagementExaminationReview` | `POST /v1/examinations/{examination_id}/management-reviews/{sign_off_id}` | `PUT /v1/examination-management-reviews/{sign_off_id}` | `examination_id` |
+| `RecordExaminationOutcome` | `POST /v1/examinations/{examination_id}/outcomes/{outcome_id}` | `PUT /v1/examination-outcomes/{outcome_id}` | `examination_id` |
+| `RecordManagementRepresentationLetter` | `POST /v1/examinations/{examination_id}/representation-letters/{letter_id}` | `PUT /v1/management-representation-letters/{letter_id}` | `examination_id` |
+| `FreezeTypeIBaseline` | `POST /v1/examinations/{examination_id}/type-i-baselines/{baseline_id}/freeze` | `PUT /v1/type-i-baselines/{baseline_id}` | `examination_id` |
+| `ProposeTypeIIOperatingPlan` | `POST /v1/examinations/{examination_id}/type-ii-plans/{plan_id}/proposals` | `PUT /v1/type-ii-operating-plans/{plan_id}` | `examination_id` |
+| `ProposeProgramRollover` | `POST /v1/rollovers/{rollover_id}/proposals` | `PUT /v1/rollovers/{rollover_id}` | None |
+| `ApproveProgramRollover` | `POST /v1/rollovers/{rollover_id}/decisions` | `PUT /v1/rollovers/{rollover_id}/decision` | None |
+| `RegisterTenant` | `POST /v1/tenants` | `PUT /v1/tenants/{tenant_id}` | None |
+| `RequestWaiver` | `POST /v1/waivers` | `PUT /v1/waivers/{waiver_id}` | None |
+| `ReviewWaiver` | `POST /v1/waivers/{waiver_id}/review` | `PUT /v1/waiver-reviews/{command_id}` | `waiver_id` |
+| `RevokeWaiver` | `POST /v1/waivers/{waiver_id}/revoke` | `PUT /v1/waiver-revocations/{command_id}` | `waiver_id` |
+| `ApproveTypeIIPeriodClose` | `POST /v1/observation-periods/{period_id}/close-approvals` | `PUT /v1/observation-period-close-approvals/{command_id}` | `period_id` |
+| `FreezeTypeIIPeriodClose` | `POST /v1/observation-periods/{period_id}/close-snapshots/{close_snapshot_id}/freezes` | `PUT /v1/observation-period-close-freezes/{command_id}` | `close_snapshot_id`, `period_id` |
+| `AddApplicationRelationship` | `POST /v1/applications/{application_id}/relationships/{relationship_id}` | `PUT /v1/application-relationships/{relationship_id}` | `application_id` |
+| `ReleaseEvidenceArtifactQuarantine` | `POST /v1/evidence-artifacts/{artifact_id}/quarantine-releases` | `PUT /v1/evidence-artifacts/{artifact_id}/quarantine-release` | None |
+| `ApproveSeparationOfDutiesWaiver` | `POST /v1/separation-of-duties-waivers/{waiver_id}/approvals` | `PUT /v1/separation-of-duties-waivers/{waiver_id}/approval` | None |
+| `ChangeServiceIdentityOwner` | `POST /v1/service-identities/{service_identity_id}/owner/change` | `PUT /v1/service-identities/{service_identity_id}/owner` | None |
+| `ChangeServiceIdentityPurpose` | `POST /v1/service-identities/{service_identity_id}/purpose/change` | `PUT /v1/service-identities/{service_identity_id}/purpose` | None |
+| `ReviewServiceIdentity` | `POST /v1/service-identities/{service_identity_id}/review` | `PUT /v1/service-identities/{service_identity_id}/last-review` | None |
+| `CorrectWorkRelationshipDates` | `POST /v1/work-relationships/{relationship_id}/dates/correction` | `PUT /v1/work-relationships/{relationship_id}/dates` | None |
+| `ChangeDepartment` | `POST /v1/work-relationships/{relationship_id}/department` | `PUT /v1/work-relationships/{relationship_id}/department` | None |
+| `ChangeManager` | `POST /v1/work-relationships/{relationship_id}/manager` | `PUT /v1/work-relationships/{relationship_id}/manager` | None |
+| `ChangeSponsor` | `POST /v1/work-relationships/{relationship_id}/sponsor` | `PUT /v1/work-relationships/{relationship_id}/sponsor` | None |
+| `StartLeave` | `POST /v1/work-relationships/{relationship_id}/leave/start` | `PUT /v1/work-relationships/{relationship_id}/leave` | None |
+| `EndLeave` | `POST /v1/work-relationships/{relationship_id}/leave/end` | `DELETE /v1/work-relationships/{relationship_id}/leave` | None; `expected_revision` and `return_date` are query parameters |
+
 ## Remaining
 
-- POST routes, including the action routes for service identities, waivers and work relationships.
+- POST routes whose request has no caller-owned identity, previews sent as POST, and sign-in and sign-out.
+- Service identity `enable`, `disable` and `retire`, and work relationship `start` and `end`. Each group needs one
+  request that accepts the target status, because a `/status` route maps to a single request type.
 - `command_id` segments that are only retry tokens, and nesting deeper than one subordinate level.
 - Response bodies on writes.
 - Status links in `202` responses and work items still use retired `/api/v1/...` paths, and no operation-status

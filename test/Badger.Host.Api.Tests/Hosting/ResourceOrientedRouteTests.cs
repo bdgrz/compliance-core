@@ -27,18 +27,10 @@ public sealed class ResourceOrientedRouteTests
     static readonly string[] Pending =
     [
         "/auth/logout",
-        "/v1/examinations/{examination_id}/type-i-baselines/{baseline_id}/freeze",
         "/v1/service-identities/{service_identity_id}/disable",
         "/v1/service-identities/{service_identity_id}/enable",
-        "/v1/service-identities/{service_identity_id}/owner/change",
-        "/v1/service-identities/{service_identity_id}/purpose/change",
         "/v1/service-identities/{service_identity_id}/retire",
-        "/v1/service-identities/{service_identity_id}/review",
-        "/v1/waivers/{waiver_id}/review",
-        "/v1/waivers/{waiver_id}/revoke",
         "/v1/work-relationships/{relationship_id}/end",
-        "/v1/work-relationships/{relationship_id}/leave/end",
-        "/v1/work-relationships/{relationship_id}/leave/start",
         "/v1/work-relationships/{relationship_id}/start",
     ];
 
