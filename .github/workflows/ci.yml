@@ -119,7 +119,7 @@ jobs:
       - name: Test owned projects
         if: matrix.lane == 'unit'
         run: |
-          for project in Common Core Host.Mcp Host.Worker E2E; do
+          for project in Common Core Host.Api Host.Mcp Host.Worker E2E; do
             dotnet test --test-modules "test/Badger.${project}.Tests/bin/Release/net11.0/Badger.${project}.Tests.dll" \
               --minimum-expected-tests 1 -- \
               --filter-query '/[(Category!=BrokerIntegration)&(Category!=WebIntegration)&(Category!=CassieIntegration)&(Category!=FullStackE2E)]'
