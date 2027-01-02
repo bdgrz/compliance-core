@@ -46,7 +46,8 @@ services:
     stop_signal: SIGINT
     stop_grace_period: 15s
     depends_on:
-      - storage
+      storage-versioning:
+        condition: service_completed_successfully
     environment:
       FITZ_AUTH_REQUIRED: "false"
       FITZ_ADMIN_AUTH_MODE: open
@@ -74,6 +75,30 @@ services:
       CASSIE_ALLOW_INSECURE_NON_LOOPBACK_LISTEN: "1"
     volumes:
       - cassie_data:/data
+
+  # Fitz refuses S3 table storage without immutable object versions, and the emulator creates its buckets without them.
+  storage-versioning:
+    image: curlimages/curl:8.24.0
+    depends_on:
+      - storage
+    command:
+      - --fail
+      - --silent
+      - --show-error
+      - --retry
+      - "30"
+      - --retry-delay
+      - "1"
+      - --retry-all-errors
+      - --aws-sigv4
+      - aws:amz:us-east-1:s3
+      - --user
+      - ${E2E_STORAGE_ACCESS_KEY:?required}:${E2E_STORAGE_SECRET_KEY:?required}
+      - --request
+      - PUT
+      - --data
+      - <VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>
+      - http://storage:9000/compliance-e2e?versioning
 
   storage:
     image: ghcr.io/sqrzl/sqrzl-emulator:latest
